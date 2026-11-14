@@ -19,6 +19,9 @@ analyzer:
     - macos/**
     - linux/**
     - scratch/**
+    # 历史版本快照：里面是旧 pubspec/资源，analyze 会因为资源缺失报几百条
+    # 假警告，直接把 `flutter analyze` 的退出码顶成 1，打包脚本就断了。
+    - Project_USST_backups/**
 
 linter:
   # The lint rules applied to this project can be customized in the
