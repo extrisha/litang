@@ -37,6 +37,27 @@ class CreditCategory {
 
   double get progress => required <= 0 ? 1 : (earned / required).clamp(0, 1);
 
+  /// 这个节点是否**真正**满足培养方案要求。
+  ///
+  /// 关键区别：父节点要求的是「子分类逐个达标」，而不是「总学分够了」。
+  /// 反例——综合素养类要求 8 学分，学生在一门 8 学分的课里拿满，但另外两
+  /// 个子分类还是 0：总学分 8/8 看着是满的，培养方案其实**没完成**。
+  /// 所以进度条只能当"学分进度"看，达标与否必须按树递归判断。
+  ///
+  /// 叶子节点：接口的 [passed] 可信（教务自己算的）；接口没给时退回
+  /// 「已修 ≥ 要求」。要求为 0 的节点（如某些必修环节）视为达标。
+  bool get satisfied {
+    if (isLeaf) {
+      if (passed) return true;
+      return earned + 1e-6 >= required;
+    }
+    return children.every((child) => child.satisfied);
+  }
+
+  /// 已达标的直接子分类个数（父节点展示用）
+  int get satisfiedChildren =>
+      children.where((child) => child.satisfied).length;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
     'parentId': parentId,
@@ -81,6 +102,15 @@ class AcademicProgress {
   double get missing => required - earned > 0 ? required - earned : 0;
 
   double get progress => required <= 0 ? 0 : (earned / required).clamp(0, 1);
+
+  /// 已达标的顶层大类个数。总览卡用它给出"分类达标 2 / 4"，
+  /// 比单看学分比例更接近"培养方案到底完成没有"。
+  int get satisfiedCategories =>
+      categories.where((category) => category.satisfied).length;
+
+  /// 顶层大类是否全部达标
+  bool get allSatisfied =>
+      categories.isNotEmpty && satisfiedCategories == categories.length;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'majorName': majorName,

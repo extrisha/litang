@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_motion.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/app_routes.dart';
+import '../widgets/app_spinner.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
 import '../data/jwc/academic_api.dart';
@@ -106,91 +112,75 @@ class _AcademicPageState extends State<AcademicPage> {
     }
   }
 
-  void _toast(String message) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   @override
   Widget build(BuildContext context) {
     final progress = _progress;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('学业情况'),
-        actions: <Widget>[
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+      // 刷新统一走页面下拉：AppBar 上不再挂刷新按钮和它旁边那个转圈
+      appBar: AppBar(title: const Text('学业情况')),
+      body: AppRefreshView(
+        onRefresh: () => _refresh(),
+        child: ListView(
+          physics: kAppListPhysics,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.pageH,
+            AppSpace.md,
+            AppSpace.pageH,
+            AppSpace.xxl,
+          ),
+          children: <Widget>[
+            _planCard(),
+            const SizedBox(height: AppSpace.md),
+            if (progress == null)
+              _error != null || _loading
+                  ? AsyncStateView(
+                      loading: _loading,
+                      error: _error,
+                      onRetry: () => _refresh(),
+                      compact: true,
+                    )
+                  : _hintCard(
+                      JwglAuth.instance.isLoggedIn
+                          ? '还没有数据，下拉刷新试试'
+                          : '登录后自动同步学业情况',
+                    )
+            else ...<Widget>[
+              _overallCard(progress),
+              const SizedBox(height: AppSpace.md),
+              const Padding(
+                padding: EdgeInsets.only(
+                  left: AppSpace.xs,
+                  bottom: AppSpace.sm,
+                ),
+                child: Text('按培养方案分类', style: AppText.cardTitleStrong),
+              ),
+              for (final category in progress.categories)
+                _categoryCard(category),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                '更新于 ${_formatTime(progress.updatedAt)}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: AppType.caption1,
+                  color: AppColors.textSecondary,
                 ),
               ),
-            )
-          else
-            IconButton(
-              tooltip: '刷新学业情况',
-              icon: const Icon(Icons.refresh, size: 20),
-              onPressed: () => _refresh(),
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: <Widget>[
-          _planCard(),
-          const SizedBox(height: 12),
-          if (progress == null)
-            _error != null || _loading
-                ? AsyncStateView(
-                    loading: _loading,
-                    error: _error,
-                    onRetry: () => _refresh(),
-                    compact: true,
-                  )
-                : _hintCard(
-                    JwglAuth.instance.isLoggedIn
-                        ? '还没有数据，点右上角刷新'
-                        : '登录后自动同步学业情况',
-                  )
-          else ...<Widget>[
-            _overallCard(progress),
-            const SizedBox(height: 12),
-            const Padding(
-              padding: EdgeInsets.only(left: 4, bottom: 8),
-              child: Text(
-                '按培养方案分类',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-            ),
-            for (final category in progress.categories) _nodeCard(category, 0),
-            const SizedBox(height: 8),
-            Text(
-              '更新于 ${_formatTime(progress.updatedAt)}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _planCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpace.lg),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Row(
         children: <Widget>[
@@ -199,23 +189,12 @@ class _AcademicPageState extends State<AcademicPage> {
             backgroundColor: AppColors.redTint,
             child: Icon(Icons.description_outlined, color: AppColors.usstRed),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppSpace.lg),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  '查看培养计划',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  '按专业与年级查找，支持 PDF 查看和离线缓存',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+                Text('查看培养计划', style: AppText.cardTitleStrong),
               ],
             ),
           ),
@@ -230,8 +209,8 @@ class _AcademicPageState extends State<AcademicPage> {
     if (!mounted) return;
     final major = snapshot?.majorName.trim() ?? '';
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TrainingPlanPage(
+      appRoute<void>(
+        (_) => TrainingPlanPage(
           major: major.isNotEmpty ? major : _progress?.majorName ?? '',
         ),
       ),
@@ -241,10 +220,15 @@ class _AcademicPageState extends State<AcademicPage> {
   Widget _overallCard(AcademicProgress progress) {
     final percent = (progress.progress * 100).toStringAsFixed(1);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.md,
+        AppSpace.lg,
+        AppSpace.lg,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,40 +238,42 @@ class _AcademicPageState extends State<AcademicPage> {
               Expanded(
                 child: Text(
                   progress.majorName.isEmpty ? '培养方案' : progress.majorName,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: AppText.cardTitleStrong,
                 ),
               ),
               Text(
                 '$percent%',
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: AppType.subhead,
                   fontWeight: FontWeight.w700,
                   color: AppColors.usstRed,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.md),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(AppRadius.micro),
             child: LinearProgressIndicator(
               value: progress.progress,
               minHeight: 8,
-              backgroundColor: const Color(0xFFF0F0F2),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.usstRed,
+              backgroundColor: AppColors.surfaceMuted,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                progress.allSatisfied ? AppColors.success : AppColors.usstRed,
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.md),
           Row(
             children: <Widget>[
               _stat('已修学分', progress.earned.toStringAsFixed(1)),
               _stat('要求学分', progress.required.toStringAsFixed(1)),
-              _stat('未获得', progress.missing.toStringAsFixed(1)),
+              // 学分比例之外再给一个"分类达标"，否则会出现
+              // 「100% 但培养方案没完成」的误读
+              _stat(
+                '分类达标',
+                '${progress.satisfiedCategories} / ${progress.categories.length}',
+              ),
             ],
           ),
         ],
@@ -301,12 +287,18 @@ class _AcademicPageState extends State<AcademicPage> {
       children: <Widget>[
         Text(
           value,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontSize: AppType.title3,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: AppSpace.xxs),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          style: const TextStyle(
+            fontSize: AppType.caption1,
+            color: AppColors.textSecondary,
+          ),
         ),
       ],
     ),
@@ -353,11 +345,11 @@ class _AcademicPageState extends State<AcademicPage> {
     }
   }
 
-  Widget _courseRow(AcademicCourse course) {
+  Widget _courseRow(AcademicCourse course, {required int depth}) {
     final color = switch (course.status) {
-      'passed' => const Color(0xFF2E8B57),
+      'passed' => AppColors.success,
       'inProgress' => AppColors.usstRed,
-      'failed' => const Color(0xFFB03A2E),
+      'failed' => AppColors.danger,
       _ => AppColors.textSecondary,
     };
     final detail = <String>[
@@ -365,7 +357,12 @@ class _AcademicPageState extends State<AcademicPage> {
       if (course.score.isNotEmpty) '成绩 ${course.score}',
     ].join(' · ');
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: EdgeInsets.fromLTRB(
+        _textIndent(depth),
+        AppSpace.xs,
+        AppSpace.md,
+        AppSpace.xs,
+      ),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -376,13 +373,13 @@ class _AcademicPageState extends State<AcademicPage> {
                   course.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: AppType.footnote),
                 ),
                 if (detail.isNotEmpty)
                   Text(
                     detail,
                     style: const TextStyle(
-                      fontSize: 10.5,
+                      fontSize: AppType.caption2,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -392,20 +389,23 @@ class _AcademicPageState extends State<AcademicPage> {
           Text(
             '${course.credits.toStringAsFixed(1)} 学分',
             style: const TextStyle(
-              fontSize: 10.5,
+              fontSize: AppType.caption2,
               color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xs,
+              vertical: AppSpace.xxs,
+            ),
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(AppRadius.micro),
             ),
             child: Text(
               course.statusLabel,
-              style: TextStyle(fontSize: 10, color: color),
+              style: TextStyle(fontSize: AppType.caption2, color: color),
             ),
           ),
         ],
@@ -413,28 +413,100 @@ class _AcademicPageState extends State<AcademicPage> {
     );
   }
 
-  void _toggleNode(CreditCategory node) {
+  /// 展开状态用「稳定 key」记录：有的分类没有接口 id，直接用 id 会让多个
+  /// 空 id 的节点连在一起展开/收起。
+  String _keyOf(CreditCategory node, int depth) =>
+      node.id.isNotEmpty ? node.id : '${node.name}@$depth';
+
+  bool _isExpanded(CreditCategory node, int depth) =>
+      _expanded.contains(_keyOf(node, depth));
+
+  void _toggleNode(CreditCategory node, int depth) {
+    final key = _keyOf(node, depth);
     setState(() {
-      if (!_expanded.add(node.id)) {
-        _expanded.remove(node.id);
+      if (!_expanded.add(key)) {
+        _expanded.remove(key);
       }
     });
   }
 
-  Widget _nodeCard(CreditCategory node, int depth) {
-    final expanded = _expanded.contains(node.id);
-    final isLeaf = node.isLeaf;
-    final courses = _courses[node.id];
-    final card = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => isLeaf ? _toggleCategory(node) : _toggleNode(node),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
+  /// 一级分类：一张分组卡片（iOS 的 inset grouped 列表）。
+  ///
+  /// 以前每个分类、包括子分类，都是「白卡 + 8px 间距 + 圆角」，视觉上全部
+  /// 平级——展开之后根本看不出哪些内容属于谁。现在只有一级有卡片，子分类
+  /// 和课程明细都留在父卡内部，用「缩进 + 内缩分隔线 + 字号递减」表达层级。
+  Widget _categoryCard(CreditCategory node) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _categoryRow(node, depth: 0),
+          if (_isExpanded(node, 0)) ..._expandedContent(node, 1),
+        ],
+      ),
+    );
+  }
+
+  /// 展开后的内容：子分类行（每行前一条内缩分隔线）与叶子节点的课程明细。
+  List<Widget> _expandedContent(CreditCategory node, int depth) {
+    final items = <Widget>[];
+    for (final child in node.children) {
+      items.add(_rowDivider(depth));
+      items.add(_categoryRow(child, depth: depth));
+      if (_isExpanded(child, depth)) {
+        items.addAll(_expandedContent(child, depth + 1));
+      }
+    }
+    if (node.isLeaf) {
+      items.add(_rowDivider(depth));
+      items.add(_courseBlock(node, depth: depth));
+    }
+    return items;
+  }
+
+  /// 分隔线从文字起始处开始，和左侧缩进对齐（iOS 分组列表的惯例）
+  Widget _rowDivider(int depth) => Divider(
+    height: 1,
+    thickness: 1,
+    indent: _textIndent(depth),
+    endIndent: AppSpace.md,
+    color: AppColors.divider,
+  );
+
+  double _textIndent(int depth) => AppSpace.md + depth * AppSpace.lg;
+
+  TextStyle _rowTitleStyle(int depth) {
+    if (depth == 0) return AppText.itemTitle;
+    if (depth == 1) {
+      return const TextStyle(
+        fontSize: AppType.subhead,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        height: AppType.lineSnug,
+      );
+    }
+    return const TextStyle(
+      fontSize: AppType.footnote,
+      color: AppColors.textSecondary,
+      height: AppType.lineSnug,
+    );
+  }
+
+  Widget _categoryRow(CreditCategory node, {required int depth}) {
+    final expanded = _isExpanded(node, depth);
+    final top = depth == 0 ? AppSpace.md : AppSpace.sm;
+    return InkWell(
+      onTap: node.isLeaf
+          ? () => _toggleCategory(node)
+          : () => _toggleNode(node, depth),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(_textIndent(depth), top, AppSpace.md, top),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -443,122 +515,231 @@ class _AcademicPageState extends State<AcademicPage> {
                 Expanded(
                   child: Text(
                     node.name,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: _rowTitleStyle(depth),
                   ),
                 ),
-                if (node.passed)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
+                if (node.passed) ...<Widget>[
+                  if (depth == 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.xs,
+                        vertical: AppSpace.xxs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.success.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppRadius.micro),
+                      ),
+                      child: const Text(
+                        '已达标',
+                        style: TextStyle(
+                          fontSize: AppType.caption2,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    )
+                  else
+                    const Icon(
+                      Icons.check_circle,
+                      size: 14,
+                      color: AppColors.success,
                     ),
-                    decoration: BoxDecoration(
-                      color: const Color(0x1F2E8B57),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      '已达标',
-                      style: TextStyle(fontSize: 10, color: Color(0xFF2E8B57)),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Icon(
-                    expanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
+                  const SizedBox(width: AppSpace.xs),
+                ],
+                // 展开箭头转 180°，比直接换 icon 顺
+                AnimatedRotation(
+                  turns: expanded ? 0.5 : 0,
+                  duration: AppMotion.of(context, AppMotion.quick),
+                  curve: AppMotion.standard,
+                  child: const Icon(
+                    Icons.keyboard_arrow_down,
                     size: 18,
-                    color: AppColors.textSecondary,
+                    color: AppColors.textMuted,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: node.progress,
-                minHeight: 5,
-                backgroundColor: const Color(0xFFF0F0F2),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  node.passed ? const Color(0xFF2E8B57) : AppColors.usstRed,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '已修 ${node.earned.toStringAsFixed(1)} / 要求 ${node.required.toStringAsFixed(1)} 学分'
-              '${node.missing > 0 ? ' · 还差 ${node.missing.toStringAsFixed(1)}' : ''}',
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            if (isLeaf && node.id.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
-              Text(
-                expanded ? '收起课程' : '查看课程明细',
-                style: const TextStyle(fontSize: 11, color: AppColors.usstRed),
-              ),
-            ],
-            if (expanded && isLeaf) ...<Widget>[
-              const SizedBox(height: 6),
-              if (_courseLoading.contains(node.id))
-                const LinearProgressIndicator(minHeight: 2)
-              else if (_courseError.contains(node.id))
-                const Text(
-                  '教务暂未返回这个分类的课程明细，稍后再试',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
+            // 一级显示进度条与完整学分；子级只给一行紧凑数值，避免一堆进度条
+            if (depth == 0) ...<Widget>[
+              const SizedBox(height: AppSpace.sm),
+              // 有子分类时不能用"总学分条"——综合素养要求 8 学分，学生在一门
+              // 8 学分的课里拿满、另外两个子分类还是 0，总学分条照样是满的，
+              // 但培养方案没完成。所以父节点画分段条：一段一个子分类，
+              // 每段自己填自己的进度，只有每段都绿了父节点才算绿。
+              if (node.isLeaf)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.micro),
+                  child: LinearProgressIndicator(
+                    value: node.progress,
+                    minHeight: 5,
+                    backgroundColor: AppColors.surfaceMuted,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      node.satisfied ? AppColors.success : AppColors.usstRed,
+                    ),
                   ),
                 )
-              else if ((courses ?? const <AcademicCourse>[]).isEmpty)
-                const Text(
-                  '这个分类下暂无课程明细',
-                  style: TextStyle(
-                    fontSize: 11,
+              else
+                _childSegments(node),
+              const SizedBox(height: AppSpace.xs),
+              if (node.isLeaf)
+                Text(
+                  '已修 ${node.earned.toStringAsFixed(1)} / 要求 ${node.required.toStringAsFixed(1)} 学分'
+                  '${node.missing > 0 ? ' · 还差 ${node.missing.toStringAsFixed(1)}' : ''}',
+                  style: const TextStyle(
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 )
               else
-                Column(
+                Row(
                   children: <Widget>[
-                    for (final course in courses ?? const <AcademicCourse>[])
-                      _courseRow(course),
+                    Text(
+                      '${node.satisfiedChildren} / ${node.children.length} 分类达标',
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        fontWeight: FontWeight.w600,
+                        color: node.satisfied
+                            ? AppColors.success
+                            : AppColors.danger,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${node.earned.toStringAsFixed(1)} / ${node.required.toStringAsFixed(1)} 学分',
+                      style: const TextStyle(
+                        fontSize: AppType.caption2,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
-            ],
+            ] else
+              Text(
+                '${node.earned.toStringAsFixed(1)} / ${node.required.toStringAsFixed(1)} 学分',
+                style: const TextStyle(
+                  fontSize: AppType.caption2,
+                  color: AppColors.textMuted,
+                ),
+              ),
           ],
         ),
       ),
     );
-    return Padding(
-      padding: EdgeInsets.only(left: depth * 12.0),
-      child: Column(
+  }
+
+  /// 分段进度条：一段一个子分类。
+  ///
+  /// 段内按各自的学分进度填充，颜色按「这一子分类是否达标」——
+  /// 所以「某一门拿满但别的还是 0」时，看到的是一段满绿 + 其余红的条，
+  /// 而不是一条骗人的满格。子分类超过 10 个时退回单条（段太窄读不出来）。
+  Widget _childSegments(CreditCategory node) {
+    final children = node.children;
+    if (children.length > 10) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.micro),
+        child: LinearProgressIndicator(
+          value: children.isEmpty
+              ? 0
+              : node.satisfiedChildren / children.length,
+          minHeight: 5,
+          backgroundColor: AppColors.surfaceMuted,
+          valueColor: AlwaysStoppedAnimation<Color>(
+            node.satisfied ? AppColors.success : AppColors.usstRed,
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 5,
+      child: Row(
         children: <Widget>[
-          card,
-          if (expanded && !isLeaf)
-            for (final child in node.children) _nodeCard(child, depth + 1),
+          for (var i = 0; i < children.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 2),
+            Expanded(child: _segmentBar(children[i])),
+          ],
         ],
       ),
     );
   }
 
+  Widget _segmentBar(CreditCategory child) {
+    final color = child.satisfied ? AppColors.success : AppColors.usstRed;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.hairline),
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ColoredBox(color: AppColors.surfaceMuted),
+          FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: child.progress.clamp(0.0, 1.0),
+            child: ColoredBox(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _courseBlock(CreditCategory node, {required int depth}) {
+    final courses = _courses[node.id];
+    Widget child;
+    if (_courseLoading.contains(node.id)) {
+      child = const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpace.md),
+        child: Center(child: AppSpinner()),
+      );
+    } else if (_courseError.contains(node.id)) {
+      child = _indentedHint('教务暂未返回这个分类的课程明细，稍后再试', depth);
+    } else if ((courses ?? const <AcademicCourse>[]).isEmpty) {
+      child = _indentedHint('这个分类下暂无课程明细', depth);
+    } else {
+      child = Column(
+        children: <Widget>[
+          for (final course in courses ?? const <AcademicCourse>[])
+            _courseRow(course, depth: depth),
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: child,
+    );
+  }
+
+  Widget _indentedHint(String text, int depth) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      _textIndent(depth),
+      AppSpace.sm,
+      AppSpace.md,
+      AppSpace.sm,
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: AppType.caption1,
+        color: AppColors.textSecondary,
+      ),
+    ),
+  );
+
   Widget _hintCard(String text) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.lg,
+      vertical: AppSpace.xxl,
+    ),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+      style: const TextStyle(
+        fontSize: AppType.subhead,
+        color: AppColors.textSecondary,
+      ),
     ),
   );
 
