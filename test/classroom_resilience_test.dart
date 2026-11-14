@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/jwc/classroom_api.dart';
 import 'package:project_usst/pages/classroom/empty_classroom_tab.dart';
+import 'package:project_usst/widgets/app_refresh.dart';
 
 class Pages extends CasClient {
   var calls = 0;
@@ -149,7 +150,7 @@ void main() {
       ),
     );
     final refresh = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
         .onRefresh();
     api.requests[1].complete([
       const ClassroomInfo(name: '新结果', building: '一教', isFree: true),
@@ -163,7 +164,7 @@ void main() {
     expect(find.text('新结果'), findsOneWidget);
     expect(find.text('旧结果'), findsNothing);
     final last = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
         .onRefresh();
     await tester.pumpWidget(const SizedBox());
     api.requests[2].complete([]);

@@ -23,20 +23,30 @@ void main() {
     await tester.pumpWidget(_wrap(const HomePage(source: DemoNoticeSource())));
     await tester.pumpAndSettle();
 
-    expect(find.text('搜通知、公告，比如“寒假安排”'), findsOneWidget);
+    // 搜索框不再写占位文案，靠图标表达
+    expect(find.byType(TextField), findsWidgets);
     expect(find.text('关于调整校园上下课铃声的通知'), findsOneWidget);
     expect(find.byType(ListView), findsWidgets);
   });
 
-  testWidgets('点击搜索框进入搜索页', (tester) async {
+  testWidgets('搜索框就地过滤，不跳转搜索页', (tester) async {
     await tester.pumpWidget(_wrap(const HomePage(source: DemoNoticeSource())));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('搜通知、公告，比如“寒假安排”'));
+    // 输入关键词 → 直接过滤当前列表
+    await tester.enterText(find.byType(TextField), '统计建模');
     await tester.pumpAndSettle();
+    expect(find.text('热门搜索'), findsNothing); // 没有跳转到搜索页
+    expect(find.textContaining('统计建模'), findsWidgets);
 
-    expect(find.text('热门搜索'), findsOneWidget);
-    expect(find.textContaining('共 '), findsWidgets);
+    // 搜不到时给明确提示，并能一键清空
+    await tester.enterText(find.byType(TextField), '不存在的关键词xyz');
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到「不存在的关键词xyz」相关的通知'), findsOneWidget);
+
+    await tester.tap(find.text('清除搜索与筛选'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('统计建模'), findsWidgets);
   });
 
   testWidgets('搜索空结果提示换个关键词', (tester) async {
@@ -103,14 +113,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // 筛选条在（分类和「本院」都在）
+      // 筛选条：左「学院」右「类型」，默认都是未选状态
       expect(find.text('全部'), findsOneWidget);
-      expect(find.text('竞赛'), findsWidgets);
       expect(find.text('学院'), findsOneWidget);
 
-      // 点「竞赛」后列表只剩竞赛（至少还能找到竞赛标签）
-      await tester.tap(find.text('竞赛').first);
+      // 打开类型下拉 → 选「竞赛」
+      await tester.tap(find.text('全部'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('竞赛').last);
+      await tester.pumpAndSettle();
+      expect(find.text('竞赛'), findsWidgets); // 胶囊上显示当前类型（列表里也有标签）
       expect(tester.takeException(), isNull);
 
       // 往下滚几屏，确认懒加载不会崩
@@ -156,21 +168,59 @@ void main() {
       expect(find.text('B学院的通知'), findsOneWidget);
       expect(find.text('A学院的竞赛通知'), findsNothing);
 
-      // 再筛「竞赛」→ 空
-      await tester.tap(find.text('竞赛').first);
+      // 再筛「竞赛」→ 空：打开类型下拉
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('竞赛').last);
       await tester.pumpAndSettle();
       expect(find.text('B学院的通知'), findsNothing);
 
       // 关键：筛选条不能跟着消失，否则回不去
-      expect(find.text('全部'), findsOneWidget);
+      expect(find.text('竞赛'), findsOneWidget);
       expect(find.text('B学院'), findsWidgets);
-      expect(find.text('清除筛选'), findsOneWidget);
+      expect(find.text('清除搜索与筛选'), findsOneWidget);
 
       // 清除后恢复
-      await tester.tap(find.text('清除筛选'));
+      await tester.tap(find.text('清除搜索与筛选'));
       await tester.pumpAndSettle();
       expect(find.text('B学院的通知'), findsOneWidget);
       expect(find.text('A学院的竞赛通知'), findsOneWidget);
+    });
+
+    testWidgets('学院和类型是两个独立筛选项，两块能同时高亮', (tester) async {
+      await tester.pumpWidget(_wrap(HomePage(source: source())));
+      await tester.pumpAndSettle();
+
+      Color? chipColor(String label) {
+        final chip = find
+            .ancestor(
+              of: find.text(label).first,
+              matching: find.byType(AnimatedContainer),
+            )
+            .first;
+        final container = tester.widget<AnimatedContainer>(chip);
+        return (container.decoration as BoxDecoration?)?.color;
+      }
+
+      // 初始都没选
+      expect(chipColor('学院'), Colors.white);
+      expect(chipColor('全部'), Colors.white);
+
+      // 选学院 → 只有学院那块变
+      await tester.tap(find.text('学院'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A学院').last);
+      await tester.pumpAndSettle();
+      expect(chipColor('A学院'), AppColors.redTint);
+      expect(chipColor('全部'), Colors.white);
+
+      // 再选类型 → 两块都亮（它们是叠加关系，不是二选一）
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('竞赛').last);
+      await tester.pumpAndSettle();
+      expect(chipColor('A学院'), AppColors.redTint);
+      expect(chipColor('竞赛'), AppColors.redTint);
     });
 
     testWidgets('学院可以反复选，选完标签变成学院名', (tester) async {
@@ -181,10 +231,9 @@ void main() {
       expect(find.text('学院'), findsOneWidget);
       expect(find.text('A学院的竞赛通知'), findsOneWidget);
 
-      // 打开选择框 → 选 A学院
+      // 打开学院下拉 → 选 A学院
       await tester.tap(find.text('学院'));
       await tester.pumpAndSettle();
-      expect(find.text('按学院筛选'), findsOneWidget);
       expect(find.text('全部学院'), findsOneWidget);
 
       await tester.tap(find.text('A学院').last);
@@ -195,7 +244,7 @@ void main() {
       // 再改回「全部学院」
       await tester.tap(find.text('A学院').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('全部学院'));
+      await tester.tap(find.text('全部学院').last);
       await tester.pumpAndSettle();
       expect(find.text('学院'), findsOneWidget);
       expect(find.text('A学院的竞赛通知'), findsOneWidget);

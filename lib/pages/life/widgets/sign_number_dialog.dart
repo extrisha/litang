@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_alert.dart';
+
 
 /// 输入数字口令的对话框。
 ///
@@ -29,9 +31,10 @@ class SignNumberDialogState extends State<SignNumberDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('${widget.courseName} · 数字口令'),
-      content: TextField(
+    return AppAlertDialog<String>(
+      title: '${widget.courseName} · 数字口令',
+      width: 280,
+      body: TextField(
         controller: _controller,
         autofocus: true,
         keyboardType: TextInputType.number,
@@ -41,12 +44,9 @@ class SignNumberDialogState extends State<SignNumberDialog> {
           border: OutlineInputBorder(),
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _submit, child: const Text('签到')),
+      actions: <AppAlertAction<String>>[
+        const AppAlertAction<String>(label: '取消'),
+        AppAlertAction<String>(label: '签到', dismiss: false, onPressed: _submit),
       ],
     );
   }

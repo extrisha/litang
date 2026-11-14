@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_auth.dart';
 import '../../../data/lms/todo_api.dart';
+import '../../../widgets/app_spinner.dart';
 
 /// 课程信息横向滑动卡片（支持一网畅学 / 学习通切换）
 class LifeCourseCard extends StatelessWidget {
@@ -33,7 +35,7 @@ class LifeCourseCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,11 +54,8 @@ class LifeCourseCard extends StatelessWidget {
                     size: 18,
                     color: AppColors.usstRed,
                   ),
-                  SizedBox(width: 8),
-                  Text(
-                    '课程信息',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
+                  SizedBox(width: AppSpace.sm),
+                  Text('课程信息', style: AppText.cardTitleStrong),
                 ],
               ),
               Row(
@@ -65,27 +64,21 @@ class LifeCourseCard extends StatelessWidget {
                   Text(
                     '${courseInfos.length} 门',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: AppType.caption1,
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: AppSpace.xs),
                   _buildCourseSourceSwitch(),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.md),
           if (coursesLoading)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
+              padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
+              child: Center(child: AppSpinner()),
             )
           else if (coursesError != null)
             // 学习通没登录时，「重试」点了也没用，直接给登录入口
@@ -97,14 +90,17 @@ class LifeCourseCard extends StatelessWidget {
                         child: Text(
                           coursesError!,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: AppType.caption1,
                             color: AppColors.textSecondary,
                           ),
                         ),
                       ),
                       TextButton(
                         onPressed: onRetry,
-                        child: const Text('重试', style: TextStyle(fontSize: 12)),
+                        child: const Text(
+                          '重试',
+                          style: TextStyle(fontSize: AppType.footnote),
+                        ),
                       ),
                     ],
                   )
@@ -113,7 +109,10 @@ class LifeCourseCard extends StatelessWidget {
               padding: EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 '本学期暂无课程',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  color: AppColors.textSecondary,
+                ),
               ),
             )
           else
@@ -134,14 +133,14 @@ class LifeCourseCard extends StatelessWidget {
 
   Widget _buildCourseSourceSwitch() {
     final isCx = showChaoxingCourses;
-    final color = isCx ? AppColors.usstRed : const Color(0xFF3B5BDB);
+    final color = isCx ? AppColors.usstRed : AppColors.info;
     return GestureDetector(
       onTap: onToggleSource,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: isCx ? AppColors.redTint : const Color(0xFFE3EAFE),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -158,7 +157,7 @@ class LifeCourseCard extends StatelessWidget {
             Text(
               isCx ? '学习通' : '一网畅学',
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: AppType.caption2,
                 color: color,
                 fontWeight: FontWeight.w600,
               ),
@@ -173,14 +172,14 @@ class LifeCourseCard extends StatelessWidget {
 
   Widget _buildChaoxingLoginHint(String text) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
       child: Row(
         children: <Widget>[
           Expanded(
             child: Text(
               text,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: AppType.footnote,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -190,9 +189,12 @@ class LifeCourseCard extends StatelessWidget {
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.usstRed,
               minimumSize: const Size(0, 30),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
             ),
-            child: const Text('登录', style: TextStyle(fontSize: 12)),
+            child: const Text(
+              '登录',
+              style: TextStyle(fontSize: AppType.footnote),
+            ),
           ),
         ],
       ),
@@ -202,16 +204,16 @@ class LifeCourseCard extends StatelessWidget {
   Widget _buildCourseTile(BuildContext context, LmsCourseInfo course) {
     final color = showChaoxingCourses
         ? const Color(0xFFFDF2F2)
-        : const Color(0xFFEFF5FF);
+        : AppColors.infoBg;
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: () => onOpenCourse(course),
       child: Container(
         width: 148,
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(AppSpace.md),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -221,9 +223,9 @@ class LifeCourseCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: AppType.footnote,
                 fontWeight: FontWeight.w600,
-                height: 1.25,
+                height: AppType.lineSnug,
               ),
             ),
             const Spacer(),
@@ -232,7 +234,7 @@ class LifeCourseCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: AppType.caption2,
                 color: AppColors.textSecondary,
               ),
             ),

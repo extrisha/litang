@@ -11,6 +11,7 @@ import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/data/notice_source.dart';
 import 'package:project_usst/pages/home_page.dart';
+import 'package:project_usst/widgets/app_refresh.dart';
 
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.respond);
@@ -162,10 +163,9 @@ void main() {
     );
     source.controllers.single.add(_feed('缓存通知'));
     await tester.pumpAndSettle();
-    final refresh = tester.state<RefreshIndicatorState>(
-      find.byType(RefreshIndicator),
-    );
-    final pending = refresh.show();
+    final pending = tester
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
+        .onRefresh();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(source.controllers, hasLength(2));

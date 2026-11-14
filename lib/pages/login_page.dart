@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 
@@ -117,13 +118,7 @@ class _LoginPageState extends State<LoginPage> {
           const Text(
             '使用统一身份认证登录',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            '和学校统一身份认证同一套学号密码',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 28),
           TextField(
@@ -154,21 +149,21 @@ class _LoginPageState extends State<LoginPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFF4E5),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const Text(
                     '密码错误次数过多，需要输入验证码',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF9A6A1F)),
+                    style: TextStyle(fontSize: AppType.footnote, color: Color(0xFF9A6A1F)),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: <Widget>[
                       // 验证码图片是跟这次会话绑定的，直接用内存里的字节渲染
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
                         child: Image.memory(
                           _captcha!.image,
                           width: 108,
@@ -196,7 +191,7 @@ class _LoginPageState extends State<LoginPage> {
                   const Text(
                     '看不清可以点「登录」换一张；验证码和本次登录会话绑定，不要重启 App',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: AppType.caption1,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -208,17 +203,17 @@ class _LoginPageState extends State<LoginPage> {
             value: _remember,
             onChanged: (value) => setState(() => _remember = value),
             contentPadding: EdgeInsets.zero,
-            title: const Text('记住登录', style: TextStyle(fontSize: 14)),
+            title: const Text('记住登录', style: TextStyle(fontSize: AppType.body)),
             subtitle: const Text(
               '学号密码用系统级加密（Keystore/Keychain）保存在本机，仅用于自动登录',
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
             ),
           ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: 14),
             Text(
               _error!,
-              style: const TextStyle(color: AppColors.usstRed, fontSize: 13),
+              style: const TextStyle(color: AppColors.usstRed, fontSize: AppType.subhead),
             ),
           ],
           const SizedBox(height: 24),
@@ -245,7 +240,7 @@ class _LoginPageState extends State<LoginPage> {
             '勾选后密码会加密保存在系统密钥库（Android Keystore / iOS Keychain），'
             '不会上传到任何服务器，也不会写入日志。登录后仅读取你本人的课表、成绩等信息。',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
               height: 1.6,
             ),

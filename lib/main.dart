@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'widgets/app_routes.dart';
 import 'data/auth/jwgl_auth.dart';
 import 'data/calendar/calendar_service.dart';
 import 'data/chaoxing/chaoxing_client.dart';
@@ -67,6 +68,7 @@ class CampusApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       navigatorKey: appNavigatorKey,
       theme: AppTheme.light(),
+      scrollBehavior: AppTheme.scrollBehavior(),
       home: const RootScaffold(),
     );
   }
@@ -168,7 +170,7 @@ class _RootScaffoldState extends State<RootScaffold>
     final target = MapFocus.target.value;
     if (target != null && mounted) {
       Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => const MapPage()));
+          .push(appRoute<void>((_) => const MapPage()));
     }
   }
 
@@ -181,7 +183,7 @@ class _RootScaffoldState extends State<RootScaffold>
       if (!mounted) return;
       final page = _pageForReminder(target);
       if (page == null) return;
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+      Navigator.of(context).push(appRoute<void>((_) => page));
     });
   }
 
@@ -196,7 +198,7 @@ class _RootScaffoldState extends State<RootScaffold>
           final page = _pageForReminder(target);
           if (page != null) {
             Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => page));
+                .push(appRoute<void>((_) => page));
           }
         });
       } else if (uri.host == 'schedule') {

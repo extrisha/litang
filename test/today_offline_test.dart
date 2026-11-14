@@ -16,6 +16,7 @@ import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/pages/today/widgets/schedule_grid.dart';
 import 'package:project_usst/pages/today_page.dart';
+import 'package:project_usst/widgets/app_refresh.dart';
 
 class _Client extends CasClient {
   Completer<bool>? sessionGate;
@@ -209,7 +210,7 @@ void main() {
     await _mount(tester, auth);
 
     await tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
         .onRefresh();
     await tester.pumpAndSettle();
 
@@ -239,7 +240,7 @@ void main() {
     client.sessionValid = true;
     client.offline = false;
     final refresh = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
         .onRefresh();
     await tester.pump();
     await refresh;
@@ -261,7 +262,7 @@ void main() {
     await CourseRepository.save(_schedule('原缓存课程'), username: 'A');
     await _mount(tester, auth);
     final refreshing = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
         .onRefresh();
     await tester.pump();
     final renewed = _Client()
@@ -340,7 +341,7 @@ void main() {
       await _mount(tester, auth);
       expect(find.text('A账号课程'), findsOneWidget);
       final refreshing = tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .widget<AppRefreshView>(find.byType(AppRefreshView))
           .onRefresh();
       await tester.pump();
       expect(oldClient.scheduleCalls, 1);

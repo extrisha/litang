@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/app_overlays.dart';
 import '../../app_theme.dart';
+import '../../app_tokens.dart';
 import '../../data/geo/campus_buildings.dart';
 import '../../data/lms/radar_target.dart';
 
@@ -21,13 +23,9 @@ Future<RadarBaselineChoice?> showRadarBaselineSheet(
   required RadarLocationMode mode,
   String? buildingId,
 }) {
-  return showModalBottomSheet<RadarBaselineChoice>(
+  return showAppSheet<RadarBaselineChoice>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.bg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (_) =>
         _RadarBaselineSheet(initialMode: mode, initialBuildingId: buildingId),
   );
@@ -73,7 +71,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                   child: Text(
                     '选定基准点',
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: AppType.headline,
                       fontWeight: FontWeight.w600,
                       color: AppColors.textPrimary,
                     ),
@@ -87,7 +85,10 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
             ),
             const Text(
               '只影响雷达签到上报的坐标，不改变签到类型判断。',
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: AppType.caption1,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 8),
             Flexible(
@@ -100,7 +101,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                     const Text(
                       '教学楼基准点',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppType.footnote,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -110,12 +111,12 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           building.name,
-                          style: const TextStyle(fontSize: 14),
+                          style: const TextStyle(fontSize: AppType.body),
                         ),
                         subtitle: Text(
                           building.campus,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: AppType.caption1,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -161,14 +162,17 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
       title: Text(
         title,
         style: TextStyle(
-          fontSize: 14,
+          fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
           color: selected ? AppColors.usstRed : AppColors.textPrimary,
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        style: const TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.textSecondary,
+        ),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,

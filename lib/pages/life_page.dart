@@ -2,7 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_overlays.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -63,7 +68,6 @@ class _LifePageState extends State<LifePage> {
   final Set<String> _timetableNames = <String>{};
   final Map<String, String> _timetableTeachers = <String, String>{};
   bool _showChaoxingCourses = false;
-  bool _rollcallsRefreshing = false;
   bool _coursesLoading = false;
   String? _coursesError;
   List<LmsCourseInfo> _courseInfos = const <LmsCourseInfo>[];
@@ -129,7 +133,6 @@ class _LifePageState extends State<LifePage> {
     _coursesGuard.invalidate();
     _lifeGuard.invalidate();
     _rollcallsGuard.invalidate();
-    _rollcallsRefreshing = false;
     if (!mounted || !_bootstrapped) {
       return;
     }
@@ -231,56 +234,27 @@ class _LifePageState extends State<LifePage> {
     await _loadDormElectricity(force: true);
   }
 
-  Future<void> _refreshRollcallsOnly() async {
-    if (_rollcallsRefreshing) return;
-    final auth = JwglAuth.instance;
-    final request = _rollcallsGuard.begin();
-    final username = auth.savedUsername;
-    bool current() =>
-        mounted &&
-        _rollcallsGuard.isCurrent(request) &&
-        auth.savedUsername == username;
-    setState(() => _rollcallsRefreshing = true);
-    try {
-      if (auth.isLoggedIn && auth.client != null) {
-        try {
-          await TronclassAuth.instance.ensureLoggedIn();
-          if (!current()) return;
-          final client = auth.client;
-          if (client == null) return;
-          final rc = await RollcallApi(client).fetchOngoing();
-          if (current() && identical(client, auth.client)) {
-            setState(() {
-              _rollcalls = rc;
-              _error = null;
-            });
-          }
-        } catch (e) {
-          // 以前这里用 `catch (_) {}` 静默吞掉，用户点刷新后完全没反馈。
-          debugPrint('[rollcall] 刷新失败: $e');
-          if (current()) {
-            setState(() {
-              // 接口层已经能区分「登录失效 / 网络失败」，直接用它的人话文案
-              _error = e is AppException ? e.message : '签到信息拉取失败，请稍后重试';
-            });
-          }
-        }
-      }
-      if (!current()) return;
-      await _refreshChaoxing(withWorks: false, autoLogin: true);
-    } finally {
-      if (current()) {
-        setState(() => _rollcallsRefreshing = false);
+  /// 一键刷新：签到 / 待办 / 考试 / 课程 / 电费并发拉一遍。
+  ///
+  /// 卡片里不再各带一个刷新按钮（列表页统一走下拉），所以这里是唯一入口；
+  /// 签到也在 [_refresh] 里取了（`fetchOngoing`），不会漏。
+  ///
+  /// 每个服务单独兜异常：一个服务炸了不该让整次下拉刷新挂住，也不该把
+  /// 异常抛到 UI 层（各方法内部本来就会把失败写进自己的错误态）。
+  Future<void> _refreshAllServices() async {
+    Future<void> isolated(String name, Future<void> Function() run) async {
+      try {
+        await run();
+      } on Object catch (e, stack) {
+        debugPrint('[life] $name 刷新失败: $e\n$stack');
       }
     }
-  }
 
-  Future<void> _refreshAllServices() async {
     await Future.wait<void>(<Future<void>>[
-      _refresh(force: true),
-      _refreshChaoxing(withWorks: true, autoLogin: true),
-      _loadCourses(force: true),
-      _loadDormElectricity(force: true),
+      isolated('教务/签到', () => _refresh(force: true)),
+      isolated('学习通', () => _refreshChaoxing(withWorks: true, autoLogin: true)),
+      isolated('课程', () => _loadCourses(force: true)),
+      isolated('电费', () => _loadDormElectricity(force: true)),
     ]);
   }
 
@@ -293,7 +267,7 @@ class _LifePageState extends State<LifePage> {
     } catch (e, stack) {
       debugPrint('[bootstrap] 初始化失败: $e\n$stack');
       if (mounted) {
-        setState(() => _error = '初始化失败，下拉刷新重试');
+        setState(() => _error = '初始化失败');
       }
     } finally {
       _bootstrapped = true;
@@ -411,7 +385,7 @@ class _LifePageState extends State<LifePage> {
 
   /// 拉取宿舍电费。ssgl 走独立 CAS 登录，用保存的学号密码。
   ///
-  /// [force] 为 true 时跳过缓存（右上角刷新/点卡片）。
+  /// [force] 为 true 时跳过缓存（页面下拉刷新走的就是这条）。
   Future<void> _loadDormElectricity({bool force = false}) async {
     if (_dormLoading) {
       return;
@@ -487,7 +461,7 @@ class _LifePageState extends State<LifePage> {
 
   Future<void> _loginThenLoadDorm() async {
     final ok = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute<bool>(builder: (_) => const LoginPage()));
+        .push<bool>(appRoute<bool>((_) => const LoginPage()));
     if (ok == true && mounted) {
       _dormService = null;
       _dormServiceClient = null;
@@ -723,7 +697,7 @@ class _LifePageState extends State<LifePage> {
             transitionDuration: Duration.zero,
             pageBuilder: (_, _, _) => page,
           )
-        : MaterialPageRoute<bool>(builder: (_) => page);
+        : appRoute<bool>((_) => page);
     final ok = await Navigator.of(context).push<bool>(route);
     return ok == true;
   }
@@ -1090,8 +1064,7 @@ class _LifePageState extends State<LifePage> {
     if (isChaoxing) {
       final matches = _cxCourses.where((item) => item.courseId == course.id);
       if (matches.isEmpty) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('正在补全课程信息，请稍后重试')));
+        AppToast.show(context, '正在补全课程信息');
         unawaited(_loadCourses(force: true));
         return;
       }
@@ -1108,8 +1081,8 @@ class _LifePageState extends State<LifePage> {
     });
     unawaited(CourseVisitHistory.record(username, source, course.id));
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => cxCourse != null
+      appRoute<void>(
+        (_) => cxCourse != null
             ? ChaoxingCourseDetailPage(
                 courseName: course.name,
                 course: cxCourse,
@@ -1165,9 +1138,8 @@ class _LifePageState extends State<LifePage> {
 
   /// 服务端没给出签到类型时的兜底：让用户选口令还是扫码。
   Future<void> _chooseSignMethod(Rollcall rollcall) async {
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showAppSheet<String>(
       context: context,
-      showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1175,19 +1147,16 @@ class _LifePageState extends State<LifePage> {
             ListTile(
               leading: const Icon(Icons.pin_outlined),
               title: const Text('输入数字口令'),
-              subtitle: const Text('老师在课堂上念的 4~6 位数字'),
               onTap: () => Navigator.pop(sheetContext, 'number'),
             ),
             ListTile(
               leading: const Icon(Icons.qr_code_scanner),
               title: const Text('扫二维码'),
-              subtitle: const Text('对准老师屏幕上的签到二维码'),
               onTap: () => Navigator.pop(sheetContext, 'qr'),
             ),
             ListTile(
               leading: const Icon(Icons.open_in_new),
               title: const Text('打开一网畅学网页'),
-              subtitle: const Text('类型识别不出来时的兜底入口'),
               onTap: () => Navigator.pop(sheetContext, 'web'),
             ),
           ],
@@ -1249,7 +1218,7 @@ class _LifePageState extends State<LifePage> {
     // controller 由 dialog 组件自己持有并释放：在这里 `showDialog` 返回后
     // 立刻 dispose，会和 dialog 的退场动画抢 TextField，偶发
     // 「TextEditingController used after being disposed」。
-    final input = await showDialog<String>(
+    final input = await showAppDialog<String>(
       context: context,
       builder: (_) => SignNumberDialog(courseName: rollcall.courseName),
     );
@@ -1285,9 +1254,8 @@ class _LifePageState extends State<LifePage> {
       _toast('请先登录教务系统');
       return;
     }
-    final raw = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(builder: (_) => const QrScanPage()),
-    );
+    final raw = await Navigator.of(context)
+        .push<String>(appRoute<String>((_) => const QrScanPage()));
     if (raw == null || raw.isEmpty || !mounted) {
       return;
     }
@@ -1325,12 +1293,8 @@ class _LifePageState extends State<LifePage> {
       return;
     }
 
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1351,7 +1315,7 @@ class _LifePageState extends State<LifePage> {
                       child: Text(
                         '${activity.courseName} · 签到',
                         style: const TextStyle(
-                          fontSize: 15,
+                          fontSize: AppType.callout,
                           fontWeight: FontWeight.w700,
                         ),
                         maxLines: 1,
@@ -1374,7 +1338,6 @@ class _LifePageState extends State<LifePage> {
                   '拍照 / 直接签到',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text('支持拍照上传、普通签到、手势及位置签到'),
                 onTap: () => Navigator.of(ctx).pop('web'),
               ),
               ListTile(
@@ -1386,7 +1349,6 @@ class _LifePageState extends State<LifePage> {
                   '扫描二维码签到',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text('扫描教师投影屏幕上展示的签到二维码'),
                 onTap: () => Navigator.of(ctx).pop('qr'),
               ),
             ],
@@ -1400,8 +1362,8 @@ class _LifePageState extends State<LifePage> {
     if (choice == 'web') {
       final signUrl = _chaoxingSignPageUrl(activity, client);
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => SimpleWebPage(
+        appRoute<void>(
+          (_) => SimpleWebPage(
             title: '${activity.courseName} · 签到',
             url: signUrl,
             cookies: client.jar.cookies,
@@ -1474,9 +1436,8 @@ class _LifePageState extends State<LifePage> {
       _toast('请先登录学习通');
       return;
     }
-    final raw = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(builder: (_) => const QrScanPage()),
-    );
+    final raw = await Navigator.of(context)
+        .push<String>(appRoute<String>((_) => const QrScanPage()));
     if (raw == null || raw.isEmpty || !mounted) {
       return;
     }
@@ -1592,11 +1553,12 @@ class _LifePageState extends State<LifePage> {
     }
     return null;
   }
+
   Future<void> _openTodo(LmsTodo todo) async {
     if (todo.type == 'exam' || todo.type == 'quiz') {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TronExamDetailPage(
+        appRoute<void>(
+          (_) => TronExamDetailPage(
             courseId: todo.courseId.toString(),
             examId: todo.id,
             courseName: todo.courseName,
@@ -1605,9 +1567,8 @@ class _LifePageState extends State<LifePage> {
       );
       return;
     }
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => HomeworkPage(todo: todo)));
+    await Navigator.of(context)
+        .push(appRoute<void>((_) => HomeworkPage(todo: todo)));
   }
 
   Future<List<CasCookie>> _lmsCookies() async {
@@ -1620,8 +1581,8 @@ class _LifePageState extends State<LifePage> {
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(
+      appRoute<void>(
+        (_) => SimpleWebPage(
           title: '一网畅学',
           url: 'https://1906.usst.edu.cn/user/index',
           cookies: cookies,
@@ -1630,40 +1591,34 @@ class _LifePageState extends State<LifePage> {
     );
   }
 
-  void _toast(String message) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.usstRed,
+        child: AppRefreshView(
           onRefresh: _refreshAllServices,
           child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            physics: kAppListPhysics,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.pageH,
+              AppSpace.lg,
+              AppSpace.pageH,
+              AppSpace.xxl,
+            ),
             children: <Widget>[
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  '校园服务',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                ),
+                padding: EdgeInsets.symmetric(vertical: AppSpace.xs),
+                child: Text('校园服务', style: AppText.pageTitle),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               RollcallCard(
                 rollcalls: _rollcalls,
                 cxActivities: _cxActivities,
                 error: _error,
-                refreshing: _rollcallsRefreshing || _loading,
-                onRefresh: _refreshRollcallsOnly,
+                refreshing: _loading,
                 onRetry: _retryTronclass,
                 onSignRollcall: (rollcall) => _signAction(rollcall)?.call(),
                 onSignChaoxing: _handleChaoxingSign,
@@ -1701,7 +1656,6 @@ class _LifePageState extends State<LifePage> {
                 canFetch:
                     JwglAuth.instance.client != null ||
                     JwglAuth.instance.hasSavedPassword,
-                onRefresh: () => _loadDormElectricity(force: true),
                 onLogin: _loginThenLoadDorm,
               ),
               const SizedBox(height: 12),
@@ -1714,9 +1668,8 @@ class _LifePageState extends State<LifePage> {
   }
 
   void _openCxWork(ChaoxingWork work) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ChaoxingHomeworkPage(work: work)),
-    );
+    Navigator.of(context)
+        .push(appRoute<void>((_) => ChaoxingHomeworkPage(work: work)));
   }
 
   List<LmsExam> _filterExams(List<LmsExam> exams) {

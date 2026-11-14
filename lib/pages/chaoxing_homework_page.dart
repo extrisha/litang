@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_toast.dart';
+import '../widgets/app_overlays.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../services/reminder_service.dart';
@@ -48,8 +52,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       await ReminderService.instance.scheduleChaoxingOne(widget.work);
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(value ? '已开启截止提醒' : '已关闭截止提醒')));
+    AppToast.show(context, value ? '已开启截止提醒' : '已关闭截止提醒');
   }
 
   Widget _reminderCard() {
@@ -57,17 +60,17 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: SwitchListTile.adaptive(
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
         activeThumbColor: AppColors.usstRed,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('截止前提醒我', style: TextStyle(fontSize: 13.5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
+        title: const Text('截止前提醒我', style: TextStyle(fontSize: AppType.subhead)),
         subtitle: const Text(
           '按「剩余时间」推算，截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: AppType.caption2, color: AppColors.textSecondary),
         ),
       ),
     );
@@ -117,8 +120,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
     final cookies =
         client?.jar.cookiesForHost('mooc1.chaoxing.com') ?? const <Never>[];
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(
+      appRoute<void>((_) => SimpleWebPage(
           title: widget.work.title,
           url: widget.work.taskUrl,
           cookies: cookies.cast(),
@@ -130,19 +132,16 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   Future<void> _submit() async {
     final detail = _detail;
     if (detail == null || detail.questions.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('没有解析到题目，请用网页版提交')));
+      AppToast.show(context, '没有解析到题目，请用网页版提交');
       return;
     }
     final client = ChaoxingAuth.instance.client;
     if (client == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('学习通登录已失效')));
+      AppToast.show(context, '学习通登录已失效');
       return;
     }
     final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => HomeworkSubmitPage(
+      appRoute<bool>((_) => HomeworkSubmitPage(
           title: widget.work.title,
           subtitle: widget.work.courseName,
           onSubmit: (payload) async {
@@ -169,8 +168,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       ),
     );
     if (ok == true && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('作业已提交，等待老师批阅')));
+      AppToast.show(context, '作业已提交，等待老师批阅');
       await _load();
     }
   }
@@ -203,7 +201,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,7 +209,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               Text(
                 detail.title,
                 style: const TextStyle(
-                  fontSize: 18,
+                  fontSize: AppType.title3,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -219,7 +217,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               Text(
                 widget.work.courseName,
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: AppType.footnote,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -228,7 +226,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                 Text(
                   detail.info,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     color: AppColors.textSecondary,
                     height: 1.5,
                   ),
@@ -243,13 +241,13 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE8F5EE),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                   child: Text(
                     '得分 ${widget.work.score}',
                     style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Color(0xFF2E8B57),
+                      fontSize: AppType.caption1,
+                      color: AppColors.success,
                     ),
                   ),
                 ),
@@ -267,7 +265,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             padding: EdgeInsets.all(12),
             child: Text(
               '没有解析到题目，可点右上角「网页版」查看',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: AppType.footnote, color: AppColors.textSecondary),
             ),
           )
         else
@@ -285,7 +283,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text(
               '该作业已截止，无法提交',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: AppType.footnote, color: AppColors.textSecondary),
             ),
           )
         else
@@ -302,7 +300,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         Center(
           child: TextButton(
             onPressed: _openWeb,
-            child: const Text('用网页版提交', style: TextStyle(fontSize: 12)),
+            child: const Text('用网页版提交', style: TextStyle(fontSize: AppType.footnote)),
           ),
         ),
       ],
@@ -314,7 +312,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -329,13 +327,13 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               const SizedBox(width: 6),
               const Text(
                 '我的提交',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w600),
               ),
               const Spacer(),
               Text(
                 widget.work.statusText,
                 style: const TextStyle(
-                  fontSize: 10,
+                  fontSize: AppType.caption2,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -345,7 +343,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             const SizedBox(height: 8),
             Text(
               detail.answerText,
-              style: const TextStyle(fontSize: 12, height: 1.6),
+              style: const TextStyle(fontSize: AppType.footnote, height: 1.6),
             ),
           ],
           if (detail.answerImages.isNotEmpty) ...<Widget>[
@@ -358,7 +356,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                   GestureDetector(
                     onTap: () => _previewImage(image),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       child: Image.network(
                         image,
                         width: 110,
@@ -373,7 +371,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                         errorBuilder: (_, _, _) => Container(
                           width: 110,
                           height: 110,
-                          color: const Color(0xFFF1F2F4),
+                          color: AppColors.surfaceMuted,
                           child: const Icon(
                             Icons.broken_image_outlined,
                             color: AppColors.textSecondary,
@@ -392,7 +390,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                 file,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: Color(0xFF3B5BDB)),
+                style: const TextStyle(fontSize: AppType.caption2, color: AppColors.info),
               ),
           ],
         ],
@@ -401,7 +399,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   }
 
   void _previewImage(String url) {
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (context) => Dialog(
         backgroundColor: Colors.black,
@@ -432,7 +430,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -442,7 +440,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               Text(
                 '第 $index 题',
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: AppType.subhead,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -455,12 +453,12 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.redTint,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(AppRadius.micro),
                   ),
                   child: Text(
                     question.type,
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: AppType.caption2,
                       color: AppColors.usstRed,
                     ),
                   ),
@@ -471,7 +469,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
           const SizedBox(height: 8),
           Text(
             question.text,
-            style: const TextStyle(fontSize: 13, height: 1.6),
+            style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
           ),
         ],
       ),

@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_alert.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/app_overlays.dart';
+import '../widgets/app_routes.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
@@ -94,15 +99,13 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
         final stream = yun?.streamUrl ?? '';
         if (stream.isEmpty) {
           if (mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('这个视频暂时没有可播放地址')));
+            AppToast.show(context, '这个视频暂时没有可播放地址');
           }
           return;
         }
         if (!mounted) return;
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
+          appRoute<void>((_) =>
                 ChaoxingVideoPage(title: attachment.name, url: stream),
           ),
         );
@@ -145,45 +148,37 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
       if (!mounted) return;
 
       if (path == null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('这个附件暂时没有可用的下载地址')));
+        AppToast.show(context, '这个附件暂时没有可用的下载地址');
         return;
       }
       final lower = attachment.name.toLowerCase();
       if (isPdf || lower.endsWith('.pdf')) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PdfPreviewPage(title: attachment.name, path: path!),
+          appRoute<void>((_) => PdfPreviewPage(title: attachment.name, path: path!),
           ),
         );
       } else if (lower.endsWith('.docx')) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => DocxTextPage(title: attachment.name, path: path!),
+          appRoute<void>((_) => DocxTextPage(title: attachment.name, path: path!),
           ),
         );
       } else {
-        await showDialog<void>(
+        await showAppDialog<void>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('下载完成'),
-            content: Text(
-              '${attachment.name} 已保存。\n'
-              '视频或特殊格式建议使用对应播放器/Office 打开。',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('关闭'),
-              ),
+          builder: (_) => AppAlertDialog<void>(
+            title: '下载完成',
+            message:
+                '${attachment.name} 已保存。\n'
+                '视频或特殊格式建议使用对应播放器/Office 打开。',
+            actions: const <AppAlertAction<void>>[
+              AppAlertAction<void>(label: '关闭'),
             ],
           ),
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('附件下载失败，请稍后重试')));
+        AppToast.show(context, '附件下载失败，请稍后重试');
       }
     } finally {
       _downloadKey = null;
@@ -221,7 +216,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                 return Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   child: ListTile(
                     leading: Container(
@@ -230,7 +225,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: AppColors.redTint,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: const Icon(
                         Icons.insert_drive_file_outlined,
@@ -240,12 +235,12 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                     ),
                     title: Text(
                       item.name,
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: AppType.subhead),
                     ),
                     subtitle: Text(
                       _sizeLabel(item.size),
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppType.caption2,
                         color: AppColors.textSecondary,
                       ),
                     ),

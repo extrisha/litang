@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/app_overlays.dart';
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../../data/campus_places.dart';
 import '../../../data/jwc/jwgl_schedule.dart';
 import '../../../data/models.dart';
@@ -20,19 +22,25 @@ void showCourseDetailModal(
   // rangeOf 拿不到时不要留下空括号「第1~2节 ()」
   final timeSuffix = (timeStr == null || timeStr.isEmpty) ? '' : ' ($timeStr)';
 
-  showModalBottomSheet<void>(
+  showAppSheet<void>(
     context: context,
-    backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (modalContext) {
       return Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xxl),
+          ),
         ),
         // 大字号 / 小屏时内容会超过弹窗高度，必须可滚动，否则直接溢出（黄黑条）
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.xl,
+            AppSpace.md,
+            AppSpace.xl,
+            AppSpace.xxl,
+          ),
           child: SafeArea(
             top: false,
             child: Column(
@@ -44,12 +52,12 @@ void showCourseDetailModal(
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE0E0E0),
-                      borderRadius: BorderRadius.circular(2),
+                      color: AppColors.borderStrong,
+                      borderRadius: BorderRadius.circular(AppRadius.hairline),
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpace.lg),
                 Row(
                   children: <Widget>[
                     Container(
@@ -60,17 +68,8 @@ void showCourseDetailModal(
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        course.name,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(child: Text(course.name, style: AppText.navTitle)),
                     if (activeInThisWeek)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -79,13 +78,13 @@ void showCourseDetailModal(
                         ),
                         decoration: BoxDecoration(
                           color: theme.bg,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
                           border: Border.all(color: theme.border),
                         ),
                         child: Text(
                           '本周有课',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: AppType.caption1,
                             fontWeight: FontWeight.w600,
                             color: theme.subText,
                           ),
@@ -130,7 +129,7 @@ void showCourseDetailModal(
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                           ),
                           onPressed: () {
@@ -159,18 +158,18 @@ Widget _buildDetailTile({
   String? subtitle,
 }) {
   return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
+    padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Icon(icon, size: 18, color: AppColors.textSecondary),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpace.md),
         SizedBox(
           width: 72,
           child: Text(
             title,
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: AppType.subhead,
               color: AppColors.textSecondary,
             ),
           ),
@@ -182,7 +181,7 @@ Widget _buildDetailTile({
               Text(
                 content,
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: AppType.subhead,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
                 ),
@@ -192,7 +191,7 @@ Widget _buildDetailTile({
                 Text(
                   subtitle,
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: AppType.caption1,
                     color: AppColors.usstRed,
                   ),
                 ),

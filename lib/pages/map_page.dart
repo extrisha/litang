@@ -7,7 +7,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/campus_labels.dart';
 import '../data/campus_shapes.dart';
 import '../data/campus_places.dart';
@@ -16,6 +18,10 @@ import '../data/map_calibration.dart';
 import '../data/map_focus.dart';
 import '../data/map_trace.dart';
 import '../data/walk_graph.dart';
+import '../widgets/app_alert.dart';
+import '../widgets/app_motion.dart';
+import '../widgets/app_routes.dart';
+import '../widgets/app_overlays.dart';
 import '../widgets/campus_tile_layer.dart';
 import 'map_diagnostics_page.dart';
 
@@ -303,6 +309,11 @@ class _MapPageState extends State<MapPage>
 
   void _flyTo(LatLng destination, double zoom) {
     if (!_ready) return;
+    // 系统开了「移除动画」就直接落点，不飞这一趟
+    if (AppMotion.reduce(context)) {
+      _mapController.move(destination, zoom);
+      return;
+    }
     _flying?.dispose();
     final camera = _mapController.camera;
     final latTween = Tween<double>(
@@ -331,13 +342,9 @@ class _MapPageState extends State<MapPage>
         zoomTween.evaluate(animation),
       );
     });
-    controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed ||
-          status == AnimationStatus.dismissed) {
-        controller.dispose();
-        if (identical(_flying, controller)) _flying = null;
-      }
-    });
+    // 不在 status 回调里 dispose 自己（那是在 tick 通知栈内销毁 controller，
+    // 一旦和 _flying?.dispose() / State.dispose() 撞上就是双重 dispose 断言）。
+    // 跑完的 controller 停着自己的 ticker，由下一次 _flyTo 或 dispose() 回收。
     controller.forward();
   }
 
@@ -597,26 +604,18 @@ class _MapPageState extends State<MapPage>
       snapped,
     );
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('校准定位偏移'),
-        content: Text(
-          '把这里设为你现在的真实位置？\n\n'
-          '${snapMeters >= 0.5 ? '已吸附到最近的建筑角点（偏离你点的位置约 ${snapMeters.round()} 米）。\n\n' : ''}'
-          '系统定位与这个点相差约 ${offsetMeters.round()} 米，'
-          '校准后所有定位点都会按这个偏差修正。',
-          style: const TextStyle(fontSize: 13, height: 1.5),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('校准'),
-          ),
+      builder: (_) => AppAlertDialog<bool>(
+        title: '校准定位偏移',
+        message:
+            '把这里设为你现在的真实位置？\n\n'
+            '${snapMeters >= 0.5 ? '已吸附到最近的建筑角点（偏离你点的位置约 ${snapMeters.round()} 米）。\n\n' : ''}'
+            '系统定位与这个点相差约 ${offsetMeters.round()} 米，'
+            '校准后所有定位点都会按这个偏差修正。',
+        actions: const <AppAlertAction<bool>>[
+          AppAlertAction<bool>(label: '取消', result: false),
+          AppAlertAction<bool>(label: '校准', result: true),
         ],
       ),
     );
@@ -712,7 +711,7 @@ class _MapPageState extends State<MapPage>
   Future<void> _chooseTraceMode() async {
     if (_traceBusy || _draftLoading) return;
     if (_trace.isNotEmpty) {
-      final action = await showDialog<String>(
+      final action = await showAppDialog<String>(
         context: context,
         builder: (ctx) => SimpleDialog(
           title: Text('恢复未完成记录（${_trace.length} 个点）'),
@@ -749,10 +748,10 @@ class _MapPageState extends State<MapPage>
         _savedDraftPoints = 0;
       });
     }
-    final mode = await showDialog<TraceMode>(
+    final mode = await showAppDialog<TraceMode>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('这次怎么走？', style: TextStyle(fontSize: 15)),
+        title: const Text('这次怎么走？', style: TextStyle(fontSize: AppType.callout)),
         children: <Widget>[
           SimpleDialogOption(
             onPressed: () => Navigator.of(dialogContext).pop(TraceMode.walk),
@@ -760,7 +759,7 @@ class _MapPageState extends State<MapPage>
               children: <Widget>[
                 Icon(Icons.directions_walk, size: 18),
                 SizedBox(width: 10),
-                Text('步行', style: TextStyle(fontSize: 14)),
+                Text('步行', style: TextStyle(fontSize: AppType.body)),
               ],
             ),
           ),
@@ -770,7 +769,7 @@ class _MapPageState extends State<MapPage>
               children: <Widget>[
                 Icon(Icons.directions_bike, size: 18),
                 SizedBox(width: 10),
-                Text('骑行', style: TextStyle(fontSize: 14)),
+                Text('骑行', style: TextStyle(fontSize: AppType.body)),
               ],
             ),
           ),
@@ -952,10 +951,10 @@ class _MapPageState extends State<MapPage>
     final candidates = sorted.take(8).toList();
     if (candidates.isEmpty) return Future<CampusLabel?>.value();
 
-    return showDialog<CampusLabel>(
+    return showAppDialog<CampusLabel>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: Text(title, style: const TextStyle(fontSize: 15)),
+        title: Text(title, style: const TextStyle(fontSize: AppType.callout)),
         children: <Widget>[
           for (final label in candidates)
             SimpleDialogOption(
@@ -965,13 +964,13 @@ class _MapPageState extends State<MapPage>
                   Expanded(
                     child: Text(
                       label.name,
-                      style: const TextStyle(fontSize: 13.5),
+                      style: const TextStyle(fontSize: AppType.subhead),
                     ),
                   ),
                   Text(
                     '${_distance.as(LengthUnit.Meter, point, LatLng(label.lat, label.lng)).round()} m',
                     style: const TextStyle(
-                      fontSize: 11.5,
+                      fontSize: AppType.caption1,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -983,21 +982,7 @@ class _MapPageState extends State<MapPage>
     );
   }
 
-  void _toast(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message, style: const TextStyle(fontSize: 13)),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(milliseconds: 2200),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   Future<void> _openExternalNavigation(CampusLabel label) async {
     final name = Uri.encodeComponent(label.name);
@@ -1237,14 +1222,14 @@ class _MapPageState extends State<MapPage>
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.usstRed.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(AppRadius.xxl),
                       ),
                       child: Text(
                         _recording
                             ? '记录中（${_traceMode.label}）· ${_trace.length} 个点 · 再点一次停止'
                             : '已暂停 · ${_trace.length} 个点 · 点录制按钮继续或保存',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: AppType.footnote,
                           fontWeight: FontWeight.w600,
                           color: Colors.white,
                         ),
@@ -1372,7 +1357,7 @@ class _MapPageState extends State<MapPage>
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 2.5),
               boxShadow: const <BoxShadow>[
-                BoxShadow(color: Color(0x33000000), blurRadius: 4),
+                BoxShadow(color: AppColors.scrim, blurRadius: 4),
               ],
             ),
           ),
@@ -1399,7 +1384,7 @@ class _MapPageState extends State<MapPage>
               ],
               const Text(
                 '校园地图',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                style: TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
               ),
               const Spacer(),
               _roundButton(
@@ -1438,10 +1423,10 @@ class _MapPageState extends State<MapPage>
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
-            color: Color(0x14000000),
+            color: AppColors.pressOverlay,
             blurRadius: 8,
             offset: Offset(0, 2),
           ),
@@ -1450,10 +1435,10 @@ class _MapPageState extends State<MapPage>
       child: TextField(
         controller: _searchController,
         focusNode: _searchFocus,
-        style: const TextStyle(fontSize: 13),
+        style: const TextStyle(fontSize: AppType.subhead),
         decoration: InputDecoration(
           hintText: '搜索教学楼、食堂、宿舍、教室号…',
-          hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+          hintStyle: const TextStyle(fontSize: AppType.subhead, color: AppColors.textMuted),
           prefixIcon: const Icon(
             Icons.search,
             size: 18,
@@ -1489,7 +1474,7 @@ class _MapPageState extends State<MapPage>
           child: Center(
             child: Text(
               '没有找到相关地点',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: AppType.subhead, color: AppColors.textSecondary),
             ),
           ),
         ),
@@ -1508,11 +1493,11 @@ class _MapPageState extends State<MapPage>
                 size: 18,
                 color: AppColors.usstRed,
               ),
-              title: Text(label.name, style: const TextStyle(fontSize: 13.5)),
+              title: Text(label.name, style: const TextStyle(fontSize: AppType.subhead)),
               subtitle: Text(
                 _categoryOf(label.name),
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: AppType.caption1,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -1526,9 +1511,9 @@ class _MapPageState extends State<MapPage>
   Widget _panel({required Widget child}) {
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       elevation: 4,
-      child: ClipRRect(borderRadius: BorderRadius.circular(14), child: child),
+      child: ClipRRect(borderRadius: BorderRadius.circular(AppRadius.card), child: child),
     );
   }
 
@@ -1555,8 +1540,7 @@ class _MapPageState extends State<MapPage>
           // 长按定位键进入定位诊断（隐藏入口，不打扰日常使用）
           onLongPress: () async {
             await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const MapDiagnosticsPage(),
+              appRoute<void>((_) => const MapDiagnosticsPage(),
               ),
             );
             if (mounted && _rawFix != null) {
@@ -1605,7 +1589,7 @@ class _MapPageState extends State<MapPage>
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x24000000),
@@ -1626,7 +1610,7 @@ class _MapPageState extends State<MapPage>
                 height: 38,
                 decoration: BoxDecoration(
                   color: AppColors.redTint,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: const Icon(
                   Icons.place,
@@ -1642,7 +1626,7 @@ class _MapPageState extends State<MapPage>
                     Text(
                       label.name,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: AppType.headline,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1652,7 +1636,7 @@ class _MapPageState extends State<MapPage>
                           ? _categoryOf(label.name)
                           : '${_categoryOf(label.name)} · $distanceText',
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: AppType.caption1,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -1684,7 +1668,7 @@ class _MapPageState extends State<MapPage>
                 Text(
                   '步行 ${_route!.distanceText} · ${_route!.durationText}',
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: AppType.footnote,
                     fontWeight: FontWeight.w600,
                     color: AppColors.usstRed,
                   ),
@@ -1695,7 +1679,7 @@ class _MapPageState extends State<MapPage>
                   child: const Text(
                     '清除',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -1710,11 +1694,11 @@ class _MapPageState extends State<MapPage>
                 child: FilledButton.icon(
                   onPressed: () => _routeTo(label),
                   icon: const Icon(Icons.directions_walk, size: 16),
-                  label: const Text('走过去', style: TextStyle(fontSize: 12.5)),
+                  label: const Text('走过去', style: TextStyle(fontSize: AppType.footnote)),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.usstRed,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                   ),
@@ -1725,12 +1709,12 @@ class _MapPageState extends State<MapPage>
                 child: OutlinedButton.icon(
                   onPressed: () => _openExternalNavigation(label),
                   icon: const Icon(Icons.directions_outlined, size: 16),
-                  label: const Text('导航到此处', style: TextStyle(fontSize: 12.5)),
+                  label: const Text('导航到此处', style: TextStyle(fontSize: AppType.footnote)),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.usstRed,
                     side: const BorderSide(color: AppColors.usstRed, width: 1),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                   ),
@@ -1788,7 +1772,7 @@ class _LabelChip extends StatelessWidget {
             color: selected
                 ? AppColors.usstRed
                 : Colors.white.withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(AppRadius.micro),
             border: Border.all(
               color: selected
                   ? Colors.white
@@ -1809,7 +1793,7 @@ class _LabelChip extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 9,
+              fontSize: AppType.micro,
               height: 1.1,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               color: selected ? Colors.white : AppColors.textPrimary,

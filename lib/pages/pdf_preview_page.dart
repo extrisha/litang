@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:pdfx/pdfx.dart';
 
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
 
 /// 本地 PDF 预览（支持双指缩放）。
@@ -46,12 +47,9 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
   Future<void> _openExternal() async {
     final result = await OpenFilex.open(widget.path);
     if (result.type != ResultType.done && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.message.isEmpty ? '没有可打开 PDF 的应用' : result.message,
-          ),
-        ),
+      AppToast.show(
+        context,
+        result.message.isEmpty ? '没有可打开 PDF 的应用' : result.message,
       );
     }
   }

@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/map_calibration.dart';
 import '../data/map_trace.dart';
 
@@ -223,7 +225,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             '两路中心差得多，说明系统融合定位把点带偏了；两路都偏同一个方向，'
             '才说明是地图本身的问题。',
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppType.subhead,
               height: 1.6,
               color: AppColors.textSecondary,
             ),
@@ -243,7 +245,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             ),
             child: Text(
               _sampling ? '采样中… 还剩 $_remaining 秒' : '开始采样（30 秒）',
-              style: const TextStyle(fontSize: 15),
+              style: const TextStyle(fontSize: AppType.callout),
             ),
           ),
           const SizedBox(height: 20),
@@ -251,7 +253,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: AppColors.border),
             ),
             child: Column(
@@ -259,13 +261,13 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               children: <Widget>[
                 const Text(
                   '定位校准',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   MapCalibration.describe(),
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     height: 1.5,
                     color: AppColors.textSecondary,
                   ),
@@ -273,7 +275,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 const SizedBox(height: 4),
                 const Text(
                   '在地图页长按你所在的真实位置即可校准（需室外、精度 ≤25 m）。',
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: AppType.caption1, color: AppColors.textMuted),
                 ),
                 if (MapCalibration.active) ...<Widget>[
                   const SizedBox(height: 8),
@@ -291,9 +293,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                             ),
                           );
                           if (!mounted) return;
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('标定点已复制，可直接粘贴发送')),
-                          );
+                          AppToast.showWith(messenger, '标定点已复制，可直接粘贴发送');
                         },
                         icon: const Icon(Icons.ios_share, size: 16),
                         label: const Text('导出标定点'),
@@ -324,7 +324,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: AppColors.border),
             ),
             child: Column(
@@ -332,7 +332,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               children: <Widget>[
                 const Text(
                   '路线采集',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -340,7 +340,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                       ? '还没有记录。在地图页点「录制」按钮开始走，走完再点一次停止。'
                       : '已记录 ${MapTraces.count} 条路线，可导出后发给开发方用于优化推荐。',
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     height: 1.5,
                     color: AppColors.textSecondary,
                   ),
@@ -357,18 +357,12 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                           );
                         } catch (_) {
                           if (mounted) {
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('路线导出失败，请检查本地存储后重试'),
-                              ),
-                            );
+                            AppToast.showWith(messenger, '路线导出失败，请检查本地存储后重试');
                           }
                           return;
                         }
                         if (!mounted) return;
-                        messenger.showSnackBar(
-                          const SnackBar(content: Text('路线记录已复制，可直接粘贴发送')),
-                        );
+                        AppToast.showWith(messenger, '路线记录已复制，可直接粘贴发送');
                       },
                       icon: const Icon(Icons.ios_share, size: 16),
                       label: const Text('导出路线记录'),
@@ -383,12 +377,12 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: AppColors.border),
               ),
               child: SelectableText(
                 _report,
-                style: const TextStyle(fontSize: 12, height: 1.7),
+                style: const TextStyle(fontSize: AppType.footnote, height: 1.7),
               ),
             ),
             const SizedBox(height: 8),
@@ -396,8 +390,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: _report));
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('报告已复制')));
+                AppToast.show(context, '报告已复制');
               },
               icon: const Icon(Icons.copy, size: 16),
               label: const Text('复制报告'),
@@ -421,7 +414,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             '第 ${index + 1} 个 · $time · 精度 ${sample.accuracy.toStringAsFixed(0)} m · '
             '偏移 东${east.toStringAsFixed(0)} 北${north.toStringAsFixed(0)} m',
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: AppType.caption1,
               height: 1.4,
               color: AppColors.textSecondary,
             ),
@@ -453,7 +446,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -471,7 +464,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 child: Text(
                   title,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.subhead,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -482,19 +475,19 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           if (p == null)
             const Text(
               '等待定位…',
-              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              style: TextStyle(fontSize: AppType.footnote, color: AppColors.textMuted),
             )
           else ...<Widget>[
             Text(
               '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: AppType.headline, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text(
               '精度 ±${p.accuracy.toStringAsFixed(1)} m · '
               '${DateTime.now().difference(p.timestamp).inSeconds} 秒前',
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: AppType.footnote,
                 color: AppColors.textSecondary,
               ),
             ),

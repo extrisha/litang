@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_toast.dart';
+import '../app_tokens.dart';
+
 /// 常见图片后缀判断（附件决定是否内置预览时用）。
 bool isImageName(String name) {
   final lower = name.toLowerCase();
@@ -38,12 +41,9 @@ class ImagePreviewPage extends StatelessWidget {
             onPressed: () async {
               final result = await OpenFilex.open(path);
               if (result.type != ResultType.done && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      result.message.isEmpty ? '没有可打开该图片的应用' : result.message,
-                    ),
-                  ),
+                AppToast.show(
+                  context,
+                  result.message.isEmpty ? '没有可打开该图片的应用' : result.message,
                 );
               }
             },
@@ -58,7 +58,7 @@ class ImagePreviewPage extends StatelessWidget {
             File(path),
             errorBuilder: (_, _, _) => const Text(
               '图片加载失败',
-              style: TextStyle(color: Colors.white70, fontSize: 13),
+              style: TextStyle(color: Colors.white70, fontSize: AppType.subhead),
             ),
           ),
         ),

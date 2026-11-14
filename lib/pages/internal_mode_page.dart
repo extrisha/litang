@@ -1,6 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
+import '../widgets/app_toast.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/internal/rollcall_watch_store.dart';
 import '../data/lms/radar_target.dart';
@@ -117,14 +120,14 @@ class _InternalModePageState extends State<InternalModePage> {
                     : running
                     ? '监控中${settings.dryRun ? '（演练）' : ''}'
                     : '未在监控',
-                style: TextStyle(fontSize: 14, color: color),
+                style: TextStyle(fontSize: AppType.body, color: color),
               ),
               subtitle: Text(
                 '上次检查：${_timeText(state.lastCheckAt)}'
                 '${state.lastMessage == null ? '' : ' · ${state.lastMessage}'}'
                 '${state.lastError == null ? '' : '\n${state.lastError}'}',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: AppType.caption1,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -132,7 +135,7 @@ class _InternalModePageState extends State<InternalModePage> {
                 onPressed: settings.monitor && !state.checking
                     ? () => RollcallMonitor.instance.checkNow()
                     : null,
-                child: const Text('立即检查', style: TextStyle(fontSize: 12)),
+                child: const Text('立即检查', style: TextStyle(fontSize: AppType.footnote)),
               ),
             ),
           ],
@@ -149,10 +152,10 @@ class _InternalModePageState extends State<InternalModePage> {
           dense: true,
           value: settings.monitor,
           activeThumbColor: AppColors.usstRed,
-          title: const Text('开启监控', style: TextStyle(fontSize: 14)),
+          title: const Text('开启监控', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '只在 App 前台时轮询；锁屏或切后台会停。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onChanged: (value) => _save(settings.copyWith(monitor: value)),
         ),
@@ -165,7 +168,7 @@ class _InternalModePageState extends State<InternalModePage> {
                 ChoiceChip(
                   label: Text(
                     '$seconds 秒',
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: AppType.footnote),
                   ),
                   selected: settings.intervalSeconds == seconds,
                   selectedColor: AppColors.redTint,
@@ -179,10 +182,10 @@ class _InternalModePageState extends State<InternalModePage> {
           dense: true,
           value: settings.notify,
           activeThumbColor: AppColors.usstRed,
-          title: const Text('本地通知', style: TextStyle(fontSize: 14)),
+          title: const Text('本地通知', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '发现新签到时弹通知（需要通知权限）。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onChanged: (value) => _save(settings.copyWith(notify: value)),
         ),
@@ -198,10 +201,10 @@ class _InternalModePageState extends State<InternalModePage> {
           dense: true,
           value: settings.autoSign,
           activeThumbColor: AppColors.usstRed,
-          title: const Text('自动提交签到', style: TextStyle(fontSize: 14)),
+          title: const Text('自动提交签到', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '总开关。雷达/数字口令各自再单独打开；自主签到直接提交；二维码走下面的扫码器。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onChanged: (value) => _save(settings.copyWith(autoSign: value)),
         ),
@@ -209,10 +212,10 @@ class _InternalModePageState extends State<InternalModePage> {
           dense: true,
           value: settings.autoNumber,
           activeThumbColor: AppColors.usstRed,
-          title: const Text('自动数字口令', style: TextStyle(fontSize: 14)),
+          title: const Text('自动数字口令', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '从点名花名册里读口令（一次请求），读不到就退回通知手动输入。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onChanged: settings.autoSign
               ? (value) => _save(settings.copyWith(autoNumber: value))
@@ -222,10 +225,10 @@ class _InternalModePageState extends State<InternalModePage> {
           dense: true,
           value: settings.dryRun,
           activeThumbColor: AppColors.usstRed,
-          title: const Text('演练模式（只通知不提交）', style: TextStyle(fontSize: 14)),
+          title: const Text('演练模式（只通知不提交）', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '建议先开着观察几节课，确认能稳定拿到坐标再关掉。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onChanged: settings.autoSign
               ? (value) => _save(settings.copyWith(dryRun: value))
@@ -235,10 +238,10 @@ class _InternalModePageState extends State<InternalModePage> {
           dense: true,
           value: settings.waitForMajority,
           activeThumbColor: AppColors.usstRed,
-          title: const Text('等签到人数过半再提交', style: TextStyle(fontSize: 14)),
+          title: const Text('等签到人数过半再提交', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '每轮先读花名册，已签人数超过一半才动手；读不到名单就不提交。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onChanged: settings.autoSign
               ? (value) => _save(settings.copyWith(waitForMajority: value))
@@ -249,7 +252,7 @@ class _InternalModePageState extends State<InternalModePage> {
           child: Text(
             '每个点名只会提交一次；提交失败或结果未知都不会自动重试，'
             '避免消耗服务端的出错次数。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -267,14 +270,14 @@ class _InternalModePageState extends State<InternalModePage> {
             size: 20,
             color: AppColors.usstRed,
           ),
-          title: const Text('打开诊断', style: TextStyle(fontSize: 14)),
+          title: const Text('打开诊断', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '只解剖二维码载荷，不发任何请求。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const QrDiagnosticPage()),
+            appRoute<void>((_) => const QrDiagnosticPage()),
           ),
         ),
         const Padding(
@@ -284,7 +287,7 @@ class _InternalModePageState extends State<InternalModePage> {
             '相邻两枚的间隔，并可导出 JSON。'
             '请注意：一旦自己已经签到成功，再用同一枚 token 提交会先返回「已签」，'
             '哈希校验的结果就被盖住了 —— 所以诊断要在提交之前做。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -302,11 +305,11 @@ class _InternalModePageState extends State<InternalModePage> {
             size: 20,
             color: AppColors.usstRed,
           ),
-          title: const Text('选定基准点', style: TextStyle(fontSize: 14)),
+          title: const Text('选定基准点', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
             _modeLabel(settings),
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: AppType.caption1,
               color: AppColors.textSecondary,
             ),
           ),
@@ -331,7 +334,7 @@ class _InternalModePageState extends State<InternalModePage> {
           child: Text(
             '教学楼点位来自参考项目的 22 个固定基准点（GCJ-02）。'
             '正常模式的雷达签到不读这里，固定用本机定位。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -344,27 +347,26 @@ class _InternalModePageState extends State<InternalModePage> {
       children: <Widget>[
         ListTile(
           dense: true,
-          title: const Text('清空已处理记录', style: TextStyle(fontSize: 14)),
+          title: const Text('清空已处理记录', style: TextStyle(fontSize: AppType.body)),
           subtitle: const Text(
             '清空后，进行中的点名会被当成新的再处理一次。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onTap: () async {
             await RollcallWatchStore.instance.clear();
             if (!mounted) return;
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('已清空处理记录')));
+            AppToast.show(context, '已清空处理记录');
           },
         ),
         ListTile(
           dense: true,
           title: const Text(
             '关闭内部模式',
-            style: TextStyle(fontSize: 14, color: AppColors.danger),
+            style: TextStyle(fontSize: AppType.body, color: AppColors.danger),
           ),
           subtitle: const Text(
             '同时停止监控、关掉自动签到，入口会隐藏。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
           onTap: () async {
             await _mode.setEnabled(false);

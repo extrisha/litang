@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
@@ -117,7 +118,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
           Text(
             widget.courseName,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
             ),
           ),
@@ -134,7 +135,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
             const SizedBox(height: 10),
             Text(
               _error!,
-              style: const TextStyle(fontSize: 12, color: AppColors.usstRed),
+              style: const TextStyle(fontSize: AppType.footnote, color: AppColors.usstRed),
             ),
           ],
           const SizedBox(height: 16),
@@ -149,7 +150,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
           const SizedBox(height: 10),
           const Text(
             '发布后会出现在这门课的讨论里，所有选课同学可见。',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
           ),
         ],
       ),
@@ -166,7 +167,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: TextField(
         controller: controller,
@@ -181,11 +182,11 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
         textInputAction: maxLines == 1
             ? TextInputAction.next
             : TextInputAction.newline,
-        style: const TextStyle(fontSize: 14, height: 1.6),
+        style: const TextStyle(fontSize: AppType.body, height: 1.6),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(
-            fontSize: 14,
+            fontSize: AppType.body,
             color: AppColors.textSecondary,
           ),
           border: InputBorder.none,

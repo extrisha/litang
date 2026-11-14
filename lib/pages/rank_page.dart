@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
 import '../data/jwc/rank_api.dart';
 import '../data/jwc/rank_repository.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
 
 /// 专业排名：从教务「专业排名证明」PDF 里解析出的名次。
@@ -106,69 +109,56 @@ class _RankPageState extends State<RankPage> {
     }
   }
 
-  void _toast(String message) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   @override
   Widget build(BuildContext context) {
     final info = _info;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('专业排名'),
-        actions: <Widget>[
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            IconButton(
-              tooltip: '刷新排名',
-              icon: const Icon(Icons.refresh, size: 20),
-              onPressed: () => _refresh(),
-            ),
-        ],
-      ),
-      body: info == null
-          ? Center(
-              child: AsyncStateView(
+      // 刷新统一走页面下拉：AppBar 上不再挂刷新按钮和它的转圈
+      appBar: AppBar(title: const Text('专业排名')),
+      body: AppRefreshView(
+        onRefresh: () => _refresh(),
+        child: ListView(
+          physics: kAppListPhysics,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.pageH,
+            AppSpace.lg,
+            AppSpace.pageH,
+            AppSpace.xxl,
+          ),
+          children: <Widget>[
+            if (info == null) ...<Widget>[
+              // 空/错态也要可滚动，否则下拉拉不动、没法重试
+              SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
+              AsyncStateView(
                 loading: _loading,
                 error: _error,
                 emptyText: JwglAuth.instance.isLoggedIn
-                    ? '还没有排名数据，点右上角刷新'
+                    ? '还没有排名数据，下拉刷新试试'
                     : '登录后自动同步排名',
                 onRetry: () => _refresh(),
               ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: <Widget>[
-                _rankCard(info),
-                const SizedBox(height: 12),
-                _hintCard(info),
-              ],
-            ),
+            ] else ...<Widget>[
+              _rankCard(info),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
   Widget _rankCard(RankInfo info) {
+    final percent = info.percentile.clamp(0.0, 100.0);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpace.xxl,
+        horizontal: AppSpace.xl,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         children: <Widget>[
@@ -176,11 +166,11 @@ class _RankPageState extends State<RankPage> {
             Text(
               info.major,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: AppType.subhead,
                 color: AppColors.textSecondary,
               ),
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -188,68 +178,56 @@ class _RankPageState extends State<RankPage> {
               Text(
                 '${info.rank}',
                 style: const TextStyle(
-                  fontSize: 52,
+                  fontSize: AppType.hero,
                   height: 1,
                   fontWeight: FontWeight.w700,
                   color: AppColors.usstRed,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.xs),
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
                 child: Text(
                   '/ ${info.total} 名',
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: AppType.headline,
                     color: AppColors.textSecondary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '专业排名 · 超过 ${info.percentile.toStringAsFixed(1)}% 的同学',
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary,
+          const SizedBox(height: AppSpace.lg),
+          // 「超过 x%」原来只有一行小字，读不出量感；配一条细条更直观
+          Row(
+            children: <Widget>[
+              Text(
+                '超过 ${percent.toStringAsFixed(1)}% 的同学',
+                style: const TextStyle(
+                  fontSize: AppType.caption1,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.micro),
+            child: LinearProgressIndicator(
+              value: percent / 100,
+              minHeight: 6,
+              backgroundColor: AppColors.surfaceMuted,
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.usstRed,
+              ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _hintCard(RankInfo info) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Text(
-            '数据来源',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            '由教务「专业排名证明」PDF 现场生成后解析得到，证明文件本身是一次性的，'
-            '这里只保存排名数字。',
-            style: TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
-              height: 1.6,
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.lg),
           Text(
             '更新于 ${_formatTime(info.updatedAt)}',
             style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
+              fontSize: AppType.caption2,
+              color: AppColors.textMuted,
             ),
           ),
         ],

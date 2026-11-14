@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_toast.dart';
+import '../widgets/app_overlays.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/course_detail_api.dart';
@@ -127,7 +131,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return Center(
       child: Text(
         text,
-        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        style: const TextStyle(
+          color: AppColors.textSecondary,
+          fontSize: AppType.subhead,
+        ),
       ),
     );
   }
@@ -160,7 +167,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           margin: const EdgeInsets.only(bottom: 8),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           child: ExpansionTile(
             initiallyExpanded: i == 0,
@@ -170,12 +177,15 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               modules[entries[i].key] ?? '模块 ${i + 1}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: AppType.body,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             subtitle: Text(
               '${list.length} 项内容',
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: AppType.caption2,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -183,8 +193,11 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               for (final item in list)
                 ListTile(
                   dense: true,
-                  title: Text(item.title, style: const TextStyle(fontSize: 13)),
-                  trailing: _tag(item.typeLabel, const Color(0xFF3B5BDB)),
+                  title: Text(
+                    item.title,
+                    style: const TextStyle(fontSize: AppType.subhead),
+                  ),
+                  trailing: _tag(item.typeLabel, AppColors.info),
                   onTap: () => _openContent(context, item),
                 ),
             ],
@@ -200,8 +213,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TronContentPage(
+      appRoute<void>(
+        (_) => TronContentPage(
           courseName: widget.courseName,
           activityId: item.activityId,
           title: item.title,
@@ -212,7 +225,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
 
   Widget _chapterItem(TronCourseChapter item) {
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: () => _openContent(context, item),
       child: _card(
         child: Column(
@@ -220,13 +233,13 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                _tag(item.typeLabel, const Color(0xFF3B5BDB)),
+                _tag(item.typeLabel, AppColors.info),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     item.title,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: AppType.body,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -240,7 +253,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: AppType.footnote,
                   height: 1.5,
                   color: AppColors.textSecondary,
                 ),
@@ -251,7 +264,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               Text(
                 item.publishTime,
                 style: const TextStyle(
-                  fontSize: 10,
+                  fontSize: AppType.caption2,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -271,7 +284,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       itemBuilder: (context, i) {
         final item = items[i];
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => _showContent(item.title, item.content),
           child: _card(
             child: Column(
@@ -280,7 +293,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 Text(
                   item.title,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: AppType.body,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -290,7 +303,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     height: 1.5,
                     color: AppColors.textSecondary,
                   ),
@@ -305,7 +318,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   Text(
                     item.createdAt,
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: AppType.caption2,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -337,14 +350,17 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 attachment.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: AppColors.usstRed),
+                style: const TextStyle(
+                  fontSize: AppType.footnote,
+                  color: AppColors.usstRed,
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Text(
               '${attachment.typeLabel} · ${_sizeLabel(attachment.size)}',
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: AppType.caption2,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -390,19 +406,15 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       final result = await OpenFilex.open(path);
       if (!mounted) return;
       if (result.type != ResultType.done) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '已保存到下载目录：${attachment.name}'
-              '${result.message.isEmpty ? '' : '\n${result.message}'}',
-            ),
-          ),
+        AppToast.show(
+          context,
+          '已保存到下载目录：${attachment.name}'
+          '${result.message.isEmpty ? '' : '\n${result.message}'}',
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('附件下载失败，请稍后重试')));
+        AppToast.show(context, '附件下载失败，请稍后重试');
       }
     } finally {
       _downloadKey = null;
@@ -428,12 +440,12 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       itemBuilder: (context, i) {
         final item = items[i];
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () {
             final id = int.tryParse(widget.courseId) ?? 0;
             Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => HomeworkPage(
+              appRoute<void>(
+                (_) => HomeworkPage(
                   todo: LmsTodo(
                     id: item.id,
                     courseId: id,
@@ -455,14 +467,14 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     const Icon(
                       Icons.assignment_outlined,
                       size: 18,
-                      color: Color(0xFF3B5BDB),
+                      color: AppColors.info,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         item.title,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: AppType.body,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -476,7 +488,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       height: 1.5,
                       color: AppColors.textSecondary,
                     ),
@@ -487,7 +499,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   Text(
                     '截止 ${item.deadline}',
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: AppType.caption2,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -509,10 +521,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       itemBuilder: (context, i) {
         final item = items[i];
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => TronExamDetailPage(
+            appRoute<void>(
+              (_) => TronExamDetailPage(
                 courseId: widget.courseId,
                 examId: item.id,
                 courseName: widget.courseName,
@@ -526,13 +538,13 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF5FF),
-                    borderRadius: BorderRadius.circular(9),
+                    color: AppColors.infoBg,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   child: const Icon(
                     Icons.assignment_outlined,
                     size: 20,
-                    color: Color(0xFF3B5BDB),
+                    color: AppColors.info,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -543,7 +555,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                       Text(
                         item.title,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: AppType.body,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -552,7 +564,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                         Text(
                           '${item.startAt} ~ ${item.endAt}',
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: AppType.caption2,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -569,7 +581,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                       Text(
                         '${item.score!.toStringAsFixed(0)} 分',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: AppType.caption2,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -598,10 +610,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       itemBuilder: (context, i) {
         final item = items[i];
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => TronForumDetailPage(
+            appRoute<void>(
+              (_) => TronForumDetailPage(
                 courseId: widget.courseId,
                 activityId: item.id,
                 title: item.title,
@@ -620,7 +632,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                       child: Text(
                         item.title,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: AppType.body,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -639,7 +651,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       height: 1.5,
                       color: AppColors.textSecondary,
                     ),
@@ -659,7 +671,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: child,
     );
@@ -670,20 +682,21 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: 10, color: color)),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: AppType.caption2, color: color),
+      ),
     );
   }
 
   void _showContent(String title, String content) {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
+      // DraggableScrollableSheet 外面再套 Column 会改变高度约束，手柄自己加
+      showGrabber: false,
       builder: (context) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.6,
@@ -692,12 +705,21 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           controller: controller,
           padding: const EdgeInsets.all(18),
           children: <Widget>[
+            const AppSheetGrabber(
+              padding: EdgeInsets.only(bottom: AppSpace.sm),
+            ),
             Text(
               title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: AppType.headline,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 12),
-            Text(content, style: const TextStyle(fontSize: 13, height: 1.7)),
+            Text(
+              content,
+              style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
+            ),
           ],
         ),
       ),

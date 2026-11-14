@@ -344,7 +344,8 @@ void main() {
   testWidgets('登录页返回成功时保留 adopt 通知已同步的姓名与缓存', (tester) async {
     final auth = JwglAuth.forTesting(SessionStore());
     await _mount(tester, auth);
-    await tester.tap(find.text('登录'));
+    // 未登录时「登录」入口是整张用户卡（右侧按钮已挪到页面底部）
+    await tester.tap(find.text('未登录'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);
 

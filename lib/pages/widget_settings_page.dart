@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../data/cache_store.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/widget_appearance.dart';
 import '../services/widget_sync_service.dart';
 
@@ -23,6 +25,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
   /// 上次天气抓取成功的时间戳（毫秒）与最近一次失败原因。
   int? _weatherSyncedAt;
   String? _weatherError;
+  String? _weatherSource;
   bool _refreshing = false;
 
   @override
@@ -31,8 +34,54 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     _load();
   }
 
+  /// 本地缓存键：小组件设置自己再存一份。
+  ///
+  /// 只依赖 `HomeWidget.saveWidgetData` 时踩过坑——它写的是 home_widget 自己的
+  /// SharedPreferences，一旦某次写入抛异常（被 `catch` 吞掉），下次进页面读到的
+  /// 全是 null，于是外观「每次都被重置成默认」。现在本地优先，小组件那边尽力同步。
+  static const String _cacheKey = 'widget_appearance_v1';
+
+  String _encode(WidgetAppearance a) => <String>[
+    a.style.name,
+    '${a.effectiveAlpha}',
+    a.viewMode.name,
+    '${a.effectiveUpcoming}',
+    a.theme.name,
+  ].join('|');
+
+  WidgetAppearance? _decode(Object? raw) {
+    if (raw is! String || raw.isEmpty) return null;
+    final parts = raw.split('|');
+    if (parts.length < 5) return null;
+    return WidgetAppearance.fromPrefs(
+      parts[0],
+      parts[1],
+      rawViewMode: parts[2],
+      rawUpcoming: parts[3],
+      rawTheme: parts[4],
+    );
+  }
+
+  Future<WidgetAppearance?> _loadLocal() async {
+    try {
+      final entry = await CacheStore.read(_cacheKey);
+      return _decode(entry?.data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveLocal(WidgetAppearance appearance) async {
+    try {
+      await CacheStore.write(_cacheKey, _encode(appearance));
+    } catch (error) {
+      debugPrint('[widget] 缓存外观失败: $error');
+    }
+  }
+
   Future<void> _load() async {
-    var appearance = WidgetAppearance.defaults;
+    // 本地缓存先兜底，再让小组件那边的数据覆盖它（两边都有时以小组件为准）
+    var appearance = await _loadLocal() ?? WidgetAppearance.defaults;
     try {
       final rawStyle = await HomeWidget.getWidgetData<String>('widget_style');
       final rawAlpha = await HomeWidget.getWidgetData<int>('widget_alpha');
@@ -47,16 +96,29 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       _weatherError = await HomeWidget.getWidgetData<String>(
         'weather_last_error',
       );
-
-      appearance = WidgetAppearance.fromPrefs(
-        rawStyle,
-        rawAlpha,
-        rawViewMode: rawMode,
-        rawUpcoming: rawUpcoming,
-        rawTheme: rawTheme,
+      _weatherSource = await HomeWidget.getWidgetData<String>(
+        'weather_source',
       );
-    } catch (_) {
-      // 读不到就用默认值（桌面端 / 测试环境没有插件实现）
+
+      final hasWidgetData =
+          rawStyle != null ||
+          rawAlpha != null ||
+          rawMode != null ||
+          rawUpcoming != null ||
+          rawTheme != null;
+      if (hasWidgetData) {
+        appearance = WidgetAppearance.fromPrefs(
+          rawStyle,
+          rawAlpha,
+          rawViewMode: rawMode,
+          rawUpcoming: rawUpcoming,
+          rawTheme: rawTheme,
+        );
+        await _saveLocal(appearance);
+      }
+    } catch (error) {
+      // 读不到就用本地缓存（桌面端 / 测试环境没有插件实现）
+      debugPrint('[widget] 读取小组件数据失败: $error');
     }
     if (!mounted) return;
     setState(() {
@@ -79,16 +141,20 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     if (!mounted) return;
     final syncedAt = await HomeWidget.getWidgetData<int>('weather_synced_at');
     final error = await HomeWidget.getWidgetData<String>('weather_last_error');
+    final source = await HomeWidget.getWidgetData<String>('weather_source');
     if (!mounted) return;
     setState(() {
       _weatherSyncedAt = syncedAt;
       _weatherError = error;
+      _weatherSource = source;
       _refreshing = false;
     });
   }
 
   Future<void> _apply(WidgetAppearance next) async {
     setState(() => _appearance = next);
+    // 先落本地缓存：即使下面写小组件失败，设置也不会丢
+    await _saveLocal(next);
     try {
       await HomeWidget.saveWidgetData<String>(
         'widget_style',
@@ -108,9 +174,17 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         name: WidgetSyncService.androidWidgetProvider,
         androidName: WidgetSyncService.androidWidgetProvider,
       );
-    } catch (_) {
-      // 保存失败不回滚 UI：下次进页面会重新从磁盘读
+    } catch (error) {
+      // 写小组件失败不回滚 UI：本地缓存已经保住了，下次进页面会读回来
+      debugPrint('[widget] 同步小组件失败: $error');
     }
+  }
+
+  /// 拖动中只更新预览，不写盘（每次 write 都会触发原生重绘，拖动会黏住）。
+  void _previewAlpha(double value) {
+    final alpha = value.round();
+    if (alpha == _appearance.effectiveAlpha) return;
+    setState(() => _appearance = _appearance.copyWith(alpha: alpha));
   }
 
   @override
@@ -146,7 +220,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                       child: Text(
                         '只影响桌面小组件。App 本身保持浅色。',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -170,7 +244,11 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                                   WidgetAppearance.maxAlpha -
                                   WidgetAppearance.minAlpha,
                               label: '${_appearance.effectiveAlpha}%',
+                              // 拖动中只改预览，松手才落盘 + 刷新小组件
                               onChanged: _appearance.style == WidgetStyle.glass
+                                  ? _previewAlpha
+                                  : null,
+                              onChangeEnd: _appearance.style == WidgetStyle.glass
                                   ? (value) => _apply(
                                       _appearance.copyWith(alpha: value.round()),
                                     )
@@ -183,7 +261,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                               '${_appearance.effectiveAlpha}%',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
-                                fontSize: 13,
+                                fontSize: AppType.subhead,
                                 color: AppColors.textSecondary,
                               ),
                             ),
@@ -198,7 +276,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                             ? '越低越透，壁纸越花越难读。实心风格不受这个值影响。'
                             : '当前风格不受不透明度影响。',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -216,7 +294,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                       child: Text(
                         '小组件右上角的按钮仍可临时切换，切完会记住；这里决定的是打开时的默认值。',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -237,7 +315,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                             ChoiceChip(
                               label: Text(
                                 minutes == 0 ? '不提示' : '$minutes 分钟',
-                                style: const TextStyle(fontSize: 12),
+                                style: const TextStyle(fontSize: AppType.footnote),
                               ),
                               selected:
                                   _appearance.effectiveUpcoming == minutes,
@@ -255,7 +333,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                         '上课/下课/跨天的那一刻小组件会自动刷新一次，状态不会停在上一节。'
                         '「距上课」提前量只影响文案，不影响刷新。',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -271,7 +349,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                       child: Text(
                         _weatherStatusText(),
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: AppType.footnote,
                           height: 1.5,
                           color: AppColors.textSecondary,
                         ),
@@ -296,33 +374,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                _card(
-                  title: '说明',
-                  children: <Widget>[
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Text(
-                        '桌面小组件拿不到壁纸做实时模糊，所以「玻璃」是用半透明 + 高光渐变近似出来的。\n'
-                        '部分桌面（MIUI、ColorOS 等）会给小组件加自己的白底或裁圆角，透明度看起来会打折扣。\\n'
-                        '上课/下课/零点会自动刷新一次，其余时间跟系统 30 分钟的刷新周期走。',
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: TextButton(
-                    onPressed: () =>
-                        _apply(WidgetAppearance.defaults),
-                    child: const Text('恢复默认（磨砂 85%）'),
-                  ),
-                ),
+
               ],
             ),
     );
@@ -339,6 +391,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       buffer.write('上次成功：${two(at.month)}-${two(at.day)} '
           '${two(at.hour)}:${two(at.minute)}');
     }
+    final source = _weatherSource;
+    if (source != null && source.isNotEmpty && syncedAt != null && syncedAt > 0) {
+      buffer.write(' · 来源：');
+    }
     final error = _weatherError;
     if (error != null && error.isNotEmpty) {
       buffer.write('\n最近一次失败：$error');
@@ -350,7 +406,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -361,7 +417,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
             child: Text(
               title,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: AppType.subhead,
                 fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),
@@ -391,14 +447,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       title: Text(
         label,
         style: TextStyle(
-          fontSize: 14,
+          fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
           color: selected ? AppColors.usstRed : AppColors.textPrimary,
         ),
       ),
       subtitle: Text(
         hint,
-        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -438,14 +494,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       title: Text(
         label,
         style: TextStyle(
-          fontSize: 14,
+          fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
           color: selected ? AppColors.usstRed : AppColors.textPrimary,
         ),
       ),
       subtitle: Text(
         hint,
-        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -465,14 +521,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       title: Text(
         sample.label,
         style: TextStyle(
-          fontSize: 14,
+          fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
           color: selected ? AppColors.usstRed : AppColors.textPrimary,
         ),
       ),
       subtitle: Text(
         sample.description,
-        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -490,7 +546,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -499,7 +555,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       ),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
           color: switch (appearance.style) {
             WidgetStyle.solid => Colors.white,
@@ -516,7 +572,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     return Container(
       height: 132,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
         // 假的「花壁纸」，用来看透明度
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
@@ -531,7 +587,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       padding: const EdgeInsets.all(12),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.5),
             width: 1,
@@ -567,12 +623,12 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.usstRed.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                   child: const Text(
                     '第 9 周',
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: AppType.caption2,
                       fontWeight: FontWeight.w600,
                       color: AppColors.usstRed,
                     ),
@@ -582,7 +638,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                 const Text(
                   '11月14日 周五',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.subhead,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF1A202C),
                   ),
@@ -593,7 +649,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
             const Text(
               '高等数学 (下)   08:00-09:25',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppType.footnote,
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF1A202C),
               ),
@@ -601,7 +657,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
             const SizedBox(height: 2),
             const Text(
               '卓越楼 405 · 张老师',
-              style: TextStyle(fontSize: 10, color: Color(0xFF4A5568)),
+              style: TextStyle(fontSize: AppType.caption2, color: Color(0xFF4A5568)),
             ),
           ],
         ),

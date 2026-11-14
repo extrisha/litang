@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_toast.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
@@ -85,8 +88,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
 
   Future<void> _compose() async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => TronForumPostPage(
+      appRoute<bool>((_) => TronForumPostPage(
           courseId: widget.courseId,
           activityId: widget.activityId,
           courseName: widget.courseName,
@@ -96,8 +98,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
     if (created == true) {
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('发言已发布')));
+        AppToast.show(context, '发言已发布');
       }
     }
   }
@@ -156,7 +157,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,19 +165,19 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           if (widget.title.isNotEmpty) ...<Widget>[
             Text(
               widget.title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: AppType.headline, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
           ],
           Text(
             widget.description.isEmpty ? '（这个问题没有补充说明）' : widget.description,
-            style: const TextStyle(fontSize: 13.5, height: 1.7),
+            style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
           ),
           const SizedBox(height: 10),
           Text(
             '共 ${_topics?.length ?? 0} 条发言 · 我 $_mineCount 条',
             style: const TextStyle(
-              fontSize: 10.5,
+              fontSize: AppType.caption2,
               color: AppColors.textSecondary,
             ),
           ),
@@ -204,7 +205,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
         const Spacer(),
         Text(
           '$count 条',
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
         ),
       ],
     );
@@ -222,7 +223,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: selected ? AppColors.redTint : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
             color: selected ? AppColors.usstRed : const Color(0xFFE6E6E9),
           ),
@@ -239,7 +240,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
             Text(
               label,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: AppType.caption1,
                 color: selected ? AppColors.usstRed : AppColors.textSecondary,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
@@ -256,7 +257,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: isMine
             ? Border.all(color: AppColors.redTint, width: 1.2)
             : null,
@@ -270,7 +271,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                 child: Text(
                   topic.title.isEmpty ? '（无标题）' : topic.title,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: AppType.body,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -281,7 +282,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           const SizedBox(height: 6),
           Text(
             topic.content,
-            style: const TextStyle(fontSize: 13, height: 1.65),
+            style: const TextStyle(fontSize: AppType.subhead, height: 1.65),
           ),
           const SizedBox(height: 10),
           Row(
@@ -299,7 +300,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                     if (topic.createdAt.isNotEmpty) topic.createdAt,
                   ].join(' · '),
                   style: const TextStyle(
-                    fontSize: 10.5,
+                    fontSize: AppType.caption2,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -314,7 +315,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                 Text(
                   '${topic.likeCount}',
                   style: const TextStyle(
-                    fontSize: 10.5,
+                    fontSize: AppType.caption2,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -337,7 +338,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                     const SizedBox(height: 6),
                     Text(
                       reply.content,
-                      style: const TextStyle(fontSize: 12.5, height: 1.6),
+                      style: const TextStyle(fontSize: AppType.footnote, height: 1.6),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -346,7 +347,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                         if (reply.createdAt.isNotEmpty) reply.createdAt,
                       ].join(' · '),
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppType.caption2,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -365,11 +366,11 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: AppColors.redTint,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.micro),
       ),
       child: const Text(
         '我的',
-        style: TextStyle(fontSize: 9.5, color: AppColors.usstRed),
+        style: TextStyle(fontSize: AppType.micro, color: AppColors.usstRed),
       ),
     );
   }

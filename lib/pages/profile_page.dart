@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_pressable.dart';
+import '../widgets/app_alert.dart';
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
-
-import 'package:package_info_plus/package_info_plus.dart';
+import '../app_tokens.dart';
 
 import '../data/attachment_cache.dart';
 import '../data/auth/cas_client.dart';
@@ -13,7 +15,6 @@ import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
 import '../data/auth/xuegong_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
-import '../data/internal/internal_settings.dart';
 import '../data/jwc/course_api.dart';
 import '../data/jwc/course_repository.dart';
 import '../data/jwc/academic_repository.dart';
@@ -26,11 +27,11 @@ import 'jwgl_web.dart';
 import 'rank_page.dart';
 import 'simple_web.dart';
 import 'login_page.dart';
-import 'update_page.dart';
-import '../services/update_service.dart';
-import 'internal_mode_page.dart';
-import 'widget_settings_page.dart';
+import 'settings_page.dart';
+import 'about_page.dart';
 import '../widgets/app_motion.dart';
+import '../widgets/app_routes.dart';
+import '../widgets/app_overlays.dart';
 
 /// 我的：个人信息 + 学业查询 + 网页入口（上理体育 / 学工 / 教务）。
 class ProfilePage extends StatefulWidget {
@@ -55,14 +56,6 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _openingXuegong = false;
   int _week = 1;
 
-  /// 「关于」里连按版本号开启内部模式用的计数。
-  int _versionTaps = 0;
-  Timer? _versionTapTimer;
-
-  /// 版本信息只取一次（`PackageInfo.fromPlatform()` 走 platform channel，
-  /// 放在 build 里会每次重建都重新查一遍）。
-  final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
-
   @override
   void initState() {
     super.initState();
@@ -77,7 +70,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   void dispose() {
-    _versionTapTimer?.cancel();
     _auth.removeListener(_onAuthChanged);
     CourseRepository.changes.removeListener(_onCoursesChanged);
     super.dispose();
@@ -226,13 +218,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  void _toast(String message) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   /// 用当前会话 cookie 免密打开教务系统网页版。
   Future<void> _openJwglWeb() async {
@@ -251,7 +237,7 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
     await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const JwglWebPage()));
+        .push(appRoute<void>((_) => const JwglWebPage()));
   }
 
   Future<void> _openRank() async {
@@ -260,8 +246,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _toast('请先登录教务系统');
       return;
     }
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const RankPage()));
+    await Navigator.of(context).push(appRoute<void>((_) => const RankPage()));
   }
 
   Future<void> _openAcademic() async {
@@ -271,7 +256,7 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
     await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const AcademicPage()));
+        .push(appRoute<void>((_) => const AcademicPage()));
   }
 
   Future<void> _openGrades() async {
@@ -280,8 +265,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _toast('请先登录教务系统');
       return;
     }
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const GradesPage()));
+    await Navigator.of(context).push(appRoute<void>((_) => const GradesPage()));
   }
 
   Future<void> _handleAuth() async {
@@ -305,9 +289,8 @@ class _ProfilePageState extends State<ProfilePage> {
       }
       return;
     }
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => LoginPage(auth: auth)),
-    );
+    final ok = await Navigator.of(context)
+        .push<bool>(appRoute<bool>((_) => LoginPage(auth: auth)));
     if (!mounted) {
       return;
     }
@@ -331,10 +314,15 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: AppColors.bg,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.pageH,
+            AppSpace.lg,
+            AppSpace.pageH,
+            AppSpace.xxl,
+          ),
           children: <Widget>[
             _userCard(),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpace.lg),
             _sectionTitle('学业'),
             _grid(<Widget>[
               _entry(Icons.assessment_outlined, '成绩总览', onTap: _openGrades),
@@ -353,179 +341,56 @@ class _ProfilePageState extends State<ProfilePage> {
               _entry(Icons.language_outlined, '教务网页版', onTap: _openJwglWeb),
             ]),
             const SizedBox(height: 16),
-            _sectionTitle('外观'),
-            _grid(<Widget>[
-              _entry(
-                Icons.widgets_outlined,
-                '桌面小组件',
-                onTap: _openWidgetSettings,
+            _sectionTitle('其他'),
+            _group(<Widget>[
+              _rowTile(
+                icon: Icons.settings_outlined,
+                title: '设置',
+                onTap: () =>
+                    Navigator.of(context)
+                        .push(appRoute<void>((_) => const SettingsPage())),
+              ),
+              _rowTile(
+                icon: Icons.info_outline,
+                title: '关于',
+                onTap: () =>
+                    Navigator.of(context)
+                        .push(appRoute<void>((_) => const AboutPage())),
               ),
             ]),
-            const SizedBox(height: 16),
-            _sectionTitle('存储'),
-            _cacheTile(),
-            ValueListenableBuilder<InternalSettings>(
-              valueListenable: InternalMode.instance.settings,
-              builder: (context, settings, _) {
-                if (!settings.enabled) return const SizedBox.shrink();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const SizedBox(height: 16),
-                    _sectionTitle('内部'),
-                    _grid(<Widget>[
-                      _entry(
-                        Icons.monitor_heart_outlined,
-                        '签到监控',
-                        onTap: _openInternalMode,
-                      ),
-                    ]),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            _sectionTitle('关于'),
-            _updateTile(),
+            // 退出放在整页最底部：不占用户卡右侧空间，班级信息才能完整显示；
+            // 也符合 iOS「危险操作放列表末尾」的惯例
+            if (_auth.isLoggedIn) ...<Widget>[
+              const SizedBox(height: AppSpace.xxl),
+              _logoutButton(),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _cacheTile() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ValueListenableBuilder<int>(
-        valueListenable: AttachmentCache.sizeNotifier,
-        builder: (context, bytes, _) {
-          final label = bytes <= 0
-              ? '暂无文件'
-              : bytes < 1024 * 1024
-              ? '${(bytes / 1024).toStringAsFixed(0)} KB'
-              : '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
-          return ListTile(
-            leading: const Icon(
-              Icons.cleaning_services_outlined,
-              size: 20,
-              color: AppColors.usstRed,
-            ),
-            title: const Text('清理下载文件', style: TextStyle(fontSize: 14)),
-            subtitle: Text(
-              '下载文件夹：$label',
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            trailing: TextButton(
-              onPressed: () => _clearCache(),
-              child: const Text('清理', style: TextStyle(fontSize: 12)),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _clearCache() async {
-    await AttachmentCache.clear();
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('下载文件已清理')));
-    }
-  }
-
-  Widget _updateTile() {
-    return GestureDetector(
-      // 长按「检查更新」5 次开启内部模式（不弹任何引导，避免误触）
-      onLongPress: _onVersionLongPress,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+  Widget _logoutButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: TextButton(
+        onPressed: _confirmLogout,
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.danger,
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
         ),
-        child: FutureBuilder<PackageInfo>(
-          // 必须缓存这个 Future：在 build 里直接 `PackageInfo.fromPlatform()`
-          // 会每次重建都重新走一次 platform channel。
-          future: _packageInfo,
-          builder: (context, snap) {
-            final version = snap.data == null
-                ? ''
-                : '当前版本 ${snap.data!.version}';
-            return ListTile(
-              leading: const Icon(
-                Icons.system_update_alt,
-                size: 20,
-                color: AppColors.usstRed,
-              ),
-              title: const Text('检查更新', style: TextStyle(fontSize: 14)),
-              subtitle: Text(
-                version,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              trailing: TextButton(
-                onPressed: _checkUpdate,
-                child: const Text('检查', style: TextStyle(fontSize: 12)),
-              ),
-            );
-          },
+        child: const Text(
+          '退出登录',
+          style: TextStyle(
+            fontSize: AppType.subhead,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
-  }
-
-  void _openInternalMode() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const InternalModePage()));
-  }
-
-  void _openWidgetSettings() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const WidgetSettingsPage()));
-  }
-
-  void _onVersionLongPress() {
-    _versionTapTimer?.cancel();
-    // 3 秒内不再长按就重新计数
-    _versionTapTimer = Timer(const Duration(seconds: 3), () {
-      _versionTaps = 0;
-    });
-    _versionTaps++;
-    if (_versionTaps >= 5) {
-      _versionTaps = 0;
-      _versionTapTimer?.cancel();
-      unawaited(_enableInternalMode());
-    }
-  }
-
-  Future<void> _enableInternalMode() async {
-    await InternalMode.instance.setEnabled(true);
-    if (!mounted) return;
-    setState(() {});
-  }
-
-  Future<void> _checkUpdate() async {
-    // 用 checkWithStatus：check() 把「检查失败」和「已是最新」都返回 null，
-    // 直接用它会把断网显示成「当前已是最新版本」。
-    final result = await UpdateService.checkWithStatus();
-    if (!mounted) return;
-    final info = result.info;
-    if (info == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.failed ? '检查更新失败，请检查网络后重试' : '当前已是最新版本')),
-      );
-      return;
-    }
-    await showUpdateDialog(context, info, mandatory: info.mandatory);
   }
 
   Widget _userCard() {
@@ -542,26 +407,35 @@ class _ProfilePageState extends State<ProfilePage> {
             : '同学';
         final avatar = profile?.avatar ?? '🎓';
         return Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.md,
+            AppSpace.sm,
+            AppSpace.md,
+          ),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
           child: Row(
             children: <Widget>[
-              GestureDetector(
-                onTap: _editProfile,
+              AppPressable(
+                onTap: _onUserCardTap,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: CircleAvatar(
                   radius: 27,
                   backgroundColor: AppColors.redTint,
-                  child: Text(avatar, style: const TextStyle(fontSize: 26)),
+                  child: Text(
+                    avatar,
+                    style: const TextStyle(fontSize: AppType.title1),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpace.md),
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _editProfile,
+                child: AppPressable(
+                  onTap: _onUserCardTap,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
@@ -569,56 +443,34 @@ class _ProfilePageState extends State<ProfilePage> {
                         nickname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppText.navTitle,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpace.xs),
                       if (!loggedIn)
                         const Text(
-                          '未登录 · 点击登录教务系统',
+                          '未登录',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
+                          style: AppText.caption,
                         )
                       else ...<Widget>[
                         Text(
                           '学号 ${auth.studentId ?? ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
+                          style: AppText.caption,
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpace.xxs),
+                        // 班级信息原来被右侧的「退出」按钮挤成一行省略号，
+                        // 退出挪到页面底部后，这里可以完整换行显示
                         Text(
                           _collegeLine(),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
+                          style: AppText.caption,
                         ),
                       ],
                     ],
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: _handleAuth,
-                child: Text(
-                  loggedIn ? '退出' : '登录',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: loggedIn
-                        ? AppColors.textSecondary
-                        : AppColors.usstRed,
                   ),
                 ),
               ),
@@ -627,6 +479,35 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       },
     );
+  }
+
+  /// 用户卡的点击行为：登录后是「编辑资料」，没登录就是「去登录」。
+  ///
+  /// 右侧那个「退出/登录」按钮已经挪到页面底部（原来它把班级信息挤成一行
+  /// 省略号），所以未登录时的登录入口就落在这张卡上。
+  void _onUserCardTap() {
+    if (_auth.isLoggedIn) {
+      _editProfile();
+    } else {
+      _handleAuth();
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (_) => const AppAlertDialog<bool>(
+        title: '退出登录？',
+        message: '退出后会清掉本机的课表、成绩、学业与排名缓存，下次需要重新登录教务。',
+        actions: <AppAlertAction<bool>>[
+          AppAlertAction<bool>(label: '取消', result: false),
+          AppAlertAction<bool>(label: '退出', result: true, destructive: true),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await _handleAuth();
+    }
   }
 
   String _collegeLine() {
@@ -652,12 +533,13 @@ class _ProfilePageState extends State<ProfilePage> {
           : (_snapshot?.studentName ?? ''),
     );
     var avatar = current?.avatar ?? '🎓';
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('编辑个人信息'),
-          content: SingleChildScrollView(
+      builder: (_) => StatefulBuilder(
+        builder: (_, setDialogState) => AppAlertDialog<bool>(
+          title: '编辑个人信息',
+          width: 300,
+          body: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -671,7 +553,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('头像', style: TextStyle(fontSize: 13)),
+                const Text('头像', style: TextStyle(fontSize: AppType.subhead)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -688,7 +570,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             color: item == avatar
                                 ? AppColors.redTint
                                 : const Color(0xFFF4F4F6),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(
                               color: item == avatar
                                   ? AppColors.usstRed
@@ -697,7 +579,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                           child: Text(
                             item,
-                            style: const TextStyle(fontSize: 20),
+                            style: const TextStyle(fontSize: AppType.title2),
                           ),
                         ),
                       ),
@@ -706,15 +588,9 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             ),
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('保存'),
-            ),
+          actions: const <AppAlertAction<bool>>[
+            AppAlertAction<bool>(label: '取消', result: false),
+            AppAlertAction<bool>(label: '保存', result: true),
           ],
         ),
       ),
@@ -743,8 +619,8 @@ class _ProfilePageState extends State<ProfilePage> {
   /// 那份依然在。退出登录时由 `WebCookieBridge.clear()` 连同 localStorage 一起清。
   void _openSport() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const SimpleWebPage(
+      appRoute<void>(
+        (_) => const SimpleWebPage(
           title: '上理体育',
           url: 'https://usst.ydmap.cn/_/usst.html',
         ),
@@ -781,20 +657,14 @@ class _ProfilePageState extends State<ProfilePage> {
         return;
       }
       if (!ok) {
-        final go = await showDialog<bool>(
+        final go = await showAppDialog<bool>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('学工自动登录失败'),
-            content: const Text('是否打开网页，在页面里手动登录一次？'),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('打开网页'),
-              ),
+          builder: (_) => const AppAlertDialog<bool>(
+            title: '学工自动登录失败',
+            message: '是否打开网页，在页面里手动登录一次？',
+            actions: <AppAlertAction<bool>>[
+              AppAlertAction<bool>(label: '取消', result: false),
+              AppAlertAction<bool>(label: '打开网页', result: true),
             ],
           ),
         );
@@ -803,8 +673,8 @@ class _ProfilePageState extends State<ProfilePage> {
         }
       }
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => SimpleWebPage(
+        appRoute<void>(
+          (_) => SimpleWebPage(
             title: '学工一体化',
             // 校外兜底走 WebVPN 时，cookie 属于 webvpn 域名；
             // 必须打开对应地址，否则注入了 cookie 也会被当成未登录。
@@ -819,39 +689,95 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _sectionTitle(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 10, left: 4),
-    child: Text(
-      t,
-      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-    ),
+    padding: const EdgeInsets.only(bottom: AppSpace.md, left: AppSpace.xs),
+    child: Text(t, style: AppText.cardTitleStrong),
   );
 
+  /// 入口卡片按等分列排：原来用 `Wrap` + 固定 `width: 104`，屏幕越宽右侧
+  /// 留白越明显，且第三张卡片换行时机随屏宽漂移。
   Widget _grid(List<Widget> children) {
-    return Wrap(spacing: 12, runSpacing: 12, children: children);
+    return Row(
+      children: <Widget>[
+        for (var i = 0; i < children.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: AppSpace.md),
+          Expanded(child: children[i]),
+        ],
+      ],
+    );
+  }
+
+  /// iOS 风格分组卡片：白底圆角，行间内缩细线。
+  Widget _group(List<Widget> children) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) {
+        rows.add(
+          const Divider(
+            height: 0.6,
+            thickness: 0.6,
+            indent: 52,
+            color: AppColors.pressOverlay,
+          ),
+        );
+      }
+      rows.add(children[i]);
+    }
+    // 用 Material 而不是 Container：ListTile 的水波纹画在最近的 Material 上，
+    // 外面套一层带背景色的 DecoratedBox 会把它盖住（框架会直接 assert）。
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: rows),
+    );
+  }
+
+  Widget _rowTile({
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    VoidCallback? onTap,
+  }) {
+    return ListTile(
+      leading: Icon(icon, size: 20, color: AppColors.usstRed),
+      title: Text(title, style: AppText.body),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle, style: AppText.caption),
+      trailing: const Icon(
+        Icons.chevron_right,
+        size: 18,
+        color: AppColors.textMuted,
+      ),
+      onTap: onTap,
+    );
   }
 
   Widget _entry(IconData icon, String label, {VoidCallback? onTap}) {
     return PressableScale(
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
           child: Container(
-            width: 104,
+            // 宽度由外层 Expanded 给，别再写死 104
             constraints: const BoxConstraints(minHeight: 88),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xs,
+              vertical: AppSpace.md,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 Icon(icon, color: AppColors.usstRed, size: 26),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.sm),
                 Text(
                   label,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: AppType.subhead),
                 ),
               ],
             ),

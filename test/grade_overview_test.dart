@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,35 +125,106 @@ void main() {
     });
   });
 
-  group('AppColors.gradeColor', () {
-    test('按绩点区间给颜色（0.5 细分档，莫兰迪低焦虑配色）', () {
-      expect(AppColors.gradeColor(4.3), const Color(0xFFC6903D)); // >=4.0 麦芽金
-      expect(
-        AppColors.gradeColor(3.7),
-        const Color(0xFFD48235),
-      ); // 3.5~3.99 暖金橙
-      expect(
-        AppColors.gradeColor(3.2),
-        const Color(0xFF389E0D),
-      ); // 3.0~3.49 青竹翠绿
-      expect(
-        AppColors.gradeColor(2.6),
-        const Color(0xFF0D828A),
-      ); // 2.5~2.99 湖水青碧
-      expect(
-        AppColors.gradeColor(2.1),
-        const Color(0xFF2B6CB0),
-      ); // 2.0~2.49 静谧雾蓝
-      expect(
-        AppColors.gradeColor(1.6),
-        const Color(0xFF7551A6),
-      ); // 1.5~1.99 幽兰灰紫
-      expect(
-        AppColors.gradeColor(1.2),
-        const Color(0xFFCF1322),
-      ); // 1.0~1.49 珊瑚赤红
-      expect(AppColors.gradeColor(0.8), const Color(0xFF8C1D24)); // <1.0 赭褐暗红
-      expect(AppColors.gradeColor(null), const Color(0xFF8A8A8E));
+  group('绩点档位', () {
+    test('八档边界按学校口径（4.5 → 1.0，每 0.5 一档，0 不及格）', () {
+      expect(GradeTier.of(4.5), GradeTier.g45);
+      expect(GradeTier.of(4.49), GradeTier.g40);
+      expect(GradeTier.of(4.0), GradeTier.g40);
+      expect(GradeTier.of(3.99), GradeTier.g35);
+      expect(GradeTier.of(3.5), GradeTier.g35);
+      expect(GradeTier.of(3.49), GradeTier.g30);
+      expect(GradeTier.of(3.0), GradeTier.g30);
+      expect(GradeTier.of(2.99), GradeTier.g25);
+      expect(GradeTier.of(2.5), GradeTier.g25);
+      expect(GradeTier.of(2.49), GradeTier.g20);
+      expect(GradeTier.of(2.0), GradeTier.g20);
+      expect(GradeTier.of(1.99), GradeTier.g15);
+      expect(GradeTier.of(1.5), GradeTier.g15);
+      expect(GradeTier.of(1.49), GradeTier.g10);
+      expect(GradeTier.of(1.0), GradeTier.g10);
+      expect(GradeTier.of(0.99), GradeTier.g00);
+      expect(GradeTier.of(0), GradeTier.g00);
+      expect(GradeTier.of(null), GradeTier.unknown);
+    });
+
+    test('浮点误差不会掉档（4.4999999 仍是 4.5 档）', () {
+      expect(GradeTier.of(4.49999999), GradeTier.g45);
+      expect(GradeTier.of(2.99999999), GradeTier.g30);
+    });
+
+    test('每一档都能当文字色用：白底对比度 ≥ 4.4', () {
+      for (final tier in GradeTier.values) {
+        final ratio = _contrastOnWhite(tier.color);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.4),
+          reason: '${tier.name} (${tier.label}) 对比度只有 ${ratio.toStringAsFixed(2)}',
+        );
+      }
+    });
+
+    test('相邻档可辨：色相/明度/饱和度至少有一项拉开', () {
+      const ordered = <GradeTier>[
+        GradeTier.g45,
+        GradeTier.g40,
+        GradeTier.g35,
+        GradeTier.g30,
+        GradeTier.g25,
+        GradeTier.g20,
+        GradeTier.g15,
+        GradeTier.g10,
+        GradeTier.g00,
+      ];
+      for (var i = 1; i < ordered.length; i++) {
+        final a = HSVColor.fromColor(ordered[i - 1].color);
+        final b = HSVColor.fromColor(ordered[i].color);
+        final hueGap = (a.hue - b.hue).abs();
+        final hueDiff = hueGap > 180 ? 360 - hueGap : hueGap;
+        final valueDiff = (a.value - b.value).abs();
+        final satDiff = (a.saturation - b.saturation).abs();
+        expect(
+          hueDiff >= 25 || valueDiff >= 0.08 || satDiff >= 0.2,
+          isTrue,
+          reason:
+              '${ordered[i - 1].name} → ${ordered[i].name} 太接近'
+              '（色相 ${hueDiff.toStringAsFixed(0)}°，明度 ${valueDiff.toStringAsFixed(2)}，'
+              '饱和 ${satDiff.toStringAsFixed(2)}）',
+        );
+      }
+    });
+
+    test('高低分都收敛：低分不报警，只有 0 分才用灰红', () {
+      // 1.0 档是中性石板灰（R≈G≈B），不吓人
+      final pass = GradeTier.g10.color;
+      expect((pass.r - pass.b).abs(), lessThan(0.12));
+      // 只有 0 分带红，而且是不饱和的灰红
+      final fail = GradeTier.g00.color;
+      expect(fail.r, greaterThan(fail.g));
+      expect(fail.r - fail.g, lessThan(0.3));
+    });
+
+    test('旧入口 AppColors.gradeColor 委托到新档位', () {
+      expect(AppColors.gradeColor(4.5), GradeTier.g45.color);
+      expect(AppColors.gradeColor(3.7), GradeTier.g35.color);
+      expect(AppColors.gradeColor(2.1), GradeTier.g20.color);
+      expect(AppColors.gradeColor(0.5), GradeTier.g00.color);
+      expect(AppColors.gradeColor(null), GradeTier.unknown.color);
+    });
+
+    test('浅底与描边由主色派生', () {
+      for (final tier in GradeTier.values) {
+        expect(tier.background.a, closeTo(0.09, 0.001));
+        expect(tier.border.a, closeTo(0.24, 0.001));
+        expect(tier.background.r, tier.color.r);
+      }
     });
   });
 }
+
+double _linear(double v) =>
+    v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+
+double _luminance(Color c) =>
+    0.2126 * _linear(c.r) + 0.7152 * _linear(c.g) + 0.0722 * _linear(c.b);
+
+double _contrastOnWhite(Color c) => 1.05 / (_luminance(c) + 0.05);

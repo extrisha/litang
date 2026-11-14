@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 
 /// 内部模式页里的白色分组卡片（标题 + 若干行控件）。
 ///
@@ -18,7 +19,7 @@ class SectionCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -28,7 +29,7 @@ class SectionCard extends StatelessWidget {
             child: Text(
               title,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: AppType.subhead,
                 fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),

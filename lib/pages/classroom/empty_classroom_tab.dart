@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
+import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/classroom_data.dart';
 import '../../data/request_guard.dart';
+import '../../widgets/app_motion.dart';
+import '../../widgets/app_refresh.dart';
 import 'widgets/classroom_card.dart';
 import 'widgets/classroom_filter_sheet.dart';
 
@@ -200,8 +203,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     final total = _allRooms.length;
     final freeCount = _allRooms.where((r) => r.isFree).length;
 
-    return RefreshIndicator(
-      color: AppColors.usstRed,
+    return AppRefreshView(
       onRefresh: () => _loadClassrooms(forceRefresh: true),
       child: CustomScrollView(
         slivers: <Widget>[
@@ -241,7 +243,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.textSecondary,
-                          fontSize: 14,
+                          fontSize: AppType.body,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -275,7 +277,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                       '没有找到匹配的教室',
                       style: TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: 14,
+                        fontSize: AppType.body,
                       ),
                     ),
                   ],
@@ -311,10 +313,10 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 child: Container(
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF7F8FA),
-                    borderRadius: BorderRadius.circular(10),
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
-                      color: const Color(0xFFE5E7EB),
+                      color: AppColors.border,
                       width: 0.8,
                     ),
                   ),
@@ -331,14 +333,14 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                         child: TextField(
                           controller: _searchController,
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: AppType.subhead,
                             color: AppColors.textPrimary,
                           ),
                           decoration: const InputDecoration(
                             hintText: '搜索教室名或占用课程',
                             hintStyle: TextStyle(
-                              color: Color(0xFF9CA3AF),
-                              fontSize: 12,
+                              color: AppColors.textMuted,
+                              fontSize: AppType.footnote,
                             ),
                             border: InputBorder.none,
                             isDense: true,
@@ -352,7 +354,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                           child: const Icon(
                             Icons.cancel,
                             size: 16,
-                            color: Color(0xFF9CA3AF),
+                            color: AppColors.textMuted,
                           ),
                         ),
                     ],
@@ -361,21 +363,22 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
               ),
               const SizedBox(width: 10),
               InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 onTap: () => setState(() => _onlyFree = !_onlyFree),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
+                  duration: AppMotion.of(context, AppMotion.base),
+                  curve: AppMotion.standard,
                   height: 40,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: _onlyFree
                         ? const Color(0xFFECFDF5)
-                        : const Color(0xFFF7F8FA),
-                    borderRadius: BorderRadius.circular(10),
+                        : AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
                       color: _onlyFree
                           ? const Color(0xFFA7F3D0)
-                          : const Color(0xFFE5E7EB),
+                          : AppColors.border,
                       width: 0.8,
                     ),
                   ),
@@ -395,7 +398,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                       Text(
                         '隐藏占用',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppType.footnote,
                           fontWeight: _onlyFree
                               ? FontWeight.bold
                               : FontWeight.normal,
@@ -477,20 +480,20 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: onTap,
           child: Container(
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: isFiltered
-                  ? const Color(0xFFFEF2F2)
-                  : const Color(0xFFF7F8FA),
-              borderRadius: BorderRadius.circular(10),
+                  ? AppColors.redTintBg
+                  : AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                 color: isFiltered
-                    ? const Color(0xFFFECACA)
-                    : const Color(0xFFE5E7EB),
+                    ? AppColors.dangerBorder
+                    : AppColors.border,
                 width: isFiltered ? 1 : 0.8,
               ),
             ),
@@ -511,7 +514,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       fontWeight: isFiltered
                           ? FontWeight.bold
                           : FontWeight.w500,
@@ -545,7 +548,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
           RichText(
             text: TextSpan(
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: AppType.footnote,
                 color: AppColors.textSecondary,
               ),
               children: <TextSpan>[

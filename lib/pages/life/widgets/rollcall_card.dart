@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/lms/rollcall_api.dart';
+import '../../../widgets/app_spinner.dart';
 
 /// 进行中的签到卡片（支持一网畅学 / 学习通签到展示与触发）
+///
+/// 没有自己的刷新按钮：刷新交给页面级下拉（签到本来就在整页刷新里），
+/// 只有失败态保留「重试」——那是最短的重试路径，不该被藏起来。
 class RollcallCard extends StatelessWidget {
   const RollcallCard({
     super.key,
@@ -12,7 +17,6 @@ class RollcallCard extends StatelessWidget {
     required this.cxActivities,
     required this.error,
     required this.refreshing,
-    required this.onRefresh,
     required this.onRetry,
     required this.onSignRollcall,
     required this.onSignChaoxing,
@@ -22,7 +26,6 @@ class RollcallCard extends StatelessWidget {
   final List<ChaoxingActivity> cxActivities;
   final String? error;
   final bool refreshing;
-  final VoidCallback onRefresh;
   final VoidCallback onRetry;
   final void Function(Rollcall rollcall) onSignRollcall;
   final void Function(ChaoxingActivity activity) onSignChaoxing;
@@ -56,10 +59,10 @@ class RollcallCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpace.lg),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,41 +74,20 @@ class RollcallCard extends StatelessWidget {
                 size: 18,
                 color: AppColors.usstRed,
               ),
-              const SizedBox(width: 8),
-              const Text(
-                '进行中的签到',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
+              const SizedBox(width: AppSpace.sm),
+              const Text('进行中的签到', style: AppText.cardTitleStrong),
               const Spacer(),
               if (rollcalls.isNotEmpty || cxActivities.isNotEmpty) ...<Widget>[
                 Text(
                   '${rollcalls.length + cxActivities.length} 个',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: AppSpace.xs),
               ],
-              if (refreshing)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                InkWell(
-                  onTap: onRefresh,
-                  borderRadius: BorderRadius.circular(12),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.refresh,
-                      size: 18,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
+              if (refreshing) const AppSpinner(),
             ],
           ),
           const SizedBox(height: 10),
@@ -116,7 +98,7 @@ class RollcallCard extends StatelessWidget {
                   child: Text(
                     error!,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -131,15 +113,7 @@ class RollcallCard extends StatelessWidget {
                 Text(
                   '暂无进行中的签到',
                   style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  '老师发起签到后，点右上角刷新按钮即可看到',
-                  style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.subhead,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -160,26 +134,35 @@ class RollcallCard extends StatelessWidget {
 
   Widget _buildRollcallTile(Rollcall rollcall) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.md,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF5FF),
-        borderRadius: BorderRadius.circular(10),
+        color: AppColors.infoBg,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppRadius.xs,
+              vertical: AppSpace.xxs,
+            ),
             decoration: BoxDecoration(
               color: const Color(0xFFE3EAFE),
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(AppRadius.micro),
             ),
             child: const Text(
               '一网畅学',
-              style: TextStyle(fontSize: 10, color: Color(0xFF3B5BDB)),
+              style: TextStyle(
+                fontSize: AppType.caption2,
+                color: AppColors.info,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,17 +171,14 @@ class RollcallCard extends StatelessWidget {
                   rollcall.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppText.itemTitle,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: AppSpace.xs),
                 Text(
                   '${rollcall.typeLabel}'
                   '${rollcall.timeText.isEmpty ? '' : ' · ${rollcall.timeText}'}',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -209,12 +189,12 @@ class RollcallCard extends StatelessWidget {
             onPressed: _signAction(rollcall),
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.usstRed,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
               minimumSize: const Size(0, 32),
             ),
             child: Text(
               _signLabel(rollcall),
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(fontSize: AppType.footnote),
             ),
           ),
         ],
@@ -224,26 +204,35 @@ class RollcallCard extends StatelessWidget {
 
   Widget _buildCxActivityTile(ChaoxingActivity activity) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.md,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFFFDF2F2),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppRadius.xs,
+              vertical: AppSpace.xxs,
+            ),
             decoration: BoxDecoration(
               color: AppColors.redTint,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(AppRadius.micro),
             ),
             child: const Text(
               '学习通',
-              style: TextStyle(fontSize: 10, color: AppColors.usstRed),
+              style: TextStyle(
+                fontSize: AppType.caption2,
+                color: AppColors.usstRed,
+              ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,18 +241,15 @@ class RollcallCard extends StatelessWidget {
                   activity.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppText.itemTitle,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: AppSpace.xs),
                 Text(
                   '${activity.typeLabel} · ${activity.name}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -276,16 +262,19 @@ class RollcallCard extends StatelessWidget {
               backgroundColor: AppColors.usstRed,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 28),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppRadius.xs),
               ),
             ),
             child: const Text(
               '去签到',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: AppType.footnote,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

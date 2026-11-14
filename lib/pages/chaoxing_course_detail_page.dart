@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
@@ -207,7 +209,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
           margin: const EdgeInsets.only(bottom: 8),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           child: ExpansionTile(
             initiallyExpanded: i == 0,
@@ -218,13 +220,13 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
               height: 28,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F2F4),
-                borderRadius: BorderRadius.circular(7),
+                color: AppColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: Text(
                 '${i + 1}',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: AppType.caption1,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,
                 ),
@@ -232,12 +234,12 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
             ),
             title: Text(
               unit.title,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
               '${unit.chapters.length} 个章节',
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: AppType.caption2,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -255,8 +257,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         : const Color(0xFFF0A23B),
                   ),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ChaoxingContentPage(
+                    appRoute<void>((_) => ChaoxingContentPage(
                         course: widget.course,
                         chapterId: chapter.id,
                         title: chapter.title,
@@ -269,7 +270,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         Text(
                           chapter.number,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: AppType.caption1,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -278,7 +279,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                       Expanded(
                         child: Text(
                           chapter.title,
-                          style: const TextStyle(fontSize: 13),
+                          style: const TextStyle(fontSize: AppType.subhead),
                         ),
                       ),
                     ],
@@ -306,17 +307,16 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       itemBuilder: (context, i) {
         final work = _homeworks[i];
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ChaoxingHomeworkPage(work: work),
+            appRoute<void>((_) => ChaoxingHomeworkPage(work: work),
             ),
           ),
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,7 +324,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                 Text(
                   work.title,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: AppType.body,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -336,17 +336,17 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                           ? work.statusText
                           : '${work.statusText} · ${work.score} 分',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: AppType.caption2,
                         color: work.score.isEmpty
                             ? AppColors.usstRed
-                            : const Color(0xFF2E8B57),
+                            : AppColors.success,
                       ),
                     ),
                     const Spacer(),
                     Text(
                       work.deadline,
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppType.caption2,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -375,10 +375,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       itemBuilder: (context, i) {
         final exam = _exams[i];
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
+            appRoute<void>((_) =>
                   ChaoxingExamDetailPage(exam: exam, course: widget.course),
             ),
           ),
@@ -386,7 +385,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             child: Row(
               children: <Widget>[
@@ -395,7 +394,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                   height: 36,
                   decoration: BoxDecoration(
                     color: AppColors.redTint,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   child: const Icon(
                     Icons.assignment_outlined,
@@ -411,7 +410,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                       Text(
                         exam.title,
                         style: const TextStyle(
-                          fontSize: 13.5,
+                          fontSize: AppType.subhead,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -420,7 +419,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         Text(
                           exam.remaining,
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: AppType.caption2,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -434,7 +433,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                     Text(
                       exam.status,
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppType.caption2,
                         color: AppColors.usstRed,
                       ),
                     ),
@@ -443,7 +442,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                       Text(
                         '${exam.score} 分',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: AppType.caption2,
                           color: AppColors.textSecondary,
                         ),
                       ),

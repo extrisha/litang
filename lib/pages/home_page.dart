@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'dart:async';
 
+import '../widgets/app_pressable.dart';
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
+import '../widgets/app_motion.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_routes.dart';
+import '../widgets/filter_panel.dart';
 import '../data/models.dart';
 import '../data/notice_prefs.dart';
 import '../data/notice_rank.dart';
 import '../data/notice_source.dart';
-import 'search_page.dart';
 import 'simple_web.dart';
 
 /// 首页：AI 搜索框（搜索中心）+ 通知聚合流。数据来自可注入的 [NoticeSource]。
@@ -32,7 +38,13 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    // 页面销毁时如果面板还开着，overlay 会泄漏。
+    // 面板自己关闭时已经 remove 过，这里必须先看 mounted，否则二次 remove 会断言
+    final panel = _panelEntry;
+    if (panel != null && panel.mounted) panel.remove();
+    _panelEntry = null;
     _generation++;
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -46,6 +58,10 @@ class _HomePageState extends State<HomePage> {
   String? _detectedCollege;
 
   String _kind = '全部';
+
+  /// 页面内的实时搜索词（不再跳转到单独的搜索页）
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
@@ -81,8 +97,7 @@ class _HomePageState extends State<HomePage> {
       });
       // 已经有数据时不要整页换成错误页：保留列表，只用一条提示说明这次刷新没成
       if (_feed != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('刷新失败，当前显示的是上次加载的数据')));
+        AppToast.show(context, '刷新失败，当前显示的是上次加载的数据');
       }
     }
   }
@@ -112,12 +127,23 @@ class _HomePageState extends State<HomePage> {
   void _recompute() {
     final feed = _feed;
     if (feed == null) return;
-    _ranked = NoticeRanker.rank(
+    final ranked = NoticeRanker.rank(
       feed.notices,
       college: _detectedCollege,
       filterCollege: _selectedCollege,
       kind: _kind,
     );
+    // 关键词和「学院 / 类型」筛选叠加生效
+    _ranked = _query.isEmpty
+        ? ranked
+        : ranked
+              .where(
+                (n) =>
+                    n.title.toLowerCase().contains(_query.toLowerCase()) ||
+                    n.dept.toLowerCase().contains(_query.toLowerCase()) ||
+                    n.kind.toLowerCase().contains(_query.toLowerCase()),
+              )
+              .toList(growable: false);
   }
 
   @override
@@ -162,11 +188,11 @@ class _HomePageState extends State<HomePage> {
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 32),
                 child: Text(
-                  '请检查网络后重试；已经加载过的离线数据也可以下拉重新加载',
+                  '请检查网络后重试',
                   maxLines: 3,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -176,37 +202,44 @@ class _HomePageState extends State<HomePage> {
       );
     }
     if (_ranked.isEmpty) {
+      final hasFilter = _kind != '全部' || _selectedCollege != null;
+      final message = _query.isNotEmpty
+          ? '没有找到「$_query」相关的通知'
+          : (_selectedCollege != null
+                ? '$_selectedCollege 暂时没有「$_kind」'
+                : '暂时没有「$_kind」的通知');
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _selectedCollege != null
-                  ? '$_selectedCollege 暂时没有「$_kind」'
-                  : '暂时没有「$_kind」的通知',
+              message,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _kind = '全部';
-                  _selectedCollege = null;
-                  _recompute();
-                });
-              },
-              icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
-              label: const Text('清除筛选'),
-            ),
+            if (hasFilter || _query.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _kind = '全部';
+                    _selectedCollege = null;
+                    _query = '';
+                    _searchController.clear();
+                    _recompute();
+                  });
+                },
+                icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                label: const Text('清除搜索与筛选'),
+              ),
+            ],
           ],
         ),
       );
     }
-    return RefreshIndicator(
-      color: AppColors.usstRed,
+    return AppRefreshView(
       onRefresh: () => _load(force: true),
       child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: kAppListPhysics,
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
         itemCount: _ranked.length,
         itemBuilder: (context, i) => _noticeRow(_ranked[i]),
@@ -217,44 +250,66 @@ class _HomePageState extends State<HomePage> {
   // ---------------------------------------------------------------- 顶部
 
   Widget _searchBar(BuildContext context) {
+    // 就地搜索：输入即过滤，不再跳转搜索页
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: GestureDetector(
-        onTap: () => _openSearchCenter(context),
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x14000000),
-                blurRadius: 8,
-                offset: Offset(0, 2),
-              ),
-            ],
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.search, color: AppColors.usstRed, size: 20),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '搜通知、公告，比如“寒假安排”',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 14,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.md,
+        AppSpace.md,
+        AppSpace.sm,
+      ),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        decoration: BoxDecoration(
+          color: AppColors.fill.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(Icons.search, size: 17, color: AppColors.iconMuted),
+            const SizedBox(width: AppRadius.xs),
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                style: const TextStyle(fontSize: AppType.callout),
+                cursorColor: AppColors.usstRed,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: AppSpace.sm),
+                  hintStyle: TextStyle(
+                    fontSize: AppType.body,
+                    color: AppColors.iconMuted,
                   ),
                 ),
+                onChanged: (value) {
+                  setState(() {
+                    _query = value.trim();
+                    _recompute();
+                  });
+                },
               ),
-              Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-                size: 20,
+            ),
+            if (_query.isNotEmpty)
+              GestureDetector(
+                onTap: () {
+                  _searchController.clear();
+                  setState(() {
+                    _query = '';
+                    _recompute();
+                  });
+                },
+                child: const Icon(
+                  Icons.cancel,
+                  size: 16,
+                  color: AppColors.iconMuted,
+                ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -266,231 +321,216 @@ class _HomePageState extends State<HomePage> {
     final when = at == null ? '' : '（数据 ${at.month}-${at.day}）';
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpace.pageH,
+        0,
+        AppSpace.pageH,
+        AppSpace.sm,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.sm,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E5),
-        borderRadius: BorderRadius.circular(10),
+        // 离线提示走警告色家族，不再自带一套琥珀
+        color: AppColors.warningFaint,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Text(
-        '当前是离线数据$when，下拉可重试',
-        style: const TextStyle(fontSize: 11.5, color: Color(0xFF9A6A1F)),
+        '离线数据$when',
+        style: const TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.warningText,
+        ),
       ),
     );
   }
 
+  OverlayEntry? _panelEntry;
+
+  final GlobalKey _collegePillKey = GlobalKey();
+  final GlobalKey _kindPillKey = GlobalKey();
+
+  /// 筛选栏：两个**互相独立**的筛选项（学院 / 类型），不是互斥的分段控件。
+  ///
+  /// 之前把它做成了 iOS 分段控件（一块白色滑块在两格之间平移），语义是错的：
+  /// 分段控件表示"二选一"，而学院和类型是可以叠加的——选了「计算机学院」之后
+  /// 还能再选「通知」，两块应该同时是选中态。滑块动画天然表达不了"两个都亮"。
+  ///
+  /// 现在改成两个独立的筛选胶囊（iOS filter chip 的观感）：
+  ///   未选：浅灰底 + 次要文字 + 下箭头
+  ///   已选：主色淡底 + 主色文字（粗细加一档），两个可以同时亮
+  /// 3:1 的分宽保留——学院名动辄 8~13 个字，类型名固定 2 个字。
   Widget _filterBar(BuildContext context) {
-    final chips = <String>['全部', ..._kinds];
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+    final collegeLabel = _selectedCollege ?? '学院';
+    final collegeActive = _selectedCollege != null;
+    final kindActive = _kind != '全部';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.xxs,
+        AppSpace.md,
+        AppSpace.sm,
+      ),
+      child: Row(
         children: <Widget>[
-          _collegeChip(context),
-          const SizedBox(width: 6),
-          for (final k in chips)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: _chip(
-                label: k,
-                selected: _kind == k,
-                onTap: () {
-                  setState(() {
-                    _kind = k;
-                    _recompute();
-                  });
-                },
-              ),
+          Expanded(
+            flex: 3,
+            child: _filterChip(
+              anchorKey: _collegePillKey,
+              label: collegeLabel,
+              active: collegeActive,
+              onTap: _openCollegeMenu,
             ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            flex: 1,
+            child: _filterChip(
+              anchorKey: _kindPillKey,
+              label: _kind,
+              active: kindActive,
+              onTap: _openKindMenu,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _chip({
+  Widget _filterChip({
+    required GlobalKey anchorKey,
     required String label,
-    required bool selected,
+    required bool active,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    final color = active ? AppColors.usstRed : AppColors.label;
+    return AppPressable(
+      key: anchorKey,
       onTap: onTap,
-      child: Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.standard,
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
         decoration: BoxDecoration(
-          color: selected ? AppColors.usstRed : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          // 未选也是白底 + 细边，不再是"灰底无框"那种半透明感
+          color: active ? AppColors.redTint : Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           border: Border.all(
-            color: selected ? AppColors.usstRed : const Color(0xFFE5E5E5),
+            color: active
+                ? AppColors.usstRed.withValues(alpha: 0.24)
+                : AppColors.border,
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? Colors.white : AppColors.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 「学院」按钮：点开就是筛选框，选中的学院直接当筛选条件。
-  ///
-  /// 没选学院时和旁边分类按钮一样大；选了之后才按学院名展开，
-  /// 最长仍限制在 168，避免把筛选条撑爆。
-  Widget _collegeChip(BuildContext context) {
-    final active = _selectedCollege != null;
-    if (!active) {
-      return _chip(label: '学院', selected: false, onTap: _pickCollege);
-    }
-    final label = _selectedCollege!;
-    return GestureDetector(
-      onTap: _pickCollege,
-      child: Container(
-        alignment: Alignment.center,
-        constraints: const BoxConstraints(maxWidth: 168),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: AppColors.usstRed,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.usstRed),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.school_outlined, size: 13, color: Colors.white),
-            const SizedBox(width: 4),
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
             Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5, color: Colors.white),
+              child: AnimatedDefaultTextStyle(
+                duration: AppMotion.of(context, AppMotion.quick),
+                curve: AppMotion.standard,
+                style: TextStyle(
+                  fontSize: AppType.subhead,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: color,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
-            const SizedBox(width: 2),
-            const Icon(Icons.expand_more, size: 13, color: Colors.white),
+            const SizedBox(width: AppSpace.xs),
+            // 有下箭头才看得出"点一下会弹面板"；
+            // 「本院」这类标记放在面板的选项里（星标），不在按钮上打点
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: 16,
+              color: active ? AppColors.usstRed : AppColors.textMuted,
+            ),
           ],
         ),
       ),
     );
   }
 
-  /// 学院筛选框：教务识别到的放最上面，选「全部学院」就清掉筛选。
-  Future<void> _pickCollege() async {
+  /// 锚在分段控件下方、**固定高度**的下拉面板（不翻转、常显滚动条）。
+  ///
+  /// Material 的 showMenu 会按剩余空间自动向上翻，且 50 多个学院时压成惯性
+  /// 滚动、没有滚动条，所以这里自己画。
+  Future<String?> _showPanel({
+    required GlobalKey anchorKey,
+    required List<FilterOption> items,
+    bool searchable = false,
+  }) {
+    return showFilterPanel(
+      context: context,
+      anchorKey: anchorKey,
+      items: items,
+      searchable: searchable,
+      searchHint: '搜索学院',
+      emptyText: '没有匹配的学院',
+      onEntryCreated: (entry) => _panelEntry = entry,
+    );
+  }
+
+  Future<void> _openKindMenu() async {
+    final options = <String>['全部', ..._kinds];
+    final picked = await _showPanel(
+      anchorKey: _kindPillKey,
+      items: <FilterOption>[
+        for (final k in options)
+          FilterOption(value: k, label: k, selected: _kind == k),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _kind = picked;
+      _recompute();
+    });
+  }
+
+  /// 学院面板：全部学院 + 搜索框，教务识别到的置顶并打星。
+  Future<void> _openCollegeMenu() async {
     final feed = _feed;
     if (feed == null) return;
-
     final depts = <String>{
       for (final n in feed.notices)
         if (n.kind != '新闻' && n.kind != '党群') n.dept,
     }.toList()..sort();
     final detected = _detectedCollege;
-    final others = depts.where((d) => d != detected).toList();
+    if (detected != null && depts.remove(detected)) {
+      depts.insert(0, detected);
+    }
 
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 6),
-              child: Text(
-                '按学院筛选',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-              child: Text(
-                detected == null
-                    ? '登录过教务后，会自动把你的学院放在最上面'
-                    : '已从教务识别到你的学院，放在最上面了',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            _collegeTile(
-              ctx: ctx,
-              name: '全部学院',
-              value: '',
-              subtitle: '不筛选，本院的通知依然排在前面',
-              selected: _selectedCollege == null,
-            ),
-            if (detected != null)
-              _collegeTile(
-                ctx: ctx,
-                name: detected,
-                value: detected,
-                subtitle: '来自教务',
-                selected: _selectedCollege == detected,
-                leadingIcon: Icons.school,
-              ),
-            for (final d in others)
-              _collegeTile(
-                ctx: ctx,
-                name: d,
-                value: d,
-                selected: _selectedCollege == d,
-              ),
-          ],
+    final picked = await _showPanel(
+      anchorKey: _collegePillKey,
+      searchable: true,
+      items: <FilterOption>[
+        FilterOption(
+          value: '',
+          label: '全部学院',
+          selected: _selectedCollege == null,
         ),
-      ),
+        for (final d in depts)
+          FilterOption(
+            value: d,
+            label: d,
+            selected: _selectedCollege == d,
+            starred: d == detected,
+          ),
+      ],
     );
-
     if (picked == null || !mounted) return;
-    final value = picked.isEmpty ? null : picked;
-    await NoticePrefs.setSelected(value);
-    if (!mounted) return;
     setState(() {
-      _selectedCollege = value;
+      _selectedCollege = picked.isEmpty ? null : picked;
       _recompute();
+      unawaited(NoticePrefs.setSelected(_selectedCollege));
     });
-  }
-
-  Widget _collegeTile({
-    required BuildContext ctx,
-    required String name,
-    required String value,
-    required bool selected,
-    String? subtitle,
-    IconData? leadingIcon,
-  }) {
-    return ListTile(
-      dense: true,
-      leading: leadingIcon == null ? null : Icon(leadingIcon, size: 20),
-      title: Text(name, style: const TextStyle(fontSize: 14)),
-      subtitle: subtitle == null
-          ? null
-          : Text(subtitle, style: const TextStyle(fontSize: 11)),
-      trailing: selected
-          ? const Icon(Icons.check, size: 18, color: AppColors.usstRed)
-          : null,
-      onTap: () => Navigator.pop(ctx, value),
-    );
-  }
-
-  void _openSearchCenter(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SearchPage(
-          source: widget.source,
-          initialNotices: _feed?.notices,
-          initialFetchedAt: _feed?.fetchedAt,
-          detectedCollege: _detectedCollege,
-        ),
-      ),
-    );
   }
 
   // ---------------------------------------------------------------- 列表项
@@ -504,10 +544,9 @@ class _HomePageState extends State<HomePage> {
     '就业': Color(0xFF43A047),
     '科研': Color(0xFF3949AB),
     '招生': Color(0xFF00ACC1),
-    '新闻': Color(0xFF8D8D8D),
-    '党群': Color(0xFF9E9E9E),
+    '新闻': AppColors.textSecondary,
+    '党群': AppColors.textMuted,
   };
-
   Future<void> _openNotice(Notice notice) async {
     final raw = notice.url;
     if (raw == null || raw.isEmpty) return;
@@ -517,44 +556,44 @@ class _HomePageState extends State<HomePage> {
       // 以前统一拼到 jwc.usst.edu.cn，会把图书馆/学院的通知打开成教务处的
       // 404 页面——宁可明确告诉用户打不开，也不要静默跳到错的站点。
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('该通知链接不完整，无法在应用内打开')));
+      AppToast.show(context, '该通知链接不完整，无法在应用内打开');
       return;
     }
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(title: notice.title, url: uri.toString()),
+      appRoute<void>(
+        (_) => SimpleWebPage(title: notice.title, url: uri.toString()),
       ),
     );
   }
 
   Widget _noticeRow(Notice n) {
-    final color = _kindColors[n.kind] ?? const Color(0xFF9E9E9E);
+    final color = _kindColors[n.kind] ?? AppColors.textMuted;
     // 用 Material 承载白底：原来白底画在 Container 上，会把 InkWell 的水波纹
     // 盖住，点击毫无反馈
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openNotice(n),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          // 左侧色条改成卡片自身的左边框：跟着内容长高，
+          // 标题占两行时也不会缺一截（以前写死 height: 32）。
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: color, width: 3)),
+            ),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.sm,
+              AppSpace.md,
+              AppSpace.sm,
+              AppSpace.md,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Container(
-                  margin: const EdgeInsets.only(top: 2, right: 10),
-                  width: 3,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -563,57 +602,62 @@ class _HomePageState extends State<HomePage> {
                         children: <Widget>[
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1,
+                              horizontal: AppSpace.xs,
+                              vertical: AppSpace.xxs,
                             ),
                             decoration: BoxDecoration(
                               color: color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.micro,
+                              ),
                             ),
                             child: Text(
                               n.kind,
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: AppType.caption2,
                                 color: color,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: AppRadius.xs),
                           Flexible(
                             child: Text(
                               n.dept,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 10.5,
+                                fontSize: AppType.caption2,
                                 color: AppColors.textSecondary,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpace.xs),
                       Text(
                         n.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13.5, height: 1.35),
+                        style: const TextStyle(
+                          fontSize: AppType.subhead,
+                          height: AppType.lineSnug,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
                 Column(
                   children: <Widget>[
                     Text(
                       n.timeLabel,
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: AppType.caption2,
                         color: AppColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpace.xs),
                     const Icon(
                       Icons.chevron_right,
                       size: 16,

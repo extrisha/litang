@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 
 /// 网页版不支持：WebView 只在移动端可用。
 class JwglWebPage extends StatelessWidget {
@@ -17,7 +18,7 @@ class JwglWebPage extends StatelessWidget {
           child: Text(
             '网页版教务系统只能在手机 App 内打开。',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.body, color: AppColors.textSecondary),
           ),
         ),
       ),

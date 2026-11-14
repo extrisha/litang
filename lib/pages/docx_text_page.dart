@@ -5,7 +5,9 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 
 /// 极简 DOCX 阅读器：解压 document.xml，按段落提取文字。
 /// 不保留复杂排版/图片，但足够在 App 内查看文档内容。
@@ -75,12 +77,9 @@ class _DocxTextPageState extends State<DocxTextPage> {
       return;
     }
     if (result.type != ResultType.done) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.message.isEmpty ? '没有可打开该文档的应用' : result.message,
-          ),
-        ),
+      AppToast.show(
+        context,
+        result.message.isEmpty ? '没有可打开该文档的应用' : result.message,
       );
     }
   }
@@ -141,7 +140,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
               padding: const EdgeInsets.all(18),
               child: SelectableText(
                 _text!,
-                style: const TextStyle(fontSize: 14, height: 1.8),
+                style: const TextStyle(fontSize: AppType.body, height: 1.8),
               ),
             ),
     );

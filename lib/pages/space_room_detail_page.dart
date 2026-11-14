@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_alert.dart';
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
@@ -8,6 +11,10 @@ import '../data/jwc/space_booking_api.dart';
 import '../data/jwc/space_booking_rules.dart';
 import '../data/jwc/space_web_url.dart';
 import '../data/request_guard.dart';
+import '../widgets/app_motion.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_routes.dart';
+import '../widgets/app_overlays.dart';
 import '../widgets/async_state.dart';
 import '../widgets/blocking_progress.dart';
 import 'simple_web_page.dart';
@@ -271,9 +278,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     );
 
     if (result.error != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(result.error!)));
+      AppToast.show(context, result.error!);
       return;
     }
 
@@ -286,8 +291,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     if (ctx == null) return;
     Scrollable.ensureVisible(
       ctx,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
+      duration: AppMotion.of(context, AppMotion.base),
+      curve: AppMotion.standard,
       alignment: 0.05,
     );
   }
@@ -317,8 +322,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
 
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => SimpleWebPage(
+        appRoute<void>(
+          (_) => SimpleWebPage(
             title: '网页端预约 · ${widget.room.name}',
             url: webUrl,
             cookies: cookies,
@@ -339,16 +344,13 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   void _openNativeBookingSheet(SpaceRoom room) {
     final selection = _selection;
     if (selection == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('请先在上方时段表中选择预约时间')));
+      AppToast.show(context, '请先在上方时段表中选择预约时间');
       return;
     }
 
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => _NativeBookingBottomSheet(
         room: room,
         selectedDate: _selectedDate,
@@ -376,11 +378,11 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     required String start,
     required String end,
   }) {
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+      builder: (_) => AppAlertDialog<void>(
+        titleWidget: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             Icon(
               Icons.check_circle_rounded,
@@ -390,18 +392,22 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             SizedBox(width: 10),
             Text(
               '预约成功',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: AppType.title3,
+              ),
             ),
           ],
         ),
-        content: Column(
+        width: 300,
+        body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
               '您已成功预约【${room.name}】',
               style: const TextStyle(
-                fontSize: 15,
+                fontSize: AppType.callout,
                 fontWeight: FontWeight.bold,
                 color: AppColors.textPrimary,
               ),
@@ -410,7 +416,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             Text(
               '日期：${DateFmt.ymd(_selectedDate)}\n时段：$start - $end',
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: AppType.subhead,
                 color: AppColors.textSecondary,
                 height: 1.4,
               ),
@@ -420,7 +426,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: AppColors.warningBg,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: const Row(
                 children: <Widget>[
@@ -434,7 +440,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     child: Text(
                       '请务必在开场前20分钟至开场后20分钟内在门口刷卡或扫码签到，以免影响信用积分。',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: AppType.caption1,
                         color: AppColors.warningText,
                       ),
                     ),
@@ -444,20 +450,10 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             ),
           ],
         ),
-        actions: <Widget>[
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).pop(); // 返回上一页
-            },
-            child: const Text('我知道了'),
+        actions: <AppAlertAction<void>>[
+          AppAlertAction<void>(
+            label: '我知道了',
+            onPressed: () => Navigator.of(context).pop(),
           ),
         ],
       ),
@@ -484,11 +480,10 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
         children: <Widget>[
           _buildDateSelector(),
           Expanded(
-            child: RefreshIndicator(
-              color: AppColors.usstRed,
+            child: AppRefreshView(
               onRefresh: _loadDetail,
               child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
+                physics: kAppListPhysics,
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -592,12 +587,12 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               setState(() => _selectedDate = date);
               _loadDetail();
             },
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.dangerBg : AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           border: Border.all(
             color: isSelected ? AppColors.usstRed : Colors.transparent,
             width: 1,
@@ -609,7 +604,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             Text(
               DateFmt.md(date),
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: AppType.footnote,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                 color: isSelected ? AppColors.usstRed : AppColors.textPrimary,
               ),
@@ -618,7 +613,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: AppType.caption1,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 color: isSelected ? AppColors.usstRed : AppColors.textSecondary,
               ),
@@ -672,7 +667,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
       child: Column(
@@ -688,7 +683,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     Text(
                       room.name,
                       style: const TextStyle(
-                        fontSize: 17,
+                        fontSize: AppType.title3,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
@@ -701,7 +696,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                                 ? room.buildingName
                                 : '校内研讨室'),
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: AppType.subhead,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -715,12 +710,12 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                 ),
                 decoration: BoxDecoration(
                   color: status.bg,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
                 child: Text(
                   status.text,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     fontWeight: FontWeight.bold,
                     color: status.fg,
                   ),
@@ -762,7 +757,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: AppColors.surfaceSubtle,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
         border: Border.all(color: AppColors.border, width: 0.6),
       ),
       child: Row(
@@ -773,7 +768,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: AppType.caption1,
               color: AppColors.textPrimary,
             ),
           ),
@@ -793,7 +788,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
       child: Column(
@@ -806,7 +801,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               Text(
                 '设施与配置',
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: AppType.body,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
@@ -825,12 +820,12 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
                 child: Text(
                   dev,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -858,7 +853,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
       child: Column(
@@ -871,7 +866,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               Text(
                 '预约与使用规则',
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: AppType.body,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
@@ -909,7 +904,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: AppColors.warningFaint,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 border: Border.all(color: AppColors.warningBorder, width: 0.8),
               ),
               child: Row(
@@ -925,7 +920,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     child: Text(
                       room.label.isNotEmpty ? room.label : room.remark,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: AppType.footnote,
                         color: AppColors.warningText,
                       ),
                     ),
@@ -950,7 +945,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
           child: Text(
             label,
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
             ),
           ),
@@ -959,7 +954,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
           child: Text(
             value,
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: AppType.footnote,
               fontWeight: FontWeight.w500,
               color: AppColors.textPrimary,
             ),
@@ -978,7 +973,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
       child: Column(
@@ -995,7 +990,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               const Text(
                 '当日时段预约',
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: AppType.body,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
@@ -1071,7 +1066,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
 
                 return InkWell(
                   onTap: isAvailable ? () => _onTapHourSlot(slot) : null,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -1079,7 +1074,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     ),
                     decoration: BoxDecoration(
                       color: bg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       border: Border.all(
                         color: border,
                         width: isSelected ? 1.4 : 0.8,
@@ -1097,7 +1092,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                               Text(
                                 slot.timeRange,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: AppType.footnote,
                                   fontWeight: isSelected
                                       ? FontWeight.bold
                                       : FontWeight.w600,
@@ -1108,7 +1103,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                               Text(
                                 statusText,
                                 style: TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: AppType.caption2,
                                   color: textColor.withValues(alpha: 0.85),
                                 ),
                                 maxLines: 1,
@@ -1132,7 +1127,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
@@ -1147,7 +1142,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                       child: Text(
                         '已选：${_selection!.startLabel} - ${_selection!.endLabel}（共 ${_selection!.durationHours} 小时）',
                         style: const TextStyle(
-                          fontSize: 12.5,
+                          fontSize: AppType.footnote,
                           fontWeight: FontWeight.bold,
                           color: AppColors.textPrimary,
                         ),
@@ -1163,7 +1158,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                       child: const Text(
                         '重置',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppType.footnote,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -1185,7 +1180,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     child: Text(
                       '点选时段开始预约；再点一次已选中的时段可取消',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: AppType.caption1,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -1199,7 +1194,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               const Text(
                 '已被占用时段明细：',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppType.footnote,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textSecondary,
                 ),
@@ -1215,7 +1210,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceFaint,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
                       border: Border.all(color: AppColors.border, width: 0.6),
                     ),
                     child: Row(
@@ -1229,7 +1224,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                         Text(
                           seg.timeRange,
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: AppType.footnote,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -1241,12 +1236,14 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.dangerBg,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.micro,
+                            ),
                           ),
                           child: Text(
                             seg.statusDesc,
                             style: const TextStyle(
-                              fontSize: 10.5,
+                              fontSize: AppType.caption2,
                               color: AppColors.danger,
                             ),
                           ),
@@ -1264,7 +1261,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               child: Text(
                 room.allTime == 1 ? '该空间当天全天开放可预约' : '当天暂无开放时段信息',
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: AppType.subhead,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -1284,12 +1281,15 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
           height: 10,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(AppRadius.hairline),
             border: Border.all(color: text.withValues(alpha: 0.4), width: 0.5),
           ),
         ),
         const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 11, color: text)),
+        Text(
+          label,
+          style: TextStyle(fontSize: AppType.caption1, color: text),
+        ),
       ],
     );
   }
@@ -1368,7 +1368,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                 Text(
                   DateFmt.ymd(_selectedDate),
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.subhead,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
@@ -1378,7 +1378,10 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                   hint,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: hintColor),
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: hintColor,
+                  ),
                 ),
               ],
             ),
@@ -1392,7 +1395,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               disabledForegroundColor: AppColors.textMuted,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               elevation: 0,
             ),
@@ -1403,7 +1406,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               // - 当天没有可约时段 → 网页端查看
               buttonLabel,
               style: const TextStyle(
-                fontSize: 13.5,
+                fontSize: AppType.subhead,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -1605,9 +1608,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
   void _showFormError(String message) {
     if (!mounted) return;
     setState(() => _formError = message);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppToast.show(context, message);
   }
 
   Future<void> _submit() async {
@@ -1709,10 +1710,6 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
     final totalCount = 1 + _memberIds.length;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.88,
@@ -1733,7 +1730,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 17,
+                        fontSize: AppType.title3,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
@@ -1744,7 +1741,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: AppType.footnote,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -1774,7 +1771,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       color: _hasConflict
                           ? AppColors.redTintBg
                           : AppColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(
                         color: _hasConflict
                             ? AppColors.dangerBorder
@@ -1800,7 +1797,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                               Text(
                                 '预约时段：${widget.selection.startLabel} - ${widget.selection.endLabel}',
                                 style: const TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: AppType.subhead,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.textPrimary,
                                 ),
@@ -1811,7 +1808,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                                     ? '该时段刚刚被占用，请关闭本页刷新后重选'
                                     : '共 ${widget.selection.durationHours} 小时 · 需调整请关闭本页在时段表上重选',
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: AppType.caption1,
                                   color: _hasConflict
                                       ? AppColors.danger
                                       : AppColors.textSecondary,
@@ -1824,7 +1821,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                           onPressed: () => Navigator.of(context).pop(),
                           child: const Text(
                             '重选',
-                            style: TextStyle(fontSize: 12),
+                            style: TextStyle(fontSize: AppType.footnote),
                           ),
                         ),
                       ],
@@ -1836,7 +1833,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                   const Text(
                     '预约用途',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: AppType.subhead,
                       fontWeight: FontWeight.bold,
                       color: AppColors.textPrimary,
                     ),
@@ -1853,7 +1850,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                         selectedColor: AppColors.dangerBg,
                         backgroundColor: AppColors.surfaceMuted,
                         labelStyle: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppType.footnote,
                           color: isSelected
                               ? AppColors.usstRed
                               : AppColors.textPrimary,
@@ -1881,7 +1878,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: AppColors.warningBg,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
                       ),
                       child: const Row(
                         children: <Widget>[
@@ -1895,7 +1892,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                             child: Text(
                               '未能加载预约用途列表，将按系统默认用途提交',
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: AppType.caption1,
                                 color: AppColors.warningText,
                               ),
                             ),
@@ -1913,7 +1910,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: AppColors.dangerBg,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -1927,7 +1924,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                             child: Text(
                               '【${_selectedPurpose?.label ?? '当前用途'}】最长 $_purposeMaxHours 小时，当前选择 ${widget.selection.durationHours} 小时。请换用途或返回重选时段。',
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: AppType.caption1,
                                 color: AppColors.danger,
                               ),
                             ),
@@ -1945,7 +1942,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                         const Text(
                           '同行成员',
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: AppType.subhead,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textPrimary,
                           ),
@@ -1955,7 +1952,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                           child: Text(
                             '最少 $requiredMin 人，最多 ${widget.room.maxNum} 人（已选 $totalCount 人）',
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: AppType.caption1,
                               color: totalCount >= requiredMin
                                   ? AppColors.success
                                   : AppColors.usstRed,
@@ -1974,11 +1971,11 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                             child: TextField(
                               controller: _memberInputCtrl,
                               keyboardType: TextInputType.number,
-                              style: const TextStyle(fontSize: 13),
+                              style: const TextStyle(fontSize: AppType.subhead),
                               decoration: InputDecoration(
                                 hintText: '输入同行同学学号',
                                 hintStyle: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: AppType.footnote,
                                   color: AppColors.textMuted,
                                 ),
                                 contentPadding: const EdgeInsets.symmetric(
@@ -1986,7 +1983,9 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                                   vertical: 8,
                                 ),
                                 border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.xs,
+                                  ),
                                   borderSide: const BorderSide(
                                     color: AppColors.borderStrong,
                                   ),
@@ -2006,13 +2005,13 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                               vertical: 8,
                             ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(AppRadius.xs),
                             ),
                           ),
                           onPressed: _addMember,
                           child: const Text(
                             '添加',
-                            style: TextStyle(fontSize: 12.5),
+                            style: TextStyle(fontSize: AppType.footnote),
                           ),
                         ),
                       ],
@@ -2031,7 +2030,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                           label: Text('${widget.api.realName ?? '本人'} (主约人)'),
                           backgroundColor: AppColors.dangerBg,
                           labelStyle: const TextStyle(
-                            fontSize: 11.5,
+                            fontSize: AppType.caption1,
                             color: AppColors.usstRed,
                           ),
                           visualDensity: VisualDensity.compact,
@@ -2072,7 +2071,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                             const Text(
                               '联系电话',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: AppType.subhead,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
                               ),
@@ -2083,11 +2082,13 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                               child: TextField(
                                 controller: _mobileCtrl,
                                 keyboardType: TextInputType.phone,
-                                style: const TextStyle(fontSize: 13),
+                                style: const TextStyle(
+                                  fontSize: AppType.subhead,
+                                ),
                                 decoration: InputDecoration(
                                   hintText: '用于接收通知',
                                   hintStyle: const TextStyle(
-                                    fontSize: 12,
+                                    fontSize: AppType.footnote,
                                     color: AppColors.textMuted,
                                   ),
                                   contentPadding: const EdgeInsets.symmetric(
@@ -2095,7 +2096,9 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                                     vertical: 8,
                                   ),
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xs,
+                                    ),
                                     borderSide: const BorderSide(
                                       color: AppColors.borderStrong,
                                     ),
@@ -2114,7 +2117,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                             const Text(
                               '预约备注',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: AppType.subhead,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
                               ),
@@ -2124,11 +2127,13 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                               height: 38,
                               child: TextField(
                                 controller: _remarkCtrl,
-                                style: const TextStyle(fontSize: 13),
+                                style: const TextStyle(
+                                  fontSize: AppType.subhead,
+                                ),
                                 decoration: InputDecoration(
                                   hintText: '如 自习、研讨',
                                   hintStyle: const TextStyle(
-                                    fontSize: 12,
+                                    fontSize: AppType.footnote,
                                     color: AppColors.textMuted,
                                   ),
                                   contentPadding: const EdgeInsets.symmetric(
@@ -2136,7 +2141,9 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                                     vertical: 8,
                                   ),
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xs,
+                                    ),
                                     borderSide: const BorderSide(
                                       color: AppColors.borderStrong,
                                     ),
@@ -2155,7 +2162,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: AppColors.dangerBg,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -2169,7 +2176,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                             child: Text(
                               _formError!,
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: AppType.footnote,
                                 color: AppColors.danger,
                               ),
                             ),
@@ -2195,7 +2202,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                     ),
                     onPressed: _submitting ? null : _submit,
@@ -2211,7 +2218,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                         : Text(
                             _submissionUnconfirmed ? '查询预约结果' : '确认提交预约',
                             style: const TextStyle(
-                              fontSize: 14.5,
+                              fontSize: AppType.body,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -2226,7 +2233,10 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
               onPressed: widget.onFallbackWeb,
               child: const Text(
                 '需要上传证明或改用官方网页端预约',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ),

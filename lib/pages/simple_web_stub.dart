@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 
 /// 网页版不支持 WebView。
@@ -27,7 +28,7 @@ class SimpleWebPage extends StatelessWidget {
           child: Text(
             '该页面只能在手机 App 内打开。',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppType.body, color: AppColors.textSecondary),
           ),
         ),
       ),

@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/app_overlays.dart';
+import '../widgets/app_routes.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
 import 'pdf_preview_page.dart';
@@ -66,8 +68,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
   }
 
   void _openWeb() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => SimpleWebPage(title: '学校培养计划', url: _webUrl.toString()),
+    appRoute<void>((_) => SimpleWebPage(title: '学校培养计划', url: _webUrl.toString()),
     ),
   );
 
@@ -90,7 +91,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
       ];
       final document = documents.length == 1 && !plan.isSummary
           ? documents.single
-          : await showDialog<TrainingPlan>(
+          : await showAppDialog<TrainingPlan>(
               context: context,
               builder: (ctx) => SimpleDialog(
                 title: const Text('选择培养计划 PDF'),
@@ -132,8 +133,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
       );
       if (!mounted || cancel.isCancelled) return;
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PdfPreviewPage(title: document.title, path: path),
+        appRoute<void>((_) => PdfPreviewPage(title: document.title, path: path),
         ),
       );
     } catch (e) {

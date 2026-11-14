@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_pressable.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/models.dart';
 import '../data/notice_search.dart';
 import '../data/notice_source.dart';
@@ -213,14 +217,12 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _openNotice(Notice notice) async {
     final url = _urlFor(notice);
     if (url.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('这条通知没有原文链接')));
+      AppToast.show(context, '这条通知没有原文链接');
       return;
     }
     _remember(_query);
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(title: notice.title, url: url),
+      appRoute<void>((_) => SimpleWebPage(title: notice.title, url: url),
       ),
     );
   }
@@ -257,10 +259,10 @@ class _SearchPageState extends State<SearchPage> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
                 boxShadow: const <BoxShadow>[
                   BoxShadow(
-                    color: Color(0x14000000),
+                    color: AppColors.pressOverlay,
                     blurRadius: 8,
                     offset: Offset(0, 2),
                   ),
@@ -281,11 +283,10 @@ class _SearchPageState extends State<SearchPage> {
                       textInputAction: TextInputAction.search,
                       onChanged: _onChanged,
                       onSubmitted: _submit,
-                      style: const TextStyle(fontSize: 14),
+                      style: const TextStyle(fontSize: AppType.body),
                       decoration: const InputDecoration(
-                        hintText: '搜通知、公告，比如“寒假安排”',
                         hintStyle: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppType.body,
                           color: AppColors.textSecondary,
                         ),
                         border: InputBorder.none,
@@ -340,7 +341,8 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _kindChip(String label) {
     final selected = _kind == label;
-    return GestureDetector(
+    return AppPressable(
+      borderRadius: BorderRadius.circular(AppRadius.xl),
       onTap: () {
         if (_kind == label) {
           return;
@@ -353,15 +355,15 @@ class _SearchPageState extends State<SearchPage> {
         padding: const EdgeInsets.symmetric(horizontal: 13),
         decoration: BoxDecoration(
           color: selected ? AppColors.usstRed : Colors.white,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
-            color: selected ? AppColors.usstRed : const Color(0xFFE5E5E5),
+            color: selected ? AppColors.usstRed : AppColors.border,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: AppType.footnote,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             color: selected ? Colors.white : AppColors.textSecondary,
           ),
@@ -415,7 +417,7 @@ class _SearchPageState extends State<SearchPage> {
             child: Text(
               '找到 ${_hits.length} 条通知',
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: AppType.footnote,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -453,9 +455,9 @@ class _SearchPageState extends State<SearchPage> {
         ],
         const SizedBox(height: 28),
         Text(
-          '共 ${_notices.length} 条通知$dataLabel，支持搜标题、部门和分类。',
+          '共 ${_notices.length} 条通知$dataLabel',
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: AppType.footnote,
             color: AppColors.textSecondary,
             height: 1.6,
           ),
@@ -473,13 +475,13 @@ class _SearchPageState extends State<SearchPage> {
         const Text(
           '没有找到相关通知',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          style: TextStyle(fontSize: AppType.callout, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
         const Text(
           '换个关键词试试',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: AppType.footnote, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 24),
         Wrap(
@@ -497,23 +499,24 @@ class _SearchPageState extends State<SearchPage> {
   Widget _sectionTitle(String text) {
     return Text(
       text,
-      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700),
     );
   }
 
   Widget _wordChip(String text) {
-    return GestureDetector(
+    return AppPressable(
+      borderRadius: BorderRadius.circular(AppRadius.xl),
       onTap: () => _searchFor(text),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5E5E5)),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.border),
         ),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary),
+          style: const TextStyle(fontSize: AppType.footnote, color: AppColors.textPrimary),
         ),
       ),
     );
@@ -525,10 +528,10 @@ class _SearchPageState extends State<SearchPage> {
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: () => _openNotice(notice),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
@@ -547,7 +550,7 @@ class _SearchPageState extends State<SearchPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: AppType.caption1,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -575,7 +578,7 @@ class _SearchPageState extends State<SearchPage> {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          fontSize: 14.5,
+          fontSize: AppType.body,
           fontWeight: FontWeight.w600,
           height: 1.4,
         ),
@@ -612,7 +615,7 @@ class _SearchPageState extends State<SearchPage> {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          fontSize: 14.5,
+          fontSize: AppType.body,
           fontWeight: FontWeight.w600,
           height: 1.4,
         ),
@@ -622,7 +625,7 @@ class _SearchPageState extends State<SearchPage> {
     return Text.rich(
       TextSpan(
         style: const TextStyle(
-          fontSize: 14.5,
+          fontSize: AppType.body,
           fontWeight: FontWeight.w600,
           height: 1.4,
           color: AppColors.textPrimary,
@@ -644,16 +647,16 @@ class _SearchPageState extends State<SearchPage> {
       '就业': Color(0xFF43A047),
       '科研': Color(0xFF3949AB),
       '招生': Color(0xFF00ACC1),
-      '新闻': Color(0xFF8D8D8D),
+      '新闻': AppColors.textSecondary,
     };
-    final color = colors[kind] ?? const Color(0xFF8D8D8D);
+    final color = colors[kind] ?? AppColors.textSecondary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.micro),
       ),
-      child: Text(kind, style: TextStyle(fontSize: 10.5, color: color)),
+      child: Text(kind, style: TextStyle(fontSize: AppType.caption2, color: color)),
     );
   }
 }

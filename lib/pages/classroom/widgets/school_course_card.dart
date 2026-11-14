@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../../data/jwc/classroom_api.dart';
 
 /// 全校排课结果卡片
@@ -21,7 +22,7 @@ class SchoolCourseCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
       child: Column(
@@ -35,7 +36,7 @@ class SchoolCourseCard extends StatelessWidget {
                 child: Text(
                   course.courseName,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: AppType.headline,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
@@ -49,12 +50,12 @@ class SchoolCourseCard extends StatelessWidget {
                   color: course.isGraduate
                       ? const Color(0xFFF3E8FF)
                       : const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
                 child: Text(
                   course.isGraduate ? '研究生' : '本科',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     fontWeight: FontWeight.bold,
                     color: course.isGraduate
                         ? const Color(0xFF7E22CE)
@@ -71,12 +72,12 @@ class SchoolCourseCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF4F4F5),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                   child: Text(
                     course.courseType,
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: AppType.caption1,
                       color: Color(0xFF52525B),
                     ),
                   ),
@@ -98,7 +99,7 @@ class SchoolCourseCard extends StatelessWidget {
               Text(
                 course.teacherDisplay,
                 style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: AppType.footnote,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
                 ),
@@ -117,7 +118,7 @@ class SchoolCourseCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -140,7 +141,7 @@ class SchoolCourseCard extends StatelessWidget {
                 Text(
                   course.creditHoursDisplay,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -156,8 +157,8 @@ class SchoolCourseCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF9CA3AF),
+                    fontSize: AppType.caption1,
+                    color: AppColors.textMuted,
                   ),
                 ),
               ),
@@ -169,9 +170,9 @@ class SchoolCourseCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFFF9FAFB),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE5E7EB), width: 0.6),
+              color: AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: AppColors.border, width: 0.6),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,16 +190,16 @@ class SchoolCourseCard extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(AppRadius.micro),
                           border: Border.all(
-                            color: const Color(0xFFE5E7EB),
+                            color: AppColors.border,
                             width: 0.6,
                           ),
                         ),
                         child: Text(
                           '${slot.dayOfWeekName} ${slot.sectionDesc}',
                           style: const TextStyle(
-                            fontSize: 11.5,
+                            fontSize: AppType.caption1,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textPrimary,
                           ),
@@ -216,7 +217,7 @@ class SchoolCourseCard extends StatelessWidget {
                       Text(
                         slot.classroom.isNotEmpty ? slot.classroom : '待定',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: AppType.footnote,
                           fontWeight: FontWeight.w500,
                           color: AppColors.textPrimary,
                         ),
@@ -227,7 +228,7 @@ class SchoolCourseCard extends StatelessWidget {
                       Text(
                         '(${slot.weeksText.isNotEmpty ? slot.weeksText : "${slot.startWeek}-${slot.endWeek}"}周)',
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -241,15 +242,17 @@ class SchoolCourseCard extends StatelessWidget {
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFDCFCE7),
-                            borderRadius: BorderRadius.circular(4),
+                            color: AppColors.successBg,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.micro,
+                            ),
                           ),
                           child: const Text(
                             '本周有课',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: AppType.caption2,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF15803D),
+                              color: AppColors.successText,
                             ),
                           ),
                         ),

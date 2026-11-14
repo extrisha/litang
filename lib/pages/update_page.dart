@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/app_alert.dart';
+import '../widgets/app_overlays.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../services/update_service.dart';
 
 /// 发现新版本时的提示 + 下载进度。
@@ -16,21 +19,22 @@ Future<void> showUpdateDialog(
   bool? mandatory,
 }) async {
   final force = mandatory ?? info.mandatory;
-  final go = await showDialog<bool>(
+  final go = await showAppDialog<bool>(
     context: context,
     barrierDismissible: !force,
-    builder: (dialogContext) => PopScope(
+    builder: (_) => PopScope(
       canPop: !force,
-      child: AlertDialog(
-        title: Text(force ? '需要更新后才能继续' : '发现新版本 ${info.version}'),
-        content: SingleChildScrollView(
+      child: AppAlertDialog<bool>(
+        title: force ? '需要更新后才能继续' : '发现新版本 ${info.version}',
+        width: 300,
+        body: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
                 info.notes.isEmpty ? '建议更新到最新版本。' : info.notes,
-                style: const TextStyle(fontSize: 13, height: 1.6),
+                style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
               ),
               const SizedBox(height: 12),
               Text(
@@ -39,33 +43,27 @@ Future<void> showUpdateDialog(
                           '下载后会自动打开系统安装器。'
                     : '下载后会自动打开系统安装器；部分手机需要在系统设置里允许「安装未知应用」。',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: AppType.caption1,
                   color: AppColors.textSecondary,
                 ),
               ),
             ],
           ),
         ),
-        actions: <Widget>[
-          TextButton(
+        actions: <AppAlertAction<bool>>[
+          AppAlertAction<bool>(
+            label: '手动下载',
             onPressed: () => _openReleasePage(),
-            child: const Text('手动下载'),
           ),
           if (!force)
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(startup ? '稍后' : '取消'),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('下载并更新'),
-          ),
+            AppAlertAction<bool>(label: startup ? '稍后' : '取消', result: false),
+          const AppAlertAction<bool>(label: '下载并更新', result: true),
         ],
       ),
     ),
   );
   if (go != true || !context.mounted) return;
-  await showDialog<void>(
+  await showAppDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _UpdateProgressDialog(info: info, mandatory: force),
@@ -126,34 +124,53 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('正在下载更新'),
-      content: _error != null
+    return AppAlertDialog<void>(
+      title: '正在下载更新',
+      width: 300,
+      body: _error != null
           ? Text(
               _error!,
-              style: const TextStyle(fontSize: 13, color: AppColors.usstRed),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: AppType.subhead,
+                color: AppColors.danger,
+              ),
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                LinearProgressIndicator(
-                  value: _progress <= 0 ? null : _progress,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.micro),
+                  child: LinearProgressIndicator(
+                    value: _progress <= 0 ? null : _progress,
+                    minHeight: 4,
+                    backgroundColor: AppColors.surfaceMuted,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppColors.usstRed,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   '${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%',
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     color: AppColors.textSecondary,
                   ),
                 ),
               ],
             ),
-      actions: <Widget>[
-        if (_error != null) ...<Widget>[
-          TextButton(onPressed: _openReleasePage, child: const Text('手动下载')),
-          TextButton(
+      actions: <AppAlertAction<void>>[
+        if (_error != null) ...<AppAlertAction<void>>[
+          AppAlertAction<void>(
+            label: '手动下载',
+            dismiss: false,
+            onPressed: _openReleasePage,
+          ),
+          AppAlertAction<void>(
+            label: '重试',
+            dismiss: false,
             onPressed: () {
               setState(() {
                 _error = null;
@@ -161,13 +178,9 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
               });
               _run();
             },
-            child: const Text('重试'),
           ),
           if (!widget.mandatory)
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
-            ),
+            const AppAlertAction<void>(label: '关闭'),
         ],
       ],
     );

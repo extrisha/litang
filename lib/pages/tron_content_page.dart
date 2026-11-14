@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_alert.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/app_overlays.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/course_detail_api.dart';
@@ -95,52 +102,41 @@ class _TronContentPageState extends State<TronContentPage> {
       final lower = attachment.name.toLowerCase();
       if (isImageName(attachment.name)) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
+          appRoute<void>((_) =>
                 ImagePreviewPage(title: attachment.name, path: path),
           ),
         );
       } else if (lower.endsWith('.pdf')) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PdfPreviewPage(title: attachment.name, path: path),
+          appRoute<void>((_) => PdfPreviewPage(title: attachment.name, path: path),
           ),
         );
       } else if (lower.endsWith('.docx')) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => DocxTextPage(title: attachment.name, path: path),
+          appRoute<void>((_) => DocxTextPage(title: attachment.name, path: path),
           ),
         );
       } else {
-        await showDialog<void>(
+        await showAppDialog<void>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('下载完成'),
-            content: Text(
-              '${attachment.name} 已保存到下载文件夹。\n'
-              '建议使用 WPS Office 或 Microsoft Office 打开。',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('关闭'),
+          builder: (_) => AppAlertDialog<void>(
+            title: '下载完成',
+            message:
+                '${attachment.name} 已保存到下载文件夹。\n'
+                '建议使用 WPS Office 或 Microsoft Office 打开。',
+            actions: <AppAlertAction<void>>[
+              AppAlertAction<void>(
+                label: '打开',
+                onPressed: () => unawaited(OpenFilex.open(path)),
               ),
-              FilledButton(
-                onPressed: () async {
-                  Navigator.of(dialogContext).pop();
-                  await OpenFilex.open(path);
-                },
-                child: const Text('打开'),
-              ),
+              const AppAlertAction<void>(label: '关闭'),
             ],
           ),
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('附件下载失败，请稍后重试')));
+        AppToast.show(context, '附件下载失败，请稍后重试');
       }
     } finally {
       _downloadKey = null;
@@ -170,18 +166,18 @@ class _TronContentPageState extends State<TronContentPage> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
                     ),
                     child: Text(
                       text,
-                      style: const TextStyle(fontSize: 13, height: 1.7),
+                      style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
                     ),
                   ),
                 if (detail.attachments.isEmpty)
                   const Text(
                     '这个内容没有可下载附件',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       color: AppColors.textSecondary,
                     ),
                   )
@@ -191,7 +187,7 @@ class _TronContentPageState extends State<TronContentPage> {
                       margin: const EdgeInsets.only(bottom: 8),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
                       child: ListTile(
                         leading: Container(
@@ -199,26 +195,26 @@ class _TronContentPageState extends State<TronContentPage> {
                           height: 36,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEFF5FF),
-                            borderRadius: BorderRadius.circular(8),
+                            color: AppColors.infoBg,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                           ),
                           child: Text(
                             attachment.typeLabel,
                             style: const TextStyle(
-                              fontSize: 9,
-                              color: Color(0xFF3B5BDB),
+                              fontSize: AppType.micro,
+                              color: AppColors.info,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                         title: Text(
                           attachment.name,
-                          style: const TextStyle(fontSize: 13),
+                          style: const TextStyle(fontSize: AppType.subhead),
                         ),
                         subtitle: Text(
                           _sizeLabel(attachment.size),
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: AppType.caption2,
                             color: AppColors.textSecondary,
                           ),
                         ),

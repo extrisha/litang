@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import 'classroom/empty_classroom_tab.dart';
 import 'classroom/school_course_tab.dart';
 import 'simple_web_page.dart';
@@ -33,8 +35,7 @@ class ClassroomQueryPage extends StatelessWidget {
               icon: const Icon(Icons.language_outlined, size: 20),
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SimpleWebPage(
+                  appRoute<void>((_) => const SimpleWebPage(
                       title: '全校排课查询',
                       url: webTimetableUrl,
                     ),
@@ -48,10 +49,10 @@ class ClassroomQueryPage extends StatelessWidget {
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.usstRed,
             indicatorWeight: 3,
-            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: AppType.body),
             unselectedLabelStyle: TextStyle(
               fontWeight: FontWeight.normal,
-              fontSize: 14,
+              fontSize: AppType.body,
             ),
             tabs: <Widget>[
               Tab(

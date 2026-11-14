@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/course_name.dart';
 import '../../../data/lms/todo_api.dart';
@@ -60,10 +61,15 @@ class LifeTodoCard extends StatelessWidget {
     final total = cxActive + tronActive;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.sm,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,16 +81,13 @@ class LifeTodoCard extends StatelessWidget {
                 size: 18,
                 color: AppColors.usstRed,
               ),
-              const SizedBox(width: 8),
-              const Text(
-                '待办事项',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
+              const SizedBox(width: AppSpace.sm),
+              const Text('待办事项', style: AppText.cardTitleStrong),
               const Spacer(),
               Text(
                 '$total 项',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: AppType.caption1,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -149,9 +152,9 @@ class LifeTodoCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Center(
           child: Text(
-            err ?? '暂无待办作业，尽情享受自由时光 ☕',
+            err ?? '暂无待办作业',
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
             ),
           ),
@@ -163,20 +166,23 @@ class LifeTodoCard extends StatelessWidget {
       constraints: const BoxConstraints(maxHeight: 220),
       child: ListView.separated(
         shrinkWrap: true,
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: AppSpace.sm),
         itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        separatorBuilder: (_, _) => const SizedBox(height: AppSpace.sm),
         itemBuilder: (context, i) {
           final item = items[i];
           final isTron = item.source == '一网畅学';
           return InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: item.onTap,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.md,
+              ),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8F8FA),
-                borderRadius: BorderRadius.circular(10),
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Row(
                 children: <Widget>[
@@ -188,29 +194,28 @@ class LifeTodoCard extends StatelessWidget {
                           item.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppText.itemTitle,
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpace.xs),
                         Row(
                           children: <Widget>[
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
+                                horizontal: AppSpace.xs,
+                                vertical: AppSpace.xxs,
                               ),
                               decoration: BoxDecoration(
                                 color: isTron
                                     ? const Color(0xFFE8F0FE)
                                     : const Color(0xFFFDE8E8),
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.micro,
+                                ),
                               ),
                               child: Text(
                                 item.source,
                                 style: TextStyle(
-                                  fontSize: 9.5,
+                                  fontSize: AppType.micro,
                                   fontWeight: FontWeight.w600,
                                   color: isTron
                                       ? const Color(0xFF1967D2)
@@ -218,14 +223,14 @@ class LifeTodoCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: AppRadius.xs),
                             Expanded(
                               child: Text(
                                 item.course,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: AppType.caption1,
                                   color: AppColors.textSecondary,
                                 ),
                               ),
@@ -237,11 +242,11 @@ class LifeTodoCard extends StatelessWidget {
                   ),
                   if (item.deadlineText.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(left: 8),
+                      padding: const EdgeInsets.only(left: AppSpace.sm),
                       child: Text(
                         item.deadlineText,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           fontWeight: FontWeight.w600,
                           color: _ddlColor(item.deadline),
                         ),

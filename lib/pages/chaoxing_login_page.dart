@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
@@ -344,7 +345,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                     child: Text(
                       _error!,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: AppType.footnote,
                         color: Color(0xFF9A6A1F),
                       ),
                     ),
@@ -375,7 +376,6 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       return const SizedBox.shrink();
     }
     return Scaffold(
-      backgroundColor: Colors.transparent,
       body: Stack(
         children: <Widget>[
           if (_controller != null)
@@ -390,7 +390,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
             child: Material(
               color: Colors.white,
               elevation: 8,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                 child: Row(
@@ -402,7 +402,10 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     SizedBox(width: 10),
-                    Text('正在登录学习通…', style: TextStyle(fontSize: 13)),
+                    Text(
+                      '正在登录学习通…',
+                      style: TextStyle(fontSize: AppType.subhead),
+                    ),
                   ],
                 ),
               ),
@@ -419,7 +422,10 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(
+          fontSize: AppType.body,
+          color: AppColors.textSecondary,
+        ),
       ),
     ),
   );

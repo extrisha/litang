@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/cas_client.dart';
 import '../data/date_format.dart';
 import '../data/jwc/grade_api.dart';
 import '../data/jwc/grade_repository.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
+import '../widgets/filter_panel.dart';
 
 /// 成绩总览：按学期筛选、绩点配色、平时/期末分项。
 class GradesPage extends StatefulWidget {
@@ -29,10 +33,22 @@ class _GradesPageState extends State<GradesPage> {
   /// null = 全部学期。
   String? _term;
 
+  /// 学期面板打开时的 overlay 条目（页面销毁要清掉，否则会残留）
+  OverlayEntry? _panelEntry;
+  final GlobalKey _termPillKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    final panel = _panelEntry;
+    if (panel != null && panel.mounted) panel.remove();
+    _panelEntry = null;
+    super.dispose();
   }
 
   Future<void> _bootstrap() async {
@@ -134,41 +150,14 @@ class _GradesPageState extends State<GradesPage> {
     }
   }
 
-  void _toast(String message) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('成绩总览'),
-        actions: <Widget>[
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            IconButton(
-              tooltip: '刷新成绩',
-              icon: const Icon(Icons.refresh, size: 20),
-              onPressed: () => _refresh(),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('成绩总览')),
       body: snapshot == null ? _empty() : _content(snapshot),
     );
   }
@@ -185,68 +174,33 @@ class _GradesPageState extends State<GradesPage> {
     }
     final terms = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      children: <Widget>[
-        _termSelector(snapshot),
-        const SizedBox(height: 12),
-        _summaryCard(summary, label: _term ?? '全部学期'),
-        const SizedBox(height: 8),
-        for (final term in terms) ...<Widget>[
-          _sectionHeader(term, grouped[term]!.length),
-          for (final grade in grouped[term]!) _gradeCard(grade),
-          const SizedBox(height: 6),
-        ],
-        const SizedBox(height: 8),
-        const Text(
-          '分项成绩来自教务「学生分项成绩查询」；带 * 的为接口未返回时按总评推算',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+    return AppRefreshView(
+      onRefresh: () => _refresh(),
+      child: ListView(
+        physics: kAppListPhysics,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.pageH,
+          AppSpace.md,
+          AppSpace.pageH,
+          AppSpace.xxl,
         ),
-        Text(
-          '更新于 ${_formatTime(snapshot.updatedAt)}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-        ),
-      ],
-    );
-  }
-
-  Widget _termSelector(GradeSnapshot snapshot) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
         children: <Widget>[
-          const Icon(
-            Icons.filter_list,
-            size: 18,
-            color: AppColors.textSecondary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String?>(
-                isExpanded: true,
-                value: _term,
-                hint: const Text('全部学期'),
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textPrimary,
-                ),
-                items: <DropdownMenuItem<String?>>[
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('全部学期（总绩点）'),
-                  ),
-                  for (final term in snapshot.terms)
-                    DropdownMenuItem<String?>(value: term, child: Text(term)),
-                ],
-                onChanged: (value) => setState(() => _term = value),
-              ),
+          _termSelector(snapshot),
+          const SizedBox(height: AppSpace.md),
+          _summaryCard(summary, label: _term ?? '全部学期'),
+          const SizedBox(height: AppSpace.sm),
+          for (final term in terms) ...<Widget>[
+            _sectionHeader(term, grouped[term]!.length),
+            for (final grade in grouped[term]!) _gradeCard(grade),
+            const SizedBox(height: AppSpace.xs),
+          ],
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            '更新于 ${_formatTime(snapshot.updatedAt)}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: AppType.caption1,
+              color: AppColors.textSecondary,
             ),
           ),
         ],
@@ -254,12 +208,99 @@ class _GradesPageState extends State<GradesPage> {
     );
   }
 
+  /// 学期选择条：和首页的筛选条同一套锚点面板，不再是 Material 的
+  /// `DropdownButton`（那个会整行变色、弹出的是系统菜单，跟其它页面不是一个语言）。
+  Widget _termSelector(GradeSnapshot snapshot) {
+    final selected = _term;
+    final label = selected ?? '全部学期';
+    final active = selected != null;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: _termPillKey,
+        onTap: () => _openTermMenu(snapshot),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.md,
+          ),
+          child: Row(
+            children: <Widget>[
+              const Icon(
+                Icons.filter_list,
+                size: 18,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    color: active
+                        ? AppColors.textPrimary
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              if (active)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpace.sm),
+                  child: Text(
+                    '总计',
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              const Icon(
+                Icons.keyboard_arrow_down,
+                size: 20,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openTermMenu(GradeSnapshot snapshot) async {
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _termPillKey,
+      // 一屏只看四行：全部学期 + 最近三个学期，再多就滚动（右侧常显滑条）
+      maxRows: 4,
+      items: <FilterOption>[
+        FilterOption(value: '', label: '全部学期（总绩点）', selected: _term == null),
+        for (final term in snapshot.terms)
+          FilterOption(value: term, label: term, selected: _term == term),
+      ],
+      onEntryCreated: (entry) => _panelEntry = entry,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _term = picked.isEmpty ? null : picked);
+  }
+
   Widget _summaryCard(GradeSummary summary, {required String label}) {
+    final gpa = summary.weightedGpa;
+    final tier = AppGrade.tier(gpa);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.md,
+        AppSpace.lg,
+        AppSpace.lg,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -269,7 +310,7 @@ class _GradesPageState extends State<GradesPage> {
               Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: AppType.subhead,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,
                 ),
@@ -278,62 +319,69 @@ class _GradesPageState extends State<GradesPage> {
               Text(
                 '${summary.courseCount} 门课 · ${summary.totalCredits.toStringAsFixed(1)} 学分',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: AppType.caption1,
                   color: AppColors.textSecondary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
+              // 主指标：加权绩点。数字直接吃档位色，旁边挂一个档位 pill，
+              // 不用去猜 3.42 到底是好还是一般。
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      summary.weightedGpa?.toStringAsFixed(2) ?? '--',
-                      style: TextStyle(
-                        fontSize: 30,
-                        height: 1.0,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.gradeColor(summary.weightedGpa),
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Text(
+                          gpa?.toStringAsFixed(2) ?? '--',
+                          style: TextStyle(
+                            fontSize: AppType.title1,
+                            height: 1,
+                            fontWeight: FontWeight.w700,
+                            color: tier.color,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpace.xs),
                     const Text(
                       '加权绩点',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppType.caption1,
                         color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      summary.weightedAverage?.toStringAsFixed(1) ?? '--',
-                      style: const TextStyle(
-                        fontSize: 30,
-                        height: 1.0,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+              // 次指标：平均分。字号低一级、颜色中性，不再和绩点抢焦点
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Text(
+                    summary.weightedAverage?.toStringAsFixed(1) ?? '--',
+                    style: const TextStyle(
+                      fontSize: AppType.title2,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      '加权平均分',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  const Text(
+                    '加权平均分',
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: AppColors.textSecondary,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -344,18 +392,20 @@ class _GradesPageState extends State<GradesPage> {
 
   Widget _sectionHeader(String term, int count) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xs,
+        AppSpace.md,
+        AppSpace.xs,
+        AppSpace.sm,
+      ),
       child: Row(
         children: <Widget>[
-          Text(
-            term,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(width: 8),
+          Text(term, style: AppText.cardTitleStrong),
+          const SizedBox(width: AppSpace.sm),
           Text(
             '$count 门',
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: AppType.caption1,
               color: AppColors.textSecondary,
             ),
           ),
@@ -366,7 +416,7 @@ class _GradesPageState extends State<GradesPage> {
 
   Widget _gradeCard(Grade grade) {
     final gpa = grade.gradePoint;
-    final color = AppColors.gradeColor(gpa);
+    final tier = AppGrade.tier(gpa);
     final breakdown = <Widget>[
       for (final detail in grade.details.take(3))
         if (detail.name != '总评' && detail.score.isNotEmpty)
@@ -378,11 +428,14 @@ class _GradesPageState extends State<GradesPage> {
     ];
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.md,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -391,57 +444,49 @@ class _GradesPageState extends State<GradesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  grade.name,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
+                Text(grade.name, style: AppText.itemTitle),
+                const SizedBox(height: AppSpace.xs),
                 Text(
                   '${grade.credit == null ? '' : '${grade.credit} 学分'}'
                   '${grade.courseKind.isEmpty ? '' : ' · ${grade.courseKind}'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 ),
                 if (breakdown.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Wrap(spacing: 6, runSpacing: 4, children: breakdown),
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    spacing: AppRadius.xs,
+                    runSpacing: AppSpace.xs,
+                    children: breakdown,
+                  ),
                 ],
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpace.md),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               Text(
                 grade.scoreText.isEmpty ? '--' : grade.scoreText,
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: AppType.title3,
                   fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: color.withValues(alpha: 0.5)),
-                ),
-                child: Text(
-                  gpa == null ? '绩点 --' : '绩点 ${gpa.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
+              const SizedBox(height: AppSpace.xxs),
+              // 不再挂档位标签，只留「绩点数字 + 档位色」
+              Text(
+                gpa == null ? '绩点 --' : '绩点 ${gpa.toStringAsFixed(2)}',
+                style: TextStyle(
+                  fontSize: AppType.caption1,
+                  fontWeight: FontWeight.w700,
+                  color: tier.color,
                 ),
               ),
             ],
@@ -452,20 +497,35 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   Widget _chip(String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF4F4F6),
-      borderRadius: BorderRadius.circular(5),
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.sm,
+      vertical: AppSpace.xxs,
     ),
-    child: Text(text, style: TextStyle(fontSize: 10, color: color)),
+    decoration: BoxDecoration(
+      color: AppColors.surfaceMuted,
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: AppType.caption2, color: color),
+    ),
   );
 
-  Widget _empty() => Center(
-    child: AsyncStateView(
-      loading: _loading,
-      error: _error,
-      emptyText: JwglAuth.instance.isLoggedIn ? '还没有成绩数据，点右上角刷新' : '登录后自动同步成绩',
-      onRetry: () => _refresh(),
+  Widget _empty() => AppRefreshView(
+    onRefresh: () => _refresh(),
+    child: ListView(
+      physics: kAppListPhysics,
+      children: <Widget>[
+        SizedBox(height: MediaQuery.sizeOf(context).height * 0.18),
+        AsyncStateView(
+          loading: _loading,
+          error: _error,
+          emptyText: JwglAuth.instance.isLoggedIn
+              ? '还没有成绩数据，下拉刷新试试'
+              : '登录后自动同步成绩',
+          onRetry: () => _refresh(),
+        ),
+      ],
     ),
   );
 

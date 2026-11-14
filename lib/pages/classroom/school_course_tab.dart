@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/app_toast.dart';
 import '../../app_theme.dart';
+import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/calendar/calendar_service.dart';
@@ -66,12 +68,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
         identical(client, JwglAuth.instance.client);
     final keyword = _searchController.text.trim();
     if (keyword.isEmpty && _selectedCollege == '全部学院') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请输入课程名、老师姓名、课程代码，或选择一个开课学院'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+      AppToast.show(context, '请输入课程名、老师姓名、课程代码，或选择一个开课学院');
       return;
     }
 
@@ -224,7 +221,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     '正在查询全校排课库...',
                     style: TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 13,
+                      fontSize: AppType.subhead,
                     ),
                   ),
                 ],
@@ -251,7 +248,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: 14,
+                        fontSize: AppType.body,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -287,13 +284,13 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     '未找到符合条件的课程排课',
                     style: TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 14,
+                      fontSize: AppType.body,
                     ),
                   ),
                   SizedBox(height: 6),
                   Text(
                     '请尝试更换关键词、学院或放宽筛选条件',
-                    style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
+                    style: TextStyle(color: AppColors.textMuted, fontSize: AppType.footnote),
                   ),
                 ],
               ),
@@ -327,8 +324,8 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             child: Container(
               height: 42,
               decoration: BoxDecoration(
-                color: const Color(0xFFF7F8FA),
-                borderRadius: BorderRadius.circular(10),
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: AppColors.border, width: 0.8),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -344,14 +341,14 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     child: TextField(
                       controller: _searchController,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: AppType.body,
                         color: AppColors.textPrimary,
                       ),
                       decoration: const InputDecoration(
                         hintText: '搜索课程名、教师或8位课程代码',
                         hintStyle: TextStyle(
-                          color: Color(0xFF9CA3AF),
-                          fontSize: 13,
+                          color: AppColors.textMuted,
+                          fontSize: AppType.subhead,
                         ),
                         border: InputBorder.none,
                         isDense: true,
@@ -370,7 +367,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                       child: const Icon(
                         Icons.cancel,
                         size: 16,
-                        color: Color(0xFF9CA3AF),
+                        color: AppColors.textMuted,
                       ),
                     ),
                 ],
@@ -387,13 +384,13 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
               ),
               onPressed: () => _searchSchoolCourses(),
               child: const Text(
                 '查询',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -508,7 +505,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     foregroundColor: AppColors.usstRed,
                   ),
                   onPressed: _resetFilters,
-                  child: const Text('重置筛选', style: TextStyle(fontSize: 12)),
+                  child: const Text('重置筛选', style: TextStyle(fontSize: AppType.footnote)),
                 ),
               ],
             ),
@@ -528,20 +525,20 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: onTap,
           child: Container(
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: isFiltered
-                  ? const Color(0xFFFEF2F2)
-                  : const Color(0xFFF7F8FA),
-              borderRadius: BorderRadius.circular(10),
+                  ? AppColors.redTintBg
+                  : AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                 color: isFiltered
-                    ? const Color(0xFFFECACA)
-                    : const Color(0xFFE5E7EB),
+                    ? AppColors.dangerBorder
+                    : AppColors.border,
                 width: isFiltered ? 1 : 0.8,
               ),
             ),
@@ -562,7 +559,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       fontWeight: isFiltered
                           ? FontWeight.bold
                           : FontWeight.w500,
@@ -592,9 +589,9 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFFECACA), width: 0.8),
+        color: AppColors.redTintBg,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        border: Border.all(color: AppColors.dangerBorder, width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -602,7 +599,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: AppType.caption1,
               color: AppColors.usstRed,
               fontWeight: FontWeight.w500,
             ),
@@ -625,7 +622,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
           RichText(
             text: TextSpan(
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: AppType.subhead,
                 color: AppColors.textSecondary,
               ),
               children: <TextSpan>[
@@ -669,7 +666,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               border: Border.all(color: AppColors.border, width: 0.8),
             ),
             child: const Column(
@@ -686,7 +683,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     Text(
                       '全校课表搜索说明',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: AppType.callout,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
@@ -699,7 +696,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   '• 支持按开课学院、本科生/研究生层级、星期几与教学周即时筛选。\n'
                   '• 数据实时同步自上海理工大学轻应用排课库。',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.subhead,
                     height: 1.6,
                     color: AppColors.textSecondary,
                   ),
@@ -711,7 +708,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
           const Text(
             '快捷热门检索',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: AppType.body,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
@@ -722,10 +719,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             runSpacing: 8,
             children: tags.map((t) {
               return ActionChip(
-                label: Text(t, style: const TextStyle(fontSize: 12.5)),
+                label: Text(t, style: const TextStyle(fontSize: AppType.footnote)),
                 backgroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
                   side: BorderSide(color: AppColors.border, width: 0.8),
                 ),
                 onPressed: () {

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
@@ -14,6 +16,9 @@ import '../data/jwc/course_api.dart';
 import '../data/jwc/jwgl_schedule.dart';
 import '../data/map_focus.dart';
 import '../data/models.dart';
+import '../widgets/app_motion.dart';
+import '../widgets/app_spinner.dart';
+import '../widgets/app_routes.dart';
 import 'login_page.dart';
 import 'map_page.dart';
 import 'today/models/course_theme.dart';
@@ -315,8 +320,8 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       if (animate) {
         controller.animateToPage(
           target,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+          duration: AppMotion.of(context, AppMotion.base),
+          curve: AppMotion.standard,
         );
       } else {
         controller.jumpToPage(target);
@@ -367,15 +372,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     return null;
   }
 
-  void _showToast(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  void _showToast(String msg) => AppToast.show(context, msg);
 
   void _locateCourseOnMap(Course course) {
     if (!kMapFeatureEnabled) {
@@ -411,13 +408,8 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
             Column(
               children: <Widget>[
                 _appBar(),
-                // 手动同步时的细进度线（原来点击后到 toast 出现之间毫无反馈）
-                if (_syncing)
-                  const LinearProgressIndicator(
-                    minHeight: 2,
-                    color: AppColors.usstRed,
-                    backgroundColor: Color(0xFFF5F5F5),
-                  ),
+                // 同步中不再另画一条红进度线：下拉刷新已经有圆环，
+                // 空态按钮自己会变成菊花，两处同时转反而像卡住
                 Expanded(
                   child: !auth.isLoggedIn && _snapshot == null
                       ? _unloggedPlaceholder()
@@ -434,10 +426,14 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _showWeekSelector = false),
-                  child: Container(color: const Color(0x33000000)),
+                  child: Container(color: AppColors.scrim),
                 ),
               ),
-              Positioned(top: 56, left: 14, child: _weekDropdownPanel()),
+              Positioned(
+                top: 56,
+                left: AppSpace.lg,
+                child: _weekDropdownPanel(),
+              ),
             ],
           ],
         ),
@@ -452,7 +448,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     final isCur = _selectedWeek == _currentWeek;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.pageH,
+        AppSpace.sm,
+        AppSpace.md,
+        AppSpace.sm,
+      ),
       color: Colors.white,
       child: Row(
         children: <Widget>[
@@ -464,7 +465,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                 InkWell(
                   onTap: () =>
                       setState(() => _showWeekSelector = !_showWeekSelector),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       vertical: 2,
@@ -475,14 +476,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                         Flexible(
                           child: Text(
                             '第$_selectedWeek周${isCur ? ' (本周)' : ''}',
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
+                            style: AppText.navTitle,
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: AppSpace.xs),
                         Icon(
                           _showWeekSelector
                               ? Icons.keyboard_arrow_up
@@ -499,7 +496,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                   child: Text(
                     term,
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: AppType.caption1,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -522,7 +519,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
               icon: const Icon(Icons.today, size: 16),
               label: const Text(
                 '回到本周',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           IconButton(
@@ -537,9 +537,8 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                 _showToast('校园地图升级维护中，暂未开放');
                 return;
               }
-              Navigator.of(
-                context,
-              ).push(MaterialPageRoute<void>(builder: (_) => const MapPage()));
+              Navigator.of(context)
+                  .push(appRoute<void>((_) => const MapPage()));
             },
           ),
         ],
@@ -582,16 +581,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
             const Text(
               '登录教务，一键同步课表',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: AppType.headline,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textPrimary,
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              '自动同步全学期作息、教室楼栋与任课教师\n随时掌握每日日程',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
@@ -603,13 +596,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                   vertical: 12,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
               ),
               onPressed: () async {
-                final ok = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute<bool>(builder: (_) => const LoginPage()),
-                );
+                final ok = await Navigator.of(context)
+                    .push<bool>(appRoute<bool>((_) => const LoginPage()));
                 if (ok == true && mounted) {
                   _loadCacheAndRefresh();
                 }
@@ -640,16 +632,22 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
             failed ? '课表同步失败，请检查网络后重试' : '暂无课表数据',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 15,
+              fontSize: AppType.callout,
               color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: _syncing ? null : () => _refresh(),
-            icon: const Icon(Icons.refresh, size: 16),
-            label: Text(failed ? '重新同步' : '重新获取'),
-          ),
+          const SizedBox(height: AppSpace.lg),
+          if (_syncing)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
+              child: AppSpinner(),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: () => _refresh(),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: Text(failed ? '重新同步' : '重新获取'),
+            ),
         ],
       ),
     );

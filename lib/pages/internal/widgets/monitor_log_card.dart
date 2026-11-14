@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import 'section_card.dart';
 
 /// 内部模式页底部的监控日志（新的在最上面）。
@@ -26,7 +27,7 @@ class MonitorLogCard extends StatelessWidget {
                 child: Text(
                   '还没有记录。',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -43,7 +44,7 @@ class MonitorLogCard extends StatelessWidget {
                     child: Text(
                       items[index],
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: AppType.caption1,
                         color: AppColors.textSecondary,
                       ),
                     ),

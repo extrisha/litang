@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../widgets/app_motion.dart';
+import '../../../widgets/app_routes.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../classroom_query_page.dart';
 import '../../space_booking_page.dart';
 
@@ -23,11 +25,8 @@ class QuickToolsRow extends StatelessWidget {
             color: const Color(0xFF1E88E5),
             bgColor: const Color(0xFFE8F3FC),
             onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SpaceBookingPage(),
-                ),
-              );
+              Navigator.of(context)
+                  .push(appRoute<void>((_) => const SpaceBookingPage()));
             },
           ),
         ),
@@ -41,11 +40,8 @@ class QuickToolsRow extends StatelessWidget {
             color: AppColors.usstRed,
             bgColor: const Color(0xFFFDE8E8),
             onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ClassroomQueryPage(),
-                ),
-              );
+              Navigator.of(context)
+                  .push(appRoute<void>((_) => const ClassroomQueryPage()));
             },
           ),
         ),
@@ -64,26 +60,29 @@ class QuickToolsRow extends StatelessWidget {
   }) {
     return PressableScale(
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: AppSpace.md,
+          ),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFEDEDED), width: 0.8),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.divider, width: 0.8),
           ),
           child: Row(
             children: <Widget>[
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(AppSpace.sm),
                 decoration: BoxDecoration(
                   color: bgColor,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Icon(icon, color: color, size: 20),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,7 +91,7 @@ class QuickToolsRow extends StatelessWidget {
                     Text(
                       title,
                       style: const TextStyle(
-                        fontSize: 13.5,
+                        fontSize: AppType.subhead,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
@@ -103,7 +102,7 @@ class QuickToolsRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: AppType.caption2,
                         color: AppColors.textSecondary,
                       ),
                     ),

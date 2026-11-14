@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
@@ -121,7 +123,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                   _card(
                     child: Text(
                       detail.description,
-                      style: const TextStyle(fontSize: 13, height: 1.7),
+                      style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
                     ),
                   ),
                 ],
@@ -152,8 +154,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         '/learning-activity/full-screen#/exam/${widget.examId}';
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(
+      appRoute<void>((_) => SimpleWebPage(
           title: widget.courseName.isEmpty ? '测验与考试' : widget.courseName,
           url: url,
           cookies: cookies,
@@ -167,7 +168,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
 
   Widget _header(TronExamDetail detail) {
     final color = detail.closed
-        ? const Color(0xFF8A8A8E)
+        ? AppColors.textSecondary
         : (detail.started ? AppColors.usstRed : const Color(0xFF2E6FA3));
     return _card(
       child: Column(
@@ -175,13 +176,13 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         children: <Widget>[
           Text(
             detail.title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
             widget.courseName,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
             ),
           ),
@@ -191,7 +192,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
               _tag(detail.status, color),
               if (detail.score != null) ...<Widget>[
                 const SizedBox(width: 8),
-                _tag('得分 ${_num(detail.score)}', const Color(0xFF2E8B57)),
+                _tag('得分 ${_num(detail.score)}', AppColors.success),
               ],
             ],
           ),
@@ -232,7 +233,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         children: <Widget>[
           const Text(
             '提交记录',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
           for (var i = 0; i < detail.submissions.length; i++) ...<Widget>[
@@ -242,7 +243,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                 Text(
                   '第 ${i + 1} 次',
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -255,13 +256,13 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                         detail.submissions[i].methodText.isEmpty
                             ? '已提交'
                             : detail.submissions[i].methodText,
-                        style: const TextStyle(fontSize: 13),
+                        style: const TextStyle(fontSize: AppType.subhead),
                       ),
                       if (detail.submissions[i].submittedAt.isNotEmpty)
                         Text(
                           detail.submissions[i].submittedAt,
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: AppType.caption2,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -273,7 +274,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                       ? '—'
                       : '${_num(detail.submissions[i].score)} 分',
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.subhead,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -296,18 +297,18 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
             child: Text(
               label,
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: AppType.footnote,
                 color: AppColors.textSecondary,
               ),
             ),
           ),
-          Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: AppType.subhead))),
         ],
       ),
     );
   }
 
-  Widget _divider() => const Divider(height: 1, color: Color(0xFFF0F0F2));
+  Widget _divider() => const Divider(height: 1, color: AppColors.surfaceMuted);
 
   Widget _card({required Widget child}) {
     return Container(
@@ -315,7 +316,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: child,
     );
@@ -326,9 +327,9 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: 11, color: color)),
+      child: Text(text, style: TextStyle(fontSize: AppType.caption1, color: color)),
     );
   }
 

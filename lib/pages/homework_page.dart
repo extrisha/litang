@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_alert.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/app_overlays.dart';
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/attachment_cache.dart';
 import '../data/date_format.dart';
@@ -96,13 +101,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
       debugPrint('[homework] 提醒设置失败: $e');
       if (!mounted) return;
       setState(() => _reminderOn = !value);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('提醒设置失败，请检查通知权限后重试')));
+      AppToast.show(context, '提醒设置失败，请检查通知权限后重试');
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(value ? '已开启截止提醒' : '已关闭截止提醒')));
+    AppToast.show(context, value ? '已开启截止提醒' : '已关闭截止提醒');
   }
 
   Widget _reminderCard() {
@@ -110,17 +113,17 @@ class _HomeworkPageState extends State<HomeworkPage> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: SwitchListTile.adaptive(
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
         activeThumbColor: AppColors.usstRed,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('截止前提醒我', style: TextStyle(fontSize: 13.5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
+        title: const Text('截止前提醒我', style: TextStyle(fontSize: AppType.subhead)),
         subtitle: const Text(
           '截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: AppType.caption2, color: AppColors.textSecondary),
         ),
       ),
     );
@@ -175,8 +178,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         if (mounted) {
           // 如果确实是测验/考试，直接无缝跳转到测验详情页并替换当前页
           Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(
-              builder: (_) => TronExamDetailPage(
+            appRoute<void>((_) => TronExamDetailPage(
                 courseId: widget.todo.courseId.toString(),
                 examId: widget.todo.id,
                 courseName: widget.todo.courseName,
@@ -214,8 +216,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         '/learning-activity/full-screen#/$targetRoute';
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(
+      appRoute<void>((_) => SimpleWebPage(
           title: widget.todo.courseName.isEmpty
               ? '作业详情'
               : widget.todo.courseName,
@@ -286,7 +287,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     child: const Row(
                       children: <Widget>[
@@ -300,7 +301,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                           child: Text(
                             '作业已截止，不能再提交了。',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: AppType.footnote,
                               color: AppColors.textSecondary,
                             ),
                           ),
@@ -328,20 +329,20 @@ class _HomeworkPageState extends State<HomeworkPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
             detail.title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
             widget.todo.courseName,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
             ),
           ),
@@ -350,7 +351,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
             children: <Widget>[
               _tag(
                 detail.submitted ? '已提交' : '未提交',
-                detail.submitted ? const Color(0xFF2E8B57) : AppColors.usstRed,
+                detail.submitted ? AppColors.success : AppColors.usstRed,
               ),
               const SizedBox(width: 8),
               _tag(detail.typeLabel, AppColors.textSecondary),
@@ -370,9 +371,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: 11, color: color)),
+      child: Text(text, style: TextStyle(fontSize: AppType.caption1, color: color)),
     );
   }
 
@@ -382,7 +383,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Row(
         children: <Widget>[
@@ -391,7 +392,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
           Text(
             deadline == null ? '截止时间未公布' : '截止 ${_formatTime(deadline)}',
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: AppType.footnote,
               color: AppColors.textSecondary,
             ),
           ),
@@ -405,17 +406,17 @@ class _HomeworkPageState extends State<HomeworkPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const Text(
             '作业要求',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          Text(text, style: const TextStyle(fontSize: 13, height: 1.6)),
+          Text(text, style: const TextStyle(fontSize: AppType.subhead, height: 1.6)),
         ],
       ),
     );
@@ -426,14 +427,14 @@ class _HomeworkPageState extends State<HomeworkPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const Text(
             '附件',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w700),
           ),
           for (final file in attachments)
             InkWell(
@@ -453,13 +454,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
                         file.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5),
+                        style: const TextStyle(fontSize: AppType.footnote),
                       ),
                     ),
                     Text(
                       file.sizeLabel,
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: AppType.caption2,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -491,13 +492,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
   Future<void> _submit() async {
     final client = JwglAuth.instance.client;
     if (client == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先登录教务系统')));
+      AppToast.show(context, '请先登录教务系统');
       return;
     }
     final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => HomeworkSubmitPage(
+      appRoute<bool>((_) => HomeworkSubmitPage(
           title: widget.todo.title,
           subtitle: widget.todo.courseName,
           onSubmit: (payload) async {
@@ -515,8 +514,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
       ),
     );
     if (ok == true && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('作业已提交')));
+      AppToast.show(context, '作业已提交');
       await _load();
     }
   }
@@ -526,7 +524,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,13 +535,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
               const SizedBox(width: 6),
               const Text(
                 '我的提交',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
               ),
               const Spacer(),
               Text(
                 '${_submissions.length} 次',
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: AppType.caption2,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -559,7 +557,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                     '第 ${_submissions.length - i} 次 · '
                     '${_submissions[i].createdAt}',
                     style: const TextStyle(
-                      fontSize: 11.5,
+                      fontSize: AppType.caption1,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -568,8 +566,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   Text(
                     '${_submissions[i].score!.toStringAsFixed(1)} 分',
                     style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF2E8B57),
+                      fontSize: AppType.footnote,
+                      color: AppColors.success,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -579,7 +577,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
               const SizedBox(height: 6),
               Text(
                 _submissions[i].comment,
-                style: const TextStyle(fontSize: 12.5, height: 1.6),
+                style: const TextStyle(fontSize: AppType.footnote, height: 1.6),
               ),
             ],
             for (final file in _submissions[i].attachments)
@@ -591,13 +589,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   size: 18,
                   color: AppColors.usstRed,
                 ),
-                title: Text(file.name, style: const TextStyle(fontSize: 12.5)),
+                title: Text(file.name, style: const TextStyle(fontSize: AppType.footnote)),
                 subtitle: file.sizeLabel.isEmpty
                     ? null
                     : Text(
                         file.sizeLabel,
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: AppType.caption2,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -642,14 +640,12 @@ class _HomeworkPageState extends State<HomeworkPage> {
           return;
         }
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ImagePreviewPage(title: file.name, path: path),
+          appRoute<void>((_) => ImagePreviewPage(title: file.name, path: path),
           ),
         );
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('图片加载失败，请稍后重试')));
+          AppToast.show(context, '图片加载失败，请稍后重试');
         }
       } finally {
         if (mounted) {
@@ -659,24 +655,17 @@ class _HomeworkPageState extends State<HomeworkPage> {
       return;
     }
     if (!isPdf) {
-      final ok = await showDialog<bool>(
+      final ok = await showAppDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('下载附件'),
-          content: Text(
-            '${file.name}'
-            '${file.sizeLabel.isEmpty ? '' : '（${file.sizeLabel}）'}'
-            '\n\n不是 PDF，需要下载后用其他应用打开。',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('下载'),
-            ),
+        builder: (_) => AppAlertDialog<bool>(
+          title: '下载附件',
+          message:
+              '${file.name}'
+              '${file.sizeLabel.isEmpty ? '' : '（${file.sizeLabel}）'}'
+              '\n\n不是 PDF，需要下载后用其他应用打开。',
+          actions: const <AppAlertAction<bool>>[
+            AppAlertAction<bool>(label: '取消', result: false),
+            AppAlertAction<bool>(label: '下载', result: true),
           ],
         ),
       );
@@ -688,18 +677,14 @@ class _HomeworkPageState extends State<HomeworkPage> {
         final path = await _download(file);
         final result = await OpenFilex.open(path);
         if (result.type != ResultType.done && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                result.message.isEmpty ? '没有可打开该附件的应用' : result.message,
-              ),
-            ),
+          AppToast.show(
+            context,
+            result.message.isEmpty ? '没有可打开该附件的应用' : result.message,
           );
         }
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('附件下载失败，请稍后重试')));
+          AppToast.show(context, '附件下载失败，请稍后重试');
         }
       } finally {
         if (mounted) {
@@ -716,14 +701,12 @@ class _HomeworkPageState extends State<HomeworkPage> {
         return;
       }
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PdfPreviewPage(title: file.name, path: path),
+        appRoute<void>((_) => PdfPreviewPage(title: file.name, path: path),
         ),
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('PDF 加载失败，请稍后重试')));
+        AppToast.show(context, 'PDF 加载失败，请稍后重试');
       }
     } finally {
       if (mounted) {

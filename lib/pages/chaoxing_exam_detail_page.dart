@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_routes.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
@@ -112,7 +114,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: AppType.body,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -125,32 +127,32 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-                _tag(exam.status, const Color(0xFF2E8B57)),
+                _tag(exam.status, AppColors.success),
               ],
             ),
           ),
           if (_loginRequired)
             Container(
               width: double.infinity,
-              color: const Color(0xFFFEF3C7),
+              color: AppColors.warningBg,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: const Row(
                 children: <Widget>[
-                  Icon(Icons.info_outline, size: 15, color: Color(0xFFD97706)),
+                  Icon(Icons.info_outline, size: 15, color: AppColors.warning),
                   SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       '学习通登录状态可能已失效。若下方要求登录，请回到「我的」重新登录学习通。',
                       style: TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF92400E),
+                        fontSize: AppType.caption1,
+                        color: AppColors.warningText,
                       ),
                     ),
                   ),
@@ -174,9 +176,9 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
   Widget _infoPage(BuildContext context) {
     final exam = widget.exam;
     final color = exam.status.contains('过期')
-        ? const Color(0xFF8A8A8E)
+        ? AppColors.textSecondary
         : exam.status.contains('已完成')
-        ? const Color(0xFF2E8B57)
+        ? AppColors.success
         : AppColors.usstRed;
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -191,7 +193,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                 Text(
                   exam.title,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: AppType.title3,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -199,7 +201,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                 Text(
                   widget.course.name,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: AppType.footnote,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -209,7 +211,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                     _tag(exam.status.isEmpty ? '—' : exam.status, color),
                     if (exam.score.isNotEmpty) ...<Widget>[
                       const SizedBox(width: 8),
-                      _tag('${exam.score} 分', const Color(0xFF2E8B57)),
+                      _tag('${exam.score} 分', AppColors.success),
                     ],
                   ],
                 ),
@@ -230,7 +232,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                   Text(
                     exam.remaining,
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: AppType.footnote,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -254,7 +256,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                         ? '老师还没有公布答卷，暂时看不到题目和答案。'
                         : '作答请到网页里进行，App 只做信息展示。',
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: AppType.footnote,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -285,8 +287,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
         '?courseid=${widget.course.courseId}&clazzid=${widget.course.classId}'
         '&personid=${widget.course.cpi}';
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleWebPage(title: '考试', url: url, cookies: cookies),
+      appRoute<void>((_) => SimpleWebPage(title: '考试', url: url, cookies: cookies),
       ),
     );
   }
@@ -297,7 +298,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: child,
     );
@@ -308,9 +309,9 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: 11, color: color)),
+      child: Text(text, style: TextStyle(fontSize: AppType.caption1, color: color)),
     );
   }
 }

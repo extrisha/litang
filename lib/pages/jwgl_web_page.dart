@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 
 /// 免密进入教务系统网页版：先注入当前会话 cookie，再打开 jwglxt 首页。
@@ -150,7 +151,7 @@ class _JwglWebPageState extends State<JwglWebPage> {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: AppType.body, color: AppColors.textSecondary),
       ),
     ),
   );

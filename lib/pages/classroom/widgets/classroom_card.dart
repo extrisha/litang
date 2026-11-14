@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_theme.dart';
+import '../../../app_tokens.dart';
 import '../../../data/jwc/classroom_api.dart';
 
 /// 单个教室状态卡片
@@ -29,11 +30,9 @@ class ClassroomCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: room.isFree
-              ? const Color(0xFFBBF7D0)
-              : const Color(0xFFE5E7EB),
+          color: room.isFree ? AppColors.successBorderSoft : AppColors.border,
           width: room.isFree ? 1 : 0.8,
         ),
         boxShadow: const <BoxShadow>[
@@ -49,10 +48,8 @@ class ClassroomCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: room.isFree
-                  ? const Color(0xFFF0FDF4)
-                  : const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(10),
+              color: room.isFree ? AppColors.successFaint : AppColors.redTintBg,
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Icon(
               room.isFree
@@ -72,7 +69,7 @@ class ClassroomCard extends StatelessWidget {
                     Text(
                       room.name,
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: AppType.callout,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
@@ -84,13 +81,13 @@ class ClassroomCard extends StatelessWidget {
                         vertical: 1.5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF3F4F6),
-                        borderRadius: BorderRadius.circular(4),
+                        color: AppColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(AppRadius.micro),
                       ),
                       child: Text(
                         room.building,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: AppType.caption1,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -102,7 +99,7 @@ class ClassroomCard extends StatelessWidget {
                   const Text(
                     '当前时段空闲 · 可自习',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       color: Color(0xFF16A34A),
                       fontWeight: FontWeight.w500,
                     ),
@@ -113,7 +110,7 @@ class ClassroomCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: AppType.footnote,
                       color: AppColors.usstRed,
                     ),
                   ),
@@ -123,18 +120,16 @@ class ClassroomCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: room.isFree
-                  ? const Color(0xFFDCFCE7)
-                  : const Color(0xFFFEE2E2),
-              borderRadius: BorderRadius.circular(12),
+              color: room.isFree ? AppColors.successBg : AppColors.dangerBg,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             child: Text(
               room.isFree ? '可自习' : '有课',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: AppType.caption1,
                 fontWeight: FontWeight.bold,
                 color: room.isFree
-                    ? const Color(0xFF15803D)
+                    ? AppColors.successText
                     : const Color(0xFFB91C1C),
               ),
             ),

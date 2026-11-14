@@ -3,7 +3,10 @@ import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/app_overlays.dart';
+import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/upload_file.dart';
 
 /// 附件类型。
@@ -70,11 +73,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
 
   int get _totalBytes => _attachments.fold<int>(0, (sum, a) => sum + a.length);
 
-  void _toast(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   /// 统一包一层：选文件/读文件都会抛（权限被拒、SAF 异常、文件已删除…），
   /// 不兜住的话用户点「添加图片」就是毫无反应。
@@ -98,7 +97,46 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
     super.dispose();
   }
 
+  /// 加图片：先让用户选「拍照」还是「从相册选」。
+  ///
+  /// 原来只有一个「添加图片」直接开系统相册，想现拍就没路走（`pickMultiImage`
+  /// 只开相册）。现在两步：拍照走相机单选，相册仍然支持多选。
   Future<void> _pickImages() async {
+    final source = await showAppSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const SizedBox(height: AppSpace.sm),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('拍照'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('从相册选择'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    if (source == ImageSource.camera) {
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+      );
+      if (shot == null || !mounted) return;
+      await _addFile(shot, SubmitKind.image);
+      if (mounted) setState(() {});
+      return;
+    }
+
     final files = await ImagePicker().pickMultiImage(imageQuality: 85);
     if (files.isEmpty || !mounted) return;
     for (var i = 0; i < files.length; i++) {
@@ -152,8 +190,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
     if (_submitting || _picking) return;
     final text = _controller.text.trim();
     if (text.isEmpty && _attachments.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请填写文字或添加附件')));
+      AppToast.show(context, '请填写文字或添加附件');
       return;
     }
     final token = CancelToken();
@@ -181,14 +218,11 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is DioException && CancelToken.isCancel(e)
-                  ? '上传已取消，附件仍保留，可重新提交'
-                  : '提交失败：${e.toString().split("\n").first}',
-            ),
-          ),
+        AppToast.show(
+          context,
+          e is DioException && CancelToken.isCancel(e)
+              ? '上传已取消，附件仍保留，可重新提交'
+              : '提交失败：${e.toString().split("\n").first}',
         );
       }
     } finally {
@@ -212,7 +246,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,7 +254,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                   Text(
                     widget.title,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: AppType.headline,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -229,7 +263,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     Text(
                       widget.subtitle,
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: AppType.caption1,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -242,7 +276,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: TextField(
                 controller: _controller,
@@ -252,7 +286,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                   hintText: '输入文字说明或答案（可选）',
                   border: InputBorder.none,
                 ),
-                style: const TextStyle(fontSize: 13, height: 1.6),
+                style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
               ),
             ),
             const SizedBox(height: 12),
@@ -264,7 +298,10 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                         ? null
                         : () => _guardPick('添加图片', _pickImages),
                     icon: const Icon(Icons.image_outlined, size: 15),
-                    label: const Text('添加图片', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      '添加图片',
+                      style: TextStyle(fontSize: AppType.caption1),
+                    ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                     ),
@@ -277,7 +314,10 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                         ? null
                         : () => _guardPick('添加视频', _pickVideo),
                     icon: const Icon(Icons.videocam_outlined, size: 15),
-                    label: const Text('添加视频', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      '添加视频',
+                      style: TextStyle(fontSize: AppType.caption1),
+                    ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                     ),
@@ -290,7 +330,10 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                         ? null
                         : () => _guardPick('添加文件', _pickFiles),
                     icon: const Icon(Icons.attach_file, size: 15),
-                    label: const Text('添加文件', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      '添加文件',
+                      style: TextStyle(fontSize: AppType.caption1),
+                    ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                     ),
@@ -309,7 +352,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -328,13 +371,13 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                           _attachments[i].name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
+                          style: const TextStyle(fontSize: AppType.footnote),
                         ),
                       ),
                       Text(
                         _sizeLabel(_attachments[i].length),
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: AppType.caption2,
                           color: AppColors.textSecondary,
                         ),
                       ),
