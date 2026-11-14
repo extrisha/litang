@@ -109,7 +109,7 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
                         time = obj.optString("time", obj.optString("period", "")),
                         room = obj.optString("room", ""),
                         teacher = obj.optString("teacher", ""),
-                        accentColor = obj.optString("accentColor", "#1677FF"),
+                        accentColor = obj.optString("accentColor", "#9E9E9E"),
                         status = obj.optString("status", "upcoming"),
                         statusTag = obj.optString("statusTag", ""),
                         linkUri = obj.optString("linkUri", ""),
@@ -148,13 +148,18 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
             views.setTextViewText(R.id.item_course_room, item.room)
             views.setTextViewText(R.id.item_course_teacher, item.teacher)
 
-            // 2. 动态设置左侧色条（课表莫兰迪色 / 待办紧急度色）
-            try {
-                val color = Color.parseColor(item.accentColor)
-                views.setInt(R.id.item_accent_bar, "setColorFilter", color)
+            // 2. 左侧色条：直接画一张 3×20dp 的圆头小图塞进去。
+            //    之前用 setInt(id, "setColorFilter", color) 走 RemoteViews 反射，
+            //    在新系统上命中不了就静默失败，色条永远是 drawable 的默认色。
+            val barColor = try {
+                Color.parseColor(item.accentColor)
             } catch (_: Throwable) {
-                views.setInt(R.id.item_accent_bar, "setColorFilter", Color.parseColor("#1677FF"))
+                Color.parseColor("#9E9E9E")
             }
+            views.setImageViewBitmap(
+                R.id.item_accent_bar,
+                AccentBar.bitmap(context, barColor)
+            )
 
             // 3. 根据状态设置强调、临期或淡化
             when (statusValue) {

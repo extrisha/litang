@@ -1,148 +1,112 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/services/weather_service.dart';
 
-/// 构造一天 24 小时的逐小时数据；[codesByHour] / [probsByHour] 只覆盖需要的那几小时。
-WeatherSummary summarize({
-  required int nowHour,
-  Map<int, int> codesByHour = const <int, int>{},
-  Map<int, int> probsByHour = const <int, int>{},
-  Map<int, int> precipByHour = const <int, int>{},
+/// 造一份中国天气网风格的响应。
+Map<String, dynamic> cma({
+  int dayCode = 0,
+  int nightCode = 0,
+  String dayText = '晴',
+  String nightText = '晴',
+  num? high = 19,
+  num? low = 14,
 }) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  final times = <String>[
-    for (var h = 0; h < 24; h++) '2026-11-12T${two(h)}:00',
-  ];
-  return WeatherService.summarize(
-    times: times,
-    temps: List<num>.generate(24, (h) => 10 + (h % 10)),
-    precipProbs: List<num>.generate(24, (h) => probsByHour[h] ?? 0),
-    precips: List<num>.generate(24, (h) => precipByHour[h] ?? 0),
-    codes: List<int>.generate(24, (h) => codesByHour[h] ?? 0),
-    now: DateTime(2026, 11, 12, nowHour),
-  );
+  return <String, dynamic>{
+    'msg': 'success',
+    'code': 0,
+    'data': <String, dynamic>{
+      'daily': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'date': '2026/11/14',
+          'high': high,
+          'low': low,
+          'dayText': dayText,
+          'dayCode': dayCode,
+          'nightText': nightText,
+          'nightCode': nightCode,
+        },
+      ],
+      'now': <String, dynamic>{'temperature': 17.8},
+    },
+  };
 }
 
 void main() {
-  group('小组件带伞提示', () {
-    test('当前正在下雨：短提示 + 时间行给出结束时间', () {
-      final summary = summarize(
-        nowHour: 10,
-        codesByHour: <int, int>{10: 61, 11: 61},
-        probsByHour: <int, int>{10: 85, 11: 80},
+  group('中国天气网解析', () {
+    test('白天有雨：今日小雨 + 带伞 + 高低温', () {
+      final summary = WeatherService.parseCma(
+        cma(dayCode: 7, dayText: '小雨', high: 19, low: 14),
       );
       expect(summary.hasRainOrSnow, isTrue);
-      expect(summary.umbrellaAdvice, '出门带伞 ☔');
-      expect(summary.rainTimeWindow, '正在降雨 · 至 12:00');
-      // 两行不能再说同一句话
-      expect(summary.rainTimeWindow.contains('带伞'), isFalse);
-      expect(summary.umbrellaAdvice.contains('正在'), isFalse);
+      expect(summary.rainTimeWindow, '今日小雨');
+      expect(summary.umbrellaAdvice, '带伞');
+      expect(summary.tempRange, '14° ~ 19°C');
+      expect(summary.iconType, 'rain');
+      expect(summary.isFallback, isFalse);
     });
 
-    test('稍后有雨：提示“稍后带伞”，并给出时间段', () {
-      final summary = summarize(
-        nowHour: 10,
-        codesByHour: <int, int>{15: 61},
-        probsByHour: <int, int>{15: 80},
+    test('只有夜间有雨：提示「夜间小雨」和稍后带伞', () {
+      final summary = WeatherService.parseCma(
+        cma(nightCode: 7, nightText: '小雨', dayCode: 1, dayText: '多云'),
       );
+      expect(summary.rainTimeWindow, '夜间小雨');
+      expect(summary.umbrellaAdvice, '稍后带伞');
       expect(summary.hasRainOrSnow, isTrue);
-      expect(summary.umbrellaAdvice, '稍后带伞 🌂');
-      expect(summary.rainTimeWindow, '15:00 起降雨');
-    });
-
-    test('早间下过、之后没雨：不提示带伞', () {
-      final summary = summarize(
-        nowHour: 10,
-        codesByHour: <int, int>{8: 61},
-        probsByHour: <int, int>{8: 90},
-      );
-      expect(summary.hasRainOrSnow, isFalse);
-      expect(summary.umbrellaAdvice, isEmpty);
-      expect(summary.rainTimeWindow, '今日后续无雨');
     });
 
     test('全天无雨：不提示带伞', () {
-      final summary = summarize(nowHour: 10);
+      final summary = WeatherService.parseCma(
+        cma(dayCode: 0, dayText: '晴', nightCode: 0, nightText: '晴'),
+      );
       expect(summary.hasRainOrSnow, isFalse);
+      expect(summary.rainTimeWindow, '今日全天无雨');
       expect(summary.umbrellaAdvice, isEmpty);
       expect(summary.iconType, 'sunny');
     });
 
-    test('降雪：提示里带雪花而不是雨伞', () {
-      final summary = summarize(
-        nowHour: 10,
-        codesByHour: <int, int>{15: 71},
-        probsByHour: <int, int>{15: 80},
+    test('降雪走 snow 图标', () {
+      final summary = WeatherService.parseCma(
+        cma(dayCode: 14, dayText: '小雪'),
       );
       expect(summary.iconType, 'snow');
-      expect(summary.umbrellaAdvice, contains('❄️'));
-      expect(summary.rainTimeWindow, contains('降雪'));
+      expect(summary.rainTimeWindow, '今日小雪');
     });
 
-    test('降水概率达到阈值也算（不要求气象码）', () {
-      final summary = summarize(nowHour: 10, probsByHour: <int, int>{16: 45});
-      expect(summary.hasRainOrSnow, isTrue);
-      expect(summary.umbrellaAdvice, '稍后带伞 🌂');
+    test('高低温缺失时给占位而不是崩', () {
+      final summary = WeatherService.parseCma(cma(high: null, low: null));
+      expect(summary.tempRange, '--° ~ --°C');
     });
 
-    test('提示文案保持短：不超过小组件胶囊宽度', () {
-      for (final summary in <WeatherSummary>[
-        summarize(
-          nowHour: 10,
-          codesByHour: <int, int>{10: 61},
-          probsByHour: <int, int>{10: 80},
-        ),
-        summarize(
-          nowHour: 10,
-          codesByHour: <int, int>{15: 61},
-          probsByHour: <int, int>{15: 80},
-        ),
-        summarize(nowHour: 10),
-      ]) {
-        expect(summary.umbrellaAdvice.length, lessThanOrEqualTo(8));
-      }
-    });
-  });
-
-  group('Open-Meteo 响应解析', () {
-    test('precipitation_probability 里的 null 不会让整次抓取失败', () {
-      // 上海一带这个字段经常是 null，以前会抛
-      // type 'Null' is not a subtype of type 'num'
-      final summary = WeatherService.parseOpenMeteo(<String, dynamic>{
-        'hourly': <String, dynamic>{
-          'time': <String>[
-            for (var h = 0; h < 24; h++)
-              '2026-11-12T${h.toString().padLeft(2, '0')}:00',
-          ],
-          'temperature_2m': <dynamic>[for (var h = 0; h < 24; h++) 10 + h % 5],
-          'precipitation_probability': <dynamic>[
-            for (var h = 0; h < 24; h++) null,
-          ],
-          'precipitation': <dynamic>[for (var h = 0; h < 24; h++) null],
-          'weather_code': <dynamic>[for (var h = 0; h < 24; h++) 0],
-        },
-      });
-      expect(summary.isFallback, isFalse);
-      expect(summary.tempRange, contains('°'));
-      expect(summary.rainTimeWindow, isNotEmpty);
-    });
-
-    test('逐小时数据为空时抛错，让调用方保留上一次的天气', () {
+    test('没有 daily 时抛错，让调用方保留旧数据', () {
       expect(
-        () => WeatherService.parseOpenMeteo(<String, dynamic>{
-          'hourly': <String, dynamic>{
-            'time': <String>[],
-            'temperature_2m': <num>[],
-          },
+        () => WeatherService.parseCma(<String, dynamic>{
+          'code': 0,
+          'data': <String, dynamic>{'daily': <dynamic>[]},
         }),
         throwsA(isA<FormatException>()),
       );
     });
 
-    test('缺少 hourly 字段时抛错', () {
+    test('缺 data 时抛错', () {
       expect(
-        () => WeatherService.parseOpenMeteo(<String, dynamic>{}),
+        () => WeatherService.parseCma(<String, dynamic>{'code': 0}),
         throwsA(isA<FormatException>()),
       );
+    });
+
+    test('code 非 0 时抛错', () {
+      expect(
+        () => WeatherService.parseCma(<String, dynamic>{'code': 400}),
+        throwsA(isA<Exception>()),
+      );
+    });
+
+    test('降水码集合覆盖雨雪，不含晴/阴/雾', () {
+      for (final code in <int>[3, 7, 8, 13, 16, 19]) {
+        expect(WeatherService.isCmaWet(code), isTrue, reason: 'code=$code');
+      }
+      for (final code in <int>[0, 1, 2, 18, 29, 30]) {
+        expect(WeatherService.isCmaWet(code), isFalse, reason: 'code=$code');
+      }
     });
   });
 }

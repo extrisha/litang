@@ -4,8 +4,13 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
+import 'app_overlays.dart';
+
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:image_picker/image_picker.dart';
 
 /// 带 cookie 注入的通用内嵌网页，可以单独塞进任意页面里用。
 class CookieWebView extends StatefulWidget {
@@ -79,7 +84,61 @@ class CookieWebViewState extends State<CookieWebView> {
           },
         ),
       );
+    _attachFileSelector();
     _bootstrap();
+  }
+
+  /// 接管 Android 的 `<input type="file">`。
+  ///
+  /// 学习通的「拍照签到」是 H5 页面里的 file input，WebView 默认只会拉起系统
+  /// 相机，相册里的图用不上——但服务端要的只是一个图片文件，跟它从哪来无关。
+  /// 这里把文件选择权交给用户：拍照，或者从相册挑一张。
+  ///
+  /// iOS 的 WKWebView 本来就给「照片图库 / 拍照 / 选取文件」的菜单，不用管。
+  void _attachFileSelector() {
+    final controller = _controller;
+    if (controller == null) return;
+    final platform = controller.platform;
+    if (platform is! AndroidWebViewController) return;
+
+    platform.setOnShowFileSelector((params) async {
+      if (!mounted) return <String>[];
+      final picked = await _pickFile();
+      return picked == null ? <String>[] : <String>[picked];
+    });
+  }
+
+  Future<String?> _pickFile() async {
+    final source = await showAppSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const AppSheetGrabber(),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('拍照'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('从相册选择'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return null;
+    final picker = ImagePicker();
+    final file = await picker.pickImage(
+      source: source,
+      imageQuality: 88,
+      maxWidth: 1600,
+    );
+    return file?.path;
   }
 
   Future<void> _bootstrap() async {
@@ -185,7 +244,10 @@ class CookieWebViewState extends State<CookieWebView> {
           child: Text(
             '该页面只能在手机 App 内打开',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(
+              fontSize: AppType.body,
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
       );
@@ -205,7 +267,7 @@ class CookieWebViewState extends State<CookieWebView> {
                     _error!,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: AppType.body,
                       color: AppColors.textSecondary,
                     ),
                   ),

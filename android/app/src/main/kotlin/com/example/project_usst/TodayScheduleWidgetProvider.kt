@@ -67,16 +67,8 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 val newMode = if (curMode == "schedule") "todo" else "schedule"
                 prefs.edit().putString("widget_view_mode", newMode).apply()
 
-                val thisWidget = ComponentName(context, TodayScheduleWidgetProvider::class.java)
-                val allIds = appWidgetManager.getAppWidgetIds(thisWidget)
-                for (id in allIds) {
-                    try {
-                        updateAppWidget(context, appWidgetManager, id)
-                        appWidgetManager.notifyAppWidgetViewDataChanged(id, R.id.widget_course_list)
-                    } catch (t: Throwable) {
-                        Log.e(TAG, "切换模式刷新小组件异常 (id: $id)", t)
-                    }
-                }
+                // 统一走 updateAll：它按最新 prefs 重绘，并把 4×1 一起刷
+                updateAll(context)
                 return
             }
 
@@ -280,19 +272,6 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                     Log.w(TAG, "背景绘制失败，保留默认", t)
                 }
 
-                // 右栏面板：深色主题用更暗的一张 drawable，别复用浅色那张
-                try {
-                    views.setInt(
-                        R.id.widget_list_panel,
-                        "setBackgroundResource",
-                        if (night) {
-                            R.drawable.widget_list_panel_dark
-                        } else {
-                            R.drawable.widget_list_panel
-                        }
-                    )
-                } catch (_: Throwable) {
-                }
 
                 // 1. 设置左侧栏文本（颜色按「主题」设置走，而不是只跟系统）
                 views.setTextViewText(R.id.widget_week_text, weekText)
@@ -353,17 +332,18 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 )
                 views.setTextColor(R.id.widget_weather_text, colors.textSecondary)
 
-                // 2. 根据当前模式设置右侧标题与切换按钮
+                // 2. 切换按钮只写当前模式（不带 emoji）：课表 / 待办
+                views.setTextViewText(
+                    R.id.widget_toggle_btn,
+                    if (mode == "todo") "待办" else "课表"
+                )
                 if (mode == "todo") {
-                    views.setTextViewText(R.id.widget_toggle_btn, "📅 看课表")
                     views.setTextViewText(R.id.widget_empty_title, "🎉 暂无未完成待办")
                     views.setTextViewText(R.id.widget_empty_sub, "作业均已完成，尽情放松 ☕")
                 } else if (daysAhead == 0 && courseCount > 0 && remaining == 0) {
-                    views.setTextViewText(R.id.widget_toggle_btn, "📝 查待办")
                     views.setTextViewText(R.id.widget_empty_title, "今日课程已结束")
                     views.setTextViewText(R.id.widget_empty_sub, "今天的课都上完了 ☕")
                 } else {
-                   views.setTextViewText(R.id.widget_toggle_btn, "📝 查待办")
                     views.setTextViewText(R.id.widget_empty_title, "✨ 近期均无课程")
                     views.setTextViewText(R.id.widget_empty_sub, "享受轻松大学时光 ☕")
                 }

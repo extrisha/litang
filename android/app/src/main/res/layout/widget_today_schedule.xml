@@ -130,7 +130,7 @@
             android:layout_height="match_parent"
             android:layout_marginStart="6dp"
             android:layout_marginEnd="8dp"
-            android:background="#33FFFFFF"
+            android:background="#33808080"
             android:contentDescription="@null" />
 
         <!-- 右栏：天气 + 切换按钮 → 列表面板 -->
@@ -194,13 +194,12 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <!-- 一整块面板：列表与空态都在里面（深浅主题用两张 drawable 切换） -->
+            <!-- 不再单独铺一层白底：整个小组件是一块面，靠左侧竖线与左栏分隔 -->
             <LinearLayout
                 android:id="@+id/widget_list_panel"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:background="@drawable/widget_list_panel"
                 android:orientation="vertical"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp">

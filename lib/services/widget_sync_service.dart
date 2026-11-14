@@ -316,7 +316,7 @@ class WidgetSyncService {
           'time': ddlText,
           'room': CourseName.clean(w.courseName),
           'teacher': '学习通 · 作业',
-          'accentColor': '#A31C1C', // 学习通 / 上理红
+          'accentColor': '#F26722', // 学习通品牌橙，和上理红区分开
           'status': isPast
               ? 'past'
               : (isUrgent ? 'urgent' : (isNear ? 'near' : 'normal')),
