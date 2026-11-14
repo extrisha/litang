@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_motion.dart';
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/forum/forum_models.dart';
 import '../../../data/forum/forum_repository.dart';
@@ -122,6 +122,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.only(bottom: insets),
@@ -136,7 +137,15 @@ class _ComposeSheetState extends State<ComposeSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(_isReview ? '写课程点评' : '发布找搭子', style: AppText.pageTitle),
+            Text(
+              _isReview ? '写课程点评' : '发布找搭子',
+              style: TextStyle(
+                fontSize: AppType.title2,
+                fontWeight: FontWeight.w700,
+                color: p.textPrimary,
+                height: AppType.lineSnug,
+              ),
+            ),
             const SizedBox(height: AppSpace.lg),
             _field(
               controller: _course,
@@ -154,7 +163,15 @@ class _ComposeSheetState extends State<ComposeSheet> {
                 maxLength: 20,
               ),
               const SizedBox(height: AppSpace.lg),
-              const Text('打分', style: AppText.itemTitle),
+              Text(
+                '打分',
+                style: TextStyle(
+                  fontSize: AppType.body,
+                  fontWeight: FontWeight.w600,
+                  color: p.textPrimary,
+                  height: AppType.lineSnug,
+                ),
+              ),
               const SizedBox(height: AppSpace.sm),
               _ratingPicker(),
               if (_errors['rating'] != null) ...<Widget>[
@@ -164,13 +181,21 @@ class _ComposeSheetState extends State<ComposeSheet> {
               const SizedBox(height: AppSpace.lg),
               Row(
                 children: <Widget>[
-                  const Text('标签', style: AppText.itemTitle),
+                  Text(
+                    '标签',
+                    style: TextStyle(
+                      fontSize: AppType.body,
+                      fontWeight: FontWeight.w600,
+                      color: p.textPrimary,
+                      height: AppType.lineSnug,
+                    ),
+                  ),
                   const SizedBox(width: AppSpace.sm),
                   Text(
                     '最多 ${ForumDraft.maxTags} 个',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption2,
-                      color: AppColors.textMuted,
+                      color: p.textMuted,
                     ),
                   ),
                 ],
@@ -179,7 +204,15 @@ class _ComposeSheetState extends State<ComposeSheet> {
               _tagPicker(),
             ] else ...<Widget>[
               const SizedBox(height: AppSpace.lg),
-              const Text('队伍人数', style: AppText.itemTitle),
+              Text(
+                '队伍人数',
+                style: TextStyle(
+                  fontSize: AppType.body,
+                  fontWeight: FontWeight.w600,
+                  color: p.textPrimary,
+                  height: AppType.lineSnug,
+                ),
+              ),
               const SizedBox(height: AppSpace.sm),
               _slotsPicker(),
             ],
@@ -208,9 +241,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
                   flex: 2,
                   child: FilledButton(
                     onPressed: _submitting ? null : _submit,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.usstRed,
-                    ),
+                    style: FilledButton.styleFrom(backgroundColor: p.usstRed),
                     child: _submitting
                         ? const AppSpinner(radius: 8, color: Colors.white)
                         : Text(_isReview ? '发布点评' : '发布'),
@@ -236,10 +267,19 @@ class _ComposeSheetState extends State<ComposeSheet> {
     int minLines = 1,
     int? maxLines = 1,
   }) {
+    final p = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(label, style: AppText.itemTitle),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: AppType.body,
+            fontWeight: FontWeight.w600,
+            color: p.textPrimary,
+            height: AppType.lineSnug,
+          ),
+        ),
         const SizedBox(height: AppSpace.sm),
         TextField(
           controller: controller,
@@ -249,16 +289,13 @@ class _ComposeSheetState extends State<ComposeSheet> {
           style: const TextStyle(fontSize: AppType.body),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(
-              fontSize: AppType.body,
-              color: AppColors.textMuted,
-            ),
+            hintStyle: TextStyle(fontSize: AppType.body, color: p.textMuted),
             isDense: true,
             filled: true,
-            fillColor: AppColors.surfaceSubtle,
-            counterStyle: const TextStyle(
+            fillColor: p.surfaceSubtle,
+            counterStyle: TextStyle(
               fontSize: AppType.caption2,
-              color: AppColors.textMuted,
+              color: p.textMuted,
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: AppSpace.md,
@@ -271,14 +308,12 @@ class _ComposeSheetState extends State<ComposeSheet> {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
               borderSide: BorderSide(
-                color: error == null
-                    ? AppColors.border
-                    : AppColors.dangerBorder,
+                color: error == null ? p.border : p.dangerBorder,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              borderSide: const BorderSide(color: AppColors.usstRed),
+              borderSide: BorderSide(color: p.usstRed),
             ),
           ),
         ),
@@ -287,18 +322,19 @@ class _ComposeSheetState extends State<ComposeSheet> {
     );
   }
 
-  Widget _errorText(String message) => Padding(
-    padding: const EdgeInsets.only(top: AppSpace.xs),
-    child: Text(
-      message,
-      style: const TextStyle(
-        fontSize: AppType.caption1,
-        color: AppColors.danger,
+  Widget _errorText(String message) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xs),
+      child: Text(
+        message,
+        style: TextStyle(fontSize: AppType.caption1, color: p.danger),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _ratingPicker() {
+    final p = context.palette;
     return Row(
       children: <Widget>[
         for (var i = 1; i <= 5; i++)
@@ -316,9 +352,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
               child: Icon(
                 i <= _rating ? Icons.star_rounded : Icons.star_border_rounded,
                 size: 30,
-                color: i <= _rating
-                    ? AppColors.warning
-                    : AppColors.borderStrong,
+                color: i <= _rating ? p.warning : p.borderStrong,
               ),
             ),
           ),
@@ -328,7 +362,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
           style: TextStyle(
             fontSize: AppType.subhead,
             fontWeight: FontWeight.w600,
-            color: _rating <= 0 ? AppColors.textMuted : AppColors.warningText,
+            color: _rating <= 0 ? p.textMuted : p.warningText,
           ),
         ),
       ],
@@ -380,6 +414,7 @@ class TagChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AnimatedContainer(
       duration: AppMotion.of(context, AppMotion.quick),
       curve: AppMotion.standard,
@@ -388,18 +423,16 @@ class TagChoice extends StatelessWidget {
         vertical: AppSpace.sm,
       ),
       decoration: BoxDecoration(
-        color: selected ? AppColors.redTint : AppColors.surfaceMuted,
+        color: selected ? p.redTint : p.surfaceMuted,
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(
-          color: selected ? AppColors.usstRed : AppColors.border,
-        ),
+        border: Border.all(color: selected ? p.usstRed : p.border),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: AppType.caption1,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? AppColors.usstRed : AppColors.textSecondary,
+          color: selected ? p.usstRed : p.textSecondary,
         ),
       ),
     );

@@ -8,7 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/map_calibration.dart';
 import '../data/map_trace.dart';
@@ -215,25 +215,25 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: const Text('定位诊断'), centerTitle: true),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
-          const Text(
+          Text(
             '站在一个固定的位置别动，点“开始采样”，30 秒后把报告发出来。\n'
             '两路中心差得多，说明系统融合定位把点带偏了；两路都偏同一个方向，'
             '才说明是地图本身的问题。',
             style: TextStyle(
               fontSize: AppType.subhead,
               height: 1.6,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           const SizedBox(height: 16),
-          if (_error != null)
-            Text(_error!, style: const TextStyle(color: AppColors.danger)),
+          if (_error != null) Text(_error!, style: TextStyle(color: p.danger)),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
             bordered: true,
@@ -245,8 +245,8 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     Container(
                       width: 8,
                       height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppColors.success,
+                      decoration: BoxDecoration(
+                        color: p.success,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -264,11 +264,11 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 ),
                 const SizedBox(height: 10),
                 if (_gps == null)
-                  const Text(
+                  Text(
                     '等待定位…',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textMuted,
+                      color: p.textMuted,
                     ),
                   )
                 else ...<Widget>[
@@ -283,9 +283,9 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                   Text(
                     '精度 ±${_gps!.accuracy.toStringAsFixed(1)} m · '
                     '${DateTime.now().difference(_gps!.timestamp).inSeconds} 秒前',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -304,8 +304,8 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     Container(
                       width: 8,
                       height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppColors.info,
+                      decoration: BoxDecoration(
+                        color: p.info,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -323,11 +323,11 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 ),
                 const SizedBox(height: 10),
                 if (_fused == null)
-                  const Text(
+                  Text(
                     '等待定位…',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textMuted,
+                      color: p.textMuted,
                     ),
                   )
                 else ...<Widget>[
@@ -342,9 +342,9 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                   Text(
                     '精度 ±${_fused!.accuracy.toStringAsFixed(1)} m · '
                     '${DateTime.now().difference(_fused!.timestamp).inSeconds} 秒前',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -355,7 +355,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           FilledButton(
             onPressed: _sampling ? null : _startSampling,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
+              backgroundColor: p.usstRed,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
             child: Text(
@@ -380,18 +380,18 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 const SizedBox(height: 6),
                 Text(
                   MapCalibration.describe(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
                     height: 1.5,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   '在地图页长按你所在的真实位置即可校准（需室外、精度 ≤25 m）。',
                   style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textMuted,
+                    color: p.textMuted,
                   ),
                 ),
                 if (MapCalibration.active) ...<Widget>[
@@ -455,10 +455,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                   MapTraces.count == 0
                       ? '还没有记录。在地图页点「录制」按钮开始走，走完再点一次停止。'
                       : '已记录 ${MapTraces.count} 条路线，可导出后发给开发方用于优化推荐。',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
                     height: 1.5,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 if (MapTraces.count > 0)
@@ -525,10 +525,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           child: Text(
             '第 ${index + 1} 个 · $time · 精度 ${sample.accuracy.toStringAsFixed(0)} m · '
             '偏移 东${east.toStringAsFixed(0)} 北${north.toStringAsFixed(0)} m',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption1,
               height: 1.4,
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
             ),
           ),
         ),

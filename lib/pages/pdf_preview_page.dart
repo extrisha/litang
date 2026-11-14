@@ -3,7 +3,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:pdfx/pdfx.dart';
 
 import '../widgets/app_toast.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../widgets/app_spinner.dart';
 
 /// 本地 PDF 预览（支持双指缩放）。
@@ -63,8 +63,9 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: Text(widget.title),
         actions: <Widget>[
@@ -77,10 +78,7 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
       ),
       body: _error != null
           ? Center(
-              child: Text(
-                _error!,
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
+              child: Text(_error!, style: TextStyle(color: p.textSecondary)),
             )
           : _controller == null
           ? const Center(child: AppSpinner(radius: 8))

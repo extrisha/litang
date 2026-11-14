@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../services/dorm_electricity_service.dart';
@@ -33,6 +33,7 @@ class DormElectricityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final title = fetchedAt == null
         ? '宿舍电费 · 未刷新'
         : '宿舍电费 · ${_formatDormTime(fetchedAt!)} 更新';
@@ -52,10 +53,10 @@ class DormElectricityCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 22,
-                  backgroundColor: AppColors.redTint,
-                  child: Icon(Icons.bolt, color: AppColors.usstRed),
+                  backgroundColor: p.redTint,
+                  child: Icon(Icons.bolt, color: p.usstRed),
                 ),
                 const SizedBox(width: AppSpace.lg),
                 Expanded(
@@ -66,14 +67,19 @@ class DormElectricityCard extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.cardTitleStrong,
+                        style: TextStyle(
+                          fontSize: AppType.callout,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
                       ),
                       const SizedBox(height: AppSpace.xs),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -92,7 +98,7 @@ class DormElectricityCard extends StatelessWidget {
                   TextButton(
                     onPressed: onLogin,
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.usstRed,
+                      foregroundColor: p.usstRed,
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpace.sm,
@@ -107,6 +113,7 @@ class DormElectricityCard extends StatelessWidget {
             if (info != null) ...<Widget>[
               const SizedBox(height: 12),
               _electricityRow(
+                context,
                 '照明',
                 info!.zmKwh,
                 info!.zmMoney,
@@ -115,6 +122,7 @@ class DormElectricityCard extends StatelessWidget {
               if (info!.hasAirConditioner) ...<Widget>[
                 const SizedBox(height: 6),
                 _electricityRow(
+                  context,
                   '空调',
                   info!.ktKwh,
                   info!.ktMoney,
@@ -127,13 +135,9 @@ class DormElectricityCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Padding(
-                    padding: EdgeInsets.only(top: AppSpace.xxs),
-                    child: Icon(
-                      Icons.info_outline,
-                      size: 13,
-                      color: AppColors.usstRed,
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.xxs),
+                    child: Icon(Icons.info_outline, size: 13, color: p.usstRed),
                   ),
                   const SizedBox(width: AppSpace.xs),
                   Expanded(
@@ -141,9 +145,9 @@ class DormElectricityCard extends StatelessWidget {
                       error!.contains('校园网') || error!.contains('登录')
                           ? error!
                           : '$error（请使用校园网访问）',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption1,
-                        color: AppColors.usstRed,
+                        color: p.usstRed,
                       ),
                     ),
                   ),
@@ -157,22 +161,24 @@ class DormElectricityCard extends StatelessWidget {
   }
 
   Widget _electricityRow(
+    BuildContext context,
     String label,
     String kwh,
     String money,
     double? moneyValue,
   ) {
+    final p = context.palette;
     final arrears = moneyValue != null && moneyValue < 0;
-    final color = arrears ? AppColors.usstRed : AppColors.textPrimary;
+    final color = arrears ? p.usstRed : p.textPrimary;
     return Row(
       children: <Widget>[
         SizedBox(
           width: 40,
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.footnote,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ),
@@ -195,14 +201,11 @@ class DormElectricityCard extends StatelessWidget {
           ),
         ),
         if (arrears)
-          const Padding(
-            padding: EdgeInsets.only(left: AppRadius.xs),
+          Padding(
+            padding: const EdgeInsets.only(left: AppRadius.xs),
             child: Text(
               '欠费',
-              style: TextStyle(
-                fontSize: AppType.caption2,
-                color: AppColors.usstRed,
-              ),
+              style: TextStyle(fontSize: AppType.caption2, color: p.usstRed),
             ),
           ),
       ],

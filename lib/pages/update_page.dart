@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_alert.dart';
 import '../widgets/app_overlays.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../services/update_service.dart';
 
@@ -18,6 +18,7 @@ Future<void> showUpdateDialog(
   bool startup = false,
   bool? mandatory,
 }) async {
+  final p = context.palette;
   final force = mandatory ?? info.mandatory;
   final go = await showAppDialog<bool>(
     context: context,
@@ -42,9 +43,9 @@ Future<void> showUpdateDialog(
                     ? '当前版本 ${info.version} 已停止支持，更新完成前无法使用。'
                           '下载后会自动打开系统安装器。'
                     : '下载后会自动打开系统安装器；部分手机需要在系统设置里允许「安装未知应用」。',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -124,6 +125,7 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AppAlertDialog<void>(
       title: '正在下载更新',
       width: 300,
@@ -131,10 +133,7 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
           ? Text(
               _error!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppType.subhead,
-                color: AppColors.danger,
-              ),
+              style: TextStyle(fontSize: AppType.subhead, color: p.danger),
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
@@ -145,18 +144,16 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
                   child: LinearProgressIndicator(
                     value: _progress <= 0 ? null : _progress,
                     minHeight: 4,
-                    backgroundColor: AppColors.surfaceMuted,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.usstRed,
-                    ),
+                    backgroundColor: p.surfaceMuted,
+                    valueColor: AlwaysStoppedAnimation<Color>(p.usstRed),
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   '${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],

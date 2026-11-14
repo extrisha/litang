@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 
 import '../data/attachment_cache.dart';
@@ -311,8 +311,9 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
@@ -381,12 +382,13 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _logoutButton() {
+    final p = context.palette;
     return SizedBox(
       width: double.infinity,
       child: TextButton(
         onPressed: _confirmLogout,
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.danger,
+          foregroundColor: p.danger,
           padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -407,6 +409,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return AnimatedBuilder(
       animation: _auth,
       builder: (context, _) {
+        final p = context.palette;
         final auth = _auth;
         final loggedIn = auth.isLoggedIn;
         final profile = _profile;
@@ -430,7 +433,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: CircleAvatar(
                   radius: 27,
-                  backgroundColor: AppColors.redTint,
+                  backgroundColor: p.redTint,
                   child: Text(
                     avatar,
                     style: const TextStyle(fontSize: AppType.title1),
@@ -449,22 +452,35 @@ class _ProfilePageState extends State<ProfilePage> {
                         nickname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.navTitle,
+                        style: TextStyle(
+                          fontSize: AppType.title3,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
                       ),
                       const SizedBox(height: AppSpace.xs),
                       if (!loggedIn)
-                        const Text(
+                        Text(
                           '未登录',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.caption,
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: p.textSecondary,
+                            height: AppType.lineNormal,
+                          ),
                         )
                       else ...<Widget>[
                         Text(
                           '学号 ${auth.studentId ?? ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.caption,
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: p.textSecondary,
+                            height: AppType.lineNormal,
+                          ),
                         ),
                         const SizedBox(height: AppSpace.xxs),
                         // 班级信息原来被右侧的「退出」按钮挤成一行省略号，
@@ -473,7 +489,11 @@ class _ProfilePageState extends State<ProfilePage> {
                           _collegeLine(),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.caption,
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: p.textSecondary,
+                            height: AppType.lineNormal,
+                          ),
                         ),
                       ],
                     ],
@@ -530,6 +550,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// 编辑论坛用的昵称和头像，按当前教务账号存本地。
   Future<void> _editProfile() async {
+    final p = context.palette;
     final account = _profileUserId ?? '';
     final generation = _generation;
     final current = _profile;
@@ -573,13 +594,11 @@ class _ProfilePageState extends State<ProfilePage> {
                           height: 40,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: item == avatar
-                                ? AppColors.redTint
-                                : AppColors.surfaceMuted,
+                            color: item == avatar ? p.redTint : p.surfaceMuted,
                             borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(
                               color: item == avatar
-                                  ? AppColors.usstRed
+                                  ? p.usstRed
                                   : Colors.transparent,
                             ),
                           ),
@@ -709,6 +728,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// iOS 风格分组卡片：白底圆角，行间内缩细线。
   Widget _group(List<Widget> children) {
+    final p = context.palette;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
@@ -719,7 +739,7 @@ class _ProfilePageState extends State<ProfilePage> {
     // 用 Material 而不是 Container：ListTile 的水波纹画在最近的 Material 上，
     // 外面套一层带背景色的 DecoratedBox 会把它盖住（框架会直接 assert）。
     return Material(
-      color: Colors.white,
+      color: p.card,
       borderRadius: BorderRadius.circular(AppRadius.xl),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
@@ -732,25 +752,37 @@ class _ProfilePageState extends State<ProfilePage> {
     String? subtitle,
     VoidCallback? onTap,
   }) {
+    final p = context.palette;
     return ListTile(
-      leading: Icon(icon, size: 20, color: AppColors.usstRed),
-      title: Text(title, style: AppText.body),
+      leading: Icon(icon, size: 20, color: p.usstRed),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: AppType.body,
+          color: p.textPrimary,
+          height: AppType.lineNormal,
+        ),
+      ),
       subtitle: subtitle == null
           ? null
-          : Text(subtitle, style: AppText.caption),
-      trailing: const Icon(
-        Icons.chevron_right,
-        size: 18,
-        color: AppColors.textMuted,
-      ),
+          : Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: AppType.caption1,
+                color: p.textSecondary,
+                height: AppType.lineNormal,
+              ),
+            ),
+      trailing: Icon(Icons.chevron_right, size: 18, color: p.textMuted),
       onTap: onTap,
     );
   }
 
   Widget _entry(IconData icon, String label, {VoidCallback? onTap}) {
+    final p = context.palette;
     return PressableScale(
       child: Material(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.card),
@@ -766,7 +798,7 @@ class _ProfilePageState extends State<ProfilePage> {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Icon(icon, color: AppColors.usstRed, size: 26),
+                Icon(icon, color: p.usstRed, size: 26),
                 const SizedBox(height: AppSpace.sm),
                 Text(
                   label,

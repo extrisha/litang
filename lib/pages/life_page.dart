@@ -6,6 +6,7 @@ import '../widgets/app_overlays.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
+import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
@@ -1292,6 +1293,7 @@ class _LifePageState extends State<LifePage> {
       _toast('请先登录学习通');
       return;
     }
+    final p = context.palette;
 
     final choice = await showAppSheet<String>(
       context: context,
@@ -1305,11 +1307,7 @@ class _LifePageState extends State<LifePage> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Row(
                   children: <Widget>[
-                    const Icon(
-                      Icons.how_to_reg_outlined,
-                      color: AppColors.usstRed,
-                      size: 20,
-                    ),
+                    Icon(Icons.how_to_reg_outlined, color: p.usstRed, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1327,12 +1325,9 @@ class _LifePageState extends State<LifePage> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.redWash,
-                  child: Icon(
-                    Icons.camera_alt_outlined,
-                    color: AppColors.usstRed,
-                  ),
+                leading: CircleAvatar(
+                  backgroundColor: p.redWash,
+                  child: Icon(Icons.camera_alt_outlined, color: p.usstRed),
                 ),
                 title: const Text(
                   '拍照 / 直接签到',
@@ -1341,9 +1336,9 @@ class _LifePageState extends State<LifePage> {
                 onTap: () => Navigator.of(ctx).pop('web'),
               ),
               ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.infoBg,
-                  child: Icon(Icons.qr_code_scanner, color: AppColors.info),
+                leading: CircleAvatar(
+                  backgroundColor: p.infoBg,
+                  child: Icon(Icons.qr_code_scanner, color: p.info),
                 ),
                 title: const Text(
                   '扫描二维码签到',
@@ -1595,8 +1590,9 @@ class _LifePageState extends State<LifePage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       body: SafeArea(
         child: AppRefreshView(
           onRefresh: _refreshAllServices,
@@ -1609,9 +1605,17 @@ class _LifePageState extends State<LifePage> {
               AppSpace.xxl,
             ),
             children: <Widget>[
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpace.xs),
-                child: Text('校园服务', style: AppText.pageTitle),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+                child: Text(
+                  '校园服务',
+                  style: TextStyle(
+                    fontSize: AppType.title2,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpace.md),
               RollcallCard(

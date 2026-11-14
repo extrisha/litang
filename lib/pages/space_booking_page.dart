@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
+import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
@@ -513,15 +514,16 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
   }
 
   void _showSignCodeDialog(SpaceReservation res) {
+    final p = context.palette;
     showAppDialog<void>(
       context: context,
       builder: (_) => AppAlertDialog<void>(
-        titleWidget: const Row(
+        titleWidget: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(Icons.qr_code_2_rounded, color: AppColors.usstRed, size: 24),
-            SizedBox(width: 8),
-            Text(
+            Icon(Icons.qr_code_2_rounded, color: p.usstRed, size: 24),
+            const SizedBox(width: 8),
+            const Text(
               '签到凭证与核验码',
               style: TextStyle(
                 fontSize: AppType.headline,
@@ -544,26 +546,26 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
             const SizedBox(height: 4),
             Text(
               '${res.date} ${res.timeRange}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.footnote,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               decoration: BoxDecoration(
-                color: AppColors.surfaceSubtle,
+                color: p.surfaceSubtle,
                 borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: p.border),
               ),
               child: Column(
                 children: <Widget>[
-                  const Text(
+                  Text(
                     '签到核销码',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -576,7 +578,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                           : AppType.subhead,
                       fontWeight: FontWeight.bold,
                       letterSpacing: res.qrCode.isNotEmpty ? 2.5 : 0,
-                      color: AppColors.usstRed,
+                      color: p.usstRed,
                     ),
                   ),
                 ],
@@ -597,11 +599,11 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               ),
             ],
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '提示：到达研修室门口平板时，输入此核验码或直接刷实体校园卡即可完成快速签到。',
               style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
                 height: 1.3,
               ),
             ),
@@ -685,10 +687,11 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         appBar: AppBar(
           title: const Text('空间预约'),
           actions: <Widget>[
@@ -698,20 +701,20 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               onPressed: () => _openWebBooking(),
             ),
           ],
-          bottom: const TabBar(
-            labelColor: AppColors.usstRed,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.usstRed,
+          bottom: TabBar(
+            labelColor: p.usstRed,
+            unselectedLabelColor: p.textSecondary,
+            indicatorColor: p.usstRed,
             indicatorWeight: 3,
-            labelStyle: TextStyle(
+            labelStyle: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: AppType.body,
             ),
-            unselectedLabelStyle: TextStyle(
+            unselectedLabelStyle: const TextStyle(
               fontWeight: FontWeight.normal,
               fontSize: AppType.body,
             ),
-            tabs: <Widget>[
+            tabs: const <Widget>[
               Tab(
                 icon: Icon(Icons.meeting_room_outlined, size: 20),
                 text: '研修空间',
@@ -735,6 +738,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
   // =========================================================================
 
   Widget _buildRoomsTab() {
+    final p = context.palette;
     final roomsError = _roomsError ?? _error;
     if (_loading && _rooms.isEmpty) {
       return Column(
@@ -780,9 +784,9 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                   children: <Widget>[
                     Text(
                       '共 ${filtered.length} 间',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.footnote,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -792,8 +796,8 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                         fontSize: AppType.footnote,
                         fontWeight: FontWeight.w600,
                         color: availableCount > 0
-                            ? AppColors.successText
-                            : AppColors.textSecondary,
+                            ? p.successText
+                            : p.textSecondary,
                       ),
                     ),
                     const Spacer(),
@@ -809,9 +813,9 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const Icon(
+                    Icon(
                       Icons.weekend_outlined,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                       size: 48,
                     ),
                     const SizedBox(height: 12),
@@ -819,8 +823,8 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                       _selectedBuilding == '全部场馆'
                           ? '当前筛选条件下暂无研讨空间'
                           : '【$_selectedBuilding】暂无匹配研讨空间',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: p.textSecondary,
                         fontSize: AppType.body,
                       ),
                     ),
@@ -859,8 +863,9 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
   /// 两行选项栏：第一行左边日期、右边场馆（点开后原地拉出一栏）；第二行容量筛选
   Widget _buildControlsBar() {
+    final p = context.palette;
     return Container(
-      color: Colors.white,
+      color: p.card,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -928,6 +933,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
     required bool isExpanded,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -935,10 +941,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: isExpanded ? AppColors.redTintBg : AppColors.surfaceSubtle,
+          color: isExpanded ? p.redTintBg : p.surfaceSubtle,
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
-            color: isExpanded ? AppColors.usstRed : AppColors.border,
+            color: isExpanded ? p.usstRed : p.border,
             width: isExpanded ? 1.2 : 0.8,
           ),
         ),
@@ -947,7 +953,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
             Icon(
               icon,
               size: 15,
-              color: isExpanded ? AppColors.usstRed : AppColors.textSecondary,
+              color: isExpanded ? p.usstRed : p.textSecondary,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -956,7 +962,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                 style: TextStyle(
                   fontSize: AppType.subhead,
                   fontWeight: isExpanded ? FontWeight.bold : FontWeight.w600,
-                  color: isExpanded ? AppColors.usstRed : AppColors.textPrimary,
+                  color: isExpanded ? p.usstRed : p.textPrimary,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -967,7 +973,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                   ? Icons.arrow_drop_up_rounded
                   : Icons.arrow_drop_down_rounded,
               size: 22,
-              color: isExpanded ? AppColors.usstRed : AppColors.textSecondary,
+              color: isExpanded ? p.usstRed : p.textSecondary,
             ),
           ],
         ),
@@ -977,13 +983,14 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
   /// 原地展开的抽屉面板
   Widget _buildExpandedDrawer() {
+    final p = context.palette;
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSubtle,
+        color: p.surfaceSubtle,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.border, width: 0.8),
+        border: Border.all(color: p.border, width: 0.8),
       ),
       child: _expandedPanel == _ExpandedPanel.date
           ? _buildDateDrawerContent()
@@ -993,6 +1000,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
   /// 日期展开面板内容
   Widget _buildDateDrawerContent() {
+    final p = context.palette;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final dates = <DateTime>[
@@ -1044,10 +1052,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               builder: (ctx, child) {
                 return Theme(
                   data: Theme.of(ctx).copyWith(
-                    colorScheme: const ColorScheme.light(
-                      primary: AppColors.usstRed,
+                    colorScheme: ColorScheme.light(
+                      primary: p.usstRed,
                       onPrimary: Colors.white,
-                      onSurface: AppColors.textPrimary,
+                      onSurface: p.textPrimary,
                     ),
                   ),
                   child: child!,
@@ -1063,25 +1071,21 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
             padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: p.card,
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(color: AppColors.borderStrong, width: 0.7),
+              border: Border.all(color: p.borderStrong, width: 0.7),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Icon(
-                  Icons.edit_calendar_rounded,
-                  size: 14,
-                  color: AppColors.usstRed,
-                ),
-                SizedBox(width: 6),
+                Icon(Icons.edit_calendar_rounded, size: 14, color: p.usstRed),
+                const SizedBox(width: 6),
                 Text(
                   '在日历中挑选未来 14 天内的日期',
                   style: TextStyle(
                     fontSize: AppType.footnote,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
+                    color: p.textPrimary,
                   ),
                 ),
               ],
@@ -1144,16 +1148,17 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.dangerBg : Colors.white,
+          color: isSelected ? p.dangerBg : p.card,
           borderRadius: BorderRadius.circular(AppRadius.sm),
           border: Border.all(
-            color: isSelected ? AppColors.usstRed : AppColors.borderStrong,
+            color: isSelected ? p.usstRed : p.borderStrong,
             width: isSelected ? 1.2 : 0.7,
           ),
         ),
@@ -1163,7 +1168,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
           style: TextStyle(
             fontSize: AppType.footnote,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected ? AppColors.usstRed : AppColors.textPrimary,
+            color: isSelected ? p.usstRed : p.textPrimary,
           ),
         ),
       ),
@@ -1172,6 +1177,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
   /// 第二行容量筛选选项条（带当前场馆下的间数）
   Widget _buildCapacityFilterRow() {
+    final p = context.palette;
     const options = <String>['全部', '单人间', '1~4人', '3~6人'];
     return Row(
       children: options.map((opt) {
@@ -1192,12 +1198,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.dangerBg
-                      : AppColors.surfaceMuted,
+                  color: isSelected ? p.dangerBg : p.surfaceMuted,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   border: Border.all(
-                    color: isSelected ? AppColors.usstRed : Colors.transparent,
+                    color: isSelected ? p.usstRed : Colors.transparent,
                     width: 1,
                   ),
                 ),
@@ -1211,9 +1215,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                       fontWeight: isSelected
                           ? FontWeight.bold
                           : FontWeight.w500,
-                      color: isSelected
-                          ? AppColors.usstRed
-                          : AppColors.textPrimary,
+                      color: isSelected ? p.usstRed : p.textPrimary,
                     ),
                   ),
                 ),
@@ -1246,17 +1248,18 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
   }
 
   Widget _buildRoomCard(SpaceRoom room) {
+    final p = context.palette;
     Color badgeBg;
     Color badgeText;
     if (room.isAvailable) {
-      badgeBg = AppColors.successBg;
-      badgeText = AppColors.successText;
+      badgeBg = p.successBg;
+      badgeText = p.successText;
     } else if (room.status == 2 || room.status == 1) {
-      badgeBg = AppColors.surfaceMuted;
-      badgeText = AppColors.textSecondary;
+      badgeBg = p.surfaceMuted;
+      badgeText = p.textSecondary;
     } else {
-      badgeBg = AppColors.warningBg;
-      badgeText = AppColors.warningText;
+      badgeBg = p.warningBg;
+      badgeText = p.warningText;
     }
 
     final devList = room.deviceList;
@@ -1288,10 +1291,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                           Expanded(
                             child: Text(
                               room.name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: AppType.callout,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
+                                color: p.textPrimary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1323,32 +1326,32 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                       Row(
                         children: <Widget>[
                           if (room.locationDesc.isNotEmpty) ...<Widget>[
-                            const Icon(
+                            Icon(
                               Icons.place_outlined,
                               size: 13.5,
-                              color: AppColors.textSecondary,
+                              color: p.textSecondary,
                             ),
                             const SizedBox(width: 2.5),
                             Text(
                               room.locationDesc,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: AppType.footnote,
-                                color: AppColors.textSecondary,
+                                color: p.textSecondary,
                               ),
                             ),
                             const SizedBox(width: 10),
                           ],
-                          const Icon(
+                          Icon(
                             Icons.people_outline,
                             size: 13.5,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                           const SizedBox(width: 2.5),
                           Text(
                             room.capacityDesc,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: AppType.footnote,
-                              color: AppColors.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ),
                           if (room.roomType.isNotEmpty) ...<Widget>[
@@ -1359,16 +1362,16 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceMuted,
+                                color: p.surfaceMuted,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.micro,
                                 ),
                               ),
                               child: Text(
                                 room.roomType,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: AppType.caption2,
-                                  color: AppColors.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                             ),
@@ -1379,17 +1382,17 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                       // 第三行：开放时段与空闲时长
                       Row(
                         children: <Widget>[
-                          const Icon(
+                          Icon(
                             Icons.access_time_outlined,
                             size: 13.5,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                           const SizedBox(width: 3),
                           Text(
                             '${room.openStartTime} - ${room.openEndTime}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: AppType.caption1,
-                              color: AppColors.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ),
                           if (room.isAvailable &&
@@ -1401,20 +1404,20 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.successFaint,
+                                color: p.successFaint,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.micro,
                                 ),
                                 border: Border.all(
-                                  color: AppColors.successBorderSoft,
+                                  color: p.successBorderSoft,
                                   width: 0.6,
                                 ),
                               ),
                               child: Text(
                                 room.freeTimeDesc,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: AppType.caption2,
-                                  color: AppColors.successText,
+                                  color: p.successText,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -1428,16 +1431,16 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.warningBg,
+                                color: p.warningBg,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.micro,
                                 ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 '须审核',
                                 style: TextStyle(
                                   fontSize: AppType.caption2,
-                                  color: AppColors.warningText,
+                                  color: p.warningText,
                                 ),
                               ),
                             ),
@@ -1456,20 +1459,17 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
+                                color: p.surfaceSubtle,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.micro,
                                 ),
-                                border: Border.all(
-                                  color: AppColors.border,
-                                  width: 0.5,
-                                ),
+                                border: Border.all(color: p.border, width: 0.5),
                               ),
                               child: Text(
                                 d,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: AppType.caption2,
-                                  color: AppColors.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                             );
@@ -1481,10 +1481,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                 ),
                 const SizedBox(width: 8),
                 // 右侧箭头指示符
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 22,
-                  color: AppColors.borderStrong,
+                  color: p.borderStrong,
                 ),
               ],
             ),
@@ -1499,6 +1499,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
   // =========================================================================
 
   Widget _buildReservationsTab() {
+    final p = context.palette;
     final reservationsError = _reservationsError ?? _historyError ?? _error;
     if ((_currentLoading || _historyLoading) && _reservations.isEmpty) {
       return const AsyncStateView(loading: true);
@@ -1530,7 +1531,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
         children: <Widget>[
           // 分类子标签
           Container(
-            color: Colors.white,
+            color: p.card,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Wrap(
               spacing: 8,
@@ -1542,7 +1543,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               ],
             ),
           ),
-          const Divider(height: 1, thickness: 0.6, color: AppColors.divider),
+          Divider(height: 1, thickness: 0.6, color: p.divider),
           if (_currentLoading || _historyLoading)
             const LinearProgressIndicator(minHeight: 2),
           if (_reservationsError != null)
@@ -1569,9 +1570,9 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: <Widget>[
-                              const Icon(
+                              Icon(
                                 Icons.event_busy_outlined,
-                                color: AppColors.textSecondary,
+                                color: p.textSecondary,
                                 size: 52,
                               ),
                               const SizedBox(height: 12),
@@ -1581,15 +1582,15 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                                     : _reservationFilterIndex == 2
                                     ? '当前没有历史预约记录'
                                     : '当前没有进行中或近期的预约记录',
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                style: TextStyle(
+                                  color: p.textSecondary,
                                   fontSize: AppType.body,
                                 ),
                               ),
                               const SizedBox(height: 16),
                               ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.usstRed,
+                                  backgroundColor: p.usstRed,
                                   foregroundColor: Colors.white,
                                 ),
                                 icon: const Icon(Icons.search, size: 16),
@@ -1639,6 +1640,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
   );
 
   Widget _buildReservationFilterChip(String label, int index) {
+    final p = context.palette;
     final isSelected = _reservationFilterIndex == index;
     return InkWell(
       onTap: () => setState(() => _reservationFilterIndex = index),
@@ -1646,10 +1648,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.dangerBg : AppColors.surfaceMuted,
+          color: isSelected ? p.dangerBg : p.surfaceMuted,
           borderRadius: BorderRadius.circular(AppRadius.xxl),
           border: Border.all(
-            color: isSelected ? AppColors.usstRed : Colors.transparent,
+            color: isSelected ? p.usstRed : Colors.transparent,
             width: 0.8,
           ),
         ),
@@ -1658,7 +1660,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
           style: TextStyle(
             fontSize: AppType.footnote,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-            color: isSelected ? AppColors.usstRed : AppColors.textPrimary,
+            color: isSelected ? p.usstRed : p.textPrimary,
           ),
         ),
       ),
@@ -1666,24 +1668,25 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
   }
 
   Widget _buildReservationCard(SpaceReservation res) {
+    final p = context.palette;
     Color badgeBg;
     Color badgeText;
     switch (res.status) {
       case 0:
-        badgeBg = AppColors.warningBg;
-        badgeText = AppColors.warningText;
+        badgeBg = p.warningBg;
+        badgeText = p.warningText;
         break;
       case 1:
-        badgeBg = AppColors.successBg;
-        badgeText = AppColors.successText;
+        badgeBg = p.successBg;
+        badgeText = p.successText;
         break;
       case 2:
-        badgeBg = AppColors.surfaceMuted;
-        badgeText = AppColors.textSecondary;
+        badgeBg = p.surfaceMuted;
+        badgeText = p.textSecondary;
         break;
       default:
-        badgeBg = AppColors.dangerBg;
-        badgeText = AppColors.danger;
+        badgeBg = p.dangerBg;
+        badgeText = p.danger;
     }
 
     final canShowTicket = res.isUpcoming || res.isInProgress;
@@ -1705,10 +1708,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                   res.roomName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.callout,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
@@ -1720,14 +1723,14 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceMuted,
+                    color: p.surfaceMuted,
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
-                  child: const Text(
+                  child: Text(
                     '同行成员',
                     style: TextStyle(
                       fontSize: AppType.caption2,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -1757,31 +1760,27 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
           // 日期与时段
           Row(
             children: <Widget>[
-              const Icon(
-                Icons.date_range_outlined,
-                size: 14,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.date_range_outlined, size: 14, color: p.textSecondary),
               const SizedBox(width: 4),
               Text(
                 res.date,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.footnote,
-                  color: AppColors.textPrimary,
+                  color: p.textPrimary,
                 ),
               ),
               const SizedBox(width: 12),
-              const Icon(
+              Icon(
                 Icons.access_time_outlined,
                 size: 14,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
               const SizedBox(width: 4),
               Text(
                 res.timeRange,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.footnote,
-                  color: AppColors.textPrimary,
+                  color: p.textPrimary,
                 ),
               ),
             ],
@@ -1794,17 +1793,13 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
             const SizedBox(height: 6),
             Row(
               children: <Widget>[
-                const Icon(
-                  Icons.pin_outlined,
-                  size: 14,
-                  color: AppColors.warning,
-                ),
+                Icon(Icons.pin_outlined, size: 14, color: p.warning),
                 const SizedBox(width: 4),
                 Text(
                   '签到窗口：${res.minSignTime} - ${res.maxSignTime}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.warningText,
+                    color: p.warningText,
                   ),
                 ),
               ],
@@ -1814,10 +1809,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
             const SizedBox(height: 6),
             Row(
               children: <Widget>[
-                const Icon(
+                Icon(
                   Icons.how_to_reg_outlined,
                   size: 14,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
                 const SizedBox(width: 4),
                 Expanded(
@@ -1826,9 +1821,9 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                       if (res.signInTime.isNotEmpty) '签到 ${res.signInTime}',
                       if (res.signOutTime.isNotEmpty) '签退 ${res.signOutTime}',
                     ].join(' · '),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -1839,14 +1834,14 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
             const SizedBox(height: 6),
             Text(
               '用途：${res.dictName.isNotEmpty ? res.dictName : '自习研习'}${res.remark.isNotEmpty ? ' (${res.remark})' : ''}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ],
           const SizedBox(height: 12),
-          const Divider(height: 1, thickness: 0.6, color: AppColors.divider),
+          Divider(height: 1, thickness: 0.6, color: p.divider),
           const SizedBox(height: 10),
           // 操作按钮用 Wrap：窄屏 + 三个按钮时 Row 会直接溢出。
           Wrap(
@@ -1858,8 +1853,8 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               if (canShowTicket)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    side: const BorderSide(color: AppColors.borderStrong),
+                    foregroundColor: p.textPrimary,
+                    side: BorderSide(color: p.borderStrong),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
@@ -1879,8 +1874,8 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               if (res.canAfk)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.warning,
-                    side: const BorderSide(color: AppColors.warning),
+                    foregroundColor: p.warning,
+                    side: BorderSide(color: p.warning),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
@@ -1900,7 +1895,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               if (res.canSignOut)
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.success,
+                    backgroundColor: p.success,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -1922,8 +1917,8 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
               if (res.canCancel)
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.usstRed,
-                    side: const BorderSide(color: AppColors.usstRed),
+                    foregroundColor: p.usstRed,
+                    side: BorderSide(color: p.usstRed),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),

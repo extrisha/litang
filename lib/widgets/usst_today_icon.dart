@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 
 /// 底部导航栏「今日」专属日历矢量图标
 ///
@@ -23,7 +23,7 @@ class UsstTodayNavIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconColor =
-        color ?? IconTheme.of(context).color ?? AppColors.textPrimary;
+        color ?? IconTheme.of(context).color ?? context.palette.textPrimary;
     return CustomPaint(
       size: Size(size, size),
       painter: _UsstTodayNavIconPainter(

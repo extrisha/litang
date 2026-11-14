@@ -4,7 +4,7 @@ import 'package:open_filex/open_filex.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -77,6 +77,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final detail = _detail;
     if (_loading) {
       return Scaffold(
@@ -104,9 +105,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
         appBar: AppBar(
           title: Text(widget.courseName, overflow: TextOverflow.ellipsis),
           bottom: TabBar(
-            labelColor: AppColors.usstRed,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.usstRed,
+            labelColor: p.usstRed,
+            unselectedLabelColor: p.textSecondary,
+            indicatorColor: p.usstRed,
             tabs: <Widget>[
               Tab(text: '章节 ${detail.chapters.length}'),
               Tab(text: '公告 ${detail.announcements.length}'),
@@ -133,8 +134,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return Center(
       child: Text(
         text,
-        style: const TextStyle(
-          color: AppColors.textSecondary,
+        style: TextStyle(
+          color: context.palette.textSecondary,
           fontSize: AppType.subhead,
         ),
       ),
@@ -145,6 +146,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     List<TronCourseChapter> items,
     Map<String, String> modules,
   ) {
+    final p = context.palette;
     if (items.isEmpty) return _empty('暂无课程内容');
     final groups = <String, List<TronCourseChapter>>{};
     for (final item in items) {
@@ -184,9 +186,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
             ),
             subtitle: Text(
               '${list.length} 项内容',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption2,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             children: <Widget>[
@@ -197,7 +199,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     item.title,
                     style: const TextStyle(fontSize: AppType.subhead),
                   ),
-                  trailing: AppTag(item.typeLabel, color: AppColors.info),
+                  trailing: AppTag(item.typeLabel, color: p.info),
                   onTap: () => _openContent(context, item),
                 ),
             ],
@@ -224,6 +226,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _chapterItem(TronCourseChapter item) {
+    final p = context.palette;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: () => _openContent(context, item),
@@ -234,7 +237,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                AppTag(item.typeLabel, color: AppColors.info),
+                AppTag(item.typeLabel, color: p.info),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -253,10 +256,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 item.description,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.footnote,
                   height: 1.5,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -264,9 +267,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               const SizedBox(height: 8),
               Text(
                 item.publishTime,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption2,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -277,6 +280,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _announcementList(List<TronCourseAnnouncement> items) {
+    final p = context.palette;
     if (items.isEmpty) return _empty('暂无公告');
     return ListView.separated(
       padding: const EdgeInsets.all(16),
@@ -304,10 +308,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   item.content,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
                     height: 1.5,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 if (item.attachments.isNotEmpty) ...<Widget>[
@@ -319,9 +323,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   const SizedBox(height: 8),
                   Text(
                     item.createdAt,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption2,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -334,6 +338,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _attachmentRow(TronAttachment attachment) {
+    final p = context.palette;
     final opening = _openingAttachmentId == attachment.id;
     return InkWell(
       onTap: opening ? null : () => _openAttachment(attachment),
@@ -341,29 +346,22 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: <Widget>[
-            const Icon(
-              Icons.attach_file,
-              size: 16,
-              color: AppColors.textSecondary,
-            ),
+            Icon(Icons.attach_file, size: 16, color: p.textSecondary),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 attachment.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: AppType.footnote,
-                  color: AppColors.usstRed,
-                ),
+                style: TextStyle(fontSize: AppType.footnote, color: p.usstRed),
               ),
             ),
             const SizedBox(width: 8),
             Text(
               '${attachment.typeLabel} · ${_sizeLabel(attachment.size)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption2,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             const SizedBox(width: 6),
@@ -378,11 +376,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 },
               )
             else
-              const Icon(
-                Icons.download_outlined,
-                size: 16,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.download_outlined, size: 16, color: p.textSecondary),
           ],
         ),
       ),
@@ -434,6 +428,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _homeworkList(List<TronCourseHomework> items) {
+    final p = context.palette;
     if (items.isEmpty) return _empty('暂无作业');
     return ListView.separated(
       padding: const EdgeInsets.all(16),
@@ -467,11 +462,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const Icon(
-                      Icons.assignment_outlined,
-                      size: 18,
-                      color: AppColors.info,
-                    ),
+                    Icon(Icons.assignment_outlined, size: 18, color: p.info),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -490,10 +481,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     item.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
                       height: 1.5,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -501,9 +492,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   const SizedBox(height: 8),
                   Text(
                     '截止 ${item.deadline}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption2,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -516,6 +507,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _examList(List<TronCourseExam> items) {
+    final p = context.palette;
     if (items.isEmpty) return _empty('暂无测试');
     return ListView.separated(
       padding: const EdgeInsets.all(16),
@@ -542,13 +534,13 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: AppColors.infoBg,
+                    color: p.infoBg,
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.assignment_outlined,
                     size: 20,
-                    color: AppColors.info,
+                    color: p.info,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -567,9 +559,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                         const SizedBox(height: 4),
                         Text(
                           '${item.startAt} ~ ${item.endAt}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption2,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ],
@@ -579,24 +571,20 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    AppTag(item.status, color: AppColors.usstRed),
+                    AppTag(item.status, color: p.usstRed),
                     if (item.score != null) ...<Widget>[
                       const SizedBox(height: 4),
                       Text(
                         '${item.score!.toStringAsFixed(0)} 分',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption2,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
                   ],
                 ),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: AppColors.textSecondary,
-                ),
+                Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
               ],
             ),
           ),
@@ -606,6 +594,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _discussionList(List<TronCourseDiscussion> items) {
+    final p = context.palette;
     if (items.isEmpty) return _empty('暂无讨论');
     return ListView.separated(
       padding: const EdgeInsets.all(16),
@@ -642,11 +631,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                         ),
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: AppColors.textSecondary,
-                    ),
+                    Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
                   ],
                 ),
                 if (item.description.isNotEmpty) ...<Widget>[
@@ -655,10 +640,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     item.description,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
                       height: 1.5,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],

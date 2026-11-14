@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../data/forum/forum_models.dart';
@@ -26,27 +26,28 @@ class RatingBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.xs,
         vertical: AppSpace.xxs,
       ),
       decoration: BoxDecoration(
-        color: AppColors.warningBg,
+        color: p.warningBg,
         borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: AppColors.warningBorder),
+        border: Border.all(color: p.warningBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(Icons.star_rounded, size: 13, color: AppColors.warning),
+          Icon(Icons.star_rounded, size: 13, color: p.warning),
           const SizedBox(width: AppSpace.xxs),
           Text(
             rating.toStringAsFixed(1),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption1,
               fontWeight: FontWeight.w700,
-              color: AppColors.warningText,
+              color: p.warningText,
             ),
           ),
         ],
@@ -64,9 +65,10 @@ class TagPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AppTag(
       label,
-      color: highlighted ? AppColors.usstRed : AppColors.textSecondary,
+      color: highlighted ? p.usstRed : p.textSecondary,
       dense: true,
     );
   }
@@ -89,14 +91,12 @@ class PostActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Row(
       children: <Widget>[
         Text(
           '${post.author} · ${formatForumTime(post.createdAt)}',
-          style: const TextStyle(
-            fontSize: AppType.caption2,
-            color: AppColors.textMuted,
-          ),
+          style: TextStyle(fontSize: AppType.caption2, color: p.textMuted),
         ),
         if (post.mine) ...<Widget>[
           const SizedBox(width: AppRadius.xs),
@@ -104,6 +104,7 @@ class PostActionBar extends StatelessWidget {
         ],
         const Spacer(),
         _action(
+          context,
           icon: post.liked
               ? Icons.favorite_rounded
               : Icons.favorite_border_rounded,
@@ -113,6 +114,7 @@ class PostActionBar extends StatelessWidget {
         ),
         const SizedBox(width: AppSpace.md),
         _action(
+          context,
           icon: Icons.mode_comment_outlined,
           label: '${post.comments.length}',
           active: false,
@@ -120,6 +122,7 @@ class PostActionBar extends StatelessWidget {
         ),
         const SizedBox(width: AppSpace.md),
         _action(
+          context,
           icon: post.favorited
               ? Icons.bookmark_rounded
               : Icons.bookmark_border_rounded,
@@ -131,13 +134,15 @@ class PostActionBar extends StatelessWidget {
     );
   }
 
-  Widget _action({
+  Widget _action(
+    BuildContext context, {
     required IconData icon,
     required String label,
     required bool active,
     VoidCallback? onTap,
   }) {
-    final color = active ? AppColors.usstRed : AppColors.textMuted;
+    final p = context.palette;
+    final color = active ? p.usstRed : p.textMuted;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -189,6 +194,7 @@ class ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     // 可点卡片统一走 AppCard + AppPressable：全局关了水波纹（NoSplash），
     // InkWell 那套高亮和别处的"按下去整块变暗"是两种观感。
     return AppCard(
@@ -204,7 +210,12 @@ class ReviewCard extends StatelessWidget {
                   post.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.cardTitleStrong,
+                  style: TextStyle(
+                    fontSize: AppType.callout,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpace.sm),
@@ -217,9 +228,9 @@ class ReviewCard extends StatelessWidget {
               post.teacher,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ],
@@ -236,9 +247,9 @@ class ReviewCard extends StatelessWidget {
             post.body,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.subhead,
-              color: AppColors.textPrimary,
+              color: p.textPrimary,
               height: AppType.lineNormal,
             ),
           ),
@@ -276,6 +287,7 @@ class PartnerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final full = !post.joinable;
     // 可点卡片统一走 AppCard + AppPressable：全局关了水波纹（NoSplash），
     // InkWell 那套高亮和别处的"按下去整块变暗"是两种观感。
@@ -294,7 +306,7 @@ class PartnerCard extends StatelessWidget {
                     vertical: AppSpace.xxs,
                   ),
                   decoration: BoxDecoration(
-                    color: full ? AppColors.surfaceMuted : AppColors.redTint,
+                    color: full ? p.surfaceMuted : p.redTint,
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                   child: Text(
@@ -304,7 +316,7 @@ class PartnerCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppType.caption1,
                       fontWeight: FontWeight.w600,
-                      color: full ? AppColors.textSecondary : AppColors.usstRed,
+                      color: full ? p.textSecondary : p.usstRed,
                     ),
                   ),
                 ),
@@ -315,7 +327,7 @@ class PartnerCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: AppType.caption1,
                   fontWeight: full ? FontWeight.w400 : FontWeight.w600,
-                  color: full ? AppColors.textMuted : AppColors.textSecondary,
+                  color: full ? p.textMuted : p.textSecondary,
                 ),
               ),
             ],
@@ -328,7 +340,7 @@ class PartnerCard extends StatelessWidget {
             style: TextStyle(
               fontSize: AppType.body,
               fontWeight: FontWeight.w600,
-              color: full ? AppColors.textSecondary : AppColors.textPrimary,
+              color: full ? p.textSecondary : p.textPrimary,
               height: AppType.lineSnug,
             ),
           ),

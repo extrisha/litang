@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../data/auth/cas_client.dart';
 import '../widgets/cookie_web_view.dart';
 
@@ -31,8 +31,9 @@ class _SimpleWebPageState extends State<SimpleWebPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: Text(widget.title),
         actions: <Widget>[

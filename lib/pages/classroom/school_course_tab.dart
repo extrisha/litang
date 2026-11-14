@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_toast.dart';
-import '../../app_theme.dart';
+import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
@@ -195,6 +195,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final filtered = _filteredCourses;
     final currentWeek = CalendarService.instance.currentWeek ?? 1;
 
@@ -211,18 +212,18 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
           ),
         ),
         if (_loading)
-          const SliverFillRemaining(
+          SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  AppSpinner(radius: 9),
-                  SizedBox(height: 16),
+                  const AppSpinner(radius: 9),
+                  const SizedBox(height: 16),
                   Text(
                     '正在查询全校排课库...',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                       fontSize: AppType.subhead,
                     ),
                   ),
@@ -239,24 +240,20 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const Icon(
-                      Icons.error_outline,
-                      color: AppColors.textSecondary,
-                      size: 48,
-                    ),
+                    Icon(Icons.error_outline, color: p.textSecondary, size: 48),
                     const SizedBox(height: 12),
                     Text(
                       _error!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: p.textSecondary,
                         fontSize: AppType.body,
                       ),
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.usstRed,
+                        backgroundColor: p.usstRed,
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () => _searchSchoolCourses(forceRefresh: true),
@@ -270,7 +267,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
         else if (!_searched)
           SliverToBoxAdapter(child: _buildInitialGuide())
         else if (filtered.isEmpty)
-          const SliverFillRemaining(
+          SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
               child: Column(
@@ -278,22 +275,22 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                 children: <Widget>[
                   Icon(
                     Icons.search_off_outlined,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                     size: 48,
                   ),
-                  SizedBox(height: 12),
+                  const SizedBox(height: 12),
                   Text(
                     '未找到符合条件的课程排课',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                       fontSize: AppType.body,
                     ),
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 6),
                   Text(
                     '请尝试更换关键词、学院或放宽筛选条件',
                     style: TextStyle(
-                      color: AppColors.textMuted,
+                      color: p.textMuted,
                       fontSize: AppType.footnote,
                     ),
                   ),
@@ -320,8 +317,9 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   }
 
   Widget _buildSearchBar() {
+    final p = context.palette;
     return Container(
-      color: Colors.white,
+      color: p.card,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         children: <Widget>[
@@ -329,30 +327,26 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             child: Container(
               height: 42,
               decoration: BoxDecoration(
-                color: AppColors.surfaceSubtle,
+                color: p.surfaceSubtle,
                 borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: AppColors.border, width: 0.8),
+                border: Border.all(color: p.border, width: 0.8),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: <Widget>[
-                  const Icon(
-                    Icons.search,
-                    size: 18,
-                    color: AppColors.textSecondary,
-                  ),
+                  Icon(Icons.search, size: 18, color: p.textSecondary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _searchController,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.body,
-                        color: AppColors.textPrimary,
+                        color: p.textPrimary,
                       ),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: '搜索课程名、教师或8位课程代码',
                         hintStyle: TextStyle(
-                          color: AppColors.textMuted,
+                          color: p.textMuted,
                           fontSize: AppType.subhead,
                         ),
                         border: InputBorder.none,
@@ -369,11 +363,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                         _searchController.clear();
                         setState(() {});
                       },
-                      child: const Icon(
-                        Icons.cancel,
-                        size: 16,
-                        color: AppColors.textMuted,
-                      ),
+                      child: Icon(Icons.cancel, size: 16, color: p.textMuted),
                     ),
                 ],
               ),
@@ -384,7 +374,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             height: 42,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.usstRed,
+                backgroundColor: p.usstRed,
                 foregroundColor: Colors.white,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -408,8 +398,9 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   }
 
   Widget _buildFiltersRow(int currentWeek) {
+    final p = context.palette;
     return Container(
-      color: Colors.white,
+      color: p.card,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -510,7 +501,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    foregroundColor: AppColors.usstRed,
+                    foregroundColor: p.usstRed,
                   ),
                   onPressed: _resetFilters,
                   child: const Text(
@@ -532,6 +523,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
     required bool isFiltered,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return Expanded(
       child: Material(
         color: Colors.transparent,
@@ -542,10 +534,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: isFiltered ? AppColors.redTintBg : AppColors.surfaceSubtle,
+              color: isFiltered ? p.redTintBg : p.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: isFiltered ? AppColors.dangerBorder : AppColors.border,
+                color: isFiltered ? p.dangerBorder : p.border,
                 width: isFiltered ? 1 : 0.8,
               ),
             ),
@@ -555,9 +547,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                 Icon(
                   icon,
                   size: 14,
-                  color: isFiltered
-                      ? AppColors.usstRed
-                      : AppColors.textSecondary,
+                  color: isFiltered ? p.usstRed : p.textSecondary,
                 ),
                 const SizedBox(width: 4),
                 Flexible(
@@ -570,9 +560,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                       fontWeight: isFiltered
                           ? FontWeight.bold
                           : FontWeight.w500,
-                      color: isFiltered
-                          ? AppColors.usstRed
-                          : AppColors.textPrimary,
+                      color: isFiltered ? p.usstRed : p.textPrimary,
                     ),
                   ),
                 ),
@@ -580,9 +568,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
                   size: 16,
-                  color: isFiltered
-                      ? AppColors.usstRed
-                      : AppColors.textSecondary,
+                  color: isFiltered ? p.usstRed : p.textSecondary,
                 ),
               ],
             ),
@@ -593,28 +579,29 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   }
 
   Widget _buildActiveFilterChip(String label, VoidCallback onDeleted) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.redTintBg,
+        color: p.redTintBg,
         borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: AppColors.dangerBorder, width: 0.8),
+        border: Border.all(color: p.dangerBorder, width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.usstRed,
+              color: p.usstRed,
               fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(width: 4),
           GestureDetector(
             onTap: onDeleted,
-            child: const Icon(Icons.close, size: 13, color: AppColors.usstRed),
+            child: Icon(Icons.close, size: 13, color: p.usstRed),
           ),
         ],
       ),
@@ -622,22 +609,23 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   }
 
   Widget _buildSearchSummary(int count) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         children: <Widget>[
           RichText(
             text: TextSpan(
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.subhead,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
               children: <TextSpan>[
                 const TextSpan(text: '检索结果：共找到 '),
                 TextSpan(
                   text: '$count ',
-                  style: const TextStyle(
-                    color: AppColors.usstRed,
+                  style: TextStyle(
+                    color: p.usstRed,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -651,6 +639,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   }
 
   Widget _buildInitialGuide() {
+    final p = context.palette;
     final tags = <String>[
       '高等数学',
       '大学物理',
@@ -669,7 +658,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const AppCard(
+          AppCard(
             bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -678,21 +667,21 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   children: <Widget>[
                     Icon(
                       Icons.tips_and_updates_outlined,
-                      color: AppColors.usstRed,
+                      color: p.usstRed,
                       size: 20,
                     ),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Text(
                       '全校课表搜索说明',
                       style: TextStyle(
                         fontSize: AppType.callout,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                        color: p.textPrimary,
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: 10),
+                const SizedBox(height: 10),
                 Text(
                   '• 支持按课程名称模糊检索（如“高等数学”）、任课老师姓名（如“张老师”）或 8 位教务课程代码。\n'
                   '• 支持按开课学院、本科生/研究生层级、星期几与教学周即时筛选。\n'
@@ -700,19 +689,19 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   style: TextStyle(
                     fontSize: AppType.subhead,
                     height: 1.6,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             '快捷热门检索',
             style: TextStyle(
               fontSize: AppType.body,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: p.textPrimary,
             ),
           ),
           const SizedBox(height: 10),
@@ -725,10 +714,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   t,
                   style: const TextStyle(fontSize: AppType.footnote),
                 ),
-                backgroundColor: Colors.white,
+                backgroundColor: p.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.xl),
-                  side: BorderSide(color: AppColors.border, width: 0.8),
+                  side: BorderSide(color: p.border, width: 0.8),
                 ),
                 onPressed: () {
                   if (t.contains('学院') || t.contains('部')) {

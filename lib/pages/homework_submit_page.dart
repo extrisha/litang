@@ -6,7 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/upload_file.dart';
 import '../widgets/app_spinner.dart';
@@ -236,10 +236,11 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return PopScope(
       canPop: !_submitting,
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         appBar: AppBar(title: const Text('提交作业')),
         body: ListView(
           padding: AppSpace.listInsets,
@@ -260,9 +261,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     const SizedBox(height: 4),
                     Text(
                       widget.subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption1,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -353,7 +354,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                           SubmitKind.image => Icons.image_outlined,
                         },
                         size: 16,
-                        color: AppColors.usstRed,
+                        color: p.usstRed,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -366,9 +367,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                       ),
                       Text(
                         _sizeLabel(_attachments[i].length),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption2,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                       IconButton(
@@ -399,7 +400,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
             FilledButton(
               onPressed: _submitting || _picking ? null : _submit,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.usstRed,
+                backgroundColor: p.usstRed,
                 minimumSize: const Size.fromHeight(46),
               ),
               child: _submitting

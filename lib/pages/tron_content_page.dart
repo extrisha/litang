@@ -8,7 +8,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -150,6 +150,7 @@ class _TronContentPageState extends State<TronContentPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final detail = _detail;
     return Scaffold(
       appBar: AppBar(
@@ -177,11 +178,11 @@ class _TronContentPageState extends State<TronContentPage> {
                     ),
                   ),
                 if (detail.attachments.isEmpty)
-                  const Text(
+                  Text(
                     '这个内容没有可下载附件',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   )
                 else
@@ -196,14 +197,14 @@ class _TronContentPageState extends State<TronContentPage> {
                           height: 36,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: AppColors.infoBg,
+                            color: p.infoBg,
                             borderRadius: BorderRadius.circular(AppRadius.sm),
                           ),
                           child: Text(
                             attachment.typeLabel,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: AppType.micro,
-                              color: AppColors.info,
+                              color: p.info,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -214,9 +215,9 @@ class _TronContentPageState extends State<TronContentPage> {
                         ),
                         subtitle: Text(
                           _sizeLabel(attachment.size),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption2,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                         trailing: _openingId == attachment.id
@@ -229,10 +230,10 @@ class _TronContentPageState extends State<TronContentPage> {
                                   }
                                 },
                               )
-                            : const Icon(
+                            : Icon(
                                 Icons.chevron_right,
                                 size: 20,
-                                color: AppColors.textSecondary,
+                                color: p.textSecondary,
                               ),
                         onTap: _openingId == null
                             ? () => _open(attachment)

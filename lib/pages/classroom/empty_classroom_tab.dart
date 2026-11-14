@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app_theme.dart';
+import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
@@ -200,6 +200,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final filtered = _filteredClassrooms;
     final total = _allRooms.length;
     final freeCount = _allRooms.where((r) => r.isFree).length;
@@ -231,24 +232,24 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      const Icon(
+                      Icon(
                         Icons.error_outline,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                         size: 48,
                       ),
                       const SizedBox(height: 12),
                       Text(
                         _error!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: p.textSecondary,
                           fontSize: AppType.body,
                         ),
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.usstRed,
+                          backgroundColor: p.usstRed,
                           foregroundColor: Colors.white,
                         ),
                         onPressed: () => _loadClassrooms(forceRefresh: true),
@@ -260,7 +261,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
               ),
             )
           else if (filtered.isEmpty)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
                 child: Column(
@@ -268,14 +269,14 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   children: <Widget>[
                     Icon(
                       Icons.inbox_outlined,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                       size: 48,
                     ),
-                    SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     Text(
                       '没有找到匹配的教室',
                       style: TextStyle(
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                         fontSize: AppType.body,
                       ),
                     ),
@@ -300,8 +301,9 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   Widget _buildFilterHeader() {
+    final p = context.palette;
     return Container(
-      color: Colors.white,
+      color: p.card,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         children: <Widget>[
@@ -312,30 +314,26 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 child: Container(
                   height: 40,
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceSubtle,
+                    color: p.surfaceSubtle,
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: AppColors.border, width: 0.8),
+                    border: Border.all(color: p.border, width: 0.8),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(
                     children: <Widget>[
-                      const Icon(
-                        Icons.search,
-                        size: 17,
-                        color: AppColors.textSecondary,
-                      ),
+                      Icon(Icons.search, size: 17, color: p.textSecondary),
                       const SizedBox(width: 6),
                       Expanded(
                         child: TextField(
                           controller: _searchController,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.subhead,
-                            color: AppColors.textPrimary,
+                            color: p.textPrimary,
                           ),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             hintText: '搜索教室名或占用课程',
                             hintStyle: TextStyle(
-                              color: AppColors.textMuted,
+                              color: p.textMuted,
                               fontSize: AppType.footnote,
                             ),
                             border: InputBorder.none,
@@ -347,10 +345,10 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                       if (_classroomKeyword.isNotEmpty)
                         GestureDetector(
                           onTap: () => _searchController.clear(),
-                          child: const Icon(
+                          child: Icon(
                             Icons.cancel,
                             size: 16,
-                            color: AppColors.textMuted,
+                            color: p.textMuted,
                           ),
                         ),
                     ],
@@ -367,14 +365,10 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   height: 40,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
-                    color: _onlyFree
-                        ? AppColors.successFaint
-                        : AppColors.surfaceSubtle,
+                    color: _onlyFree ? p.successFaint : p.surfaceSubtle,
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
-                      color: _onlyFree
-                          ? AppColors.successBorderSoft
-                          : AppColors.border,
+                      color: _onlyFree ? p.successBorderSoft : p.border,
                       width: 0.8,
                     ),
                   ),
@@ -386,9 +380,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                             ? Icons.check_circle_rounded
                             : Icons.radio_button_unchecked,
                         size: 15,
-                        color: _onlyFree
-                            ? AppColors.successText
-                            : AppColors.textSecondary,
+                        color: _onlyFree ? p.successText : p.textSecondary,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -398,9 +390,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                           fontWeight: _onlyFree
                               ? FontWeight.bold
                               : FontWeight.normal,
-                          color: _onlyFree
-                              ? AppColors.successText
-                              : AppColors.textSecondary,
+                          color: _onlyFree ? p.successText : p.textSecondary,
                         ),
                       ),
                     ],
@@ -472,6 +462,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     required bool isFiltered,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return Expanded(
       child: Material(
         color: Colors.transparent,
@@ -482,10 +473,10 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: isFiltered ? AppColors.redTintBg : AppColors.surfaceSubtle,
+              color: isFiltered ? p.redTintBg : p.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: isFiltered ? AppColors.dangerBorder : AppColors.border,
+                color: isFiltered ? p.dangerBorder : p.border,
                 width: isFiltered ? 1 : 0.8,
               ),
             ),
@@ -495,9 +486,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 Icon(
                   icon,
                   size: 14,
-                  color: isFiltered
-                      ? AppColors.usstRed
-                      : AppColors.textSecondary,
+                  color: isFiltered ? p.usstRed : p.textSecondary,
                 ),
                 const SizedBox(width: 4),
                 Flexible(
@@ -510,9 +499,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                       fontWeight: isFiltered
                           ? FontWeight.bold
                           : FontWeight.w500,
-                      color: isFiltered
-                          ? AppColors.usstRed
-                          : AppColors.textPrimary,
+                      color: isFiltered ? p.usstRed : p.textPrimary,
                     ),
                   ),
                 ),
@@ -520,9 +507,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
                   size: 16,
-                  color: isFiltered
-                      ? AppColors.usstRed
-                      : AppColors.textSecondary,
+                  color: isFiltered ? p.usstRed : p.textSecondary,
                 ),
               ],
             ),
@@ -533,30 +518,31 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   Widget _buildSummary(int total, int freeCount) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         children: <Widget>[
           RichText(
             text: TextSpan(
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.footnote,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
               children: <TextSpan>[
                 const TextSpan(text: '检索统计：'),
                 TextSpan(
                   text: '$freeCount ',
-                  style: const TextStyle(
-                    color: AppColors.successText,
+                  style: TextStyle(
+                    color: p.successText,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const TextSpan(text: '间空闲 / 共 '),
                 TextSpan(
                   text: '$total ',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: p.textPrimary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

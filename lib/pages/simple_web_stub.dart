@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 
@@ -19,19 +19,17 @@ class SimpleWebPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: Text(title)),
-      body: const Center(
+      body: Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
             '该页面只能在手机 App 内打开。',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppType.body,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
           ),
         ),
       ),

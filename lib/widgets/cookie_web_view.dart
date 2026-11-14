@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
@@ -237,17 +237,15 @@ class CookieWebViewState extends State<CookieWebView> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     if (!_supported) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
             '该页面只能在手机 App 内打开',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppType.body,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
           ),
         ),
       );
@@ -259,16 +257,16 @@ class CookieWebViewState extends State<CookieWebView> {
         if (_error != null)
           Positioned.fill(
             child: ColoredBox(
-              color: Colors.white,
+              color: p.card,
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
                     _error!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.body,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),

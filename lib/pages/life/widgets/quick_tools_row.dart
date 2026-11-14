@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_routes.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../classroom_query_page.dart';
 import '../../space_booking_page.dart';
@@ -14,6 +14,7 @@ class QuickToolsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Row(
       children: <Widget>[
         Expanded(
@@ -22,8 +23,8 @@ class QuickToolsRow extends StatelessWidget {
             icon: Icons.event_seat_outlined,
             title: '空间预约',
             desc: '图书馆 · 研讨间/静音舱',
-            color: AppColors.info,
-            bgColor: AppColors.infoBg,
+            color: p.info,
+            bgColor: p.infoBg,
             onTap: () {
               Navigator.of(context)
                   .push(appRoute<void>((_) => const SpaceBookingPage()));
@@ -37,8 +38,8 @@ class QuickToolsRow extends StatelessWidget {
             icon: Icons.meeting_room_outlined,
             title: '教室与排课',
             desc: '空教室 · 全校课表',
-            color: AppColors.usstRed,
-            bgColor: AppColors.redTintBg,
+            color: p.usstRed,
+            bgColor: p.redTintBg,
             onTap: () {
               Navigator.of(context)
                   .push(appRoute<void>((_) => const ClassroomQueryPage()));
@@ -58,6 +59,7 @@ class QuickToolsRow extends StatelessWidget {
     required Color bgColor,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return PressableScale(
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -68,9 +70,9 @@ class QuickToolsRow extends StatelessWidget {
             vertical: AppSpace.md,
           ),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: p.card,
             borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: AppColors.divider, width: 0.8),
+            border: Border.all(color: p.divider, width: 0.8),
           ),
           child: Row(
             children: <Widget>[
@@ -90,10 +92,10 @@ class QuickToolsRow extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.subhead,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -101,9 +103,9 @@ class QuickToolsRow extends StatelessWidget {
                       desc,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],

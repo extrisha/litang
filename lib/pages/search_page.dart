@@ -6,6 +6,7 @@ import '../widgets/app_pressable.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/models.dart';
@@ -232,8 +233,9 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       body: SafeArea(
         child: Column(
           children: <Widget>[
@@ -247,6 +249,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _searchBar() {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 10, 16, 10),
       child: Row(
@@ -261,23 +264,19 @@ class _SearchPageState extends State<SearchPage> {
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: p.card,
                 borderRadius: BorderRadius.circular(AppRadius.xxl),
-                boxShadow: const <BoxShadow>[
+                boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: AppColors.pressOverlay,
+                    color: p.shadow,
                     blurRadius: 8,
-                    offset: Offset(0, 2),
+                    offset: const Offset(0, 2),
                   ),
                 ],
               ),
               child: Row(
                 children: <Widget>[
-                  const Icon(
-                    Icons.search,
-                    size: 19,
-                    color: AppColors.textSecondary,
-                  ),
+                  Icon(Icons.search, size: 19, color: p.textSecondary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
@@ -287,10 +286,10 @@ class _SearchPageState extends State<SearchPage> {
                       onChanged: _onChanged,
                       onSubmitted: _submit,
                       style: const TextStyle(fontSize: AppType.body),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintStyle: TextStyle(
                           fontSize: AppType.body,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                         border: InputBorder.none,
                         isDense: true,
@@ -303,10 +302,10 @@ class _SearchPageState extends State<SearchPage> {
                         _controller.clear();
                         _onChanged('');
                       },
-                      child: const Icon(
+                      child: Icon(
                         Icons.cancel,
                         size: 18,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                 ],
@@ -343,6 +342,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _kindChip(String label) {
+    final p = context.palette;
     final selected = _kind == label;
     return AppPressable(
       borderRadius: BorderRadius.circular(AppRadius.xl),
@@ -357,18 +357,16 @@ class _SearchPageState extends State<SearchPage> {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 13),
         decoration: BoxDecoration(
-          color: selected ? AppColors.usstRed : Colors.white,
+          color: selected ? p.usstRed : p.card,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(
-            color: selected ? AppColors.usstRed : AppColors.border,
-          ),
+          border: Border.all(color: selected ? p.usstRed : p.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: AppType.footnote,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : p.textSecondary,
           ),
         ),
       ),
@@ -376,6 +374,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _body() {
+    final p = context.palette;
     if (_loading) {
       return const Center(child: AppSpinner(radius: 8));
     }
@@ -384,10 +383,7 @@ class _SearchPageState extends State<SearchPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Text(
-              '通知还没加载出来',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
+            Text('通知还没加载出来', style: TextStyle(color: p.textSecondary)),
             const SizedBox(height: 10),
             TextButton.icon(
               onPressed: () {
@@ -419,9 +415,9 @@ class _SearchPageState extends State<SearchPage> {
             padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
             child: Text(
               '找到 ${_hits.length} 条通知',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.footnote,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           );
@@ -432,6 +428,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _discover() {
+    final p = context.palette;
     final at = _fetchedAt;
     final dataLabel = at == null ? '' : '（数据 ${at.month}-${at.day}）';
     return ListView(
@@ -465,9 +462,9 @@ class _SearchPageState extends State<SearchPage> {
         const SizedBox(height: 28),
         Text(
           '共 ${_notices.length} 条通知$dataLabel',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: AppType.footnote,
-            color: AppColors.textSecondary,
+            color: p.textSecondary,
             height: 1.6,
           ),
         ),
@@ -476,10 +473,11 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _emptyResult() {
+    final p = context.palette;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
       children: <Widget>[
-        const Icon(Icons.search_off, size: 48, color: AppColors.textSecondary),
+        Icon(Icons.search_off, size: 48, color: p.textSecondary),
         const SizedBox(height: 12),
         const Text(
           '没有找到相关通知',
@@ -490,13 +488,10 @@ class _SearchPageState extends State<SearchPage> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           '换个关键词试试',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: AppType.footnote,
-            color: AppColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: AppType.footnote, color: p.textSecondary),
         ),
         const SizedBox(height: 24),
         Wrap(
@@ -512,28 +507,27 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _wordChip(String text) {
+    final p = context.palette;
     return AppPressable(
       borderRadius: BorderRadius.circular(AppRadius.xl),
       onTap: () => _searchFor(text),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: p.card,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: p.border),
         ),
         child: Text(
           text,
-          style: const TextStyle(
-            fontSize: AppType.footnote,
-            color: AppColors.textPrimary,
-          ),
+          style: TextStyle(fontSize: AppType.footnote, color: p.textPrimary),
         ),
       ),
     );
   }
 
   Widget _hitTile(SearchHit hit) {
+    final p = context.palette;
     final notice = hit.notice;
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -548,9 +542,7 @@ class _SearchPageState extends State<SearchPage> {
             children: <Widget>[
               AppTag(
                 notice.kind,
-                color:
-                    AppColors.noticeKind[notice.kind] ??
-                    AppColors.textSecondary,
+                color: AppColors.noticeKind[notice.kind] ?? p.textSecondary,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -558,17 +550,13 @@ class _SearchPageState extends State<SearchPage> {
                   '${notice.dept} · ${notice.timeLabel}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
-              const Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
             ],
           ),
         ],
@@ -577,6 +565,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _highlightedTitle(SearchHit hit) {
+    final p = context.palette;
     final title = hit.notice.title;
     final terms = hit.terms.where((term) => term.length >= 2).toList();
     if (terms.isEmpty) {
@@ -605,10 +594,7 @@ class _SearchPageState extends State<SearchPage> {
       spans.add(
         TextSpan(
           text: title.substring(match.start, match.end),
-          style: const TextStyle(
-            color: AppColors.usstRed,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(color: p.usstRed, fontWeight: FontWeight.w700),
         ),
       );
       cursor = match.end;
@@ -631,11 +617,11 @@ class _SearchPageState extends State<SearchPage> {
 
     return Text.rich(
       TextSpan(
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: AppType.body,
           fontWeight: FontWeight.w600,
           height: 1.4,
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
         ),
         children: spans,
       ),

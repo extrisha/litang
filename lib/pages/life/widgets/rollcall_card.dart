@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/lms/rollcall_api.dart';
@@ -59,26 +59,31 @@ class RollcallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(
-                Icons.how_to_reg_outlined,
-                size: 18,
-                color: AppColors.usstRed,
-              ),
+              Icon(Icons.how_to_reg_outlined, size: 18, color: p.usstRed),
               const SizedBox(width: AppSpace.sm),
-              const Text('进行中的签到', style: AppText.cardTitleStrong),
+              Text(
+                '进行中的签到',
+                style: TextStyle(
+                  fontSize: AppType.callout,
+                  fontWeight: FontWeight.w700,
+                  color: p.textPrimary,
+                  height: AppType.lineSnug,
+                ),
+              ),
               const Spacer(),
               if (rollcalls.isNotEmpty || cxActivities.isNotEmpty) ...<Widget>[
                 Text(
                   '${rollcalls.length + cxActivities.length} 个',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 const SizedBox(width: AppSpace.xs),
@@ -93,9 +98,9 @@ class RollcallCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     error!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -103,14 +108,14 @@ class RollcallCard extends StatelessWidget {
               ],
             )
           else if (rollcalls.isEmpty && cxActivities.isEmpty)
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
                   '暂无进行中的签到',
                   style: TextStyle(
                     fontSize: AppType.subhead,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -118,9 +123,10 @@ class RollcallCard extends StatelessWidget {
           else
             Column(
               children: <Widget>[
-                for (final rollcall in rollcalls) _buildRollcallTile(rollcall),
+                for (final rollcall in rollcalls)
+                  _buildRollcallTile(context, rollcall),
                 for (final activity in cxActivities)
-                  _buildCxActivityTile(activity),
+                  _buildCxActivityTile(context, activity),
               ],
             ),
         ],
@@ -128,7 +134,8 @@ class RollcallCard extends StatelessWidget {
     );
   }
 
-  Widget _buildRollcallTile(Rollcall rollcall) {
+  Widget _buildRollcallTile(BuildContext context, Rollcall rollcall) {
+    final p = context.palette;
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
@@ -136,7 +143,7 @@ class RollcallCard extends StatelessWidget {
         vertical: AppSpace.md,
       ),
       decoration: BoxDecoration(
-        color: AppColors.infoBg,
+        color: p.infoBg,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
@@ -147,15 +154,12 @@ class RollcallCard extends StatelessWidget {
               vertical: AppSpace.xxs,
             ),
             decoration: BoxDecoration(
-              color: AppColors.infoBg,
+              color: p.infoBg,
               borderRadius: BorderRadius.circular(AppRadius.micro),
             ),
-            child: const Text(
+            child: Text(
               '一网畅学',
-              style: TextStyle(
-                fontSize: AppType.caption2,
-                color: AppColors.info,
-              ),
+              style: TextStyle(fontSize: AppType.caption2, color: p.info),
             ),
           ),
           const SizedBox(width: AppSpace.sm),
@@ -167,15 +171,20 @@ class RollcallCard extends StatelessWidget {
                   rollcall.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.itemTitle,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
                 ),
                 const SizedBox(height: AppSpace.xs),
                 Text(
                   '${rollcall.typeLabel}'
                   '${rollcall.timeText.isEmpty ? '' : ' · ${rollcall.timeText}'}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -184,7 +193,7 @@ class RollcallCard extends StatelessWidget {
           FilledButton(
             onPressed: _signAction(rollcall),
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
+              backgroundColor: p.usstRed,
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
               minimumSize: const Size(0, 32),
             ),
@@ -198,7 +207,8 @@ class RollcallCard extends StatelessWidget {
     );
   }
 
-  Widget _buildCxActivityTile(ChaoxingActivity activity) {
+  Widget _buildCxActivityTile(BuildContext context, ChaoxingActivity activity) {
+    final p = context.palette;
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
@@ -206,7 +216,7 @@ class RollcallCard extends StatelessWidget {
         vertical: AppSpace.md,
       ),
       decoration: BoxDecoration(
-        color: AppColors.redTintBg,
+        color: p.redTintBg,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
@@ -217,15 +227,12 @@ class RollcallCard extends StatelessWidget {
               vertical: AppSpace.xxs,
             ),
             decoration: BoxDecoration(
-              color: AppColors.redTint,
+              color: p.redTint,
               borderRadius: BorderRadius.circular(AppRadius.micro),
             ),
-            child: const Text(
+            child: Text(
               '学习通',
-              style: TextStyle(
-                fontSize: AppType.caption2,
-                color: AppColors.usstRed,
-              ),
+              style: TextStyle(fontSize: AppType.caption2, color: p.usstRed),
             ),
           ),
           const SizedBox(width: AppSpace.md),
@@ -237,16 +244,21 @@ class RollcallCard extends StatelessWidget {
                   activity.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.itemTitle,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
                 ),
                 const SizedBox(height: AppSpace.xs),
                 Text(
                   '${activity.typeLabel} · ${activity.name}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -255,7 +267,7 @@ class RollcallCard extends StatelessWidget {
           ElevatedButton(
             onPressed: () => onSignChaoxing(activity),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
+              backgroundColor: p.usstRed,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 28),
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 
@@ -113,8 +113,9 @@ class _JwglWebPageState extends State<JwglWebPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('教务系统'),
         actions: <Widget>[
@@ -135,27 +136,24 @@ class _JwglWebPageState extends State<JwglWebPage> {
                 if (_loading) const LinearProgressIndicator(minHeight: 2),
                 if (_error != null)
                   Positioned.fill(
-                    child: ColoredBox(
-                      color: Colors.white,
-                      child: _message(_error!),
-                    ),
+                    child: ColoredBox(color: p.card, child: _message(_error!)),
                   ),
               ],
             ),
     );
   }
 
-  Widget _message(String text) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: AppType.body,
-          color: AppColors.textSecondary,
+  Widget _message(String text) {
+    final p = context.palette;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

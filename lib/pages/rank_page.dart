@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
@@ -114,9 +115,10 @@ class _RankPageState extends State<RankPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final info = _info;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       // 刷新统一走页面下拉：AppBar 上不再挂刷新按钮和它的转圈
       appBar: AppBar(title: const Text('专业排名')),
       body: AppRefreshView(
@@ -149,6 +151,7 @@ class _RankPageState extends State<RankPage> {
   }
 
   Widget _rankCard(RankInfo info) {
+    final p = context.palette;
     final percent = info.percentile.clamp(0.0, 100.0);
     return AppCard(
       padding: const EdgeInsets.symmetric(
@@ -160,9 +163,9 @@ class _RankPageState extends State<RankPage> {
           if (info.major.isNotEmpty)
             Text(
               info.major,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.subhead,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           const SizedBox(height: AppSpace.md),
@@ -172,11 +175,11 @@ class _RankPageState extends State<RankPage> {
             children: <Widget>[
               Text(
                 '${info.rank}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.hero,
                   height: 1,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.usstRed,
+                  color: p.usstRed,
                 ),
               ),
               const SizedBox(width: AppSpace.xs),
@@ -184,9 +187,9 @@ class _RankPageState extends State<RankPage> {
                 padding: const EdgeInsets.only(bottom: AppSpace.sm),
                 child: Text(
                   '/ ${info.total} 名',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.headline,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
@@ -198,9 +201,9 @@ class _RankPageState extends State<RankPage> {
             children: <Widget>[
               Text(
                 '超过 ${percent.toStringAsFixed(1)}% 的同学',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -211,19 +214,14 @@ class _RankPageState extends State<RankPage> {
             child: LinearProgressIndicator(
               value: percent / 100,
               minHeight: 6,
-              backgroundColor: AppColors.surfaceMuted,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.usstRed,
-              ),
+              backgroundColor: p.surfaceMuted,
+              valueColor: AlwaysStoppedAnimation<Color>(p.usstRed),
             ),
           ),
           const SizedBox(height: AppSpace.lg),
           Text(
             '更新于 ${_formatTime(info.updatedAt)}',
-            style: const TextStyle(
-              fontSize: AppType.caption2,
-              color: AppColors.textMuted,
-            ),
+            style: TextStyle(fontSize: AppType.caption2, color: p.textMuted),
           ),
         ],
       ),

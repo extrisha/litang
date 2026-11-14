@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_spinner.dart';
@@ -55,6 +55,7 @@ class AsyncStateView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     if (loading) {
       return MotionSwitcher(
         child: Padding(
@@ -92,7 +93,7 @@ class AsyncStateView extends StatelessWidget {
             Icon(
               isError ? errorIcon : emptyIcon,
               size: compact ? 32 : 48,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
             SizedBox(height: compact ? 8 : 12),
             Text(
@@ -100,7 +101,7 @@ class AsyncStateView extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: compact ? AppType.footnote : AppType.body,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
                 height: AppType.lineNormal,
               ),
             ),
@@ -122,9 +123,7 @@ class AsyncStateView extends StatelessWidget {
                   if (onSecondary != null && secondaryLabel != null)
                     FilledButton(
                       onPressed: onSecondary,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.usstRed,
-                      ),
+                      style: FilledButton.styleFrom(backgroundColor: p.usstRed),
                       child: Text(secondaryLabel!),
                     ),
                 ],

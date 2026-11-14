@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
@@ -93,17 +93,18 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
   }
 
   Widget _analysisPage() {
+    final p = context.palette;
     final cookies =
         ChaoxingAuth.instance.client?.jar.cookies ?? const <CasCookie>[];
     final exam = widget.exam;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: const Text('答卷与得分分析')),
       body: Column(
         children: <Widget>[
           Container(
             width: double.infinity,
-            color: Colors.white,
+            color: p.card,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Row(
               children: <Widget>[
@@ -128,33 +129,33 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-                AppTag(exam.status, color: AppColors.success),
+                AppTag(exam.status, color: p.success),
               ],
             ),
           ),
           if (_loginRequired)
             Container(
               width: double.infinity,
-              color: AppColors.warningBg,
+              color: p.warningBg,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: const Row(
+              child: Row(
                 children: <Widget>[
-                  Icon(Icons.info_outline, size: 15, color: AppColors.warning),
-                  SizedBox(width: 6),
+                  Icon(Icons.info_outline, size: 15, color: p.warning),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       '学习通登录状态可能已失效。若下方要求登录，请回到「我的」重新登录学习通。',
                       style: TextStyle(
                         fontSize: AppType.caption1,
-                        color: AppColors.warningText,
+                        color: p.warningText,
                       ),
                     ),
                   ),
@@ -176,14 +177,15 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
   }
 
   Widget _infoPage(BuildContext context) {
+    final p = context.palette;
     final exam = widget.exam;
     final color = exam.status.contains('过期')
-        ? AppColors.textSecondary
+        ? p.textSecondary
         : exam.status.contains('已完成')
-        ? AppColors.success
-        : AppColors.usstRed;
+        ? p.success
+        : p.usstRed;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: const Text('考试详情')),
       body: ListView(
         padding: AppSpace.listInsets,
@@ -202,9 +204,9 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                 const SizedBox(height: 6),
                 Text(
                   widget.course.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -216,7 +218,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                     ),
                     if (exam.score.isNotEmpty) ...<Widget>[
                       const SizedBox(width: 8),
-                      AppTag('${exam.score} 分', color: AppColors.success),
+                      AppTag('${exam.score} 分', color: p.success),
                     ],
                   ],
                 ),
@@ -228,17 +230,13 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             AppCard(
               child: Row(
                 children: <Widget>[
-                  const Icon(
-                    Icons.schedule,
-                    size: 16,
-                    color: AppColors.textSecondary,
-                  ),
+                  Icon(Icons.schedule, size: 16, color: p.textSecondary),
                   const SizedBox(width: 8),
                   Text(
                     exam.remaining,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -249,20 +247,16 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
           AppCard(
             child: Row(
               children: <Widget>[
-                const Icon(
-                  Icons.info_outline,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
+                Icon(Icons.info_outline, size: 16, color: p.textSecondary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _finished
                         ? '老师还没有公布答卷，暂时看不到题目和答案。'
                         : '作答请到网页里进行，App 只做信息展示。',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -275,7 +269,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             icon: const Icon(Icons.open_in_new, size: 18),
             label: const Text('去网页查看 / 参加考试'),
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
+              backgroundColor: p.usstRed,
               minimumSize: const Size.fromHeight(46),
             ),
           ),

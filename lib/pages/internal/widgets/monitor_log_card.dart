@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import 'section_card.dart';
 
@@ -15,6 +15,7 @@ class MonitorLogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return ValueListenableBuilder<List<String>>(
       valueListenable: lines,
       builder: (context, items, _) {
@@ -22,13 +23,13 @@ class MonitorLogCard extends StatelessWidget {
           title: '日志',
           children: <Widget>[
             if (items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Text(
                   '还没有记录。',
                   style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               )
@@ -43,9 +44,9 @@ class MonitorLogCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Text(
                       items[index],
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption1,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ),

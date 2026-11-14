@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../widgets/app_overlays.dart';
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 
 const List<({String name, int day})> kCourseDays = <({String name, int day})>[
@@ -33,6 +33,7 @@ void showCollegePickerModal({
         minChildSize: 0.4,
         expand: false,
         builder: (sheetCtx, scrollController) {
+          final p = sheetCtx.palette;
           final allColleges = <String>['全部学院', ...colleges];
           return Column(
             children: <Widget>[
@@ -73,17 +74,11 @@ void showCollegePickerModal({
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.normal,
-                          color: isSelected
-                              ? AppColors.usstRed
-                              : AppColors.textPrimary,
+                          color: isSelected ? p.usstRed : p.textPrimary,
                         ),
                       ),
                       trailing: isSelected
-                          ? const Icon(
-                              Icons.check,
-                              color: AppColors.usstRed,
-                              size: 20,
-                            )
+                          ? Icon(Icons.check, color: p.usstRed, size: 20)
                           : null,
                       onTap: () {
                         onSelected(college);
@@ -115,6 +110,7 @@ void showLevelPickerModal({
         (value: 'UNDERGRADUATE', label: '仅本科生', desc: '仅检索本科培养计划课程'),
         (value: 'GRADUATE', label: '仅研究生', desc: '仅检索硕士及博士研究生课程'),
       ];
+      final p = ctx.palette;
       return SafeArea(
         top: false,
         child: Column(
@@ -133,21 +129,13 @@ void showLevelPickerModal({
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
+                    icon: Icon(Icons.close, size: 20, color: p.textSecondary),
                     onPressed: () => Navigator.of(ctx).pop(),
                   ),
                 ],
               ),
             ),
-            const Divider(
-              height: 1,
-              thickness: 0.6,
-              color: AppColors.surfaceMuted,
-            ),
+            Divider(height: 1, thickness: 0.6, color: p.surfaceMuted),
             ...options.map((opt) {
               final isSel = selectedLevel == opt.value;
               return InkWell(
@@ -161,12 +149,9 @@ void showLevelPickerModal({
                     vertical: 14,
                   ),
                   decoration: BoxDecoration(
-                    color: isSel ? AppColors.redTintBg : Colors.transparent,
-                    border: const Border(
-                      bottom: BorderSide(
-                        color: AppColors.surfaceMuted,
-                        width: 0.6,
-                      ),
+                    color: isSel ? p.redTintBg : Colors.transparent,
+                    border: Border(
+                      bottom: BorderSide(color: p.surfaceMuted, width: 0.6),
                     ),
                   ),
                   child: Row(
@@ -176,9 +161,7 @@ void showLevelPickerModal({
                             ? Icons.check_circle
                             : Icons.radio_button_unchecked,
                         size: 18,
-                        color: isSel
-                            ? AppColors.usstRed
-                            : AppColors.borderStrong,
+                        color: isSel ? p.usstRed : p.borderStrong,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -192,9 +175,7 @@ void showLevelPickerModal({
                                 fontWeight: isSel
                                     ? FontWeight.bold
                                     : FontWeight.w500,
-                                color: isSel
-                                    ? AppColors.usstRed
-                                    : AppColors.textPrimary,
+                                color: isSel ? p.usstRed : p.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -203,8 +184,8 @@ void showLevelPickerModal({
                               style: TextStyle(
                                 fontSize: AppType.caption1,
                                 color: isSel
-                                    ? AppColors.usstRed.withValues(alpha: 0.8)
-                                    : AppColors.textSecondary,
+                                    ? p.usstRed.withValues(alpha: 0.8)
+                                    : p.textSecondary,
                               ),
                             ),
                           ],
@@ -236,6 +217,7 @@ void showCourseDayPickerModal({
         (value: -1, label: '全部星期 (周一至周日)'),
         ...kCourseDays.map((d) => (value: d.day, label: d.name)),
       ];
+      final p = ctx.palette;
       return SafeArea(
         top: false,
         child: Column(
@@ -254,21 +236,13 @@ void showCourseDayPickerModal({
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
+                    icon: Icon(Icons.close, size: 20, color: p.textSecondary),
                     onPressed: () => Navigator.of(ctx).pop(),
                   ),
                 ],
               ),
             ),
-            const Divider(
-              height: 1,
-              thickness: 0.6,
-              color: AppColors.surfaceMuted,
-            ),
+            Divider(height: 1, thickness: 0.6, color: p.surfaceMuted),
             ...options.map((opt) {
               final isSel = selectedCourseDay == opt.value;
               return InkWell(
@@ -282,12 +256,9 @@ void showCourseDayPickerModal({
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: isSel ? AppColors.redTintBg : Colors.transparent,
-                    border: const Border(
-                      bottom: BorderSide(
-                        color: AppColors.surfaceMuted,
-                        width: 0.6,
-                      ),
+                    color: isSel ? p.redTintBg : Colors.transparent,
+                    border: Border(
+                      bottom: BorderSide(color: p.surfaceMuted, width: 0.6),
                     ),
                   ),
                   child: Row(
@@ -297,9 +268,7 @@ void showCourseDayPickerModal({
                             ? Icons.check_circle
                             : Icons.radio_button_unchecked,
                         size: 18,
-                        color: isSel
-                            ? AppColors.usstRed
-                            : AppColors.borderStrong,
+                        color: isSel ? p.usstRed : p.borderStrong,
                       ),
                       const SizedBox(width: 12),
                       Text(
@@ -307,9 +276,7 @@ void showCourseDayPickerModal({
                         style: TextStyle(
                           fontSize: AppType.body,
                           fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                          color: isSel
-                              ? AppColors.usstRed
-                              : AppColors.textPrimary,
+                          color: isSel ? p.usstRed : p.textPrimary,
                         ),
                       ),
                     ],
@@ -336,6 +303,7 @@ void showCourseWeekPickerModal({
     context: context,
     isScrollControlled: true,
     builder: (ctx) {
+      final p = ctx.palette;
       return SafeArea(
         top: false,
         child: Padding(
@@ -349,7 +317,7 @@ void showCourseWeekPickerModal({
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.borderStrong,
+                    color: p.borderStrong,
                     borderRadius: BorderRadius.circular(AppRadius.hairline),
                   ),
                 ),
@@ -367,11 +335,7 @@ void showCourseWeekPickerModal({
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(
-                        Icons.close,
-                        size: 20,
-                        color: AppColors.textSecondary,
-                      ),
+                      icon: Icon(Icons.close, size: 20, color: p.textSecondary),
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
                   ],
@@ -385,12 +349,12 @@ void showCourseWeekPickerModal({
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: selectedCourseWeek == -1
-                            ? AppColors.redTintBg
-                            : Colors.white,
+                            ? p.redTintBg
+                            : p.card,
                         side: BorderSide(
                           color: selectedCourseWeek == -1
-                              ? AppColors.usstRed
-                              : AppColors.border,
+                              ? p.usstRed
+                              : p.border,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -404,8 +368,8 @@ void showCourseWeekPickerModal({
                         '全部周次',
                         style: TextStyle(
                           color: selectedCourseWeek == -1
-                              ? AppColors.usstRed
-                              : AppColors.textPrimary,
+                              ? p.usstRed
+                              : p.textPrimary,
                           fontWeight: selectedCourseWeek == -1
                               ? FontWeight.bold
                               : FontWeight.normal,
@@ -418,12 +382,10 @@ void showCourseWeekPickerModal({
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: selectedCourseWeek == 0
-                            ? AppColors.redTintBg
-                            : Colors.white,
+                            ? p.redTintBg
+                            : p.card,
                         side: BorderSide(
-                          color: selectedCourseWeek == 0
-                              ? AppColors.usstRed
-                              : AppColors.border,
+                          color: selectedCourseWeek == 0 ? p.usstRed : p.border,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -437,8 +399,8 @@ void showCourseWeekPickerModal({
                         '本周 (第$currentWeek周)',
                         style: TextStyle(
                           color: selectedCourseWeek == 0
-                              ? AppColors.usstRed
-                              : AppColors.textPrimary,
+                              ? p.usstRed
+                              : p.textPrimary,
                           fontWeight: selectedCourseWeek == 0
                               ? FontWeight.bold
                               : FontWeight.normal,
@@ -468,12 +430,12 @@ void showCourseWeekPickerModal({
                       '第$w周',
                       style: TextStyle(
                         fontSize: AppType.footnote,
-                        color: isSel ? Colors.white : AppColors.textPrimary,
+                        color: isSel ? Colors.white : p.textPrimary,
                       ),
                     ),
                     selected: isSel,
-                    selectedColor: AppColors.usstRed,
-                    backgroundColor: AppColors.surfaceMuted,
+                    selectedColor: p.usstRed,
+                    backgroundColor: p.surfaceMuted,
                     showCheckmark: false,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
@@ -482,7 +444,7 @@ void showCourseWeekPickerModal({
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                       side: BorderSide(
-                        color: isSel ? AppColors.usstRed : Colors.transparent,
+                        color: isSel ? p.usstRed : Colors.transparent,
                       ),
                     ),
                     onSelected: (_) {

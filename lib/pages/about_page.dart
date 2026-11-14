@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../build_info.dart';
 
@@ -32,11 +32,12 @@ class _AboutPageState extends State<AboutPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('关于'),
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
       ),
       body: ListView(
@@ -49,7 +50,7 @@ class _AboutPageState extends State<AboutPage> {
                   width: 76,
                   height: 76,
                   decoration: BoxDecoration(
-                    color: AppColors.usstRed,
+                    color: p.usstRed,
                     borderRadius: BorderRadius.circular(AppRadius.xxl),
                   ),
                   alignment: Alignment.center,
@@ -75,9 +76,9 @@ class _AboutPageState extends State<AboutPage> {
                   future: _packageInfo,
                   builder: (context, snap) => Text(
                     snap.data == null ? '' : '版本 ${snap.data!.version}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -86,18 +87,18 @@ class _AboutPageState extends State<AboutPage> {
                   const SizedBox(height: 2),
                   Text(
                     '构建于 ${BuildInfo.label}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption2,
-                      color: AppColors.textMuted,
+                      color: p.textMuted,
                     ),
                   ),
                 ],
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   '上海理工大学校园助手 · 非官方个人项目',
                   style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textMuted,
+                    color: p.textMuted,
                   ),
                 ),
               ],
@@ -130,11 +131,7 @@ class _AboutPageState extends State<AboutPage> {
               icon: Icons.gavel_outlined,
               title: 'GNU General Public License v3.0',
               subtitle: '点击查看第三方开源许可',
-              trailing: const Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: AppColors.textMuted,
-              ),
+              trailing: Icon(Icons.chevron_right, size: 18, color: p.textMuted),
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: '理堂',
@@ -143,14 +140,14 @@ class _AboutPageState extends State<AboutPage> {
             ),
           ]),
           const SizedBox(height: 28),
-          const Center(
+          Center(
             child: Text(
               '理堂与上海理工大学无隶属关系，\n所有数据来自学校公开系统，仅供个人学习使用。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppType.caption1,
                 height: 1.6,
-                color: AppColors.textMuted,
+                color: p.textMuted,
               ),
             ),
           ),
@@ -168,6 +165,7 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   Widget _group(List<Widget> children) {
+    final p = context.palette;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
@@ -178,7 +176,7 @@ class _AboutPageState extends State<AboutPage> {
     // 用 Material 而不是 Container：ListTile 的水波纹画在最近的 Material 上，
     // 外面套一层带背景色的 DecoratedBox 会把它盖住（框架会直接 assert）。
     return Material(
-      color: Colors.white,
+      color: p.card,
       borderRadius: BorderRadius.circular(AppRadius.xl),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
@@ -192,8 +190,9 @@ class _AboutPageState extends State<AboutPage> {
     Widget? trailing,
     VoidCallback? onTap,
   }) {
+    final p = context.palette;
     return ListTile(
-      leading: Icon(icon, size: 20, color: AppColors.usstRed),
+      leading: Icon(icon, size: 20, color: p.usstRed),
       title: Text(title, style: const TextStyle(fontSize: AppType.body)),
       subtitle: subtitle == null
           ? null
@@ -201,9 +200,9 @@ class _AboutPageState extends State<AboutPage> {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
       trailing: trailing,

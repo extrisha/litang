@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../data/cache_store.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/app_surfaces.dart';
 import '../data/widget_appearance.dart';
@@ -188,11 +188,12 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('桌面小组件'),
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
       ),
       body: _loading
@@ -226,13 +227,13 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
                       ),
                       for (final theme in WidgetTheme.values) _themeTile(theme),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                         child: Text(
                           '只影响桌面小组件。App 本身保持浅色。',
                           style: TextStyle(
                             fontSize: AppType.caption1,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),
@@ -282,9 +283,9 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                               child: Text(
                                 '${_appearance.effectiveAlpha}%',
                                 textAlign: TextAlign.right,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: AppType.subhead,
-                                  color: AppColors.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                             ),
@@ -297,9 +298,9 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                           _appearance.style == WidgetStyle.glass
                               ? '越低越透，壁纸越花越难读。实心风格不受这个值影响。'
                               : '当前风格不受不透明度影响。',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption1,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),
@@ -317,13 +318,13 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
                       ),
                       for (final mode in WidgetViewMode.values) _modeTile(mode),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                         child: Text(
                           '小组件右上角的按钮仍可临时切换，切完会记住；这里决定的是打开时的默认值。',
                           style: TextStyle(
                             fontSize: AppType.caption1,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),
@@ -356,7 +357,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                                 ),
                                 selected:
                                     _appearance.effectiveUpcoming == minutes,
-                                selectedColor: AppColors.redTint,
+                                selectedColor: p.redTint,
                                 onSelected: (_) => _apply(
                                   _appearance.copyWith(
                                     upcomingMinutes: minutes,
@@ -366,14 +367,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                           ],
                         ),
                       ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                         child: Text(
                           '上课/下课/跨天的那一刻小组件会自动刷新一次，状态不会停在上一节。'
                           '「距上课」提前量只影响文案，不影响刷新。',
                           style: TextStyle(
                             fontSize: AppType.caption1,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),
@@ -394,10 +395,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                         child: Text(
                           _weatherStatusText(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.footnote,
                             height: 1.5,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),
@@ -450,6 +451,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
   }
 
   Widget _modeTile(WidgetViewMode mode) {
+    final p = context.palette;
     final selected = _appearance.viewMode == mode;
     final label = mode == WidgetViewMode.todo ? '待办作业' : '今日课表';
     final hint = mode == WidgetViewMode.todo
@@ -462,33 +464,31 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
             ? Icons.checklist_rounded
             : Icons.calendar_today_rounded,
         size: 20,
-        color: selected ? AppColors.usstRed : AppColors.textSecondary,
+        color: selected ? p.usstRed : p.textSecondary,
       ),
       title: Text(
         label,
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? AppColors.usstRed : AppColors.textPrimary,
+          color: selected ? p.usstRed : p.textPrimary,
         ),
       ),
       subtitle: Text(
         hint,
-        style: const TextStyle(
-          fontSize: AppType.caption1,
-          color: AppColors.textSecondary,
-        ),
+        style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? AppColors.usstRed : AppColors.textMuted,
+        color: selected ? p.usstRed : p.textMuted,
       ),
       onTap: () => _apply(_appearance.copyWith(viewMode: mode)),
     );
   }
 
   Widget _themeTile(WidgetTheme theme) {
+    final p = context.palette;
     final selected = _appearance.theme == theme;
     final (label, hint, icon) = switch (theme) {
       WidgetTheme.system => (
@@ -504,33 +504,31 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       leading: Icon(
         icon,
         size: 20,
-        color: selected ? AppColors.usstRed : AppColors.textSecondary,
+        color: selected ? p.usstRed : p.textSecondary,
       ),
       title: Text(
         label,
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? AppColors.usstRed : AppColors.textPrimary,
+          color: selected ? p.usstRed : p.textPrimary,
         ),
       ),
       subtitle: Text(
         hint,
-        style: const TextStyle(
-          fontSize: AppType.caption1,
-          color: AppColors.textSecondary,
-        ),
+        style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? AppColors.usstRed : AppColors.textMuted,
+        color: selected ? p.usstRed : p.textMuted,
       ),
       onTap: () => _apply(_appearance.copyWith(theme: theme)),
     );
   }
 
   Widget _styleTile(WidgetStyle style) {
+    final p = context.palette;
     final selected = _appearance.style == style;
     final sample = WidgetAppearance(style: style, alpha: _appearance.alpha);
     return ListTile(
@@ -541,20 +539,17 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? AppColors.usstRed : AppColors.textPrimary,
+          color: selected ? p.usstRed : p.textPrimary,
         ),
       ),
       subtitle: Text(
         sample.description,
-        style: const TextStyle(
-          fontSize: AppType.caption1,
-          color: AppColors.textSecondary,
-        ),
+        style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? AppColors.usstRed : AppColors.textMuted,
+        color: selected ? p.usstRed : p.textMuted,
       ),
       onTap: () => _apply(_appearance.copyWith(style: style)),
     );
@@ -589,6 +584,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
   }
 
   Widget _preview() {
+    final p = context.palette;
     final alpha = _appearance.effectiveAlpha / 100;
     return Container(
       height: 132,
@@ -643,15 +639,15 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.usstRed.withValues(alpha: 0.12),
+                    color: p.usstRed.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
-                  child: const Text(
+                  child: Text(
                     '第 9 周',
                     style: TextStyle(
                       fontSize: AppType.caption2,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.usstRed,
+                      color: p.usstRed,
                     ),
                   ),
                 ),

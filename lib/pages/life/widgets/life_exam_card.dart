@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/lms/todo_api.dart';
 import '../../../widgets/app_surfaces.dart';
@@ -16,6 +16,7 @@ class LifeExamCard extends StatelessWidget {
     if (exams.isEmpty) {
       return const SizedBox.shrink();
     }
+    final p = context.palette;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.lg,
@@ -28,19 +29,23 @@ class LifeExamCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(
-                Icons.event_note_outlined,
-                size: 18,
-                color: AppColors.usstRed,
-              ),
+              Icon(Icons.event_note_outlined, size: 18, color: p.usstRed),
               const SizedBox(width: AppSpace.sm),
-              const Text('考试安排', style: AppText.cardTitleStrong),
+              Text(
+                '考试安排',
+                style: TextStyle(
+                  fontSize: AppType.callout,
+                  fontWeight: FontWeight.w700,
+                  color: p.textPrimary,
+                  height: AppType.lineSnug,
+                ),
+              ),
               const Spacer(),
               Text(
                 '${exams.length} 场',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -51,7 +56,7 @@ class LifeExamCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: AppSpace.sm),
               itemCount: exams.length,
               separatorBuilder: (_, _) => const SizedBox(height: AppSpace.sm),
-              itemBuilder: (context, i) => _examTile(exams[i]),
+              itemBuilder: (context, i) => _examTile(context, exams[i]),
             ),
           ),
         ],
@@ -59,14 +64,15 @@ class LifeExamCard extends StatelessWidget {
     );
   }
 
-  Widget _examTile(LmsExam exam) {
+  Widget _examTile(BuildContext context, LmsExam exam) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.md,
         vertical: AppSpace.md,
       ),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSubtle,
+        color: p.surfaceSubtle,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Column(
@@ -76,7 +82,12 @@ class LifeExamCard extends StatelessWidget {
             exam.courseName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.itemTitle,
+            style: TextStyle(
+              fontSize: AppType.body,
+              fontWeight: FontWeight.w600,
+              color: p.textPrimary,
+              height: AppType.lineSnug,
+            ),
           ),
           const SizedBox(height: AppSpace.xxs),
           Text(
@@ -87,9 +98,9 @@ class LifeExamCard extends StatelessWidget {
             ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption2,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ],

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 
 /// 课表教学周快速切换下拉面板
@@ -58,15 +58,16 @@ class _WeekDropdownPanelState extends State<WeekDropdownPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Material(
       color: Colors.transparent,
       child: Container(
         width: 190,
         constraints: const BoxConstraints(maxHeight: 270),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: p.card,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: p.divider),
           boxShadow: AppShadow.overlay,
         ),
         child: ClipRRect(
@@ -86,10 +87,8 @@ class _WeekDropdownPanelState extends State<WeekDropdownPanel> {
                 onTap: () => widget.onSelectWeek(week),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: isSelected ? AppColors.redWash : Colors.transparent,
-                    border: const Border(
-                      bottom: BorderSide(color: AppColors.surfaceMuted),
-                    ),
+                    color: isSelected ? p.redWash : Colors.transparent,
+                    border: Border(bottom: BorderSide(color: p.surfaceMuted)),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
                   child: Row(
@@ -101,9 +100,7 @@ class _WeekDropdownPanelState extends State<WeekDropdownPanel> {
                           fontWeight: isSelected || isCur
                               ? FontWeight.w700
                               : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.usstRed
-                              : AppColors.textPrimary,
+                          color: isSelected ? p.usstRed : p.textPrimary,
                         ),
                       ),
                       if (isCur) ...<Widget>[
@@ -114,16 +111,16 @@ class _WeekDropdownPanelState extends State<WeekDropdownPanel> {
                             vertical: AppSpace.xxs,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.redTintBg,
+                            color: p.redTintBg,
                             borderRadius: BorderRadius.circular(
                               AppRadius.micro,
                             ),
                           ),
-                          child: const Text(
+                          child: Text(
                             '本周',
                             style: TextStyle(
                               fontSize: AppType.caption2,
-                              color: AppColors.usstRed,
+                              color: p.usstRed,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -131,11 +128,7 @@ class _WeekDropdownPanelState extends State<WeekDropdownPanel> {
                       ],
                       const Spacer(),
                       if (isSelected)
-                        const Icon(
-                          Icons.check,
-                          size: 16,
-                          color: AppColors.usstRed,
-                        ),
+                        Icon(Icons.check, size: 16, color: p.usstRed),
                     ],
                   ),
                 ),

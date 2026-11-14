@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -313,8 +313,9 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     if (widget.hidden) {
       return _hiddenBuild();
     }
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('登录学习通'),
         actions: <Widget>[
@@ -334,16 +335,16 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                 if (_error != null)
                   Container(
                     width: double.infinity,
-                    color: AppColors.warningFaint,
+                    color: p.warningFaint,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 8,
                     ),
                     child: Text(
                       _error!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.footnote,
-                        color: AppColors.warningText,
+                        color: p.warningText,
                       ),
                     ),
                   ),
@@ -372,6 +373,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     if (!_supported) {
       return const SizedBox.shrink();
     }
+    final p = context.palette;
     return Scaffold(
       body: Stack(
         children: <Widget>[
@@ -385,7 +387,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
             ),
           Center(
             child: Material(
-              color: Colors.white,
+              color: p.card,
               elevation: 8,
               borderRadius: BorderRadius.circular(AppRadius.card),
               child: const Padding(
@@ -409,17 +411,17 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     );
   }
 
-  Widget _message(String text) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: AppType.body,
-          color: AppColors.textSecondary,
+  Widget _message(String text) {
+    final p = context.palette;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

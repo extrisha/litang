@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
@@ -85,9 +85,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final detail = _detail;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('测验与考试'),
         actions: <Widget>[
@@ -142,7 +143,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: Text(detail.closed ? '在网页中查看' : '去网页作答'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.usstRed,
+                    backgroundColor: p.usstRed,
                     minimumSize: const Size.fromHeight(46),
                   ),
                 ),
@@ -173,9 +174,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   }
 
   Widget _header(TronExamDetail detail) {
+    final p = context.palette;
     final color = detail.closed
-        ? AppColors.textSecondary
-        : (detail.started ? AppColors.usstRed : AppColors.info);
+        ? p.textSecondary
+        : (detail.started ? p.usstRed : p.info);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,9 +192,9 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
           const SizedBox(height: 6),
           Text(
             widget.courseName,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.footnote,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           const SizedBox(height: 12),
@@ -201,7 +203,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
               AppTag(detail.status, color: color),
               if (detail.score != null) ...<Widget>[
                 const SizedBox(width: 8),
-                AppTag('得分 ${_num(detail.score)}', color: AppColors.success),
+                AppTag('得分 ${_num(detail.score)}', color: p.success),
               ],
             ],
           ),
@@ -236,6 +238,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   }
 
   Widget _submissionCard(TronExamDetail detail) {
+    final p = context.palette;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,9 +257,9 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
               children: <Widget>[
                 Text(
                   '第 ${i + 1} 次',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -273,9 +276,9 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                       if (detail.submissions[i].submittedAt.isNotEmpty)
                         Text(
                           detail.submissions[i].submittedAt,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption2,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                     ],
@@ -299,6 +302,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   }
 
   Widget _row(String label, String value) {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -308,9 +312,9 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
             width: 84,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.footnote,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ),
@@ -325,7 +329,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
     );
   }
 
-  Widget _divider() => const Divider(height: 1, color: AppColors.surfaceMuted);
+  Widget _divider() => Divider(height: 1, color: context.palette.surfaceMuted);
 
   static String _num(double? value) {
     if (value == null) return '—';

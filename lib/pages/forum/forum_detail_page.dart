@@ -5,7 +5,7 @@ import '../../widgets/app_alert.dart';
 import '../../widgets/app_motion.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_surfaces.dart';
-import '../../app_theme.dart';
+import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/forum/forum_models.dart';
 import '../../data/forum/forum_repository.dart';
@@ -178,6 +178,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final post = _post;
     return PopScope(
       // 有互动就告诉列表页"要刷新"，避免返回后点赞数还是旧的
@@ -188,7 +189,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         appBar: AppBar(
           title: Text(post == null ? '理评' : (post.isReview ? '课程评价' : '找搭子')),
           actions: <Widget>[
@@ -213,6 +214,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _body(ForumPost? post) {
+    final p = context.palette;
     if (_loading) {
       return const AsyncStateView(loading: true);
     }
@@ -231,14 +233,19 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
         const SizedBox(height: AppSpace.xl),
         Row(
           children: <Widget>[
-            const Text('评论', style: AppText.cardTitleStrong),
+            Text(
+              '评论',
+              style: TextStyle(
+                fontSize: AppType.callout,
+                fontWeight: FontWeight.w700,
+                color: p.textPrimary,
+                height: AppType.lineSnug,
+              ),
+            ),
             const SizedBox(width: AppSpace.sm),
             Text(
               '${post.comments.length}',
-              style: const TextStyle(
-                fontSize: AppType.caption1,
-                color: AppColors.textMuted,
-              ),
+              style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
             ),
           ],
         ),
@@ -249,9 +256,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             child: Center(
               child: Text(
                 post.isPartner ? '还没有人留言' : '还没有评论',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textMuted,
+                  color: p.textMuted,
                 ),
               ),
             ),
@@ -267,13 +274,24 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _mainCard(ForumPost post) {
+    final p = context.palette;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: Text(post.courseName, style: AppText.navTitle)),
+              Expanded(
+                child: Text(
+                  post.courseName,
+                  style: TextStyle(
+                    fontSize: AppType.title3,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
+                ),
+              ),
               if (post.isReview) RatingBadge(rating: post.rating),
             ],
           ),
@@ -281,9 +299,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             const SizedBox(height: AppSpace.xs),
             Text(
               post.teacher,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ],
@@ -298,9 +316,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           const SizedBox(height: AppSpace.md),
           Text(
             post.body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.body,
-              color: AppColors.textPrimary,
+              color: p.textPrimary,
               height: AppType.lineLoose,
             ),
           ),
@@ -321,6 +339,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _partnerStatus(ForumPost post) {
+    final p = context.palette;
     final full = !post.joinable;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -329,9 +348,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           children: <Widget>[
             Text(
               '队伍 ${post.joined}/${post.slots} 人',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             const SizedBox(width: AppSpace.sm),
@@ -340,7 +359,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
               style: TextStyle(
                 fontSize: AppType.caption1,
                 fontWeight: FontWeight.w600,
-                color: full ? AppColors.textMuted : AppColors.usstRed,
+                color: full ? p.textMuted : p.usstRed,
               ),
             ),
           ],
@@ -350,7 +369,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           width: double.infinity,
           child: FilledButton(
             onPressed: post.mine || full ? null : _join,
-            style: FilledButton.styleFrom(backgroundColor: AppColors.usstRed),
+            style: FilledButton.styleFrom(backgroundColor: p.usstRed),
             child: Text(post.mine ? '这是你发布的' : (full ? '已满员' : '加入这队')),
           ),
         ),
@@ -359,6 +378,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _commentTile(ForumComment comment) {
+    final p = context.palette;
     return AppCard(
       key: ValueKey<String>(comment.id),
       padding: const EdgeInsets.all(AppSpace.md),
@@ -369,18 +389,18 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             children: <Widget>[
               Text(
                 comment.author,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
               const SizedBox(width: AppSpace.sm),
               Text(
                 formatForumTime(comment.createdAt),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption2,
-                  color: AppColors.textMuted,
+                  color: p.textMuted,
                 ),
               ),
             ],
@@ -388,9 +408,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           const SizedBox(height: AppSpace.xs),
           Text(
             comment.body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.subhead,
-              color: AppColors.textPrimary,
+              color: p.textPrimary,
               height: AppType.lineNormal,
             ),
           ),
@@ -400,6 +420,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _commentBar() {
+    final p = context.palette;
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     return AnimatedPadding(
       duration: AppMotion.of(context, AppMotion.quick),
@@ -411,9 +432,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           AppSpace.lg,
           AppSpace.sm,
         ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AppColors.divider)),
+        decoration: BoxDecoration(
+          color: p.card,
+          border: Border(top: BorderSide(color: p.divider)),
         ),
         child: Row(
           children: <Widget>[
@@ -431,12 +452,12 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
                   isDense: true,
                   counterText: '',
                   hintText: '说点什么…',
-                  hintStyle: const TextStyle(
+                  hintStyle: TextStyle(
                     fontSize: AppType.body,
-                    color: AppColors.textMuted,
+                    color: p.textMuted,
                   ),
                   filled: true,
-                  fillColor: AppColors.surfaceSubtle,
+                  fillColor: p.surfaceSubtle,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.md,
                     vertical: AppSpace.sm,
@@ -452,7 +473,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             FilledButton(
               onPressed: _sending ? null : _sendComment,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.usstRed,
+                backgroundColor: p.usstRed,
                 minimumSize: const Size(0, 40),
                 shape: const StadiumBorder(),
               ),

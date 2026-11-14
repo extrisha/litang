@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../widgets/app_overlays.dart';
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/calendar/calendar_service.dart';
 import '../../../data/jwc/classroom_api.dart';
@@ -34,6 +34,7 @@ void showBuildingPickerModal({
     context: context,
     isScrollControlled: true,
     builder: (ctx) {
+      final p = ctx.palette;
       return SafeArea(
         top: false,
         child: Column(
@@ -52,21 +53,13 @@ void showBuildingPickerModal({
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
+                    icon: Icon(Icons.close, size: 20, color: p.textSecondary),
                     onPressed: () => Navigator.of(ctx).pop(),
                   ),
                 ],
               ),
             ),
-            const Divider(
-              height: 1,
-              thickness: 0.6,
-              color: AppColors.surfaceMuted,
-            ),
+            Divider(height: 1, thickness: 0.6, color: p.surfaceMuted),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               child: Wrap(
@@ -94,14 +87,10 @@ void showBuildingPickerModal({
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.redTintBg
-                            : AppColors.surfaceSubtle,
+                        color: isSelected ? p.redTintBg : p.surfaceSubtle,
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         border: Border.all(
-                          color: isSelected
-                              ? AppColors.usstRed
-                              : AppColors.border,
+                          color: isSelected ? p.usstRed : p.border,
                           width: isSelected ? 1.4 : 0.8,
                         ),
                       ),
@@ -112,9 +101,7 @@ void showBuildingPickerModal({
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.normal,
-                          color: isSelected
-                              ? AppColors.usstRed
-                              : AppColors.textPrimary,
+                          color: isSelected ? p.usstRed : p.textPrimary,
                         ),
                       ),
                     ),
@@ -139,6 +126,7 @@ void showSectionPickerModal({
     context: context,
     isScrollControlled: true,
     builder: (ctx) {
+      final p = ctx.palette;
       return SafeArea(
         top: false,
         child: Column(
@@ -157,21 +145,13 @@ void showSectionPickerModal({
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
+                    icon: Icon(Icons.close, size: 20, color: p.textSecondary),
                     onPressed: () => Navigator.of(ctx).pop(),
                   ),
                 ],
               ),
             ),
-            const Divider(
-              height: 1,
-              thickness: 0.6,
-              color: AppColors.surfaceMuted,
-            ),
+            Divider(height: 1, thickness: 0.6, color: p.surfaceMuted),
             ...List<Widget>.generate(defaultSectionOptions.length, (i) {
               final opt = defaultSectionOptions[i];
               final isSelected = selectedIndex == i;
@@ -188,14 +168,9 @@ void showSectionPickerModal({
                     vertical: 14,
                   ),
                   decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.redTintBg
-                        : Colors.transparent,
-                    border: const Border(
-                      bottom: BorderSide(
-                        color: AppColors.surfaceMuted,
-                        width: 0.6,
-                      ),
+                    color: isSelected ? p.redTintBg : Colors.transparent,
+                    border: Border(
+                      bottom: BorderSide(color: p.surfaceMuted, width: 0.6),
                     ),
                   ),
                   child: Row(
@@ -205,9 +180,7 @@ void showSectionPickerModal({
                             ? Icons.check_circle
                             : Icons.radio_button_unchecked,
                         size: 18,
-                        color: isSelected
-                            ? AppColors.usstRed
-                            : AppColors.borderStrong,
+                        color: isSelected ? p.usstRed : p.borderStrong,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -221,9 +194,7 @@ void showSectionPickerModal({
                                 fontWeight: isSelected
                                     ? FontWeight.bold
                                     : FontWeight.w500,
-                                color: isSelected
-                                    ? AppColors.usstRed
-                                    : AppColors.textPrimary,
+                                color: isSelected ? p.usstRed : p.textPrimary,
                               ),
                             ),
                             if (opt.range != null) ...<Widget>[
@@ -233,8 +204,8 @@ void showSectionPickerModal({
                                 style: TextStyle(
                                   fontSize: AppType.caption1,
                                   color: isSelected
-                                      ? AppColors.usstRed.withValues(alpha: 0.8)
-                                      : AppColors.textSecondary,
+                                      ? p.usstRed.withValues(alpha: 0.8)
+                                      : p.textSecondary,
                                 ),
                               ),
                             ],
@@ -283,6 +254,7 @@ void showDatePickerModal({
     builder: (ctx) {
       return StatefulBuilder(
         builder: (sheetCtx, setModalState) {
+          final p = sheetCtx.palette;
           return SafeArea(
             top: false,
             child: Padding(
@@ -296,7 +268,7 @@ void showDatePickerModal({
                       width: 36,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: AppColors.borderStrong,
+                        color: p.borderStrong,
                         borderRadius: BorderRadius.circular(AppRadius.hairline),
                       ),
                     ),
@@ -314,7 +286,7 @@ void showDatePickerModal({
                       ),
                       TextButton.icon(
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.usstRed,
+                          foregroundColor: p.usstRed,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
                         icon: const Icon(Icons.restore, size: 16),
@@ -332,12 +304,12 @@ void showDatePickerModal({
                     ],
                   ),
                   const Divider(height: 16, thickness: 0.6),
-                  const Text(
+                  Text(
                     '教学周',
                     style: TextStyle(
                       fontSize: AppType.subhead,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -360,14 +332,12 @@ void showDatePickerModal({
                                 fontWeight: isSel
                                     ? FontWeight.bold
                                     : FontWeight.normal,
-                                color: isSel
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
+                                color: isSel ? Colors.white : p.textPrimary,
                               ),
                             ),
                             selected: isSel,
-                            selectedColor: AppColors.usstRed,
-                            backgroundColor: AppColors.surfaceMuted,
+                            selectedColor: p.usstRed,
+                            backgroundColor: p.surfaceMuted,
                             showCheckmark: false,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -376,9 +346,7 @@ void showDatePickerModal({
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(AppRadius.sm),
                               side: BorderSide(
-                                color: isSel
-                                    ? AppColors.usstRed
-                                    : Colors.transparent,
+                                color: isSel ? p.usstRed : Colors.transparent,
                               ),
                             ),
                             onSelected: (_) {
@@ -390,12 +358,12 @@ void showDatePickerModal({
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     '星期',
                     style: TextStyle(
                       fontSize: AppType.subhead,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -413,19 +381,15 @@ void showDatePickerModal({
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               decoration: BoxDecoration(
                                 color: isSel
-                                    ? AppColors.usstRed
-                                    : (isToday
-                                          ? AppColors.redTintBg
-                                          : AppColors.surfaceSubtle),
+                                    ? p.usstRed
+                                    : (isToday ? p.redTintBg : p.surfaceSubtle),
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.sm,
                                 ),
                                 border: Border.all(
                                   color: isSel
-                                      ? AppColors.usstRed
-                                      : (isToday
-                                            ? AppColors.dangerBorder
-                                            : AppColors.border),
+                                      ? p.usstRed
+                                      : (isToday ? p.dangerBorder : p.border),
                                   width: isSel ? 1.2 : 0.8,
                                 ),
                               ),
@@ -441,8 +405,8 @@ void showDatePickerModal({
                                       color: isSel
                                           ? Colors.white
                                           : (isToday
-                                                ? AppColors.usstRed
-                                                : AppColors.textPrimary),
+                                                ? p.usstRed
+                                                : p.textPrimary),
                                     ),
                                   ),
                                   if (isToday)
@@ -452,7 +416,7 @@ void showDatePickerModal({
                                         fontSize: AppType.micro,
                                         color: isSel
                                             ? Colors.white70
-                                            : AppColors.usstRed,
+                                            : p.usstRed,
                                       ),
                                     ),
                                 ],
@@ -469,7 +433,7 @@ void showDatePickerModal({
                     height: 44,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.usstRed,
+                        backgroundColor: p.usstRed,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.md),

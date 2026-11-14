@@ -8,7 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_toast.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/campus_labels.dart';
 import '../data/campus_shapes.dart';
@@ -973,9 +973,9 @@ class _MapPageState extends State<MapPage>
                   ),
                   Text(
                     '${_distance.as(LengthUnit.Meter, point, LatLng(label.lat, label.lng)).round()} m',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                     ),
                   ),
                 ],
@@ -1190,6 +1190,7 @@ class _MapPageState extends State<MapPage>
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     if (!kMapFeatureEnabled) {
       return Scaffold(
         appBar: AppBar(title: const Text('校园地图'), centerTitle: true),
@@ -1199,7 +1200,7 @@ class _MapPageState extends State<MapPage>
 
     final selected = _selected;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: p.card,
       body: SafeArea(
         child: Stack(
           children: <Widget>[
@@ -1225,7 +1226,7 @@ class _MapPageState extends State<MapPage>
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.usstRed.withValues(alpha: 0.92),
+                        color: p.usstRed.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(AppRadius.xxl),
                       ),
                       child: Text(
@@ -1261,6 +1262,7 @@ class _MapPageState extends State<MapPage>
   }
 
   Widget _buildMap() {
+    final p = context.palette;
     return FlutterMap(
       mapController: _mapController,
       options: MapOptions(
@@ -1273,7 +1275,7 @@ class _MapPageState extends State<MapPage>
         maxZoom: _maxZoom,
         // 边界用软回弹实现（见 _handlePosition）：不用 CameraConstraint，
         // 那个在每次 rebuild 时都会触发 flutter_map 的 debug 断言。
-        backgroundColor: Colors.white,
+        backgroundColor: p.card,
         interactionOptions: const InteractionOptions(
           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
         ),
@@ -1304,7 +1306,7 @@ class _MapPageState extends State<MapPage>
               Polyline(
                 points: _route!.points.map(MapCalibration.apply).toList(),
                 strokeWidth: 4,
-                color: AppColors.usstRed,
+                color: p.usstRed,
                 borderStrokeWidth: 1.5,
                 borderColor: Colors.white,
               ),
@@ -1327,6 +1329,7 @@ class _MapPageState extends State<MapPage>
   }
 
   Marker _buildUserMarker() {
+    final p = context.palette;
     final heading = _userHeading;
     return Marker(
       point: _userLocation!,
@@ -1347,22 +1350,16 @@ class _MapPageState extends State<MapPage>
           if (heading != null)
             Transform.rotate(
               angle: heading * math.pi / 180,
-              child: const Icon(
-                Icons.navigation,
-                size: 16,
-                color: AppColors.info,
-              ),
+              child: Icon(Icons.navigation, size: 16, color: p.info),
             ),
           Container(
             width: 14,
             height: 14,
             decoration: BoxDecoration(
-              color: AppColors.info,
+              color: p.info,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 2.5),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(color: AppColors.scrim, blurRadius: 4),
-              ],
+              boxShadow: <BoxShadow>[BoxShadow(color: p.scrim, blurRadius: 4)],
             ),
           ),
         ],
@@ -1411,8 +1408,9 @@ class _MapPageState extends State<MapPage>
   }
 
   Widget _roundButton({required IconData icon, required VoidCallback onTap}) {
+    final p = context.palette;
     return Material(
-      color: Colors.white,
+      color: p.card,
       shape: const CircleBorder(),
       elevation: 2,
       child: InkWell(
@@ -1420,23 +1418,20 @@ class _MapPageState extends State<MapPage>
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Icon(icon, size: 18, color: AppColors.textPrimary),
+          child: Icon(icon, size: 18, color: p.textPrimary),
         ),
       ),
     );
   }
 
   Widget _buildSearchBar() {
+    final p = context.palette;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: AppColors.pressOverlay,
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(color: p.shadow, blurRadius: 8, offset: Offset(0, 2)),
         ],
       ),
       child: TextField(
@@ -1445,15 +1440,8 @@ class _MapPageState extends State<MapPage>
         style: const TextStyle(fontSize: AppType.subhead),
         decoration: InputDecoration(
           hintText: '搜索教学楼、食堂、宿舍、教室号…',
-          hintStyle: const TextStyle(
-            fontSize: AppType.subhead,
-            color: AppColors.textMuted,
-          ),
-          prefixIcon: const Icon(
-            Icons.search,
-            size: 18,
-            color: AppColors.textSecondary,
-          ),
+          hintStyle: TextStyle(fontSize: AppType.subhead, color: p.textMuted),
+          prefixIcon: Icon(Icons.search, size: 18, color: p.textSecondary),
           suffixIcon: _query.isEmpty
               ? null
               : IconButton(
@@ -1476,17 +1464,18 @@ class _MapPageState extends State<MapPage>
   }
 
   Widget _buildSearchResults() {
+    final p = context.palette;
     final results = _searchResults;
     if (results.isEmpty) {
       return _panel(
-        child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18),
           child: Center(
             child: Text(
               '没有找到相关地点',
               style: TextStyle(
                 fontSize: AppType.subhead,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ),
@@ -1501,20 +1490,16 @@ class _MapPageState extends State<MapPage>
             ListTile(
               dense: true,
               visualDensity: VisualDensity.compact,
-              leading: const Icon(
-                Icons.place_outlined,
-                size: 18,
-                color: AppColors.usstRed,
-              ),
+              leading: Icon(Icons.place_outlined, size: 18, color: p.usstRed),
               title: Text(
                 label.name,
                 style: const TextStyle(fontSize: AppType.subhead),
               ),
               subtitle: Text(
                 _categoryOf(label.name),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
               onTap: () => _focusLabel(label),
@@ -1525,8 +1510,9 @@ class _MapPageState extends State<MapPage>
   }
 
   Widget _panel({required Widget child}) {
+    final p = context.palette;
     return Material(
-      color: Colors.white,
+      color: p.card,
       borderRadius: BorderRadius.circular(AppRadius.card),
       elevation: 4,
       child: ClipRRect(
@@ -1537,13 +1523,14 @@ class _MapPageState extends State<MapPage>
   }
 
   Widget _buildActionButtons() {
+    final p = context.palette;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         FloatingActionButton.small(
           heroTag: 'map-record',
-          backgroundColor: _recording ? AppColors.usstRed : Colors.white,
-          foregroundColor: _recording ? Colors.white : AppColors.textPrimary,
+          backgroundColor: _recording ? p.usstRed : p.card,
+          foregroundColor: _recording ? Colors.white : p.textPrimary,
           elevation: 3,
           tooltip: _recording ? '停止并保存路线' : '记录或恢复路线',
           onPressed: _traceBusy || _draftLoading
@@ -1566,14 +1553,12 @@ class _MapPageState extends State<MapPage>
           },
           child: FloatingActionButton.small(
             heroTag: 'map-locate',
-            backgroundColor: Colors.white,
-            foregroundColor: _userLocation != null
-                ? AppColors.usstRed
-                : AppColors.textPrimary,
+            backgroundColor: p.card,
+            foregroundColor: _userLocation != null ? p.usstRed : p.textPrimary,
             elevation: 3,
             onPressed: _locateUser,
             child: _locating
-                ? const AppSpinner(radius: 7, color: AppColors.usstRed)
+                ? AppSpinner(radius: 7, color: p.usstRed)
                 : const Icon(Icons.my_location, size: 20),
           ),
         ),
@@ -1582,6 +1567,7 @@ class _MapPageState extends State<MapPage>
   }
 
   Widget _buildDetailCard(CampusLabel label) {
+    final p = context.palette;
     String? distanceText;
     final user = _userLocation;
     if (user != null) {
@@ -1598,7 +1584,7 @@ class _MapPageState extends State<MapPage>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: const <BoxShadow>[
           BoxShadow(
@@ -1619,14 +1605,10 @@ class _MapPageState extends State<MapPage>
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: AppColors.redTint,
+                  color: p.redTint,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child: const Icon(
-                  Icons.place,
-                  size: 20,
-                  color: AppColors.usstRed,
-                ),
+                child: Icon(Icons.place, size: 20, color: p.usstRed),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1645,20 +1627,16 @@ class _MapPageState extends State<MapPage>
                       distanceText == null
                           ? _categoryOf(label.name)
                           : '${_categoryOf(label.name)} · $distanceText',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption1,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                icon: const Icon(
-                  Icons.close,
-                  size: 18,
-                  color: AppColors.textSecondary,
-                ),
+                icon: Icon(Icons.close, size: 18, color: p.textSecondary),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 onPressed: () => setState(() => _selected = null),
@@ -1669,28 +1647,24 @@ class _MapPageState extends State<MapPage>
           if (_route != null) ...<Widget>[
             Row(
               children: <Widget>[
-                const Icon(
-                  Icons.directions_walk,
-                  size: 15,
-                  color: AppColors.usstRed,
-                ),
+                Icon(Icons.directions_walk, size: 15, color: p.usstRed),
                 const SizedBox(width: 6),
                 Text(
                   '步行 ${_route!.distanceText} · ${_route!.durationText}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.footnote,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.usstRed,
+                    color: p.usstRed,
                   ),
                 ),
                 const Spacer(),
                 GestureDetector(
                   onTap: () => setState(() => _route = null),
-                  child: const Text(
+                  child: Text(
                     '清除',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -1709,7 +1683,7 @@ class _MapPageState extends State<MapPage>
                     style: TextStyle(fontSize: AppType.footnote),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.usstRed,
+                    backgroundColor: p.usstRed,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
@@ -1727,8 +1701,8 @@ class _MapPageState extends State<MapPage>
                     style: TextStyle(fontSize: AppType.footnote),
                   ),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.usstRed,
-                    side: const BorderSide(color: AppColors.usstRed, width: 1),
+                    foregroundColor: p.usstRed,
+                    side: BorderSide(color: p.usstRed, width: 1),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
@@ -1776,6 +1750,7 @@ class _LabelChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -1785,14 +1760,12 @@ class _LabelChip extends StatelessWidget {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
-            color: selected
-                ? AppColors.usstRed
-                : Colors.white.withValues(alpha: 0.95),
+            color: selected ? p.usstRed : p.card.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(AppRadius.micro),
             border: Border.all(
               color: selected
                   ? Colors.white
-                  : AppColors.usstRed.withValues(alpha: 0.45),
+                  : p.usstRed.withValues(alpha: 0.45),
               width: selected ? 1.2 : 0.8,
             ),
             boxShadow: const <BoxShadow>[
@@ -1812,7 +1785,7 @@ class _LabelChip extends StatelessWidget {
               fontSize: AppType.micro,
               height: 1.1,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              color: selected ? Colors.white : AppColors.textPrimary,
+              color: selected ? Colors.white : p.textPrimary,
             ),
           ),
         ),

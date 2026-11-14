@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../widgets/app_toast.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/app_spinner.dart';
 
@@ -110,6 +110,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title, overflow: TextOverflow.ellipsis),
@@ -123,18 +124,15 @@ class _DocxTextPageState extends State<DocxTextPage> {
       ),
       body: _error != null
           ? Center(
-              child: Text(
-                _error!,
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
+              child: Text(_error!, style: TextStyle(color: p.textSecondary)),
             )
           : _text == null
           ? const Center(child: AppSpinner(radius: 8))
           : _text!.isEmpty
-          ? const Center(
+          ? Center(
               child: Text(
                 '文档没有可提取的文字',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: p.textSecondary),
               ),
             )
           : SingleChildScrollView(

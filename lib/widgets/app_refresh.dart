@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_spinner.dart';
@@ -201,8 +201,8 @@ class _Ring extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paintColor =
-        color ?? (armed ? AppColors.textPrimary : AppColors.iconMuted);
+    final p = context.palette;
+    final paintColor = color ?? (armed ? p.textPrimary : p.iconMuted);
     return CustomPaint(
       size: Size.square(size),
       painter: _RingPainter(progress: armed ? 1 : progress, color: paintColor),

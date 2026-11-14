@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
@@ -108,15 +108,16 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final topics = _topics;
     final visible = _visible;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: const Text('讨论详情')),
       floatingActionButton: FloatingActionButton(
         onPressed: _compose,
         shape: const CircleBorder(),
-        backgroundColor: AppColors.usstRed,
+        backgroundColor: p.usstRed,
         foregroundColor: Colors.white,
         tooltip: '发言',
         child: const Icon(Icons.add),
@@ -140,7 +141,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                     child: Center(
                       child: Text(
                         _onlyMine ? '你还没有发过言' : '还没有人发言',
-                        style: const TextStyle(color: AppColors.textSecondary),
+                        style: TextStyle(color: p.textSecondary),
                       ),
                     ),
                   )
@@ -155,6 +156,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
   }
 
   Widget _questionCard() {
+    final p = context.palette;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,9 +178,9 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           const SizedBox(height: 10),
           Text(
             '共 ${_topics?.length ?? 0} 条发言 · 我 $_mineCount 条',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption2,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ],
@@ -187,6 +189,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
   }
 
   Widget _filterBar(int count) {
+    final p = context.palette;
     return Row(
       children: <Widget>[
         _chip(
@@ -205,10 +208,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
         const Spacer(),
         Text(
           '$count 条',
-          style: const TextStyle(
-            fontSize: AppType.caption1,
-            color: AppColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
         ),
       ],
     );
@@ -220,31 +220,26 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
     required bool selected,
     required VoidCallback onTap,
   }) {
+    final p = context.palette;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? AppColors.redTint : Colors.white,
+          color: selected ? p.redTint : p.card,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(
-            color: selected ? AppColors.usstRed : AppColors.divider,
-          ),
+          border: Border.all(color: selected ? p.usstRed : p.divider),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              icon,
-              size: 13,
-              color: selected ? AppColors.usstRed : AppColors.textSecondary,
-            ),
+            Icon(icon, size: 13, color: selected ? p.usstRed : p.textSecondary),
             const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
                 fontSize: AppType.caption1,
-                color: selected ? AppColors.usstRed : AppColors.textSecondary,
+                color: selected ? p.usstRed : p.textSecondary,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
@@ -255,15 +250,14 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
   }
 
   Widget _topicCard(TronForumTopic topic) {
+    final p = context.palette;
     final isMine = _uid.isNotEmpty && topic.authorId == _uid;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: isMine
-            ? Border.all(color: AppColors.redTint, width: 1.2)
-            : null,
+        border: isMine ? Border.all(color: p.redTint, width: 1.2) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,7 +273,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                   ),
                 ),
               ),
-              if (isMine) AppTag('我的', color: AppColors.usstRed),
+              if (isMine) AppTag('我的', color: p.usstRed),
             ],
           ),
           const SizedBox(height: 6),
@@ -290,11 +284,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           const SizedBox(height: 10),
           Row(
             children: <Widget>[
-              const Icon(
-                Icons.person_outline,
-                size: 13,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.person_outline, size: 13, color: p.textSecondary),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
@@ -302,24 +292,20 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                     if (topic.author.isNotEmpty) topic.author,
                     if (topic.createdAt.isNotEmpty) topic.createdAt,
                   ].join(' · '),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption2,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
               if (topic.likeCount > 0) ...<Widget>[
-                const Icon(
-                  Icons.favorite_border,
-                  size: 13,
-                  color: AppColors.textSecondary,
-                ),
+                Icon(Icons.favorite_border, size: 13, color: p.textSecondary),
                 const SizedBox(width: 3),
                 Text(
                   '${topic.likeCount}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption2,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -329,10 +315,8 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
-              decoration: const BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: AppColors.border, width: 2),
-                ),
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: p.border, width: 2)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,9 +336,9 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                         if (reply.author.isNotEmpty) reply.author,
                         if (reply.createdAt.isNotEmpty) reply.createdAt,
                       ].join(' · '),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],

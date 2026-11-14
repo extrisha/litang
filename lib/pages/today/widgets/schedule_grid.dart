@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app_palette.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/models.dart';
@@ -217,6 +218,9 @@ class ScheduleGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    // 课程块配色是数据（16 套莫兰迪色），深色下取派生出来的那一套
+    final brightness = Theme.of(context).brightness;
     // 表头固定不动，但它的列集合要跟"当前显示的那一页"一致，
     // 否则列宽对不上。
     final visibleDays = visibleDaysOf(pageOf(displayedWeek).courses);
@@ -257,24 +261,29 @@ class ScheduleGrid extends StatelessWidget {
                   width: columnWidth,
                   height: dayHeaderHeight,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.surfaceFaint,
+                  decoration: BoxDecoration(
+                    color: p.surfaceFaint,
                     border: Border(
-                      bottom: BorderSide(color: AppColors.divider),
-                      right: BorderSide(color: AppColors.divider, width: 0.6),
+                      bottom: BorderSide(color: p.divider),
+                      right: BorderSide(color: p.divider, width: 0.6),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     '节次',
                     style: TextStyle(
                       fontSize: AppType.caption2,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
                 for (final dayIndex in visibleDays)
-                  _buildDayHeaderCell(dayIndex, dayWidth, dayHeaderHeight),
+                  _buildDayHeaderCell(
+                    context,
+                    dayIndex,
+                    dayWidth,
+                    dayHeaderHeight,
+                  ),
               ],
             ),
             // 垂直滚动区域：左侧节次列与右侧课程网格同属同一垂直滚动视图，彻底修复节次不同步bug
@@ -288,6 +297,7 @@ class ScheduleGrid extends StatelessWidget {
                     children: <Widget>[
                       // 左侧节次时间列 (随课表整体上下滚动)
                       _buildPeriodNumbersColumn(
+                        context,
                         activePeriod,
                         rowHeight,
                         totalGridHeight,
@@ -325,6 +335,8 @@ class ScheduleGrid extends StatelessWidget {
                                           page.isCurrentWeek && isToday(d),
                                       dayWidth: pageDayWidth,
                                       rowHeight: rowHeight,
+                                      dividerColor: p.divider,
+                                      accentColor: p.usstRed,
                                     ),
                                   ),
                                 ),
@@ -337,7 +349,10 @@ class ScheduleGrid extends StatelessWidget {
                                       rowHeight,
                                       pageDays.indexOf(course.day),
                                       page.themeMap[course.name] ??
-                                          themeForCourse(course.name),
+                                          themeForCourse(
+                                            course.name,
+                                            brightness: brightness,
+                                          ),
                                     ),
                               ],
                             );
@@ -355,7 +370,13 @@ class ScheduleGrid extends StatelessWidget {
     );
   }
 
-  Widget _buildDayHeaderCell(int dayIndex, double dayWidth, double cellHeight) {
+  Widget _buildDayHeaderCell(
+    BuildContext context,
+    int dayIndex,
+    double dayWidth,
+    double cellHeight,
+  ) {
+    final p = context.palette;
     // 表头固定不动，但日期要跟着当前显示的周走
     final isT = displayedWeek == currentWeek && isToday(dayIndex);
     final date = dateForDay(displayedWeek, dayIndex);
@@ -366,13 +387,13 @@ class ScheduleGrid extends StatelessWidget {
       height: cellHeight,
       padding: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
-        color: isT ? AppColors.redWash : Colors.white,
+        color: isT ? p.redWash : p.card,
         border: Border(
           bottom: BorderSide(
-            color: isT ? AppColors.usstRed : AppColors.divider,
+            color: isT ? p.usstRed : p.divider,
             width: isT ? 2.5 : 1,
           ),
-          right: BorderSide(color: AppColors.divider, width: 0.5),
+          right: BorderSide(color: p.divider, width: 0.5),
         ),
       ),
       child: Column(
@@ -382,7 +403,7 @@ class ScheduleGrid extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: isT ? 6 : 0, vertical: 1),
             decoration: isT
                 ? BoxDecoration(
-                    color: AppColors.usstRed,
+                    color: p.usstRed,
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                   )
                 : null,
@@ -391,7 +412,7 @@ class ScheduleGrid extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppType.caption1,
                 fontWeight: isT ? FontWeight.w700 : FontWeight.w600,
-                color: isT ? Colors.white : AppColors.textPrimary,
+                color: isT ? Colors.white : p.textPrimary,
               ),
             ),
           ),
@@ -401,7 +422,7 @@ class ScheduleGrid extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppType.micro,
                 fontWeight: isT ? FontWeight.w600 : FontWeight.w400,
-                color: isT ? AppColors.usstRed : AppColors.textSecondary,
+                color: isT ? p.usstRed : p.textSecondary,
               ),
             ),
           ],
@@ -411,40 +432,50 @@ class ScheduleGrid extends StatelessWidget {
   }
 
   Widget _buildPeriodNumbersColumn(
+    BuildContext context,
     int? activePeriod,
     double rowHeight,
     double totalHeight,
     double columnWidth,
   ) {
+    final p = context.palette;
     return Container(
       width: columnWidth,
       height: totalHeight,
-      color: AppColors.surfaceFaint,
+      color: p.surfaceFaint,
       child: Column(
         children: <Widget>[
-          for (var p = 1; p <= JwglSchedule.periodCount; p++)
-            _buildPeriodCell(p, activePeriod == p, rowHeight, columnWidth),
+          for (var period = 1; period <= JwglSchedule.periodCount; period++)
+            _buildPeriodCell(
+              context,
+              period,
+              activePeriod == period,
+              rowHeight,
+              columnWidth,
+            ),
         ],
       ),
     );
   }
 
   Widget _buildPeriodCell(
+    BuildContext context,
     int period,
     bool isActive,
     double rowHeight,
     double columnWidth,
   ) {
+    final p = context.palette;
     final timeStr = JwglSchedule.periodAt(period);
     return Container(
       width: columnWidth,
       height: rowHeight,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isActive ? AppColors.redWash : AppColors.surfaceFaint,
-        border: const Border(
-          bottom: BorderSide(color: AppColors.divider, width: 0.5),
-          right: BorderSide(color: AppColors.divider, width: 0.6),
+        color: isActive ? p.redWash : p.surfaceFaint,
+        border: Border(
+          bottom: BorderSide(color: p.divider, width: 0.5),
+          right: BorderSide(color: p.divider, width: 0.6),
         ),
       ),
       child: Column(
@@ -454,7 +485,7 @@ class ScheduleGrid extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
             decoration: isActive
                 ? BoxDecoration(
-                    color: AppColors.usstRed,
+                    color: p.usstRed,
                     borderRadius: BorderRadius.circular(AppRadius.micro),
                   )
                 : null,
@@ -463,7 +494,7 @@ class ScheduleGrid extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppType.caption2,
                 fontWeight: FontWeight.w700,
-                color: isActive ? Colors.white : AppColors.textPrimary,
+                color: isActive ? Colors.white : p.textPrimary,
               ),
             ),
           ),
@@ -473,14 +504,14 @@ class ScheduleGrid extends StatelessWidget {
               timeStr.start,
               style: TextStyle(
                 fontSize: AppType.micro,
-                color: isActive ? AppColors.usstRed : AppColors.textSecondary,
+                color: isActive ? p.usstRed : p.textSecondary,
               ),
             ),
             Text(
               timeStr.end,
               style: TextStyle(
                 fontSize: AppType.micro,
-                color: isActive ? AppColors.usstRed : AppColors.textSecondary,
+                color: isActive ? p.usstRed : p.textSecondary,
               ),
             ),
           ],
@@ -629,6 +660,8 @@ class GridPainter extends CustomPainter {
     required this.isTodayCol,
     required this.dayWidth,
     required this.rowHeight,
+    required this.dividerColor,
+    required this.accentColor,
   });
 
   final int periods;
@@ -638,14 +671,20 @@ class GridPainter extends CustomPainter {
   final double dayWidth;
   final double rowHeight;
 
+  /// 网格线的颜色（来自 `context.palette.divider`，深色下更暗）。
+  final Color dividerColor;
+
+  /// 主色（今天列/当前节次的微红底与时段分割线都从这里派生）。
+  final Color accentColor;
+
   @override
   void paint(Canvas canvas, Size size) {
     final linePaint = Paint()
-      ..color = AppColors.divider
+      ..color = dividerColor
       ..strokeWidth = 0.6;
 
     // 统一日期列与节次行微红高亮底色 (约 6.3% 透明度)，保持色相与深度完全一致
-    final highlightColor = AppColors.usstRed.withValues(alpha: 0.06);
+    final highlightColor = accentColor.withValues(alpha: 0.06);
 
     // 今天所在的列涂微红背景
     for (var c = 0; c < visibleDays.length; c++) {
@@ -673,7 +712,7 @@ class GridPainter extends CustomPainter {
 
     // 横向网格线 (13节) 与时段红线分割 (第5节底上午下午、第10节底下 cruise 晚上)
     final sessionDividerPaint = Paint()
-      ..color = AppColors.usstRed.withValues(alpha: 0.44)
+      ..color = accentColor.withValues(alpha: 0.44)
       ..strokeWidth = 1.5;
 
     for (var i = 0; i <= periods; i++) {
@@ -704,6 +743,8 @@ class GridPainter extends CustomPainter {
         oldDelegate.activePeriod != activePeriod ||
         !listEquals(oldDelegate.visibleDays, visibleDays) ||
         oldDelegate.dayWidth != dayWidth ||
-        oldDelegate.rowHeight != rowHeight;
+        oldDelegate.rowHeight != rowHeight ||
+        oldDelegate.dividerColor != dividerColor ||
+        oldDelegate.accentColor != accentColor;
   }
 }

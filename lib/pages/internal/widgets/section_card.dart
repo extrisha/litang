@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../widgets/app_surfaces.dart';
 
@@ -16,6 +16,7 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
       child: Column(
@@ -25,10 +26,10 @@ class SectionCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.subhead,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: p.textPrimary,
               ),
             ),
           ),

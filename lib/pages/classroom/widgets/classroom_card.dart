@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/jwc/classroom_api.dart';
 
@@ -12,13 +12,11 @@ class ClassroomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     if (!room.isKnown) {
       return Card(
         child: ListTile(
-          leading: const Icon(
-            Icons.help_outline,
-            color: AppColors.textSecondary,
-          ),
+          leading: Icon(Icons.help_outline, color: p.textSecondary),
           title: Text('${room.name} · ${room.building}'),
           subtitle: const Text('尚未取得排课数据，无法确认是否空闲'),
           trailing: const Text('待确认'),
@@ -29,10 +27,10 @@ class ClassroomCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: room.isFree ? AppColors.successBorderSoft : AppColors.border,
+          color: room.isFree ? p.successBorderSoft : p.border,
           width: room.isFree ? 1 : 0.8,
         ),
         boxShadow: AppShadow.tile,
@@ -42,7 +40,7 @@ class ClassroomCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: room.isFree ? AppColors.successFaint : AppColors.redTintBg,
+              color: room.isFree ? p.successFaint : p.redTintBg,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Icon(
@@ -50,7 +48,7 @@ class ClassroomCard extends StatelessWidget {
                   ? Icons.meeting_room_outlined
                   : Icons.lock_clock_outlined,
               size: 20,
-              color: room.isFree ? AppColors.successText : AppColors.usstRed,
+              color: room.isFree ? p.successText : p.usstRed,
             ),
           ),
           const SizedBox(width: 12),
@@ -62,10 +60,10 @@ class ClassroomCard extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       room.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.callout,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -75,14 +73,14 @@ class ClassroomCard extends StatelessWidget {
                         vertical: 1.5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
+                        color: p.surfaceMuted,
                         borderRadius: BorderRadius.circular(AppRadius.micro),
                       ),
                       child: Text(
                         room.building,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ),
@@ -90,11 +88,11 @@ class ClassroomCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 if (room.isFree)
-                  const Text(
+                  Text(
                     '当前时段空闲 · 可自习',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.successText,
+                      color: p.successText,
                       fontWeight: FontWeight.w500,
                     ),
                   )
@@ -103,9 +101,9 @@ class ClassroomCard extends StatelessWidget {
                     '占用：${room.occupiedCourse} (${room.occupiedTeacher}) · ${room.timeRange}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.usstRed,
+                      color: p.usstRed,
                     ),
                   ),
               ],
@@ -114,7 +112,7 @@ class ClassroomCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: room.isFree ? AppColors.successBg : AppColors.dangerBg,
+              color: room.isFree ? p.successBg : p.dangerBg,
               borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             child: Text(
@@ -122,7 +120,7 @@ class ClassroomCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppType.caption1,
                 fontWeight: FontWeight.bold,
-                color: room.isFree ? AppColors.successText : AppColors.danger,
+                color: room.isFree ? p.successText : p.danger,
               ),
             ),
           ),

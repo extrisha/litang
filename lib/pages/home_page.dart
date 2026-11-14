@@ -4,6 +4,7 @@ import 'dart:async';
 
 import '../widgets/app_pressable.dart';
 import '../widgets/app_toast.dart';
+import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../widgets/app_motion.dart';
@@ -149,8 +150,9 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -167,6 +169,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _body() {
+    final p = context.palette;
     if (_loading) {
       return const Center(child: AppSpinner(radius: 8));
     }
@@ -175,10 +178,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              '通知加载失败',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
+            Text('通知加载失败', style: TextStyle(color: p.textSecondary)),
             const SizedBox(height: 12),
             TextButton.icon(
               onPressed: () => _load(force: true),
@@ -186,15 +186,15 @@ class _HomePageState extends State<HomePage> {
               label: const Text('重试'),
             ),
             if (_error != null)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 32),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: Text(
                   '请检查网络后重试',
                   maxLines: 3,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
@@ -213,10 +213,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              message,
-              style: const TextStyle(color: AppColors.textSecondary),
-            ),
+            Text(message, style: TextStyle(color: p.textSecondary)),
             if (hasFilter || _query.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12),
               TextButton.icon(
@@ -251,6 +248,7 @@ class _HomePageState extends State<HomePage> {
   // ---------------------------------------------------------------- 顶部
 
   Widget _searchBar(BuildContext context) {
+    final p = context.palette;
     // 就地搜索：输入即过滤，不再跳转搜索页
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -263,28 +261,30 @@ class _HomePageState extends State<HomePage> {
         height: 38,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
         decoration: BoxDecoration(
-          color: AppColors.fill.withValues(alpha: 0.12),
+          color: p.fill.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(
           children: <Widget>[
-            const Icon(Icons.search, size: 17, color: AppColors.iconMuted),
+            Icon(Icons.search, size: 17, color: p.iconMuted),
             const SizedBox(width: AppRadius.xs),
             Expanded(
               child: TextField(
                 controller: _searchController,
                 style: const TextStyle(fontSize: AppType.callout),
-                cursorColor: AppColors.usstRed,
+                cursorColor: p.usstRed,
                 textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: AppSpace.sm),
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: AppSpace.sm,
+                  ),
                   hintStyle: TextStyle(
                     fontSize: AppType.body,
-                    color: AppColors.iconMuted,
+                    color: p.iconMuted,
                   ),
                 ),
                 onChanged: (value) {
@@ -304,11 +304,7 @@ class _HomePageState extends State<HomePage> {
                     _recompute();
                   });
                 },
-                child: const Icon(
-                  Icons.cancel,
-                  size: 16,
-                  color: AppColors.iconMuted,
-                ),
+                child: Icon(Icons.cancel, size: 16, color: p.iconMuted),
               ),
           ],
         ),
@@ -317,6 +313,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _offlineBanner() {
+    final p = context.palette;
     final feed = _feed!;
     final at = feed.fetchedAt;
     final when = at == null ? '' : '（数据 ${at.month}-${at.day}）';
@@ -334,15 +331,12 @@ class _HomePageState extends State<HomePage> {
       ),
       decoration: BoxDecoration(
         // 离线提示走警告色家族，不再自带一套琥珀
-        color: AppColors.warningFaint,
+        color: p.warningFaint,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Text(
         '离线数据$when',
-        style: const TextStyle(
-          fontSize: AppType.caption1,
-          color: AppColors.warningText,
-        ),
+        style: TextStyle(fontSize: AppType.caption1, color: p.warningText),
       ),
     );
   }
@@ -406,7 +400,8 @@ class _HomePageState extends State<HomePage> {
     required bool active,
     required VoidCallback onTap,
   }) {
-    final color = active ? AppColors.usstRed : AppColors.label;
+    final p = context.palette;
+    final color = active ? p.usstRed : p.label;
     return AppPressable(
       key: anchorKey,
       onTap: onTap,
@@ -418,12 +413,10 @@ class _HomePageState extends State<HomePage> {
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
         decoration: BoxDecoration(
           // 未选也是白底 + 细边，不再是"灰底无框"那种半透明感
-          color: active ? AppColors.redTint : Colors.white,
+          color: active ? p.redTint : p.card,
           borderRadius: BorderRadius.circular(AppRadius.sm),
           border: Border.all(
-            color: active
-                ? AppColors.usstRed.withValues(alpha: 0.24)
-                : AppColors.border,
+            color: active ? p.usstRed.withValues(alpha: 0.24) : p.border,
           ),
         ),
         child: Row(
@@ -451,7 +444,7 @@ class _HomePageState extends State<HomePage> {
             Icon(
               Icons.keyboard_arrow_down,
               size: 16,
-              color: active ? AppColors.usstRed : AppColors.textMuted,
+              color: active ? p.usstRed : p.textMuted,
             ),
           ],
         ),
@@ -557,13 +550,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _noticeRow(Notice n) {
-    final color = AppColors.noticeKind[n.kind] ?? AppColors.textMuted;
+    final p = context.palette;
+    final color = AppColors.noticeKind[n.kind] ?? p.textMuted;
     // 用 Material 承载白底：原来白底画在 Container 上，会把 InkWell 的水波纹
     // 盖住，点击毫无反馈
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: Material(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -615,9 +609,9 @@ class _HomePageState extends State<HomePage> {
                               n.dept,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: AppType.caption2,
-                                color: AppColors.textSecondary,
+                                color: p.textSecondary,
                               ),
                             ),
                           ),
@@ -641,17 +635,13 @@ class _HomePageState extends State<HomePage> {
                   children: <Widget>[
                     Text(
                       n.timeLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(height: AppSpace.xs),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 16,
-                      color: AppColors.textSecondary,
-                    ),
+                    Icon(Icons.chevron_right, size: 16, color: p.textSecondary),
                   ],
                 ),
               ],

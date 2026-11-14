@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../widgets/app_spinner.dart';
 
 /// 学习通视频内置播放页。
@@ -64,6 +64,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final controller = _controller;
     return Scaffold(
       appBar: AppBar(
@@ -74,10 +75,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Text(
-                    _error!,
-                    style: const TextStyle(color: AppColors.textSecondary),
-                  ),
+                  Text(_error!, style: TextStyle(color: p.textSecondary)),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: () async {
@@ -127,7 +125,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
                         controller.value.isPlaying
                             ? Icons.pause_circle
                             : Icons.play_circle,
-                        color: AppColors.usstRed,
+                        color: p.usstRed,
                       ),
                     ),
                   ],

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'classroom/empty_classroom_tab.dart';
 import 'classroom/school_course_tab.dart';
@@ -23,10 +23,11 @@ class ClassroomQueryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         appBar: AppBar(
           title: const Text('教室与排课'),
           actions: <Widget>[
@@ -45,20 +46,20 @@ class ClassroomQueryPage extends StatelessWidget {
               },
             ),
           ],
-          bottom: const TabBar(
-            labelColor: AppColors.usstRed,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.usstRed,
+          bottom: TabBar(
+            labelColor: p.usstRed,
+            unselectedLabelColor: p.textSecondary,
+            indicatorColor: p.usstRed,
             indicatorWeight: 3,
-            labelStyle: TextStyle(
+            labelStyle: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: AppType.body,
             ),
-            unselectedLabelStyle: TextStyle(
+            unselectedLabelStyle: const TextStyle(
               fontWeight: FontWeight.normal,
               fontSize: AppType.body,
             ),
-            tabs: <Widget>[
+            tabs: const <Widget>[
               Tab(
                 icon: Icon(Icons.meeting_room_outlined, size: 20),
                 text: '空教室',

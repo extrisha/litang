@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_overlays.dart';
-import '../../app_theme.dart';
+import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/geo/campus_buildings.dart';
 import '../../data/lms/radar_target.dart';
@@ -58,6 +58,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -67,13 +68,13 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Expanded(
+                Expanded(
                   child: Text(
                     '选定基准点',
                     style: TextStyle(
                       fontSize: AppType.headline,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
@@ -83,11 +84,11 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                 ),
               ],
             ),
-            const Text(
+            Text(
               '只影响雷达签到上报的坐标，不改变签到类型判断。',
               style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             const SizedBox(height: 8),
@@ -98,11 +99,11 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                   for (final mode in RadarLocationMode.values) _modeRow(mode),
                   if (_mode == RadarLocationMode.building) ...<Widget>[
                     const Divider(height: 24),
-                    const Text(
+                    Text(
                       '教学楼基准点',
                       style: TextStyle(
                         fontSize: AppType.footnote,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                     for (final building in kUsstBuildings)
@@ -115,15 +116,15 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                         ),
                         subtitle: Text(
                           building.campus,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption1,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                         trailing: _buildingId == building.id
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_circle,
-                                color: AppColors.usstRed,
+                                color: p.usstRed,
                                 size: 20,
                               )
                             : null,
@@ -138,7 +139,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.usstRed,
+                  backgroundColor: p.usstRed,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 onPressed: () => Navigator.of(context).pop(
@@ -154,6 +155,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
   }
 
   Widget _modeRow(RadarLocationMode mode) {
+    final p = context.palette;
     final (title, subtitle) = _descriptions[mode]!;
     final selected = _mode == mode;
     return ListTile(
@@ -164,20 +166,17 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? AppColors.usstRed : AppColors.textPrimary,
+          color: selected ? p.usstRed : p.textPrimary,
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(
-          fontSize: AppType.caption1,
-          color: AppColors.textSecondary,
-        ),
+        style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? AppColors.usstRed : AppColors.textMuted,
+        color: selected ? p.usstRed : p.textMuted,
       ),
       onTap: () => setState(() => _mode = mode),
     );

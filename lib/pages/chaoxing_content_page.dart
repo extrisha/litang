@@ -8,7 +8,7 @@ import '../widgets/app_surfaces.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
@@ -192,6 +192,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final items = _attachments;
     return Scaffold(
       appBar: AppBar(
@@ -204,10 +205,10 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
           : items == null
           ? const Center(child: AppSpinner(radius: 8))
           : items.isEmpty
-          ? const Center(
+          ? Center(
               child: Text(
                 '这个章节没有可下载内容',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: p.textSecondary),
               ),
             )
           : ListView.separated(
@@ -226,13 +227,13 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                       height: 36,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.redTint,
+                        color: p.redTint,
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.insert_drive_file_outlined,
                         size: 19,
-                        color: AppColors.usstRed,
+                        color: p.usstRed,
                       ),
                     ),
                     title: Text(
@@ -241,17 +242,17 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                     ),
                     subtitle: Text(
                       _sizeLabel(item.size),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                     trailing: opening
                         ? const AppSpinner(radius: 7)
-                        : const Icon(
+                        : Icon(
                             Icons.chevron_right,
                             size: 20,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                     onTap: _openingObjectId == null ? () => _open(item) : null,
                   ),

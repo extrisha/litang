@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -108,13 +108,14 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: const Text('登录教务系统')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         children: <Widget>[
-          const Icon(Icons.school_outlined, size: 56, color: AppColors.usstRed),
+          Icon(Icons.school_outlined, size: 56, color: p.usstRed),
           const SizedBox(height: 12),
           const Text(
             '使用统一身份认证登录',
@@ -152,17 +153,17 @@ class _LoginPageState extends State<LoginPage> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.warningFaint,
+                color: p.warningFaint,
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text(
+                  Text(
                     '密码错误次数过多，需要输入验证码',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.warningText,
+                      color: p.warningText,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -195,11 +196,11 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     '看不清可以点「登录」换一张；验证码和本次登录会话绑定，不要重启 App',
                     style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -211,11 +212,11 @@ class _LoginPageState extends State<LoginPage> {
             onChanged: (value) => setState(() => _remember = value),
             contentPadding: EdgeInsets.zero,
             title: const Text('记住登录', style: TextStyle(fontSize: AppType.body)),
-            subtitle: const Text(
+            subtitle: Text(
               '学号密码用系统级加密（Keystore/Keychain）保存在本机，仅用于自动登录',
               style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ),
@@ -223,10 +224,7 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(height: 14),
             Text(
               _error!,
-              style: const TextStyle(
-                color: AppColors.usstRed,
-                fontSize: AppType.subhead,
-              ),
+              style: TextStyle(color: p.usstRed, fontSize: AppType.subhead),
             ),
           ],
           const SizedBox(height: 24),
@@ -234,20 +232,20 @@ class _LoginPageState extends State<LoginPage> {
             height: 48,
             child: FilledButton(
               onPressed: _busy ? null : _submit,
-              style: FilledButton.styleFrom(backgroundColor: AppColors.usstRed),
+              style: FilledButton.styleFrom(backgroundColor: p.usstRed),
               child: _busy
                   ? const AppSpinner(radius: 8, color: Colors.white)
                   : const Text('登录'),
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             '非官方项目。账号密码只在本机使用：未勾选记住登录时只保存登录状态；'
             '勾选后密码会加密保存在系统密钥库（Android Keystore / iOS Keychain），'
             '不会上传到任何服务器，也不会写入日志。登录后仅读取你本人的课表、成绩等信息。',
             style: TextStyle(
               fontSize: AppType.footnote,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
               height: 1.6,
             ),
           ),

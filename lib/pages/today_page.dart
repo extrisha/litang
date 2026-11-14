@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../widgets/app_toast.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -84,6 +84,9 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   /// 缓存挤掉、每帧重算两次 `buildCourseThemeMap`（内部有 O(n²) 的 contains）。
   /// 快照换了就整表清空，最多也就 20 项。
   CourseSnapshot? _themeSnapshot;
+
+  /// 上一次算课程色时的明暗（切主题要重算，否则缓存里还是浅色那套）
+  Brightness? _themeBrightness;
   final Map<int, Map<String, CourseTheme>> _themeByWeek =
       <int, Map<String, CourseTheme>>{};
 
@@ -391,7 +394,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     showCourseDetailModal(
       context,
       course: course,
-      theme: themeForCourse(course.name),
+      theme: themeForCourse(
+        course.name,
+        brightness: Theme.of(context).brightness,
+      ),
       activeInThisWeek: course.activeInWeek(_selectedWeek),
       onLocateOnMap: () => _locateCourseOnMap(course),
     );
@@ -399,9 +405,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final auth = _auth;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       body: SafeArea(
         child: Stack(
           children: <Widget>[
@@ -432,7 +439,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                   onTap: () => setState(() => _showWeekSelector = false),
                   child: MotionAppear(
                     scale: false,
-                    child: Container(color: AppColors.scrim),
+                    child: Container(color: p.scrim),
                   ),
                 ),
               ),
@@ -449,6 +456,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   }
 
   Widget _appBar() {
+    final p = context.palette;
     final term = CalendarService.instance.termLabel.isNotEmpty
         ? CalendarService.instance.termLabel
         : (_snapshot?.termLabel ?? '本学期');
@@ -461,7 +469,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
         AppSpace.md,
         AppSpace.sm,
       ),
-      color: Colors.white,
+      color: p.card,
       child: Row(
         children: <Widget>[
           Expanded(
@@ -483,7 +491,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                         Flexible(
                           child: Text(
                             '第$_selectedWeek周${isCur ? ' (本周)' : ''}',
-                            style: AppText.navTitle,
+                            style: TextStyle(
+                              fontSize: AppType.title3,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                              height: AppType.lineSnug,
+                            ),
                           ),
                         ),
                         const SizedBox(width: AppSpace.xs),
@@ -492,7 +505,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                               ? Icons.keyboard_arrow_up
                               : Icons.keyboard_arrow_down,
                           size: 20,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ],
                     ),
@@ -502,9 +515,9 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                   padding: const EdgeInsets.only(left: 4),
                   child: Text(
                     term,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -515,7 +528,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
             TextButton.icon(
               onPressed: () => _goWeek(_currentWeek),
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.usstRed,
+                foregroundColor: p.usstRed,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 4,
@@ -534,11 +547,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
             ),
           IconButton(
             tooltip: '校园地图',
-            icon: const Icon(
-              Icons.map_outlined,
-              size: 21,
-              color: AppColors.textPrimary,
-            ),
+            icon: Icon(Icons.map_outlined, size: 21, color: p.textPrimary),
             onPressed: () {
               if (!kMapFeatureEnabled) {
                 _showToast('校园地图升级维护中，暂未开放');
@@ -566,6 +575,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   }
 
   Widget _unloggedPlaceholder() {
+    final p = context.palette;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -574,29 +584,26 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
           children: <Widget>[
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
+              decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
+              child: Icon(
                 Icons.calendar_month_outlined,
                 size: 48,
-                color: AppColors.usstRed,
+                color: p.usstRed,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               '登录教务，一键同步课表',
               style: TextStyle(
                 fontSize: AppType.headline,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.usstRed,
+                backgroundColor: p.usstRed,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -623,6 +630,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   }
 
   Widget _emptyPlaceholder() {
+    final p = context.palette;
     // 没数据时要区分「真的没课」和「同步失败」——原来两者都显示「暂无课表数据」
     final failed = _syncFailed;
     return Center(
@@ -632,16 +640,13 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
           Icon(
             failed ? Icons.cloud_off_rounded : Icons.event_busy_outlined,
             size: 48,
-            color: AppColors.textSecondary,
+            color: p.textSecondary,
           ),
           const SizedBox(height: 12),
           Text(
             failed ? '课表同步失败，请检查网络后重试' : '暂无课表数据',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: AppType.callout,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: AppType.callout, color: p.textSecondary),
           ),
           const SizedBox(height: AppSpace.lg),
           if (_syncing)
@@ -703,8 +708,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   /// 都要重算一遍；配合上面「每分钟一次重建」就是白烧 CPU。
   /// 拖拽翻页时相邻两页会同时构建，所以必须按周次分桶缓存，不能只留一格。
   Map<String, CourseTheme> _themeMapFor(CourseSnapshot? snapshot, int week) {
-    if (!identical(_themeSnapshot, snapshot)) {
+    // 缓存要同时看快照与明暗：切主题后同一份快照的课程色应该是另一套
+    final brightness = Theme.of(context).brightness;
+    if (!identical(_themeSnapshot, snapshot) ||
+        _themeBrightness != brightness) {
       _themeSnapshot = snapshot;
+      _themeBrightness = brightness;
       _themeByWeek.clear();
     }
     return _themeByWeek.putIfAbsent(
@@ -713,6 +722,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
         (snapshot?.courses ?? const <Course>[])
             .where((c) => c.activeInWeek(week))
             .toList(),
+        brightness: brightness,
       ),
     );
   }

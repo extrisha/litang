@@ -6,7 +6,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_routes.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/attachment_cache.dart';
@@ -111,6 +111,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _reminderCard() {
+    final p = context.palette;
     final on = _reminderOn;
     return AppCard(
       // SwitchListTile 自带行内边距，卡片再给 16 会双重内缩
@@ -118,7 +119,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
       child: SwitchListTile.adaptive(
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
-        activeThumbColor: AppColors.usstRed,
+        activeThumbColor: p.usstRed,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
@@ -126,12 +127,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
           '截止前提醒我',
           style: TextStyle(fontSize: AppType.subhead),
         ),
-        subtitle: const Text(
+        subtitle: Text(
           '截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(
-            fontSize: AppType.caption2,
-            color: AppColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: AppType.caption2, color: p.textSecondary),
         ),
       ),
     );
@@ -242,9 +240,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final detail = _detail;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('作业详情'),
         actions: <Widget>[
@@ -278,19 +277,15 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   padding: const EdgeInsets.all(AppSpace.md),
                   child: Row(
                     children: <Widget>[
-                      const Icon(
-                        Icons.schedule,
-                        size: 16,
-                        color: AppColors.textSecondary,
-                      ),
+                      Icon(Icons.schedule, size: 16, color: p.textSecondary),
                       const SizedBox(width: 8),
                       Text(
                         detail.deadline == null
                             ? '截止时间未公布'
                             : '截止 ${_formatTime(detail.deadline!)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.footnote,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -316,20 +311,20 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 if (detail.closed)
                   AppCard(
                     padding: const EdgeInsets.all(AppSpace.md),
-                    child: const Row(
+                    child: Row(
                       children: <Widget>[
                         Icon(
                           Icons.lock_outline,
                           size: 16,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             '作业已截止，不能再提交了。',
                             style: TextStyle(
                               fontSize: AppType.footnote,
-                              color: AppColors.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ),
                         ),
@@ -342,7 +337,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                     icon: const Icon(Icons.upload_file, size: 18),
                     label: const Text('提交作业'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.usstRed,
+                      backgroundColor: p.usstRed,
                       minimumSize: const Size.fromHeight(46),
                     ),
                   ),
@@ -352,6 +347,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _header(HomeworkDetail detail) {
+    final p = context.palette;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,9 +362,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
           const SizedBox(height: 6),
           Text(
             widget.todo.courseName,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.footnote,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           const SizedBox(height: 12),
@@ -376,13 +372,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
             children: <Widget>[
               AppTag(
                 detail.submitted ? '已提交' : '未提交',
-                color: detail.submitted ? AppColors.success : AppColors.usstRed,
+                color: detail.submitted ? p.success : p.usstRed,
               ),
               const SizedBox(width: 8),
-              AppTag(detail.typeLabel, color: AppColors.textSecondary),
+              AppTag(detail.typeLabel, color: p.textSecondary),
               if (detail.closed) ...<Widget>[
                 const SizedBox(width: 8),
-                AppTag('已截止', color: AppColors.danger),
+                AppTag('已截止', color: p.danger),
               ],
             ],
           ),
@@ -415,6 +411,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _attachmentCard(List<HomeworkAttachment> attachments) {
+    final p = context.palette;
     return AppCard(
       padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
@@ -434,11 +431,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: <Widget>[
-                    const Icon(
-                      Icons.attach_file,
-                      size: 15,
-                      color: AppColors.usstRed,
-                    ),
+                    Icon(Icons.attach_file, size: 15, color: p.usstRed),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -450,9 +443,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
                     ),
                     Text(
                       file.sizeLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                     if (_openingId == file.id)
@@ -466,10 +459,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
                         },
                       )
                     else
-                      const Icon(
+                      Icon(
                         Icons.chevron_right,
                         size: 15,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                   ],
                 ),
@@ -512,6 +505,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _submissionCard() {
+    final p = context.palette;
     return AppCard(
       padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
@@ -519,7 +513,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.history, size: 16, color: AppColors.usstRed),
+              Icon(Icons.history, size: 16, color: p.usstRed),
               const SizedBox(width: 6),
               const Text(
                 '我的提交',
@@ -531,9 +525,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
               const Spacer(),
               Text(
                 '${_submissions.length} 次',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption2,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -547,18 +541,18 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   child: Text(
                     '第 ${_submissions.length - i} 次 · '
                     '${_submissions[i].createdAt}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
                 if (_submissions[i].score != null)
                   Text(
                     '${_submissions[i].score!.toStringAsFixed(1)} 分',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: AppColors.success,
+                      color: p.success,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -575,10 +569,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
-                leading: const Icon(
+                leading: Icon(
                   Icons.insert_drive_file_outlined,
                   size: 18,
-                  color: AppColors.usstRed,
+                  color: p.usstRed,
                 ),
                 title: Text(
                   file.name,
@@ -588,9 +582,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
                     ? null
                     : Text(
                         file.sizeLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption2,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                 trailing: _openingId == file.id
@@ -603,11 +597,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                           }
                         },
                       )
-                    : const Icon(
-                        Icons.open_in_new,
-                        size: 16,
-                        color: AppColors.textSecondary,
-                      ),
+                    : Icon(Icons.open_in_new, size: 16, color: p.textSecondary),
                 onTap: _openingId == null ? () => _openAttachment(file) : null,
               ),
           ],

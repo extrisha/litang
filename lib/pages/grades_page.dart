@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/cas_client.dart';
@@ -155,15 +156,17 @@ class _GradesPageState extends State<GradesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final snapshot = _snapshot;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(title: const Text('成绩总览')),
       body: snapshot == null ? _empty() : _content(snapshot),
     );
   }
 
   Widget _content(GradeSnapshot snapshot) {
+    final p = context.palette;
     final summary = snapshot.summaryForTerm(_term);
     final grades = _term == null
         ? snapshot.grades
@@ -199,9 +202,9 @@ class _GradesPageState extends State<GradesPage> {
           Text(
             '更新于 ${_formatTime(snapshot.updatedAt)}',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ],
@@ -212,11 +215,12 @@ class _GradesPageState extends State<GradesPage> {
   /// 学期选择条：和首页的筛选条同一套锚点面板，不再是 Material 的
   /// `DropdownButton`（那个会整行变色、弹出的是系统菜单，跟其它页面不是一个语言）。
   Widget _termSelector(GradeSnapshot snapshot) {
+    final p = context.palette;
     final selected = _term;
     final label = selected ?? '全部学期';
     final active = selected != null;
     return Material(
-      color: Colors.white,
+      color: p.card,
       borderRadius: BorderRadius.circular(AppRadius.lg),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -229,11 +233,7 @@ class _GradesPageState extends State<GradesPage> {
           ),
           child: Row(
             children: <Widget>[
-              const Icon(
-                Icons.filter_list,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.filter_list, size: 18, color: p.textSecondary),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Text(
@@ -243,9 +243,7 @@ class _GradesPageState extends State<GradesPage> {
                   style: TextStyle(
                     fontSize: AppType.body,
                     fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                    color: active
-                        ? AppColors.textPrimary
-                        : AppColors.textSecondary,
+                    color: active ? p.textPrimary : p.textSecondary,
                   ),
                 ),
               ),
@@ -256,15 +254,11 @@ class _GradesPageState extends State<GradesPage> {
                     '总计',
                     style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
-              const Icon(
-                Icons.keyboard_arrow_down,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.keyboard_arrow_down, size: 20, color: p.textSecondary),
             ],
           ),
         ),
@@ -290,6 +284,7 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   Widget _summaryCard(GradeSummary summary, {required String label}) {
+    final p = context.palette;
     final gpa = summary.weightedGpa;
     final tier = AppGrade.tier(gpa);
     return AppCard(
@@ -306,18 +301,18 @@ class _GradesPageState extends State<GradesPage> {
             children: <Widget>[
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.subhead,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
               const Spacer(),
               Text(
                 '${summary.courseCount} 门课 · ${summary.totalCredits.toStringAsFixed(1)} 学分',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ],
@@ -347,11 +342,11 @@ class _GradesPageState extends State<GradesPage> {
                       ],
                     ),
                     const SizedBox(height: AppSpace.xs),
-                    const Text(
+                    Text(
                       '加权绩点',
                       style: TextStyle(
                         fontSize: AppType.caption1,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -363,19 +358,19 @@ class _GradesPageState extends State<GradesPage> {
                 children: <Widget>[
                   Text(
                     summary.weightedAverage?.toStringAsFixed(1) ?? '--',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.title2,
                       height: 1,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: AppSpace.xs),
-                  const Text(
+                  Text(
                     '加权平均分',
                     style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
@@ -388,6 +383,7 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   Widget _sectionHeader(String term, int count) {
+    final p = context.palette;
     return AppSectionTitle(
       term,
       padding: const EdgeInsets.fromLTRB(
@@ -398,15 +394,13 @@ class _GradesPageState extends State<GradesPage> {
       ),
       trailing: Text(
         '$count 门',
-        style: const TextStyle(
-          fontSize: AppType.caption1,
-          color: AppColors.textSecondary,
-        ),
+        style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
       ),
     );
   }
 
   Widget _gradeCard(Grade grade) {
+    final p = context.palette;
     final gpa = grade.gradePoint;
     final tier = AppGrade.tier(gpa);
     final breakdown = <Widget>[
@@ -415,7 +409,7 @@ class _GradesPageState extends State<GradesPage> {
           AppTag(
             '${detail.name} ${detail.score}'
             '${detail.ratio.isEmpty ? '' : '（${detail.ratio}）'}',
-            color: AppColors.textSecondary,
+            color: p.textSecondary,
           ),
     ];
 
@@ -432,16 +426,24 @@ class _GradesPageState extends State<GradesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(grade.name, style: AppText.itemTitle),
+                Text(
+                  grade.name,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
+                ),
                 const SizedBox(height: AppSpace.xs),
                 Text(
                   '${grade.credit == null ? '' : '${grade.credit} 学分'}'
                   '${grade.courseKind.isEmpty ? '' : ' · ${grade.courseKind}'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
                 if (breakdown.isNotEmpty) ...<Widget>[
@@ -461,10 +463,10 @@ class _GradesPageState extends State<GradesPage> {
             children: <Widget>[
               Text(
                 grade.scoreText.isEmpty ? '--' : grade.scoreText,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.title3,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: p.textPrimary,
                 ),
               ),
               const SizedBox(height: AppSpace.xxs),

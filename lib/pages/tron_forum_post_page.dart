@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_spinner.dart';
@@ -89,8 +89,9 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('发言'),
         actions: <Widget>[
@@ -101,9 +102,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
                 : Text(
                     '发布',
                     style: TextStyle(
-                      color: _canSubmit
-                          ? AppColors.usstRed
-                          : AppColors.textSecondary,
+                      color: _canSubmit ? p.usstRed : p.textSecondary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -115,9 +114,9 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
         children: <Widget>[
           Text(
             widget.courseName,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.footnote,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           const SizedBox(height: 10),
@@ -133,27 +132,24 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
             const SizedBox(height: 10),
             Text(
               _error!,
-              style: const TextStyle(
-                fontSize: AppType.footnote,
-                color: AppColors.usstRed,
-              ),
+              style: TextStyle(fontSize: AppType.footnote, color: p.usstRed),
             ),
           ],
           const SizedBox(height: 16),
           FilledButton(
             onPressed: (_submitting || !_canSubmit) ? null : _submit,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
+              backgroundColor: p.usstRed,
               minimumSize: const Size.fromHeight(46),
             ),
             child: const Text('发布'),
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             '发布后会出现在这门课的讨论里，所有选课同学可见。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ],
@@ -167,6 +163,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
     required int maxLines,
     bool autofocus = false,
   }) {
+    final p = context.palette;
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: TextField(
@@ -185,10 +182,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
         style: const TextStyle(fontSize: AppType.body, height: 1.6),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: const TextStyle(
-            fontSize: AppType.body,
-            color: AppColors.textSecondary,
-          ),
+          hintStyle: TextStyle(fontSize: AppType.body, color: p.textSecondary),
           border: InputBorder.none,
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../widgets/app_pressable.dart';
 import '../widgets/app_motion.dart';
+import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/forum/forum_models.dart';
@@ -267,12 +268,13 @@ class _ForumPageState extends State<ForumPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final filtering = _highRatedOnly || _favoritesOnly;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _compose,
-        backgroundColor: AppColors.usstRed,
+        backgroundColor: p.usstRed,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.rate_review_outlined, size: 19),
         label: Text(_kind == ForumKind.review ? '写课程点评' : '发布找搭子'),
@@ -291,6 +293,7 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Widget _header() {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.pageH,
@@ -300,16 +303,24 @@ class _ForumPageState extends State<ForumPage> {
       ),
       child: Row(
         children: <Widget>[
-          const Text('理评', style: AppText.pageTitle),
+          Text(
+            '理评',
+            style: TextStyle(
+              fontSize: AppType.title2,
+              fontWeight: FontWeight.w700,
+              color: p.textPrimary,
+              height: AppType.lineSnug,
+            ),
+          ),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
               '选课避坑 · 校园参考',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ),
@@ -319,6 +330,7 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Widget _toolbar({required bool filtering}) {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.pageH,
@@ -338,7 +350,7 @@ class _ForumPageState extends State<ForumPage> {
             icon: Icon(
               filtering ? Icons.filter_alt : Icons.filter_alt_outlined,
               size: 18,
-              color: filtering ? AppColors.usstRed : AppColors.textSecondary,
+              color: filtering ? p.usstRed : p.textSecondary,
             ),
           ),
         ],
@@ -348,10 +360,11 @@ class _ForumPageState extends State<ForumPage> {
 
   /// 课程点评 / 找搭子 分段
   Widget _tabSwitcher() {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.all(AppSpace.xxs),
       decoration: BoxDecoration(
-        color: AppColors.fill.withValues(alpha: 0.12),
+        color: p.fill.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
@@ -365,6 +378,7 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Widget _tabChip(String title, ForumKind kind) {
+    final p = context.palette;
     final active = _kind == kind;
     return AppPressable(
       onTap: () => _switchKind(kind),
@@ -378,14 +392,16 @@ class _ForumPageState extends State<ForumPage> {
           vertical: AppSpace.xs,
         ),
         decoration: BoxDecoration(
-          color: active ? Colors.white : Colors.transparent,
+          // 深色下不能直接用 card：轨道（fill 12% 叠出来）和 card 几乎同色，
+          // 选中态会只剩文字差异，所以用 segmentSelected 这一档。
+          color: active ? p.segmentSelected : Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadius.sm),
           boxShadow: active
-              ? const <BoxShadow>[
+              ? <BoxShadow>[
                   BoxShadow(
-                    color: AppColors.pressOverlay,
+                    color: p.shadow,
                     blurRadius: 4,
-                    offset: Offset(0, 1),
+                    offset: const Offset(0, 1),
                   ),
                 ]
               : null,
@@ -395,7 +411,7 @@ class _ForumPageState extends State<ForumPage> {
           style: TextStyle(
             fontSize: AppType.caption1,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? AppColors.textPrimary : AppColors.textSecondary,
+            color: active ? p.textPrimary : p.textSecondary,
           ),
         ),
       ),
@@ -403,6 +419,7 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Widget _sortPill() {
+    final p = context.palette;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.pill),
       onTap: () => _switchSort(
@@ -421,14 +438,14 @@ class _ForumPageState extends State<ForumPage> {
                   ? Icons.schedule
                   : Icons.local_fire_department_outlined,
               size: 15,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
             const SizedBox(width: AppRadius.xs),
             Text(
               _sort == ForumSort.latest ? '最新' : '最热',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption1,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ],
@@ -507,6 +524,7 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Widget _footer() {
+    final p = context.palette;
     if (_loadingMore) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
@@ -521,10 +539,7 @@ class _ForumPageState extends State<ForumPage> {
       child: Center(
         child: Text(
           '没有更多了',
-          style: TextStyle(
-            fontSize: AppType.caption1,
-            color: AppColors.textMuted,
-          ),
+          style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
         ),
       ),
     );
@@ -553,6 +568,7 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.xl,
@@ -564,22 +580,44 @@ class _FilterSheetState extends State<_FilterSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text('筛选', style: AppText.pageTitle),
+          Text(
+            '筛选',
+            style: TextStyle(
+              fontSize: AppType.title2,
+              fontWeight: FontWeight.w700,
+              color: p.textPrimary,
+              height: AppType.lineSnug,
+            ),
+          ),
           const SizedBox(height: AppSpace.md),
           if (widget.showRating)
             SwitchListTile(
               value: _high,
               onChanged: (v) => setState(() => _high = v),
               contentPadding: EdgeInsets.zero,
-              activeThumbColor: AppColors.usstRed,
-              title: const Text('只看 4 分以上', style: AppText.body),
+              activeThumbColor: p.usstRed,
+              title: Text(
+                '只看 4 分以上',
+                style: TextStyle(
+                  fontSize: AppType.body,
+                  color: p.textPrimary,
+                  height: AppType.lineNormal,
+                ),
+              ),
             ),
           SwitchListTile(
             value: _fav,
             onChanged: (v) => setState(() => _fav = v),
             contentPadding: EdgeInsets.zero,
-            activeThumbColor: AppColors.usstRed,
-            title: const Text('只看我的收藏', style: AppText.body),
+            activeThumbColor: p.usstRed,
+            title: Text(
+              '只看我的收藏',
+              style: TextStyle(
+                fontSize: AppType.body,
+                color: p.textPrimary,
+                height: AppType.lineNormal,
+              ),
+            ),
           ),
           const SizedBox(height: AppSpace.lg),
           Row(
@@ -597,9 +635,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 child: FilledButton(
                   onPressed: () =>
                       Navigator.of(context).pop((high: _high, fav: _fav)),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.usstRed,
-                  ),
+                  style: FilledButton.styleFrom(backgroundColor: p.usstRed),
                   child: const Text('应用'),
                 ),
               ),

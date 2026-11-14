@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../widgets/app_overlays.dart';
-import '../../../app_theme.dart';
+import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/campus_places.dart';
 import '../../../data/jwc/jwgl_schedule.dart';
@@ -26,10 +26,11 @@ void showCourseDetailModal(
     context: context,
     isScrollControlled: true,
     builder: (modalContext) {
+      final p = modalContext.palette;
       return Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: const BorderRadius.vertical(
             top: Radius.circular(AppRadius.xxl),
           ),
         ),
@@ -52,7 +53,7 @@ void showCourseDetailModal(
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.borderStrong,
+                      color: p.borderStrong,
                       borderRadius: BorderRadius.circular(AppRadius.hairline),
                     ),
                   ),
@@ -69,7 +70,17 @@ void showCourseDetailModal(
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
-                    Expanded(child: Text(course.name, style: AppText.navTitle)),
+                    Expanded(
+                      child: Text(
+                        course.name,
+                        style: TextStyle(
+                          fontSize: AppType.title3,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
+                      ),
+                    ),
                     if (activeInThisWeek)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -94,12 +105,14 @@ void showCourseDetailModal(
                 ),
                 const SizedBox(height: 16),
                 _buildDetailTile(
+                  modalContext,
                   icon: Icons.access_time_rounded,
                   title: '上课时间',
                   content:
                       '周${dayNames[course.day]} 第${course.start + 1}~${course.start + course.span}节$timeSuffix',
                 ),
                 _buildDetailTile(
+                  modalContext,
                   icon: Icons.location_on_outlined,
                   title: '教室地点',
                   content: course.room.isEmpty ? '待定' : course.room,
@@ -107,11 +120,13 @@ void showCourseDetailModal(
                 ),
                 if (course.teacher != null && course.teacher!.isNotEmpty)
                   _buildDetailTile(
+                    modalContext,
                     icon: Icons.person_outline,
                     title: '授课教师',
                     content: course.teacher!,
                   ),
                 _buildDetailTile(
+                  modalContext,
                   icon: Icons.date_range_outlined,
                   title: '周次安排',
                   content: course.weeksText.isNotEmpty
@@ -125,7 +140,7 @@ void showCourseDetailModal(
                       Expanded(
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.usstRed,
+                            backgroundColor: p.usstRed,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -151,27 +166,26 @@ void showCourseDetailModal(
   );
 }
 
-Widget _buildDetailTile({
+Widget _buildDetailTile(
+  BuildContext context, {
   required IconData icon,
   required String title,
   required String content,
   String? subtitle,
 }) {
+  final p = context.palette;
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Icon(icon, size: 18, color: AppColors.textSecondary),
+        Icon(icon, size: 18, color: p.textSecondary),
         const SizedBox(width: AppSpace.md),
         SizedBox(
           width: 72,
           child: Text(
             title,
-            style: const TextStyle(
-              fontSize: AppType.subhead,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: AppType.subhead, color: p.textSecondary),
           ),
         ),
         Expanded(
@@ -180,19 +194,19 @@ Widget _buildDetailTile({
             children: <Widget>[
               Text(
                 content,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.subhead,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: p.textPrimary,
                 ),
               ),
               if (subtitle != null) ...<Widget>[
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: AppColors.usstRed,
+                    color: p.usstRed,
                   ),
                 ),
               ],

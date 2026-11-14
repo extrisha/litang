@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/internal/rollcall_watch_store.dart';
@@ -61,11 +61,12 @@ class _InternalModePageState extends State<InternalModePage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('内部模式'),
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
       ),
       body: ValueListenableBuilder<InternalSettings>(
@@ -95,15 +96,16 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _statusCard(InternalSettings settings) {
+    final p = context.palette;
     return ValueListenableBuilder<RollcallMonitorState>(
       valueListenable: RollcallMonitor.instance.state,
       builder: (context, state, _) {
         final running = state.running && settings.monitor;
         final color = state.lastError != null
-            ? AppColors.danger
+            ? p.danger
             : running
-            ? AppColors.successText
-            : AppColors.textSecondary;
+            ? p.successText
+            : p.textSecondary;
         return SectionCard(
           title: '状态',
           children: <Widget>[
@@ -126,9 +128,9 @@ class _InternalModePageState extends State<InternalModePage> {
                 '上次检查：${_timeText(state.lastCheckAt)}'
                 '${state.lastMessage == null ? '' : ' · ${state.lastMessage}'}'
                 '${state.lastError == null ? '' : '\n${state.lastError}'}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
               trailing: TextButton(
@@ -148,19 +150,20 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _monitorCard(InternalSettings settings) {
+    final p = context.palette;
     return SectionCard(
       title: '签到监控',
       children: <Widget>[
         SwitchListTile(
           dense: true,
           value: settings.monitor,
-          activeThumbColor: AppColors.usstRed,
+          activeThumbColor: p.usstRed,
           title: const Text('开启监控', style: TextStyle(fontSize: AppType.body)),
-          subtitle: const Text(
+          subtitle: Text(
             '只在 App 前台时轮询；锁屏或切后台会停。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onChanged: (value) => _save(settings.copyWith(monitor: value)),
@@ -177,7 +180,7 @@ class _InternalModePageState extends State<InternalModePage> {
                     style: const TextStyle(fontSize: AppType.footnote),
                   ),
                   selected: settings.intervalSeconds == seconds,
-                  selectedColor: AppColors.redTint,
+                  selectedColor: p.redTint,
                   onSelected: (_) =>
                       _save(settings.copyWith(intervalSeconds: seconds)),
                 ),
@@ -187,13 +190,13 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.notify,
-          activeThumbColor: AppColors.usstRed,
+          activeThumbColor: p.usstRed,
           title: const Text('本地通知', style: TextStyle(fontSize: AppType.body)),
-          subtitle: const Text(
+          subtitle: Text(
             '发现新签到时弹通知（需要通知权限）。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onChanged: (value) => _save(settings.copyWith(notify: value)),
@@ -203,19 +206,20 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _autoSignCard(InternalSettings settings) {
+    final p = context.palette;
     return SectionCard(
       title: '自动签到',
       children: <Widget>[
         SwitchListTile(
           dense: true,
           value: settings.autoSign,
-          activeThumbColor: AppColors.usstRed,
+          activeThumbColor: p.usstRed,
           title: const Text('自动提交签到', style: TextStyle(fontSize: AppType.body)),
-          subtitle: const Text(
+          subtitle: Text(
             '总开关。雷达/数字口令各自再单独打开；自主签到直接提交；二维码走下面的扫码器。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onChanged: (value) => _save(settings.copyWith(autoSign: value)),
@@ -223,13 +227,13 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.autoNumber,
-          activeThumbColor: AppColors.usstRed,
+          activeThumbColor: p.usstRed,
           title: const Text('自动数字口令', style: TextStyle(fontSize: AppType.body)),
-          subtitle: const Text(
+          subtitle: Text(
             '从点名花名册里读口令（一次请求），读不到就退回通知手动输入。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onChanged: settings.autoSign
@@ -239,16 +243,16 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.dryRun,
-          activeThumbColor: AppColors.usstRed,
+          activeThumbColor: p.usstRed,
           title: const Text(
             '演练模式（只通知不提交）',
             style: TextStyle(fontSize: AppType.body),
           ),
-          subtitle: const Text(
+          subtitle: Text(
             '建议先开着观察几节课，确认能稳定拿到坐标再关掉。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onChanged: settings.autoSign
@@ -258,30 +262,30 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.waitForMajority,
-          activeThumbColor: AppColors.usstRed,
+          activeThumbColor: p.usstRed,
           title: const Text(
             '等签到人数过半再提交',
             style: TextStyle(fontSize: AppType.body),
           ),
-          subtitle: const Text(
+          subtitle: Text(
             '每轮先读花名册，已签人数超过一半才动手；读不到名单就不提交。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onChanged: settings.autoSign
               ? (value) => _save(settings.copyWith(waitForMajority: value))
               : null,
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
             '每个点名只会提交一次；提交失败或结果未知都不会自动重试，'
             '避免消耗服务端的出错次数。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ),
@@ -290,22 +294,19 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _qrCard(InternalSettings settings) {
+    final p = context.palette;
     return SectionCard(
       title: '二维码诊断',
       children: <Widget>[
         ListTile(
           dense: true,
-          leading: const Icon(
-            Icons.qr_code_scanner,
-            size: 20,
-            color: AppColors.usstRed,
-          ),
+          leading: Icon(Icons.qr_code_scanner, size: 20, color: p.usstRed),
           title: const Text('打开诊断', style: TextStyle(fontSize: AppType.body)),
-          subtitle: const Text(
+          subtitle: Text(
             '只解剖二维码载荷，不发任何请求。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           trailing: const Icon(Icons.chevron_right, size: 20),
@@ -313,8 +314,8 @@ class _InternalModePageState extends State<InternalModePage> {
               Navigator.of(context)
                   .push(appRoute<void>((_) => const QrDiagnosticPage())),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
             '拆出 courseId / rollcallId / 校验段，算出时间戳与本机时钟的偏差、'
             '相邻两枚的间隔，并可导出 JSON。'
@@ -322,7 +323,7 @@ class _InternalModePageState extends State<InternalModePage> {
             '哈希校验的结果就被盖住了 —— 所以诊断要在提交之前做。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ),
@@ -331,22 +332,19 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _baselineCard(InternalSettings settings) {
+    final p = context.palette;
     return SectionCard(
       title: '雷达基准点',
       children: <Widget>[
         ListTile(
           dense: true,
-          leading: const Icon(
-            Icons.my_location,
-            size: 20,
-            color: AppColors.usstRed,
-          ),
+          leading: Icon(Icons.my_location, size: 20, color: p.usstRed),
           title: const Text('选定基准点', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
             _modeLabel(settings),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           trailing: const Icon(Icons.chevron_right, size: 20),
@@ -365,14 +363,14 @@ class _InternalModePageState extends State<InternalModePage> {
             );
           },
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
             '教学楼点位来自参考项目的 22 个固定基准点（GCJ-02）。'
             '正常模式的雷达签到不读这里，固定用本机定位。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ),
@@ -381,6 +379,7 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _dangerZone() {
+    final p = context.palette;
     return SectionCard(
       title: '维护',
       children: <Widget>[
@@ -390,11 +389,11 @@ class _InternalModePageState extends State<InternalModePage> {
             '清空已处理记录',
             style: TextStyle(fontSize: AppType.body),
           ),
-          subtitle: const Text(
+          subtitle: Text(
             '清空后，进行中的点名会被当成新的再处理一次。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onTap: () async {
@@ -405,15 +404,15 @@ class _InternalModePageState extends State<InternalModePage> {
         ),
         ListTile(
           dense: true,
-          title: const Text(
+          title: Text(
             '关闭内部模式',
-            style: TextStyle(fontSize: AppType.body, color: AppColors.danger),
+            style: TextStyle(fontSize: AppType.body, color: p.danger),
           ),
-          subtitle: const Text(
+          subtitle: Text(
             '同时停止监控、关掉自动签到，入口会隐藏。',
             style: TextStyle(
               fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
           onTap: () async {

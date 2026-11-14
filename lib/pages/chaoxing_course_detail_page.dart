@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
@@ -119,15 +119,16 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.courseName, overflow: TextOverflow.ellipsis),
           bottom: TabBar(
-            labelColor: AppColors.usstRed,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.usstRed,
+            labelColor: p.usstRed,
+            unselectedLabelColor: p.textSecondary,
+            indicatorColor: p.usstRed,
             tabs: <Widget>[
               Tab(
                 text:
@@ -152,22 +153,17 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
     required String emptyText,
     required String failedText,
   }) {
+    final p = context.palette;
     if (!failed) {
       return Center(
-        child: Text(
-          emptyText,
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
+        child: Text(emptyText, style: TextStyle(color: p.textSecondary)),
       );
     }
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(
-            failedText,
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
+          Text(failedText, style: TextStyle(color: p.textSecondary)),
           const SizedBox(height: 8),
           TextButton(onPressed: _load, child: const Text('重试')),
         ],
@@ -176,15 +172,13 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   }
 
   Widget _chapterList() {
+    final p = context.palette;
     if (_error != null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(
-              _error!,
-              style: const TextStyle(color: AppColors.textSecondary),
-            ),
+            Text(_error!, style: TextStyle(color: p.textSecondary)),
             const SizedBox(height: 8),
             TextButton(onPressed: _load, child: const Text('重试')),
           ],
@@ -220,15 +214,15 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
               height: 28,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
+                color: p.surfaceMuted,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: Text(
                 '${i + 1}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppType.caption1,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
             ),
@@ -241,9 +235,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
             ),
             subtitle: Text(
               '${unit.chapters.length} 个章节',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: AppType.caption2,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             children: <Widget>[
@@ -255,9 +249,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         ? Icons.check_circle
                         : Icons.radio_button_unchecked,
                     size: 18,
-                    color: chapter.completed
-                        ? AppColors.success
-                        : AppColors.warning,
+                    color: chapter.completed ? p.success : p.warning,
                   ),
                   onTap: () => Navigator.of(context).push(
                     appRoute<void>(
@@ -273,9 +265,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                       if (chapter.number.isNotEmpty) ...<Widget>[
                         Text(
                           chapter.number,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption1,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -297,6 +289,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   }
 
   Widget _homeworkList() {
+    final p = context.palette;
     if (_homeworks.isEmpty) {
       return _emptyOrFailed(
         failed: _homeworksFailed,
@@ -335,17 +328,15 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                           : '${work.statusText} · ${work.score} 分',
                       style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: work.score.isEmpty
-                            ? AppColors.usstRed
-                            : AppColors.success,
+                        color: work.score.isEmpty ? p.usstRed : p.success,
                       ),
                     ),
                     const Spacer(),
                     Text(
                       work.deadline,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -359,6 +350,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   }
 
   Widget _examList() {
+    final p = context.palette;
     if (_exams.isEmpty) {
       return _emptyOrFailed(
         failed: _examsFailed,
@@ -387,13 +379,13 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: AppColors.redTint,
+                    color: p.redTint,
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.assignment_outlined,
                     size: 19,
-                    color: AppColors.usstRed,
+                    color: p.usstRed,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -412,9 +404,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         const SizedBox(height: 4),
                         Text(
                           exam.remaining,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: AppType.caption2,
-                            color: AppColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ],
@@ -426,28 +418,24 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                   children: <Widget>[
                     Text(
                       exam.status,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: AppColors.usstRed,
+                        color: p.usstRed,
                       ),
                     ),
                     if (exam.score.isNotEmpty) ...<Widget>[
                       const SizedBox(height: 3),
                       Text(
                         '${exam.score} 分',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.caption2,
-                          color: AppColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
                   ],
                 ),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: AppColors.textSecondary,
-                ),
+                Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
               ],
             ),
           ),
