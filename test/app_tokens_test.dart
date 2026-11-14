@@ -186,4 +186,50 @@ void main() {
       );
     });
   });
+
+  // -------------------------------------------------------------------------
+  // 面与标的守门
+  //
+  // 迁移前这些私有函数各写了一遍：_card ×5、_tag ×4、_sectionTitle ×4，
+  // 于是"同一张卡片"在列表页/详情页/设置页是三种内边距和三种圆角。
+  // 现在统一走 lib/widgets/app_surfaces.dart，这里拦住它们复活。
+  // -------------------------------------------------------------------------
+  group('守门：面与标只用 app_surfaces 的组件', () {
+    test('没有私有的 _card / _tag / _sectionTitle', () {
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final text = file.readAsStringSync();
+        for (final m in RegExp(
+          r'Widget _(card|tag|sectionTitle)\(',
+        ).allMatches(text)) {
+          offenders.add('${file.path}: ${m.group(0)}');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '白卡/标签/区块标题请用 AppCard / AppTag / AppSectionTitle / '
+            'AppGroupHeader（lib/widgets/app_surfaces.dart）\n'
+            '${offenders.join('\n')}',
+      );
+    });
+
+    test('加载指示器只用 AppSpinner', () {
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final text = file.readAsStringSync();
+        if (text.contains('CircularProgressIndicator(')) {
+          offenders.add(file.path);
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '加载指示器请用 AppSpinner（iOS 菊花，尺寸/颜色统一）\n'
+            '${offenders.join('\n')}',
+      );
+    });
+  });
 }

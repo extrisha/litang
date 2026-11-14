@@ -448,7 +448,10 @@ class _SearchPageState extends State<SearchPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: <Widget>[
-        _sectionTitle('热门搜索'),
+        const AppSectionTitle(
+          '热门搜索',
+          padding: EdgeInsets.only(bottom: AppSpace.sm),
+        ),
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
@@ -457,7 +460,10 @@ class _SearchPageState extends State<SearchPage> {
         ),
         if (_recentSearches.isNotEmpty) ...<Widget>[
           const SizedBox(height: 24),
-          _sectionTitle('最近搜索'),
+          const AppSectionTitle(
+            '最近搜索',
+            padding: EdgeInsets.only(bottom: AppSpace.sm),
+          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -513,15 +519,6 @@ class _SearchPageState extends State<SearchPage> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _sectionTitle(String text) {
-    // 「热门搜索」「最近搜索」是区块标题：15/w700/主文字色，下方留 8。
-    // 原来这里是 14/w700 且没有内边距，属于同一语义的第四种写法。
-    return AppSectionTitle(
-      text,
-      padding: const EdgeInsets.only(bottom: AppSpace.sm),
     );
   }
 
