@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/models.dart';
 import '../data/notice_search.dart';
 import '../data/notice_source.dart';
 import 'simple_web.dart';
+import '../widgets/app_spinner.dart';
 
 /// 通知搜索页。
 ///
@@ -64,6 +66,19 @@ class _SearchPageState extends State<SearchPage> {
     '招生',
     '新闻',
   ];
+
+  /// 通知类型标签色：从原 `_kindBadge` 里搬出来的取值表，颜色值一字未改。
+  static const Map<String, Color> _kindColors = <String, Color>{
+    '竞赛': Color(0xFFE53935),
+    '教学': Color(0xFF1E88E5),
+    '通知': Color(0xFFF29D38),
+    '讲座': Color(0xFF7E57C2),
+    '学工': Color(0xFF26A69A),
+    '就业': Color(0xFF43A047),
+    '科研': Color(0xFF3949AB),
+    '招生': Color(0xFF00ACC1),
+    '新闻': AppColors.textSecondary,
+  };
 
   final TextEditingController _controller = TextEditingController();
   Timer? _debounce;
@@ -373,7 +388,7 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _body() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppSpinner(radius: 8));
     }
     if (_error != null) {
       return Center(
@@ -502,12 +517,11 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _sectionTitle(String text) {
-    return Text(
+    // 「热门搜索」「最近搜索」是区块标题：15/w700/主文字色，下方留 8。
+    // 原来这里是 14/w700 且没有内边距，属于同一语义的第四种写法。
+    return AppSectionTitle(
       text,
-      style: const TextStyle(
-        fontSize: AppType.body,
-        fontWeight: FontWeight.w700,
-      ),
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
     );
   }
 
@@ -535,47 +549,41 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _hitTile(SearchHit hit) {
     final notice = hit.notice;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        onTap: () => _openNotice(notice),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      onTap: () => _openNotice(notice),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _highlightedTitle(hit),
+          const SizedBox(height: 7),
+          Row(
             children: <Widget>[
-              _highlightedTitle(hit),
-              const SizedBox(height: 7),
-              Row(
-                children: <Widget>[
-                  _kindBadge(notice.kind),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${notice.dept} · ${notice.timeLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: AppType.caption1,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 18,
+              AppTag(
+                notice.kind,
+                color: _kindColors[notice.kind] ?? AppColors.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${notice.dept} · ${notice.timeLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: AppType.caption1,
                     color: AppColors.textSecondary,
                   ),
-                ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: AppColors.textSecondary,
               ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
@@ -645,32 +653,6 @@ class _SearchPageState extends State<SearchPage> {
       ),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-    );
-  }
-
-  Widget _kindBadge(String kind) {
-    const colors = <String, Color>{
-      '竞赛': Color(0xFFE53935),
-      '教学': Color(0xFF1E88E5),
-      '通知': Color(0xFFF29D38),
-      '讲座': Color(0xFF7E57C2),
-      '学工': Color(0xFF26A69A),
-      '就业': Color(0xFF43A047),
-      '科研': Color(0xFF3949AB),
-      '招生': Color(0xFF00ACC1),
-      '新闻': AppColors.textSecondary,
-    };
-    final color = colors[kind] ?? AppColors.textSecondary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.micro),
-      ),
-      child: Text(
-        kind,
-        style: TextStyle(fontSize: AppType.caption2, color: color),
-      ),
     );
   }
 }

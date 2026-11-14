@@ -4,6 +4,7 @@ import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../widgets/app_spinner.dart';
 
 /// 教务系统登录页（统一身份认证 CAS）。
 class LoginPage extends StatefulWidget {
@@ -235,14 +236,7 @@ class _LoginPageState extends State<LoginPage> {
               onPressed: _busy ? null : _submit,
               style: FilledButton.styleFrom(backgroundColor: AppColors.usstRed),
               child: _busy
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
+                  ? const AppSpinner(radius: 8, color: Colors.white)
                   : const Text('登录'),
             ),
           ),

@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_toast.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../build_info.dart';
@@ -20,6 +21,14 @@ class _AboutPageState extends State<AboutPage> {
 
   static const String _repoGithub = 'https://github.com/extrisha/litang';
   static const String _repoGitee = 'https://gitee.com/extrisha/litang';
+
+  /// 分组头：上方留白由页面里的 `SizedBox` 控（原来是 4/0/4/8）。
+  static const EdgeInsets _groupHeaderPadding = EdgeInsets.fromLTRB(
+    AppSpace.xs,
+    0,
+    AppSpace.xs,
+    AppSpace.sm,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +104,7 @@ class _AboutPageState extends State<AboutPage> {
             ),
           ),
           const SizedBox(height: 28),
-          _sectionTitle('作者'),
+          const AppGroupHeader('作者', padding: _groupHeaderPadding),
           _group(<Widget>[
             _row(
               icon: Icons.person_outline,
@@ -115,7 +124,7 @@ class _AboutPageState extends State<AboutPage> {
               onTap: () => _open(_repoGitee),
             ),
           ]),
-          _sectionTitle('开源协议'),
+          const AppGroupHeader('开源协议', padding: _groupHeaderPadding),
           _group(<Widget>[
             _row(
               icon: Icons.gavel_outlined,
@@ -158,30 +167,11 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
-  Widget _sectionTitle(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontSize: AppType.footnote,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textSecondary,
-      ),
-    ),
-  );
-
   Widget _group(List<Widget> children) {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
-        rows.add(
-          const Divider(
-            height: 0.6,
-            thickness: 0.6,
-            indent: 52,
-            color: AppColors.pressOverlay,
-          ),
-        );
+        rows.add(const AppInsetDivider());
       }
       rows.add(children[i]);
     }

@@ -24,6 +24,7 @@ import '../widgets/app_routes.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/campus_tile_layer.dart';
 import 'map_diagnostics_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 是否启用地图功能（置 false 可在发版时整体下线）
 const bool kMapFeatureEnabled = true;
@@ -1572,14 +1573,7 @@ class _MapPageState extends State<MapPage>
             elevation: 3,
             onPressed: _locateUser,
             child: _locating
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.usstRed,
-                    ),
-                  )
+                ? const AppSpinner(radius: 7, color: AppColors.usstRed)
                 : const Icon(Icons.my_location, size: 20),
           ),
         ),

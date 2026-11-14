@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
@@ -18,6 +19,7 @@ import '../widgets/app_overlays.dart';
 import '../widgets/async_state.dart';
 import '../widgets/blocking_progress.dart';
 import 'simple_web_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 研讨间详情与时段查看/预约内页
 class SpaceRoomDetailPage extends StatefulWidget {
@@ -663,13 +665,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     // 会被解析成 0 并误判成「已约满」。状态一律按当天时段算。
     final status = _statusStyle(room);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
+    return AppCard(
+      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -783,14 +780,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   Widget _buildDevicesCard(SpaceRoom room) {
     final deviceList = room.deviceList;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
+    return AppCard(
+      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -848,14 +839,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       room.reservationMaxTime % 60 == 0 ? 0 : 1,
     );
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
+    return AppCard(
+      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -968,14 +953,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   // 卡片 4: 实时时段分布卡片（按小时整点颗粒度）
   // =========================================================================
   Widget _buildSlicesCard(SpaceRoom room) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
+    return AppCard(
+      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -2207,14 +2186,7 @@ class _NativeBookingBottomSheetState extends State<_NativeBookingBottomSheet> {
                     ),
                     onPressed: _submitting ? null : _submit,
                     child: _submitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
+                        ? const AppSpinner(radius: 8, color: Colors.white)
                         : Text(
                             _submissionUnconfirmed ? '查询预约结果' : '确认提交预约',
                             style: const TextStyle(

@@ -15,6 +15,7 @@ import '../data/notice_prefs.dart';
 import '../data/notice_rank.dart';
 import '../data/notice_source.dart';
 import 'simple_web.dart';
+import '../widgets/app_spinner.dart';
 
 /// 首页：AI 搜索框（搜索中心）+ 通知聚合流。数据来自可注入的 [NoticeSource]。
 ///
@@ -167,7 +168,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _body() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppSpinner(radius: 8));
     }
     if (_feed == null) {
       return Center(

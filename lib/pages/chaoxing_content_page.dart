@@ -4,6 +4,7 @@ import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 
@@ -17,6 +18,7 @@ import '../widgets/async_state.dart';
 import 'chaoxing_video_page.dart';
 import 'docx_text_page.dart';
 import 'pdf_preview_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通章节内容：原生附件列表 + PDF/文档预览 + 右上角下载。
 class ChaoxingContentPage extends StatefulWidget {
@@ -200,7 +202,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
               child: AsyncStateView(error: _error, onRetry: _load),
             )
           : items == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : items.isEmpty
           ? const Center(
               child: Text(
@@ -215,11 +217,9 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
               itemBuilder: (context, i) {
                 final item = items[i];
                 final opening = _openingObjectId == item.objectId;
-                return Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                  ),
+                return AppCard(
+                  // ListTile 自带 16 的行内边距，卡片再给 16 会变成 32 的内缩
+                  padding: EdgeInsets.zero,
                   child: ListTile(
                     leading: Container(
                       width: 36,
@@ -247,11 +247,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                       ),
                     ),
                     trailing: opening
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const AppSpinner(radius: 7)
                         : const Icon(
                             Icons.chevron_right,
                             size: 20,

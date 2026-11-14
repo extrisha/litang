@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
@@ -11,6 +12,7 @@ import '../services/reminder_service.dart';
 import '../widgets/async_state.dart';
 import 'homework_submit_page.dart';
 import 'simple_web.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通作业详情（原生），避免 WebView 登录态问题。
 class ChaoxingHomeworkPage extends StatefulWidget {
@@ -57,11 +59,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
 
   Widget _reminderCard() {
     final on = _reminderOn;
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
       child: SwitchListTile.adaptive(
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
@@ -189,7 +187,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(title: const Text('作业详情')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : _error != null
           ? Center(
               child: AsyncStateView(
@@ -207,12 +205,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: <Widget>[
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-          ),
+        AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -327,12 +320,8 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   }
 
   Widget _answerCard(ChaoxingWorkDetail detail) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -451,12 +440,8 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   }
 
   Widget _questionCard(int index, ChaoxingQuestion question) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

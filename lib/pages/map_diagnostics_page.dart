@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
@@ -233,9 +234,123 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           const SizedBox(height: 16),
           if (_error != null)
             Text(_error!, style: const TextStyle(color: AppColors.danger)),
-          _card('纯 GPS（forceLocationManager）', _gps, const Color(0xFF2E7D32)),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
+            bordered: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF2E7D32),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '纯 GPS（forceLocationManager）',
+                        style: TextStyle(
+                          fontSize: AppType.subhead,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (_gps == null)
+                  const Text(
+                    '等待定位…',
+                    style: TextStyle(
+                      fontSize: AppType.footnote,
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                else ...<Widget>[
+                  Text(
+                    '${_gps!.latitude.toStringAsFixed(6)}, ${_gps!.longitude.toStringAsFixed(6)}',
+                    style: const TextStyle(
+                      fontSize: AppType.headline,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '精度 ±${_gps!.accuracy.toStringAsFixed(1)} m · '
+                    '${DateTime.now().difference(_gps!.timestamp).inSeconds} 秒前',
+                    style: const TextStyle(
+                      fontSize: AppType.footnote,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: 12),
-          _card('系统融合定位（GPS+Wi-Fi+基站）', _fused, const Color(0xFF1565C0)),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
+            bordered: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF1565C0),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '系统融合定位（GPS+Wi-Fi+基站）',
+                        style: TextStyle(
+                          fontSize: AppType.subhead,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (_fused == null)
+                  const Text(
+                    '等待定位…',
+                    style: TextStyle(
+                      fontSize: AppType.footnote,
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                else ...<Widget>[
+                  Text(
+                    '${_fused!.latitude.toStringAsFixed(6)}, ${_fused!.longitude.toStringAsFixed(6)}',
+                    style: const TextStyle(
+                      fontSize: AppType.headline,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '精度 ±${_fused!.accuracy.toStringAsFixed(1)} m · '
+                    '${DateTime.now().difference(_fused!.timestamp).inSeconds} 秒前',
+                    style: const TextStyle(
+                      fontSize: AppType.footnote,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _sampling ? null : _startSampling,
@@ -249,13 +364,9 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             ),
           ),
           const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: AppColors.border),
-            ),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
+            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -326,13 +437,9 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             ),
           ),
           const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: AppColors.border),
-            ),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
+            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -382,13 +489,9 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           ),
           if (_report.isNotEmpty) ...<Widget>[
             const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: AppColors.border),
-              ),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpace.md),
+              bordered: true,
               child: SelectableText(
                 _report,
                 style: const TextStyle(fontSize: AppType.footnote, height: 1.7),
@@ -447,68 +550,6 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           },
         ),
       ],
-    );
-  }
-
-  Widget _card(String title, Position? p, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: AppType.subhead,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (p == null)
-            const Text(
-              '等待定位…',
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                color: AppColors.textMuted,
-              ),
-            )
-          else ...<Widget>[
-            Text(
-              '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}',
-              style: const TextStyle(
-                fontSize: AppType.headline,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '精度 ±${p.accuracy.toStringAsFixed(1)} m · '
-              '${DateTime.now().difference(p.timestamp).inSeconds} 秒前',
-              style: const TextStyle(
-                fontSize: AppType.footnote,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:pdfx/pdfx.dart';
 
 import '../widgets/app_toast.dart';
 import '../app_theme.dart';
+import '../widgets/app_spinner.dart';
 
 /// 本地 PDF 预览（支持双指缩放）。
 class PdfPreviewPage extends StatefulWidget {
@@ -82,7 +83,7 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
               ),
             )
           : _controller == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : PdfViewPinch(controller: _controller!),
     );
   }

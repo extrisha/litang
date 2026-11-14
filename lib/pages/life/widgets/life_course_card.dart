@@ -5,6 +5,7 @@ import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_auth.dart';
 import '../../../data/lms/todo_api.dart';
 import '../../../widgets/app_spinner.dart';
+import '../../../widgets/app_surfaces.dart';
 
 /// 课程信息横向滑动卡片（支持一网畅学 / 学习通切换）
 class LifeCourseCard extends StatelessWidget {
@@ -31,12 +32,8 @@ class LifeCourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

@@ -12,6 +12,7 @@ import '../../widgets/app_motion.dart';
 import '../../widgets/app_refresh.dart';
 import 'widgets/classroom_card.dart';
 import 'widgets/classroom_filter_sheet.dart';
+import '../../widgets/app_spinner.dart';
 
 /// 空教室检索 Tab 页面
 class EmptyClassroomTab extends StatefulWidget {
@@ -219,9 +220,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
           if (_loading)
             const SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(
-                child: CircularProgressIndicator(color: AppColors.usstRed),
-              ),
+              child: Center(child: AppSpinner(radius: 9)),
             )
           else if (_error != null)
             SliverFillRemaining(

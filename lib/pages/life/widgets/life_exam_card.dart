@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/lms/todo_api.dart';
+import '../../../widgets/app_surfaces.dart';
 
 /// 考试安排列表卡片
 class LifeExamCard extends StatelessWidget {
@@ -15,16 +16,12 @@ class LifeExamCard extends StatelessWidget {
     if (exams.isEmpty) {
       return const SizedBox.shrink();
     }
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.lg,
         AppSpace.lg,
         AppSpace.lg,
         AppSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

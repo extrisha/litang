@@ -11,6 +11,7 @@ import '../data/jwc/grade_api.dart';
 import '../data/jwc/grade_repository.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/app_surfaces.dart';
 import '../widgets/async_state.dart';
 import '../widgets/filter_panel.dart';
 
@@ -291,16 +292,12 @@ class _GradesPageState extends State<GradesPage> {
   Widget _summaryCard(GradeSummary summary, {required String label}) {
     final gpa = summary.weightedGpa;
     final tier = AppGrade.tier(gpa);
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.lg,
         AppSpace.md,
         AppSpace.lg,
         AppSpace.lg,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -391,25 +388,20 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   Widget _sectionHeader(String term, int count) {
-    return Padding(
+    return AppSectionTitle(
+      term,
       padding: const EdgeInsets.fromLTRB(
         AppSpace.xs,
         AppSpace.md,
         AppSpace.xs,
         AppSpace.sm,
       ),
-      child: Row(
-        children: <Widget>[
-          Text(term, style: AppText.cardTitleStrong),
-          const SizedBox(width: AppSpace.sm),
-          Text(
-            '$count 门',
-            style: const TextStyle(
-              fontSize: AppType.caption1,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+      trailing: Text(
+        '$count 门',
+        style: const TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.textSecondary,
+        ),
       ),
     );
   }
@@ -420,22 +412,18 @@ class _GradesPageState extends State<GradesPage> {
     final breakdown = <Widget>[
       for (final detail in grade.details.take(3))
         if (detail.name != '总评' && detail.score.isNotEmpty)
-          _chip(
+          AppTag(
             '${detail.name} ${detail.score}'
             '${detail.ratio.isEmpty ? '' : '（${detail.ratio}）'}',
-            AppColors.textSecondary,
+            color: AppColors.textSecondary,
           ),
     ];
 
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.md,
         vertical: AppSpace.md,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,21 +483,6 @@ class _GradesPageState extends State<GradesPage> {
       ),
     );
   }
-
-  Widget _chip(String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpace.sm,
-      vertical: AppSpace.xxs,
-    ),
-    decoration: BoxDecoration(
-      color: AppColors.surfaceMuted,
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(fontSize: AppType.caption2, color: color),
-    ),
-  );
 
   Widget _empty() => AppRefreshView(
     onRefresh: () => _refresh(),

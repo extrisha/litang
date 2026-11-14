@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/app_toast.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
@@ -19,6 +20,7 @@ import '../widgets/async_state.dart';
 import '../widgets/blocking_progress.dart';
 import 'simple_web_page.dart';
 import 'space_room_detail_page.dart';
+import '../widgets/app_spinner.dart';
 
 enum _ExpandedPanel { none, date, building }
 
@@ -795,15 +797,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                       ),
                     ),
                     const Spacer(),
-                    if (_loading)
-                      const SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.8,
-                          color: AppColors.usstRed,
-                        ),
-                      ),
+                    if (_loading) const AppSpinner(radius: 5),
                   ],
                 ),
               ),
@@ -1267,13 +1261,12 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
     final devList = room.deviceList;
 
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
+      bordered: true,
+      // 内边距留在里面的 Padding 上：InkWell 的水波纹要按圆角内切，
+      // 14/12 的紧凑内边距也没改，卡片高度与 390×844 下的排版不变。
+      padding: EdgeInsets.zero,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -1697,14 +1690,10 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
     final hasSignRecord =
         res.signInTime.isNotEmpty || res.signOutTime.isNotEmpty;
 
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
+      padding: const EdgeInsets.all(AppSpace.md),
+      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

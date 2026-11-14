@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
@@ -9,6 +10,7 @@ import '../data/chaoxing/chaoxing_course_detail.dart';
 import 'chaoxing_content_page.dart';
 import 'chaoxing_exam_detail_page.dart';
 import 'chaoxing_homework_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通课程详情（原生页面，先接章节）。
 class ChaoxingCourseDetailPage extends StatefulWidget {
@@ -191,7 +193,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
     }
     final units = _units;
     if (units == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppSpinner(radius: 8));
     }
     if (units.isEmpty) {
       return _emptyOrFailed(
@@ -205,12 +207,10 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       itemCount: units.length,
       itemBuilder: (context, i) {
         final unit = units[i];
-        return Container(
+        return AppCard(
           margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
+          // ExpansionTile 自带行内边距，卡片再给 16 会双重内缩
+          padding: EdgeInsets.zero,
           child: ExpansionTile(
             initiallyExpanded: i == 0,
             shape: const Border(),
@@ -314,12 +314,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context)
               .push(appRoute<void>((_) => ChaoxingHomeworkPage(work: work))),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -383,12 +379,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
               (_) => ChaoxingExamDetailPage(exam: exam, course: widget.course),
             ),
           ),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Row(
               children: <Widget>[
                 Container(

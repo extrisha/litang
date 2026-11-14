@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import 'app_spinner.dart';
 
 /// 统一的「加载中 / 失败 / 空」三态占位。
 ///
@@ -60,14 +61,9 @@ class AsyncStateView extends StatelessWidget {
           key: const ValueKey<String>('loading'),
           padding: EdgeInsets.symmetric(vertical: compact ? 20 : 48),
           child: const Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                color: AppColors.usstRed,
-              ),
-            ),
+            // iOS 菊花的默认形态是灰的：页面级"正在取数"一律用它，
+            // 品牌红只留给按钮上的主动作。这样任何页面的加载态都长一样。
+            child: AppSpinner(radius: 8),
           ),
         ),
       );

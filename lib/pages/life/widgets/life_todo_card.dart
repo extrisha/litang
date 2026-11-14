@@ -6,6 +6,7 @@ import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/course_name.dart';
 import '../../../data/lms/todo_api.dart';
 import '../../../data/task_deadline.dart';
+import '../../../widgets/app_surfaces.dart';
 
 /// 待办事项卡片（整合一网畅学待办与学习通作业）
 class LifeTodoCard extends StatelessWidget {
@@ -60,16 +61,12 @@ class LifeTodoCard extends StatelessWidget {
     final tronActive = todos.length;
     final total = cxActive + tronActive;
 
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.lg,
         AppSpace.lg,
         AppSpace.lg,
         AppSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

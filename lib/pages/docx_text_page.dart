@@ -8,6 +8,7 @@ import 'package:open_filex/open_filex.dart';
 import '../widgets/app_toast.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import '../widgets/app_spinner.dart';
 
 /// 极简 DOCX 阅读器：解压 document.xml，按段落提取文字。
 /// 不保留复杂排版/图片，但足够在 App 内查看文档内容。
@@ -128,7 +129,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
               ),
             )
           : _text == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : _text!.isEmpty
           ? const Center(
               child: Text(

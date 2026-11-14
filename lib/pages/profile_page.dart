@@ -32,6 +32,7 @@ import 'about_page.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_overlays.dart';
+import '../widgets/app_surfaces.dart';
 
 /// 我的：个人信息 + 学业查询 + 网页入口（上理体育 / 学工 / 教务）。
 class ProfilePage extends StatefulWidget {
@@ -323,7 +324,10 @@ class _ProfilePageState extends State<ProfilePage> {
           children: <Widget>[
             _userCard(),
             const SizedBox(height: AppSpace.lg),
-            _sectionTitle('学业'),
+            const AppSectionTitle(
+              '学业',
+              padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
+            ),
             _grid(<Widget>[
               _entry(Icons.assessment_outlined, '成绩总览', onTap: _openGrades),
               _entry(Icons.school_outlined, '学业情况', onTap: _openAcademic),
@@ -334,14 +338,20 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ]),
             const SizedBox(height: 16),
-            _sectionTitle('网页入口'),
+            const AppSectionTitle(
+              '网页入口',
+              padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
+            ),
             _grid(<Widget>[
               _entry(Icons.sports_outlined, '上理体育', onTap: _openSport),
               _entry(Icons.badge_outlined, '学工一体化', onTap: _openXuegong),
               _entry(Icons.language_outlined, '教务网页版', onTap: _openJwglWeb),
             ]),
             const SizedBox(height: 16),
-            _sectionTitle('其他'),
+            const AppSectionTitle(
+              '其他',
+              padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
+            ),
             _group(<Widget>[
               _rowTile(
                 icon: Icons.settings_outlined,
@@ -406,16 +416,12 @@ class _ProfilePageState extends State<ProfilePage> {
             ? _snapshot!.studentName
             : '同学';
         final avatar = profile?.avatar ?? '🎓';
-        return Container(
+        return AppCard(
           padding: const EdgeInsets.fromLTRB(
             AppSpace.lg,
             AppSpace.md,
             AppSpace.sm,
             AppSpace.md,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
           child: Row(
             children: <Widget>[
@@ -688,11 +694,6 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Widget _sectionTitle(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpace.md, left: AppSpace.xs),
-    child: Text(t, style: AppText.cardTitleStrong),
-  );
-
   /// 入口卡片按等分列排：原来用 `Wrap` + 固定 `width: 104`，屏幕越宽右侧
   /// 留白越明显，且第三张卡片换行时机随屏宽漂移。
   Widget _grid(List<Widget> children) {
@@ -711,14 +712,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
-        rows.add(
-          const Divider(
-            height: 0.6,
-            thickness: 0.6,
-            indent: 52,
-            color: AppColors.pressOverlay,
-          ),
-        );
+        rows.add(const AppInsetDivider());
       }
       rows.add(children[i]);
     }

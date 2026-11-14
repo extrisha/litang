@@ -5,6 +5,7 @@ import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../services/dorm_electricity_service.dart';
 import '../../../widgets/app_spinner.dart';
+import '../../../widgets/app_surfaces.dart';
 
 /// 宿舍电费状态与余量卡片
 ///
@@ -44,12 +45,7 @@ class DormElectricityCard extends StatelessWidget {
     return GestureDetector(
       // 未登录时整卡可点去登录；已登录的刷新统一走页面下拉
       onTap: canFetch ? null : onLogin,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-        ),
+      child: AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

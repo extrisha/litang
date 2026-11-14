@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import '../widgets/app_surfaces.dart';
+import '../widgets/app_spinner.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
@@ -95,11 +97,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
           TextButton(
             onPressed: (_submitting || !_canSubmit) ? null : _submit,
             child: _submitting
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const AppSpinner(radius: 7)
                 : Text(
                     '发布',
                     style: TextStyle(
@@ -169,12 +167,8 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
     required int maxLines,
     bool autofocus = false,
   }) {
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
       child: TextField(
         controller: controller,
         maxLines: maxLines,

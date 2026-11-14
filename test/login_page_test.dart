@@ -9,6 +9,7 @@ import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/jwgl_auth.dart';
 import 'package:project_usst/data/auth/session_store.dart';
 import 'package:project_usst/pages/login_page.dart';
+import 'package:project_usst/widgets/app_spinner.dart';
 
 class _Store extends SessionStore {
   StoredSession? value;
@@ -143,7 +144,7 @@ void main() {
     await tester.ensureVisible(find.byType(FilledButton));
     await tester.tap(find.byType(FilledButton));
     await _pumpUntil(tester, () => transport.entryRequests == 1);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(AppSpinner), findsOneWidget);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
@@ -156,7 +157,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 1010));
     expect(find.textContaining('响应超时'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AppSpinner), findsNothing);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNotNull,

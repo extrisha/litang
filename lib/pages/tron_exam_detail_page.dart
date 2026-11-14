@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -8,6 +9,7 @@ import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../widgets/async_state.dart';
 import 'simple_web_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 一网畅学考试详情：时间、题数、总分、我的得分与提交记录。
 ///
@@ -97,7 +99,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : _error != null || detail == null
           ? Center(
               child: Padding(
@@ -120,7 +122,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                 _infoCard(detail),
                 if (detail.description.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 12),
-                  _card(
+                  AppCard(
                     child: Text(
                       detail.description,
                       style: const TextStyle(
@@ -174,7 +176,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
     final color = detail.closed
         ? AppColors.textSecondary
         : (detail.started ? AppColors.usstRed : const Color(0xFF2E6FA3));
-    return _card(
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -196,10 +198,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
           const SizedBox(height: 12),
           Row(
             children: <Widget>[
-              _tag(detail.status, color),
+              AppTag(detail.status, color: color),
               if (detail.score != null) ...<Widget>[
                 const SizedBox(width: 8),
-                _tag('得分 ${_num(detail.score)}', AppColors.success),
+                AppTag('得分 ${_num(detail.score)}', color: AppColors.success),
               ],
             ],
           ),
@@ -209,7 +211,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   }
 
   Widget _infoCard(TronExamDetail detail) {
-    return _card(
+    return AppCard(
       child: Column(
         children: <Widget>[
           _row('开始时间', detail.startAt.isEmpty ? '未公布' : detail.startAt),
@@ -234,7 +236,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   }
 
   Widget _submissionCard(TronExamDetail detail) {
-    return _card(
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -324,32 +326,6 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   }
 
   Widget _divider() => const Divider(height: 1, color: AppColors.surfaceMuted);
-
-  Widget _card({required Widget child}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _tag(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: AppType.caption1, color: color),
-      ),
-    );
-  }
 
   static String _num(double? value) {
     if (value == null) return '—';

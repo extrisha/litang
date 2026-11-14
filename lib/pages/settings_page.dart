@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/internal/internal_settings.dart';
@@ -54,7 +55,7 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: <Widget>[
-          _sectionTitle('外观'),
+          const AppGroupHeader('外观'),
           _group(<Widget>[
             _tile(
               icon: Icons.widgets_outlined,
@@ -64,9 +65,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       .push(appRoute<void>((_) => const WidgetSettingsPage())),
             ),
           ]),
-          _sectionTitle('存储'),
+          const AppGroupHeader('存储'),
           _group(<Widget>[_cacheTile()]),
-          _sectionTitle('更新'),
+          const AppGroupHeader('更新'),
           _group(<Widget>[_updateTile()]),
           ValueListenableBuilder<InternalSettings>(
             valueListenable: InternalMode.instance.settings,
@@ -75,7 +76,7 @@ class _SettingsPageState extends State<SettingsPage> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _sectionTitle('内部'),
+                  const AppGroupHeader('内部'),
                   _group(<Widget>[
                     _tile(
                       icon: Icons.monitor_heart_outlined,
@@ -94,31 +95,12 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _sectionTitle(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontSize: AppType.footnote,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textSecondary,
-      ),
-    ),
-  );
-
   /// iOS 风格：一张白底圆角卡片包住若干行，行间用内缩细线分隔。
   Widget _group(List<Widget> children) {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
-        rows.add(
-          const Divider(
-            height: 0.6,
-            thickness: 0.6,
-            indent: 52,
-            color: AppColors.pressOverlay,
-          ),
-        );
+        rows.add(const AppInsetDivider());
       }
       rows.add(children[i]);
     }

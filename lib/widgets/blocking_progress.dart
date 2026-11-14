@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_overlays.dart';
+import 'app_spinner.dart';
+import 'app_surfaces.dart';
 
 /// 当前是否已有一个遮罩在显示。
 ///
@@ -37,20 +38,21 @@ Future<T> runWithBlockingProgress<T>(
         // iOS 的 HUD 只淡入，不从 1.15 弹出来
         startScale: 1,
         builder: (_) => Center(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: AppColors.usstRed,
-                  ),
-                  const SizedBox(width: 16),
-                  Text(message, style: const TextStyle(fontSize: AppType.body)),
-                ],
-              ),
+          child: AppCard(
+            // 按内容收拢成一颗小胶囊，不铺满屏宽
+            width: null,
+            radius: AppRadius.xl,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xxl,
+              vertical: AppSpace.lg,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const AppSpinner(radius: 9),
+                const SizedBox(width: AppSpace.lg),
+                Text(message, style: const TextStyle(fontSize: AppType.body)),
+              ],
             ),
           ),
         ),

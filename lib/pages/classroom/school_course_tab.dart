@@ -8,8 +8,10 @@ import '../../data/auth/jwgl_auth.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/request_guard.dart';
+import '../../widgets/app_surfaces.dart';
 import 'widgets/school_course_card.dart';
 import 'widgets/school_course_filter_sheet.dart';
+import '../../widgets/app_spinner.dart';
 
 /// 全校课表检索 Tab 页面
 class SchoolCourseTab extends StatefulWidget {
@@ -215,7 +217,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  CircularProgressIndicator(color: AppColors.usstRed),
+                  AppSpinner(radius: 9),
                   SizedBox(height: 16),
                   Text(
                     '正在查询全校排课库...',
@@ -667,14 +669,9 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: AppColors.border, width: 0.8),
-            ),
-            child: const Column(
+          const AppCard(
+            bordered: true,
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(

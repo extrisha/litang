@@ -7,6 +7,7 @@ import '../data/date_format.dart';
 import '../data/jwc/rank_api.dart';
 import '../data/jwc/rank_repository.dart';
 import '../widgets/app_refresh.dart';
+import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
 
@@ -149,14 +150,10 @@ class _RankPageState extends State<RankPage> {
 
   Widget _rankCard(RankInfo info) {
     final percent = info.percentile.clamp(0.0, 100.0);
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.symmetric(
         vertical: AppSpace.xxl,
         horizontal: AppSpace.xl,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         children: <Widget>[

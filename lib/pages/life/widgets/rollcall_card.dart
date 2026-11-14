@@ -5,6 +5,7 @@ import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/lms/rollcall_api.dart';
 import '../../../widgets/app_spinner.dart';
+import '../../../widgets/app_surfaces.dart';
 
 /// 进行中的签到卡片（支持一网畅学 / 学习通签到展示与触发）
 ///
@@ -58,12 +59,7 @@ class RollcallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

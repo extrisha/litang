@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:project_usst/widgets/app_motion.dart';
+import 'package:project_usst/widgets/app_spinner.dart';
 import 'package:project_usst/widgets/async_state.dart';
 
 void main() {
@@ -18,7 +19,7 @@ void main() {
       tester,
       const AsyncStateView(loading: true, emptyText: '还没有排名数据'),
     );
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(AppSpinner), findsOneWidget);
     expect(find.text('还没有排名数据'), findsNothing);
   });
 
@@ -44,7 +45,7 @@ void main() {
     await pump(tester, const AsyncStateView(emptyText: '还没有排名数据'));
     expect(find.text('还没有排名数据'), findsOneWidget);
     expect(find.text('重试'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AppSpinner), findsNothing);
   });
 
   testWidgets('三个参数都不给时什么都不渲染', (tester) async {

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../app_tokens.dart';
+import 'app_spinner.dart';
 import 'app_toast.dart';
 
 /// 全 App 唯一的扫码/取景界面。
@@ -304,14 +305,7 @@ class _ScanAction extends StatelessWidget {
               height: 30,
               child: busy
                   ? const Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      ),
+                      child: AppSpinner(radius: 8, color: Colors.white),
                     )
                   : Icon(icon, size: 26, color: Colors.white),
             ),

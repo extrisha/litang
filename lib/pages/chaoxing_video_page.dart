@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../app_theme.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通视频内置播放页。
 class ChaoxingVideoPage extends StatefulWidget {
@@ -95,7 +96,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
               ),
             )
           : controller == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : Column(
               children: <Widget>[
                 AspectRatio(

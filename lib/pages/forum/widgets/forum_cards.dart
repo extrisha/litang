@@ -4,6 +4,7 @@ import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../data/forum/forum_models.dart';
+import '../../../widgets/app_surfaces.dart';
 
 /// 相对时间：列表里「3 小时前」比「11-14 09:12」更好扫读。
 String formatForumTime(DateTime at) {
@@ -63,22 +64,10 @@ class TagPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.xs,
-        vertical: AppSpace.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: highlighted ? AppColors.redTint : AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(AppRadius.micro),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: AppType.caption2,
-          color: highlighted ? AppColors.usstRed : AppColors.textSecondary,
-        ),
-      ),
+    return AppTag(
+      label,
+      color: highlighted ? AppColors.usstRed : AppColors.textSecondary,
+      dense: true,
     );
   }
 }
@@ -200,75 +189,67 @@ class ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    // 可点卡片统一走 AppCard + AppPressable：全局关了水波纹（NoSplash），
+    // InkWell 那套高亮和别处的"按下去整块变暗"是两种观感。
+    return AppCard(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      post.courseName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.cardTitleStrong,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  RatingBadge(rating: post.rating),
-                ],
-              ),
-              if (post.teacher.isNotEmpty) ...<Widget>[
-                const SizedBox(height: AppSpace.xxs),
-                Text(
-                  post.teacher,
+              Expanded(
+                child: Text(
+                  post.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: AppType.caption1,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-              if (post.tags.isNotEmpty) ...<Widget>[
-                const SizedBox(height: AppSpace.sm),
-                Wrap(
-                  spacing: AppRadius.xs,
-                  runSpacing: AppRadius.xs,
-                  children: <Widget>[
-                    for (final t in post.tags) TagPill(label: t),
-                  ],
-                ),
-              ],
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                post.body,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: AppType.subhead,
-                  color: AppColors.textPrimary,
-                  height: AppType.lineNormal,
+                  style: AppText.cardTitleStrong,
                 ),
               ),
-              const SizedBox(height: AppSpace.md),
-              PostActionBar(
-                post: post,
-                onLike: onLike,
-                onComment: onComment,
-                onFavorite: onFavorite,
-              ),
+              const SizedBox(width: AppSpace.sm),
+              RatingBadge(rating: post.rating),
             ],
           ),
-        ),
+          if (post.teacher.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.xxs),
+            Text(
+              post.teacher,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: AppType.caption1,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+          if (post.tags.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+              spacing: AppRadius.xs,
+              runSpacing: AppRadius.xs,
+              children: <Widget>[for (final t in post.tags) TagPill(label: t)],
+            ),
+          ],
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            post.body,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: AppType.subhead,
+              color: AppColors.textPrimary,
+              height: AppType.lineNormal,
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          PostActionBar(
+            post: post,
+            onLike: onLike,
+            onComment: onComment,
+            onFavorite: onFavorite,
+          ),
+        ],
       ),
     );
   }
@@ -296,81 +277,69 @@ class PartnerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final full = !post.joinable;
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    // 可点卡片统一走 AppCard + AppPressable：全局关了水波纹（NoSplash），
+    // InkWell 那套高亮和别处的"按下去整块变暗"是两种观感。
+    return AppCard(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.sm,
-                        vertical: AppSpace.xxs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: full
-                            ? AppColors.surfaceMuted
-                            : AppColors.redTint,
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                      ),
-                      child: Text(
-                        post.courseName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          fontWeight: FontWeight.w600,
-                          color: full
-                              ? AppColors.textSecondary
-                              : AppColors.usstRed,
-                        ),
-                      ),
-                    ),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm,
+                    vertical: AppSpace.xxs,
                   ),
-                  const Spacer(),
-                  Text(
-                    full ? '已满员' : '还差 ${post.remaining} 人',
+                  decoration: BoxDecoration(
+                    color: full ? AppColors.surfaceMuted : AppColors.redTint,
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                  ),
+                  child: Text(
+                    post.courseName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppType.caption1,
-                      fontWeight: full ? FontWeight.w400 : FontWeight.w600,
-                      color: full
-                          ? AppColors.textMuted
-                          : AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      color: full ? AppColors.textSecondary : AppColors.usstRed,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                post.body,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: AppType.body,
-                  fontWeight: FontWeight.w600,
-                  color: full ? AppColors.textSecondary : AppColors.textPrimary,
-                  height: AppType.lineSnug,
                 ),
               ),
-              const SizedBox(height: AppSpace.md),
-              PostActionBar(
-                post: post,
-                onLike: onLike,
-                onComment: onComment,
-                onFavorite: onFavorite,
+              const Spacer(),
+              Text(
+                full ? '已满员' : '还差 ${post.remaining} 人',
+                style: TextStyle(
+                  fontSize: AppType.caption1,
+                  fontWeight: full ? FontWeight.w400 : FontWeight.w600,
+                  color: full ? AppColors.textMuted : AppColors.textSecondary,
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            post.body,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppType.body,
+              fontWeight: FontWeight.w600,
+              color: full ? AppColors.textSecondary : AppColors.textPrimary,
+              height: AppType.lineSnug,
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          PostActionBar(
+            post: post,
+            onLike: onLike,
+            onComment: onComment,
+            onFavorite: onFavorite,
+          ),
+        ],
       ),
     );
   }

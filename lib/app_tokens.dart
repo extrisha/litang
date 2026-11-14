@@ -204,7 +204,12 @@ class AppSpace {
   /// 迁移前有 7 处各写一遍 `EdgeInsets.fromLTRB(16, 12, 16, 24)`，另有
   /// `(16, 0, 16, 8)`、`(20, 14, 16, 8)` 等十来种组合——同样是"列表页留白"，
   /// 首行到标题栏的距离在不同页面差 8pt。新代码用这一档，特例再显式写。
-  static const EdgeInsets listInsets = EdgeInsets.fromLTRB(pageH, md, pageH, xxl);
+  static const EdgeInsets listInsets = EdgeInsets.fromLTRB(
+    pageH,
+    md,
+    pageH,
+    xxl,
+  );
 }
 
 // ---------------------------------------------------------------------------

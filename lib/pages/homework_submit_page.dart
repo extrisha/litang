@@ -5,9 +5,11 @@ import 'package:image_picker/image_picker.dart';
 
 import '../widgets/app_overlays.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/upload_file.dart';
+import '../widgets/app_spinner.dart';
 
 /// 附件类型。
 enum SubmitKind { image, video, file }
@@ -242,12 +244,8 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -272,12 +270,8 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
               ),
             ),
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpace.md),
               child: TextField(
                 controller: _controller,
                 minLines: 5,
@@ -344,15 +338,11 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
             if (_attachments.isNotEmpty) ...<Widget>[
               const SizedBox(height: 10),
               for (var i = 0; i < _attachments.length; i++)
-                Container(
+                AppCard(
                   margin: const EdgeInsets.only(bottom: 6),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -413,14 +403,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                 minimumSize: const Size.fromHeight(46),
               ),
               child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
+                  ? const AppSpinner(radius: 8, color: Colors.white)
                   : const Text('提交'),
             ),
           ],

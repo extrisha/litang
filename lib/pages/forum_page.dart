@@ -16,6 +16,7 @@ import '../widgets/async_state.dart';
 import 'forum/forum_detail_page.dart';
 import 'forum/widgets/compose_sheet.dart';
 import 'forum/widgets/forum_cards.dart';
+import '../widgets/app_spinner.dart';
 
 /// 理评：校园课程评价、避坑指南与搭子广场。
 ///
@@ -509,16 +510,7 @@ class _ForumPageState extends State<ForumPage> {
     if (_loadingMore) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
-        child: Center(
-          child: SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppColors.usstRed,
-            ),
-          ),
-        ),
+        child: Center(child: AppSpinner(radius: 8)),
       );
     }
     if (_hasMore) {

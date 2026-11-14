@@ -7,6 +7,7 @@ import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/attachment_cache.dart';
@@ -18,6 +19,7 @@ import '../widgets/async_state.dart';
 import 'docx_text_page.dart';
 import 'image_preview_page.dart';
 import 'pdf_preview_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 一网畅学单个资料/视频活动的原生详情页。
 class TronContentPage extends StatefulWidget {
@@ -158,18 +160,14 @@ class _TronContentPageState extends State<TronContentPage> {
               child: AsyncStateView(error: _error, onRetry: _load),
             )
           : detail == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
                 for (final text in _blocks)
-                  Container(
+                  AppCard(
                     margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                    ),
+                    padding: const EdgeInsets.all(AppSpace.md),
                     child: Text(
                       text,
                       style: const TextStyle(
@@ -188,12 +186,10 @@ class _TronContentPageState extends State<TronContentPage> {
                   )
                 else
                   for (final attachment in detail.attachments)
-                    Container(
+                    AppCard(
                       margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                      ),
+                      // ListTile 自带行内边距，卡片再给 16 会双重内缩
+                      padding: EdgeInsets.zero,
                       child: ListTile(
                         leading: Container(
                           width: 36,

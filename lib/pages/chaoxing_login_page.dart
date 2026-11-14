@@ -11,6 +11,7 @@ import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通登录：开内嵌网页，登完把 cookie 读回来。
 ///
@@ -321,11 +322,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
             TextButton(
               onPressed: _finishing ? null : _finish,
               child: _finishing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const AppSpinner(radius: 7)
                   : const Text('完成'),
             ),
         ],
@@ -360,7 +357,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                         const Positioned.fill(
                           child: ColoredBox(
                             color: Color(0x66FFFFFF),
-                            child: Center(child: CircularProgressIndicator()),
+                            child: Center(child: AppSpinner(radius: 8)),
                           ),
                         ),
                     ],
@@ -396,11 +393,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+                    AppSpinner(radius: 8),
                     SizedBox(width: 10),
                     Text(
                       '正在登录学习通…',

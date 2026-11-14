@@ -4,8 +4,10 @@ import 'package:home_widget/home_widget.dart';
 import '../data/cache_store.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import '../widgets/app_surfaces.dart';
 import '../data/widget_appearance.dart';
 import '../services/widget_sync_service.dart';
+import '../widgets/app_spinner.dart';
 
 /// 桌面小组件外观设置：三种风格 + 不透明度。
 ///
@@ -194,187 +196,226 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         surfaceTintColor: Colors.transparent,
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: <Widget>[
                 _preview(),
                 const SizedBox(height: 16),
-                _card(
-                  title: '风格',
-                  children: <Widget>[
-                    for (final style in WidgetStyle.values) _styleTile(style),
-                  ],
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const AppSectionTitle(
+                        '风格',
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      ),
+                      for (final style in WidgetStyle.values) _styleTile(style),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _card(
-                  title: '主题',
-                  children: <Widget>[
-                    for (final theme in WidgetTheme.values) _themeTile(theme),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      child: Text(
-                        '只影响桌面小组件。App 本身保持浅色。',
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const AppSectionTitle(
+                        '主题',
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      ),
+                      for (final theme in WidgetTheme.values) _themeTile(theme),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Text(
+                          '只影响桌面小组件。App 本身保持浅色。',
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _card(
-                  title: '不透明度',
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Slider(
-                              value: _appearance.effectiveAlpha.toDouble(),
-                              min: WidgetAppearance.minAlpha.toDouble(),
-                              max: WidgetAppearance.maxAlpha.toDouble(),
-                              divisions:
-                                  WidgetAppearance.maxAlpha -
-                                  WidgetAppearance.minAlpha,
-                              label: '${_appearance.effectiveAlpha}%',
-                              // 拖动中只改预览，松手才落盘 + 刷新小组件
-                              onChanged: _appearance.style == WidgetStyle.glass
-                                  ? _previewAlpha
-                                  : null,
-                              onChangeEnd:
-                                  _appearance.style == WidgetStyle.glass
-                                  ? (value) => _apply(
-                                      _appearance.copyWith(
-                                        alpha: value.round(),
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 44,
-                            child: Text(
-                              '${_appearance.effectiveAlpha}%',
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontSize: AppType.subhead,
-                                color: AppColors.textSecondary,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const AppSectionTitle(
+                        '不透明度',
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Slider(
+                                value: _appearance.effectiveAlpha.toDouble(),
+                                min: WidgetAppearance.minAlpha.toDouble(),
+                                max: WidgetAppearance.maxAlpha.toDouble(),
+                                divisions:
+                                    WidgetAppearance.maxAlpha -
+                                    WidgetAppearance.minAlpha,
+                                label: '${_appearance.effectiveAlpha}%',
+                                // 拖动中只改预览，松手才落盘 + 刷新小组件
+                                onChanged:
+                                    _appearance.style == WidgetStyle.glass
+                                    ? _previewAlpha
+                                    : null,
+                                onChangeEnd:
+                                    _appearance.style == WidgetStyle.glass
+                                    ? (value) => _apply(
+                                        _appearance.copyWith(
+                                          alpha: value.round(),
+                                        ),
+                                      )
+                                    : null,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      child: Text(
-                        _appearance.style == WidgetStyle.glass
-                            ? '越低越透，壁纸越花越难读。实心风格不受这个值影响。'
-                            : '当前风格不受不透明度影响。',
-                        style: const TextStyle(
-                          fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _card(
-                  title: '默认显示',
-                  children: <Widget>[
-                    for (final mode in WidgetViewMode.values) _modeTile(mode),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      child: Text(
-                        '小组件右上角的按钮仍可临时切换，切完会记住；这里决定的是打开时的默认值。',
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _card(
-                  title: '到点提示',
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                      child: Wrap(
-                        spacing: 8,
-                        children: <Widget>[
-                          for (final minutes
-                              in WidgetAppearance.upcomingOptions)
-                            ChoiceChip(
-                              label: Text(
-                                minutes == 0 ? '不提示' : '$minutes 分钟',
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                '${_appearance.effectiveAlpha}%',
+                                textAlign: TextAlign.right,
                                 style: const TextStyle(
-                                  fontSize: AppType.footnote,
+                                  fontSize: AppType.subhead,
+                                  color: AppColors.textSecondary,
                                 ),
                               ),
-                              selected:
-                                  _appearance.effectiveUpcoming == minutes,
-                              selectedColor: AppColors.redTint,
-                              onSelected: (_) => _apply(
-                                _appearance.copyWith(upcomingMinutes: minutes),
-                              ),
                             ),
-                        ],
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      child: Text(
-                        '上课/下课/跨天的那一刻小组件会自动刷新一次，状态不会停在上一节。'
-                        '「距上课」提前量只影响文案，不影响刷新。',
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          color: AppColors.textSecondary,
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Text(
+                          _appearance.style == WidgetStyle.glass
+                              ? '越低越透，壁纸越花越难读。实心风格不受这个值影响。'
+                              : '当前风格不受不透明度影响。',
+                          style: const TextStyle(
+                            fontSize: AppType.caption1,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _card(
-                  title: '天气',
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                      child: Text(
-                        _weatherStatusText(),
-                        style: const TextStyle(
-                          fontSize: AppType.footnote,
-                          height: 1.5,
-                          color: AppColors.textSecondary,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const AppSectionTitle(
+                        '默认显示',
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      ),
+                      for (final mode in WidgetViewMode.values) _modeTile(mode),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Text(
+                          '小组件右上角的按钮仍可临时切换，切完会记住；这里决定的是打开时的默认值。',
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _refreshing ? null : _refreshWeatherNow,
-                          icon: _refreshing
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const AppSectionTitle(
+                        '到点提示',
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Wrap(
+                          spacing: 8,
+                          children: <Widget>[
+                            for (final minutes
+                                in WidgetAppearance.upcomingOptions)
+                              ChoiceChip(
+                                label: Text(
+                                  minutes == 0 ? '不提示' : '$minutes 分钟',
+                                  style: const TextStyle(
+                                    fontSize: AppType.footnote,
                                   ),
-                                )
-                              : const Icon(Icons.refresh, size: 18),
-                          label: Text(_refreshing ? '正在抓取…' : '立即抓取天气'),
+                                ),
+                                selected:
+                                    _appearance.effectiveUpcoming == minutes,
+                                selectedColor: AppColors.redTint,
+                                onSelected: (_) => _apply(
+                                  _appearance.copyWith(
+                                    upcomingMinutes: minutes,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Text(
+                          '上课/下课/跨天的那一刻小组件会自动刷新一次，状态不会停在上一节。'
+                          '「距上课」提前量只影响文案，不影响刷新。',
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const AppSectionTitle(
+                        '天气',
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Text(
+                          _weatherStatusText(),
+                          style: const TextStyle(
+                            fontSize: AppType.footnote,
+                            height: 1.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _refreshing ? null : _refreshWeatherNow,
+                            icon: _refreshing
+                                ? const AppSpinner(radius: 7)
+                                : const Icon(Icons.refresh, size: 18),
+                            label: Text(_refreshing ? '正在抓取…' : '立即抓取天气'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -406,33 +447,6 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       buffer.write('\n最近一次失败：$error');
     }
     return buffer.toString();
-  }
-
-  Widget _card({required String title, required List<Widget> children}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: AppType.subhead,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          ...children,
-        ],
-      ),
-    );
   }
 
   Widget _modeTile(WidgetViewMode mode) {

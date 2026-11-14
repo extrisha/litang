@@ -4,6 +4,7 @@ import 'package:open_filex/open_filex.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
+import '../widgets/app_surfaces.dart';
 import '../widgets/app_routes.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
@@ -21,6 +22,7 @@ import 'image_preview_page.dart';
 import 'pdf_preview_page.dart';
 import 'simple_web_page.dart';
 import 'tron_exam_detail_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 作业详情（原生）：只保留标题、截止时间、状态、说明和附件。
 class HomeworkPage extends StatefulWidget {
@@ -110,11 +112,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
 
   Widget _reminderCard() {
     final on = _reminderOn;
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
+      // SwitchListTile 自带行内边距，卡片再给 16 会双重内缩
+      padding: EdgeInsets.zero,
       child: SwitchListTile.adaptive(
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
@@ -256,7 +256,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : _error != null
           ? Center(
               child: Padding(
@@ -274,7 +274,28 @@ class _HomeworkPageState extends State<HomeworkPage> {
               children: <Widget>[
                 _header(detail!),
                 const SizedBox(height: 12),
-                _infoCard(detail),
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.schedule,
+                        size: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        detail.deadline == null
+                            ? '截止时间未公布'
+                            : '截止 ${_formatTime(detail.deadline!)}',
+                        style: const TextStyle(
+                          fontSize: AppType.footnote,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 if (_deadline != null && !detail.closed) ...<Widget>[
                   const SizedBox(height: 12),
                   _reminderCard(),
@@ -293,12 +314,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 ],
                 const SizedBox(height: 20),
                 if (detail.closed)
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                    ),
+                  AppCard(
+                    padding: const EdgeInsets.all(AppSpace.md),
                     child: const Row(
                       children: <Widget>[
                         Icon(
@@ -335,12 +352,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _header(HomeworkDetail detail) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -362,15 +374,15 @@ class _HomeworkPageState extends State<HomeworkPage> {
           const SizedBox(height: 12),
           Row(
             children: <Widget>[
-              _tag(
+              AppTag(
                 detail.submitted ? '已提交' : '未提交',
-                detail.submitted ? AppColors.success : AppColors.usstRed,
+                color: detail.submitted ? AppColors.success : AppColors.usstRed,
               ),
               const SizedBox(width: 8),
-              _tag(detail.typeLabel, AppColors.textSecondary),
+              AppTag(detail.typeLabel, color: AppColors.textSecondary),
               if (detail.closed) ...<Widget>[
                 const SizedBox(width: 8),
-                _tag('已截止', const Color(0xFFB03A2E)),
+                AppTag('已截止', color: const Color(0xFFB03A2E)),
               ],
             ],
           ),
@@ -379,51 +391,9 @@ class _HomeworkPageState extends State<HomeworkPage> {
     );
   }
 
-  Widget _tag(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: AppType.caption1, color: color),
-      ),
-    );
-  }
-
-  Widget _infoCard(HomeworkDetail detail) {
-    final deadline = detail.deadline;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Row(
-        children: <Widget>[
-          const Icon(Icons.schedule, size: 16, color: AppColors.textSecondary),
-          const SizedBox(width: 8),
-          Text(
-            deadline == null ? '截止时间未公布' : '截止 ${_formatTime(deadline)}',
-            style: const TextStyle(
-              fontSize: AppType.footnote,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _descriptionCard(String text) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -445,12 +415,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _attachmentCard(List<HomeworkAttachment> attachments) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -546,12 +512,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Widget _submissionCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

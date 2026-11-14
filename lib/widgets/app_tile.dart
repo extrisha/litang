@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import 'app_spinner.dart';
 
 /// 统一的「可点行」。
 ///
@@ -114,11 +115,7 @@ class _AppTileState extends State<AppTile> {
                     ),
                   ),
             trailing: widget.busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const AppSpinner(radius: 7)
                 : widget.trailing,
             onTap: _enabled ? widget.onTap : null,
             onLongPress: widget.busy ? null : widget.onLongPress,

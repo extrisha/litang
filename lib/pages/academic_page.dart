@@ -13,6 +13,7 @@ import '../data/jwc/academic_api.dart';
 import '../data/jwc/academic_repository.dart';
 import '../data/jwc/course_repository.dart';
 import '../widgets/async_state.dart';
+import '../widgets/app_surfaces.dart';
 import 'training_plan_page.dart';
 
 /// 学业情况：专业培养计划与学分要求完成情况。
@@ -150,13 +151,7 @@ class _AcademicPageState extends State<AcademicPage> {
             else ...<Widget>[
               _overallCard(progress),
               const SizedBox(height: AppSpace.md),
-              const Padding(
-                padding: EdgeInsets.only(
-                  left: AppSpace.xs,
-                  bottom: AppSpace.sm,
-                ),
-                child: Text('按培养方案分类', style: AppText.cardTitleStrong),
-              ),
+              const AppSectionTitle('按培养方案分类'),
               for (final category in progress.categories)
                 _categoryCard(category),
               const SizedBox(height: AppSpace.sm),
@@ -176,12 +171,7 @@ class _AcademicPageState extends State<AcademicPage> {
   }
 
   Widget _planCard() {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
+    return AppCard(
       child: Row(
         children: <Widget>[
           const CircleAvatar(
@@ -219,16 +209,12 @@ class _AcademicPageState extends State<AcademicPage> {
 
   Widget _overallCard(AcademicProgress progress) {
     final percent = (progress.progress * 100).toStringAsFixed(1);
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.lg,
         AppSpace.md,
         AppSpace.lg,
         AppSpace.lg,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,12 +422,9 @@ class _AcademicPageState extends State<AcademicPage> {
   /// 平级——展开之后根本看不出哪些内容属于谁。现在只有一级有卡片，子分类
   /// 和课程明细都留在父卡内部，用「缩进 + 内缩分隔线 + 字号递减」表达层级。
   Widget _categoryCard(CreditCategory node) {
-    return Container(
+    // 内层行有水波纹，要裁在圆角里
+    return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -723,15 +706,10 @@ class _AcademicPageState extends State<AcademicPage> {
     ),
   );
 
-  Widget _hintCard(String text) => Container(
-    width: double.infinity,
+  Widget _hintCard(String text) => AppCard(
     padding: const EdgeInsets.symmetric(
       horizontal: AppSpace.lg,
       vertical: AppSpace.xxl,
-    ),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: Text(
       text,

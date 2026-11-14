@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
@@ -9,6 +10,7 @@ import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
 import '../widgets/cookie_web_view.dart';
 import 'simple_web_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通考试详情。
 ///
@@ -134,7 +136,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                     ],
                   ),
                 ),
-                _tag(exam.status, AppColors.success),
+                AppTag(exam.status, color: AppColors.success),
               ],
             ),
           ),
@@ -161,7 +163,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: AppSpinner(radius: 8))
                 : CookieWebView(
                     url: exam.analysisUrl,
                     cookies: cookies,
@@ -186,7 +188,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: <Widget>[
-          _card(
+          AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -208,10 +210,13 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                 const SizedBox(height: 12),
                 Row(
                   children: <Widget>[
-                    _tag(exam.status.isEmpty ? '—' : exam.status, color),
+                    AppTag(
+                      exam.status.isEmpty ? '—' : exam.status,
+                      color: color,
+                    ),
                     if (exam.score.isNotEmpty) ...<Widget>[
                       const SizedBox(width: 8),
-                      _tag('${exam.score} 分', AppColors.success),
+                      AppTag('${exam.score} 分', color: AppColors.success),
                     ],
                   ],
                 ),
@@ -220,7 +225,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
           ),
           if (exam.remaining.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
-            _card(
+            AppCard(
               child: Row(
                 children: <Widget>[
                   const Icon(
@@ -241,7 +246,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             ),
           ],
           const SizedBox(height: 12),
-          _card(
+          AppCard(
             child: Row(
               children: <Widget>[
                 const Icon(
@@ -289,32 +294,6 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
     Navigator.of(context).push(
       appRoute<void>(
         (_) => SimpleWebPage(title: '考试', url: url, cookies: cookies),
-      ),
-    );
-  }
-
-  Widget _card({required Widget child}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _tag(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: AppType.caption1, color: color),
       ),
     );
   }

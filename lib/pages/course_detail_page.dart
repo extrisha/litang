@@ -13,10 +13,12 @@ import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../widgets/async_state.dart';
+import '../widgets/app_surfaces.dart';
 import 'homework_page.dart';
 import 'tron_content_page.dart';
 import 'tron_exam_detail_page.dart';
 import 'tron_forum_detail_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 一网畅学课程详情（原生页面）。
 class TronCourseDetailPage extends StatefulWidget {
@@ -79,7 +81,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     if (_loading) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.courseName)),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: AppSpinner(radius: 8)),
       );
     }
     if (_error != null || detail == null) {
@@ -163,12 +165,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
             child: _chapterItem(list.first),
           );
         }
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
+        return AppCard(
+          margin: const EdgeInsets.only(bottom: AppSpace.sm),
+          // ExpansionTile 自带行内边距，卡片再给 16 会双重内缩
+          padding: EdgeInsets.zero,
           child: ExpansionTile(
             initiallyExpanded: i == 0,
             shape: const Border(),
@@ -197,7 +197,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     item.title,
                     style: const TextStyle(fontSize: AppType.subhead),
                   ),
-                  trailing: _tag(item.typeLabel, AppColors.info),
+                  trailing: AppTag(item.typeLabel, color: AppColors.info),
                   onTap: () => _openContent(context, item),
                 ),
             ],
@@ -227,13 +227,14 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: () => _openContent(context, item),
-      child: _card(
+      child: AppCard(
+        padding: const EdgeInsets.all(AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Row(
               children: <Widget>[
-                _tag(item.typeLabel, AppColors.info),
+                AppTag(item.typeLabel, color: AppColors.info),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -286,7 +287,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
         return InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => _showContent(item.title, item.content),
-          child: _card(
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -458,7 +460,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
             );
           },
-          child: _card(
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -531,7 +534,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
             ),
           ),
-          child: _card(
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Row(
               children: <Widget>[
                 Container(
@@ -575,7 +579,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    _tag(item.status, AppColors.usstRed),
+                    AppTag(item.status, color: AppColors.usstRed),
                     if (item.score != null) ...<Widget>[
                       const SizedBox(height: 4),
                       Text(
@@ -622,7 +626,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
             ),
           ),
-          child: _card(
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -662,32 +667,6 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           ),
         );
       },
-    );
-  }
-
-  Widget _card({required Widget child}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _tag(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: AppType.caption2, color: color),
-      ),
     );
   }
 

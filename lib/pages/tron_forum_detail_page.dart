@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_surfaces.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -9,6 +10,7 @@ import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../widgets/async_state.dart';
 import 'tron_forum_post_page.dart';
+import '../widgets/app_spinner.dart';
 
 /// 一网畅学讨论详情：问题 + 发言列表（可排序、可只看自己）+ 右下角发言。
 class TronForumDetailPage extends StatefulWidget {
@@ -124,7 +126,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
               child: AsyncStateView(error: _error, onRetry: _load),
             )
           : topics == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppSpinner(radius: 8))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: <Widget>[
@@ -153,13 +155,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
   }
 
   Widget _questionCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -232,7 +228,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           color: selected ? AppColors.redTint : Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
-            color: selected ? AppColors.usstRed : const Color(0xFFE6E6E9),
+            color: selected ? AppColors.usstRed : AppColors.divider,
           ),
         ),
         child: Row(
@@ -283,7 +279,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                   ),
                 ),
               ),
-              if (isMine) _mineTag(),
+              if (isMine) AppTag('我的', color: AppColors.usstRed),
             ],
           ),
           const SizedBox(height: 6),
@@ -367,20 +363,6 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
             ),
           ],
         ],
-      ),
-    );
-  }
-
-  Widget _mineTag() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.redTint,
-        borderRadius: BorderRadius.circular(AppRadius.micro),
-      ),
-      child: const Text(
-        '我的',
-        style: TextStyle(fontSize: AppType.micro, color: AppColors.usstRed),
       ),
     );
   }

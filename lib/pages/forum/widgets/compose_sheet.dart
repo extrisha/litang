@@ -6,6 +6,7 @@ import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/forum/forum_models.dart';
 import '../../../data/forum/forum_repository.dart';
+import '../../../widgets/app_spinner.dart';
 
 /// 评价可选的标签。数量克制在 9 个，避免发布时变成"挑花眼"。
 const List<String> kReviewTags = <String>[
@@ -211,14 +212,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
                       backgroundColor: AppColors.usstRed,
                     ),
                     child: _submitting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
+                        ? const AppSpinner(radius: 8, color: Colors.white)
                         : Text(_isReview ? '发布点评' : '发布'),
                   ),
                 ),

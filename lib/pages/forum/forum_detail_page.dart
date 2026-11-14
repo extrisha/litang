@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_motion.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/app_surfaces.dart';
 import '../../app_theme.dart';
 import '../../app_tokens.dart';
 import '../../data/forum/forum_models.dart';
@@ -11,6 +12,7 @@ import '../../data/forum/forum_repository.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/async_state.dart';
 import 'widgets/forum_cards.dart';
+import '../../widgets/app_spinner.dart';
 
 /// 理评帖子详情：正文 + 互动 + 评论。
 ///
@@ -265,12 +267,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _mainCard(ForumPost post) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -362,13 +359,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Widget _commentTile(ForumComment comment) {
-    return Container(
+    return AppCard(
       key: ValueKey<String>(comment.id),
       padding: const EdgeInsets.all(AppSpace.md),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -464,14 +457,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
                 shape: const StadiumBorder(),
               ),
               child: _sending
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
+                  ? const AppSpinner(radius: 7, color: Colors.white)
                   : const Text('发送'),
             ),
           ],
