@@ -1,9 +1,9 @@
 {
   "version": "0.7.3-alpha",
-  "versionCode": 60,
+  "versionCode": 70,
   "minVersionCode": 0,
-  "notes": "0.7.3-alpha 测试版：小组件天气改由 Android 原生抓取（不再依赖 Flutter 后台引擎），点左栏或每 2 小时都会真的更新；设置页新增「天气」卡片，可看上次成功时间/失败原因并手动「立即抓取」；深色主题下右栏面板换成深灰；修复未来日期课程被误标已结课、上完的课从列表移除；4×1 紧凑版；外观可设风格/透明度/主题/默认视图/到点提示。",
+  "notes": "0.7.3-alpha 测试版：4×2 小组件去掉右栏白底，整块一个面、中线改灰色细线；切换按钮简化为「课表 / 待办」并修复状态不刷新；色条改用真实来源色（课程=课表配色、一网畅学=蓝、学习通=橙）；首页搜索就地过滤；动效收敛到 AppMotion 层；天气只走中国天气网。",
   "apk_github": "https://github.com/extrisha/litang/releases/download/0.7.3-alpha/app-release.apk",
   "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.7.3-alpha/app-release.apk",
-  "sha256": "4b02abc2cc71cc3a366ad3188f182defb389efa33021007294559d424549eb3f"
+  "sha256": "c9cf294756edca86142a035ec3ba83022fe9116e6a9ed6455b0da7eaf950d974"
 }

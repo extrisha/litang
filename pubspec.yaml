@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.7.3-alpha+60
+version: 0.7.3-alpha+70
 
 environment:
   sdk: ^3.13.5
@@ -41,6 +41,8 @@ dependencies:
   # 登录 cookie 与课表缓存的加密存储（Android Keystore / iOS Keychain）
   flutter_secure_storage: ^9.2.2
   webview_flutter: ^4.14.1
+  # 显式依赖：要接管 Android 的 <input type=file>，让拍照签到也能选相册
+  webview_flutter_android: ^4.14.1
   archive: ^4.5.2
   mobile_scanner: ^7.4.2
   geolocator: ^14.0.2

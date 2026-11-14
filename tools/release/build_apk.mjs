@@ -88,6 +88,11 @@ async function main() {
   // 3. 构建 APK
   console.log('\n🔨 正在编译 Release APK...');
   const flutterArgs = ['build', 'apk', '--release'];
+  // 注入构建时间：同一版本号反复打包时，装到手机上能靠"关于"页的
+  // 「构建于 …」分辨是不是最新那一次（曾经改完代码忘了重打包，装旧包排查半天）
+  const buildStamp = new Date().toISOString();
+  flutterArgs.push(`--dart-define=BUILD_STAMP=${buildStamp}`);
+  console.log(`🕒 构建标识: ${buildStamp}`);
   if (splitAbi) {
     flutterArgs.push('--split-per-abi');
     console.log('💡 已启用架构分包模式 (--split-per-abi)');
