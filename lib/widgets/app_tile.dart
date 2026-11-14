@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
@@ -66,9 +67,10 @@ class _AppTileState extends State<AppTile> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final accent = widget.destructive
-        ? AppColors.danger
-        : (widget.iconColor ?? AppColors.usstRed);
+        ? palette.danger
+        : (widget.iconColor ?? palette.usstRed);
 
     return Listener(
       onPointerDown: (_) => _setPressed(true),
@@ -80,9 +82,7 @@ class _AppTileState extends State<AppTile> {
         // 看起来"没盖满"。底色 + pressOverlay 这层不会跟着变形状。
         duration: AppMotion.of(context, AppMotion.press),
         curve: AppMotion.standard,
-        color: _pressed && _enabled
-            ? AppColors.pressOverlay
-            : Colors.transparent,
+        color: _pressed && _enabled ? palette.pressOverlay : Colors.transparent,
         // ListTile 的直接父级必须是 Material（框架会因为父级带底色而 assert
         // "ink splashes may be invisible"），所以底色在外、Material 在中。
         child: Material(
@@ -94,24 +94,24 @@ class _AppTileState extends State<AppTile> {
                 : Icon(
                     widget.icon,
                     size: 20,
-                    color: _enabled ? accent : AppColors.textMuted,
+                    color: _enabled ? accent : palette.textMuted,
                   ),
             title: Text(
               widget.title,
               style: TextStyle(
                 fontSize: AppType.body,
                 color: widget.destructive
-                    ? AppColors.danger
-                    : AppColors.textPrimary,
+                    ? palette.danger
+                    : palette.textPrimary,
               ),
             ),
             subtitle: widget.subtitle == null
                 ? null
                 : Text(
                     widget.subtitle!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.caption1,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                   ),
             trailing: widget.busy

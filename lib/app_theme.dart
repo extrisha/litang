@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_palette.dart';
 import 'app_tokens.dart';
 import 'widgets/app_motion.dart';
 
@@ -217,120 +218,138 @@ class AppTheme {
   /// 桌面（Windows / Linux）保留各自的默认物理——鼠标滚轮下回弹很怪。
   static ScrollBehavior scrollBehavior() => const _AppScrollBehavior();
 
-  static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(seedColor: AppColors.usstRed)
-        .copyWith(primary: AppColors.usstRed);
+  /// 浅色主题。等价于 [build] 传 [AppPalette.light]。
+  static ThemeData light() => build(AppPalette.light, Brightness.light);
+
+  /// 深色主题。
+  ///
+  /// 注意：**页面是否真的变深取决于迁移进度**。`AppColors` 仍是浅色常量，
+  /// 页面里没换成 `context.palette` 的地方在深色下依然是浅色块；主题层
+  /// （框架组件、弹层、卡片壳）已经全部走 palette。
+  static ThemeData dark() => build(AppPalette.dark, Brightness.dark);
+
+  /// 两套主题唯一的区别是 [AppPalette] 与 [Brightness]，其余皮肤参数共用。
+  static ThemeData build(AppPalette p, Brightness brightness) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: p.usstRed,
+      brightness: brightness,
+    ).copyWith(primary: p.usstRed, surface: p.card, onSurface: p.textPrimary);
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.bg,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textPrimary,
+      extensions: <ThemeExtension<dynamic>>[p],
+      scaffoldBackgroundColor: p.bg,
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.card,
+        foregroundColor: p.textPrimary,
         elevation: 0,
         centerTitle: false,
       ),
-      navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: AppColors.redTint,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: p.card,
+        indicatorColor: p.redTint,
+        surfaceTintColor: Colors.transparent,
       ),
       // 默认文字阶梯：页面里绝大多数文字都显式取 AppType，但框架自带的
-      // 那些（ListTile 标题/副标题之外的、Tooltip、SnackBar、日期选择器等）
-      // 吃的是 textTheme。之前完全没设，于是 M3 的 16/12 和全站的 15/14/11
-      // 混在一起。这里把最常用的几档对齐到 AppType/AppText。
-      textTheme: const TextTheme(
-        bodyLarge: AppText.body,
-        bodyMedium: AppText.body,
+      // 那些（Tooltip、SnackBar、日期选择器等）吃的是 textTheme。
+      textTheme: TextTheme(
+        bodyLarge: TextStyle(
+          fontSize: AppType.body,
+          color: p.textPrimary,
+          height: AppType.lineNormal,
+        ),
+        bodyMedium: TextStyle(
+          fontSize: AppType.body,
+          color: p.textPrimary,
+          height: AppType.lineNormal,
+        ),
         bodySmall: TextStyle(
           fontSize: AppType.footnote,
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
           height: AppType.lineNormal,
         ),
         titleMedium: TextStyle(
           fontSize: AppType.callout,
           fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           height: AppType.lineSnug,
         ),
         titleSmall: TextStyle(
           fontSize: AppType.subhead,
           fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           height: AppType.lineSnug,
         ),
         labelLarge: TextStyle(
           fontSize: AppType.callout,
           fontWeight: FontWeight.w600,
+          color: p.textPrimary,
         ),
       ),
-      // 列表行：M3 默认标题 16/w500、副标题 14，和全站的 14 / 11 不是一档，
-      // 所以同一个屏幕上 ListTile 行总比自绘行"大一码"。
-      listTileTheme: const ListTileThemeData(
+      // 列表行：M3 默认标题 16/w500、副标题 14，和全站的 14 / 11 不是一档。
+      listTileTheme: ListTileThemeData(
         titleTextStyle: TextStyle(
           fontSize: AppType.body,
           fontWeight: FontWeight.w400,
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           height: AppType.lineSnug,
         ),
         subtitleTextStyle: TextStyle(
           fontSize: AppType.caption1,
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
           height: AppType.lineNormal,
         ),
-        iconColor: AppColors.textSecondary,
+        iconColor: p.textSecondary,
       ),
       // 四个页面用 TabBar：M3 默认字重/选中色来自 colorScheme，这里写死，
       // 免得换 seed 色时标签跟着变色。
-      tabBarTheme: const TabBarThemeData(
-        labelColor: AppColors.usstRed,
-        unselectedLabelColor: AppColors.textSecondary,
-        indicatorColor: AppColors.usstRed,
+      tabBarTheme: TabBarThemeData(
+        labelColor: p.usstRed,
+        unselectedLabelColor: p.textSecondary,
+        indicatorColor: p.usstRed,
         dividerColor: Colors.transparent,
-        labelStyle: TextStyle(
+        labelStyle: const TextStyle(
           fontSize: AppType.subhead,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelStyle: TextStyle(fontSize: AppType.subhead),
+        unselectedLabelStyle: const TextStyle(fontSize: AppType.subhead),
       ),
-      // 光标与选中底色：之前只有 filter_panel 一处手写 cursorColor。
+      // 光标与选中底色。
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: AppColors.usstRed,
-        selectionColor: AppColors.usstRed.withValues(alpha: 0.24),
-        selectionHandleColor: AppColors.usstRed,
+        cursorColor: p.usstRed,
+        selectionColor: p.usstRed.withValues(alpha: 0.24),
+        selectionHandleColor: p.usstRed,
       ),
       // 输入框只统一提示文字与光标，**不设边框**：20 处 TextField 大多自带
       // InputDecoration（无边框的搜索框、填底的登录框），加全局 outline 会把
-      // 它们变成"框住"的样子，属于改设计而不是统一。
-      inputDecorationTheme: const InputDecorationTheme(
-        hintStyle: TextStyle(
-          fontSize: AppType.body,
-          color: AppColors.textMuted,
-        ),
+      // 它们变成「框住」的样子，属于改设计而不是统一。
+      inputDecorationTheme: InputDecorationTheme(
+        hintStyle: TextStyle(fontSize: AppType.body, color: p.textMuted),
         isDense: true,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
         focusedBorder: InputBorder.none,
       ),
       // 日期选择器：M3 默认头部是浅色 primaryContainer，和全站的红色头图不一致
-      datePickerTheme: const DatePickerThemeData(
-        backgroundColor: Colors.white,
-        headerBackgroundColor: AppColors.usstRed,
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: p.card,
+        headerBackgroundColor: p.usstRed,
         headerForegroundColor: Colors.white,
       ),
       // 兜底：任何没走 AppAlertDialog 的 Dialog / bottom sheet 也不该有阴影
       // 和 Material 大圆角。
       dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: p.card,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Colors.white,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.card,
         elevation: 0,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.xxl),
           ),
@@ -338,7 +357,7 @@ class AppTheme {
       ),
       // 兜底：正常情况下提示走 AppToast；万一有裸 SnackBar，也长成同一个胶囊。
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: const Color(0xF01C1C1E),
+        backgroundColor: p.hud,
         contentTextStyle: const TextStyle(
           fontSize: AppType.subhead,
           color: Colors.white,
@@ -350,16 +369,13 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
-      // 按压反馈向 iOS 看齐：按下去整块变暗，而不是 Android 的水波纹/火花。
-      // Material 3 的按钮走 overlayColor 状态层，不受这里影响，仍有反馈；
-      // 受影响的是 InkWell / ListTile 这类「点整行」的地方。
+      // 按压反馈向 iOS 看齐：按下去整块变暗（深色下变亮），不是水波纹。
       splashFactory: NoSplash.splashFactory,
-      highlightColor: const Color(0x14000000),
+      highlightColor: p.pressOverlay,
       // 按钮向 iOS 看齐：扁平方角胶囊，不要 Material 的阴影与波浪。
-      // 之前 FilledButton/ElevatedButton 带 elevation，浮在页面上像"贴纸"。
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.usstRed,
+          backgroundColor: p.usstRed,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -374,7 +390,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.usstRed,
+          backgroundColor: p.usstRed,
           foregroundColor: Colors.white,
           elevation: 0,
           shadowColor: Colors.transparent,
@@ -390,8 +406,8 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.usstRed,
-          side: const BorderSide(color: AppColors.border),
+          foregroundColor: p.usstRed,
+          side: BorderSide(color: p.border),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -399,50 +415,51 @@ class AppTheme {
           textStyle: const TextStyle(fontSize: AppType.callout),
         ),
       ),
-      // 开关向 iOS 看齐：去掉 M3 的描边，纯色胶囊 + 白色圆点
+      // 开关向 iOS 看齐：去掉 M3 的描边，纯色胶囊 + 圆点
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) => Colors.white),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? Colors.white : p.card,
+        ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.usstRed
-              : AppColors.surfaceMuted,
+              ? p.usstRed
+              : p.surfaceMuted,
         ),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
         overlayColor: WidgetStateProperty.all(Colors.transparent),
       ),
-      // 滑杆向 iOS 看齐：细轨道 + 白色小圆点
+      // 滑杆向 iOS 看齐：细轨道 + 圆点
       sliderTheme: SliderThemeData(
         trackHeight: 3,
-        activeTrackColor: AppColors.usstRed,
-        inactiveTrackColor: AppColors.surfaceMuted,
-        thumbColor: Colors.white,
+        activeTrackColor: p.usstRed,
+        inactiveTrackColor: p.surfaceMuted,
+        thumbColor: p.card,
         thumbShape: const RoundSliderThumbShape(
           enabledThumbRadius: 9,
           elevation: 1,
           pressedElevation: 2,
         ),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
-        overlayColor: AppColors.usstRed.withValues(alpha: 0.12),
+        overlayColor: p.usstRed.withValues(alpha: 0.12),
         activeTickMarkColor: Colors.transparent,
         inactiveTickMarkColor: Colors.transparent,
         showValueIndicator: ShowValueIndicator.onDrag,
-        valueIndicatorColor: AppColors.textPrimary,
-        valueIndicatorTextStyle: const TextStyle(
+        valueIndicatorColor: p.textPrimary,
+        valueIndicatorTextStyle: TextStyle(
           fontSize: AppType.caption1,
-          color: Colors.white,
+          color: p.card,
         ),
       ),
-      // 选项 chip 全局统一：之前 5 处 ChoiceChip 各自 inline 重写
-      // selectedColor / backgroundColor / shape / padding，同一套"可选项"
-      // 在不同页面宽度、圆角、选中色都不一样；M3 的选中动画也因此各走各的。
+      // 选项 chip 全局统一：之前 5 处 ChoiceChip 各自 inline 重写皮肤。
       //
       // 选中态的文字颜色用 WidgetStateColor：`WidgetStateColor` 本身是
       // `Color` 的子类，所以能直接塞进 TextStyle.color，由框架按 selected
       // 状态解析——调用点就不用再写 `color: isSel ? Colors.white : ...`。
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.surfaceMuted,
-        selectedColor: AppColors.usstRed,
-        disabledColor: AppColors.surfaceMuted,
+        backgroundColor: p.surfaceMuted,
+        selectedColor: p.usstRed,
+        disabledColor: p.surfaceMuted,
         showCheckmark: false,
         checkmarkColor: Colors.transparent,
         side: BorderSide.none,
@@ -459,23 +476,16 @@ class AppTheme {
           color: WidgetStateColor.resolveWith(
             (states) => states.contains(WidgetState.selected)
                 ? Colors.white
-                : AppColors.textPrimary,
+                : p.textPrimary,
           ),
         ),
       ),
       // 分隔线：全项目 25 处 Divider，其中 14 处是裸 `Divider()`（默认 1px、
-      // 颜色取 M3 outlineVariant），和别处手写的 0.6px + AppColors.divider
-      // 不是一条线。这里只统一颜色与粗细，**不动 space/height**，避免改变布局。
-      dividerTheme: const DividerThemeData(
-        color: AppColors.divider,
-        thickness: 0.6,
-      ),
-      // 全局页面转场：iOS 那套（新页整屏右滑入、下页左退 1/3、顶部投影）。
-      // 调用点（MaterialPageRoute）不用改。
-      //
-      // 所有平台都列上：iOS / macOS 原本就由框架给 Cupertino 转场，这里换成
-      // 同一个实现的包装，只为多一道「系统移除动画 → 直接切页」的门控；
-      // 桌面端也因此和手机端一致，不再各走各的（Windows 默认是 Zoom 缩放）。
+      // 颜色取 M3 outlineVariant）。这里只统一颜色与粗细，**不动 space/height**。
+      dividerTheme: DividerThemeData(color: p.divider, thickness: 0.6),
+      // 全局页面转场：iOS 那套。所有平台都列上：iOS / macOS 原本就由框架给
+      // Cupertino 转场，这里换成同一个实现的包装，只为多一道「系统移除动画
+      // → 直接切页」的门控；桌面端也因此和手机端一致。
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: <TargetPlatform, PageTransitionsBuilder>{
           TargetPlatform.android: AppPageTransitionsBuilder(),

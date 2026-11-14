@@ -5,10 +5,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../widgets/app_tile.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/app_appearance.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
 import '../services/update_service.dart';
@@ -45,11 +47,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: p.bg,
       appBar: AppBar(
         title: const Text('设置'),
-        backgroundColor: AppColors.bg,
+        backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
       ),
       body: ListView(
@@ -57,6 +60,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: <Widget>[
           const AppGroupHeader('外观'),
           _group(<Widget>[
+            _appearanceTile(),
             _tile(
               icon: Icons.widgets_outlined,
               title: '桌面小组件',
@@ -128,8 +132,75 @@ class _SettingsPageState extends State<SettingsPage> {
       onTap: onTap,
       trailing:
           trailing ??
-          const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
+          Icon(Icons.chevron_right, size: 18, color: context.palette.textMuted),
     );
+  }
+
+  /// 深色模式：三选一（跟随系统 / 浅色 / 深色）。
+  ///
+  /// 副标题写明"仍在适配中"是有意为之：`AppColors` 还是浅色常量，深色下
+  /// 只有换成 `context.palette` 的界面才会变深。
+  Widget _appearanceTile() {
+    return ValueListenableBuilder<AppearanceMode>(
+      valueListenable: AppAppearance.instance.mode,
+      builder: (context, mode, _) {
+        final p = context.palette;
+        return _tile(
+          icon: Icons.dark_mode_outlined,
+          title: '深色模式',
+          subtitle: mode == AppearanceMode.dark ? '页面仍在校准，部分界面还是浅色' : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                mode.label,
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  color: p.textSecondary,
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+            ],
+          ),
+          onTap: _pickAppearance,
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAppearance() async {
+    final current = AppAppearance.instance.mode.value;
+    final picked = await showAppSheet<AppearanceMode>(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final mode in AppearanceMode.values)
+                AppTile(
+                  title: mode.label,
+                  icon: switch (mode) {
+                    AppearanceMode.system => Icons.brightness_auto_outlined,
+                    AppearanceMode.light => Icons.light_mode_outlined,
+                    AppearanceMode.dark => Icons.dark_mode_outlined,
+                  },
+                  trailing: mode == current
+                      ? Icon(
+                          Icons.check,
+                          size: 18,
+                          color: context.palette.usstRed,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(mode),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || picked == current) return;
+    await AppAppearance.instance.setMode(picked);
   }
 
   Widget _cacheTile() {
@@ -154,7 +225,9 @@ class _SettingsPageState extends State<SettingsPage> {
               bytes <= 0 ? '无需清理' : '清理',
               style: TextStyle(
                 fontSize: AppType.footnote,
-                color: bytes <= 0 ? AppColors.textMuted : AppColors.usstRed,
+                color: bytes <= 0
+                    ? context.palette.textMuted
+                    : context.palette.usstRed,
               ),
             ),
           ),
@@ -186,8 +259,8 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(
                 fontSize: AppType.footnote,
                 color: _checkingUpdate
-                    ? AppColors.textMuted
-                    : AppColors.usstRed,
+                    ? context.palette.textMuted
+                    : context.palette.usstRed,
               ),
             ),
           ),

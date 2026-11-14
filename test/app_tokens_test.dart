@@ -8,6 +8,8 @@ import 'package:project_usst/app_tokens.dart';
 bool _isTokenFile(String path) =>
     path.endsWith('app_tokens.dart') ||
     path.endsWith('app_theme.dart') ||
+    // 深色/浅色两套色值的定义处
+    path.endsWith('app_palette.dart') ||
     // 16 套课程色 + 绩点色是**数据**，不是主题
     path.endsWith('course_theme.dart');
 

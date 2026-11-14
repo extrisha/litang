@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'widgets/app_routes.dart';
 import 'data/auth/jwgl_auth.dart';
+import 'data/app_appearance.dart';
 import 'data/calendar/calendar_service.dart';
 import 'data/chaoxing/chaoxing_client.dart';
 import 'data/internal/internal_settings.dart';
@@ -50,6 +51,8 @@ Future<void> main() async {
   await CalendarService.instance.load();
   // 内部模式配置要在首帧前读好，否则「我的」页的入口会闪一下
   await InternalMode.instance.ensureLoaded();
+  // 主题模式同理：首帧就读好，避免先按浅色画一帧再跳成深色
+  await AppAppearance.instance.ensureLoaded();
   runApp(const CampusApp());
   // 启动后在后台静默同步一次作业提醒（不阻塞首屏，6 小时内不会重复跑）
   unawaited(ReminderService.instance.syncInBackground());
@@ -63,13 +66,22 @@ class CampusApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '理堂',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: appNavigatorKey,
-      theme: AppTheme.light(),
-      scrollBehavior: AppTheme.scrollBehavior(),
-      home: const RootScaffold(),
+    // 主题模式变化时整棵树重建：MaterialApp 的 themeMode 是构造参数，
+    // 不重建不会切换。
+    return ValueListenableBuilder<AppearanceMode>(
+      valueListenable: AppAppearance.instance.mode,
+      builder: (context, mode, _) {
+        return MaterialApp(
+          title: '理堂',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: appNavigatorKey,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: mode.themeMode,
+          scrollBehavior: AppTheme.scrollBehavior(),
+          home: const RootScaffold(),
+        );
+      },
     );
   }
 }

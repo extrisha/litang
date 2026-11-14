@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import '../app_palette.dart';
 
 /// 全 App 的弹层入口：iOS 观感的 alert / sheet。
 ///
@@ -12,9 +12,6 @@ import 'app_motion.dart';
 ///
 /// 这里统一：遮罩黑 20%（iOS 的 dimming 程度）、往返都走 [AppMotion] 的
 /// 时长与曲线，系统开了「移除动画」时直接不播。
-
-/// iOS 的遮罩是黑 20%，不是 Material 的黑 54%。
-const Color _appBarrierColor = AppColors.scrim;
 
 /// iOS 观感的底部弹层。
 ///
@@ -61,7 +58,7 @@ Future<T?> showAppSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     useSafeArea: useSafeArea,
-    backgroundColor: backgroundColor ?? Colors.white,
+    backgroundColor: backgroundColor ?? context.palette.card,
     shape:
         shape ??
         const RoundedRectangleBorder(
@@ -71,7 +68,7 @@ Future<T?> showAppSheet<T>({
         ),
     constraints: constraints,
     clipBehavior: Clip.antiAlias,
-    barrierColor: _appBarrierColor,
+    barrierColor: context.palette.scrim,
     sheetAnimationStyle: style,
     builder: (sheetContext) {
       final child = builder(sheetContext);
@@ -106,7 +103,7 @@ class AppSheetGrabber extends StatelessWidget {
           width: 36,
           height: 5,
           decoration: BoxDecoration(
-            color: AppColors.borderStrong,
+            color: context.palette.borderStrong,
             borderRadius: BorderRadius.circular(AppRadius.hairline),
           ),
         ),
@@ -137,7 +134,7 @@ Future<T?> showAppDialog<T>({
     barrierLabel:
         barrierLabel ??
         MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: barrierColor ?? _appBarrierColor,
+    barrierColor: barrierColor ?? context.palette.scrim,
     transitionDuration: reduce ? Duration.zero : AppMotion.base,
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,

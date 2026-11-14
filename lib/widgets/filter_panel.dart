@@ -3,9 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import '../app_palette.dart';
 
 /// 下拉面板里的一行。
 class FilterOption {
@@ -168,7 +168,7 @@ class _FilterPanelState extends State<FilterPanel> {
         boxShadow: AppShadow.overlay,
       ),
       child: Material(
-        color: Colors.white,
+        color: context.palette.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -185,22 +185,22 @@ class _FilterPanelState extends State<FilterPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                 decoration: BoxDecoration(
                   // iOS 的 UISearchBar 底色：systemFill，无描边
-                  color: AppColors.fill.withValues(alpha: 0.12),
+                  color: context.palette.fill.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Row(
                   children: <Widget>[
-                    const Icon(
+                    Icon(
                       Icons.search,
                       size: 16,
-                      color: AppColors.iconMuted,
+                      color: context.palette.iconMuted,
                     ),
                     const SizedBox(width: AppRadius.xs),
                     Expanded(
                       child: TextField(
                         controller: _query,
                         style: const TextStyle(fontSize: AppType.body),
-                        cursorColor: AppColors.usstRed,
+                        cursorColor: context.palette.usstRed,
                         cursorHeight: 16,
                         decoration: InputDecoration(
                           isDense: true,
@@ -211,9 +211,9 @@ class _FilterPanelState extends State<FilterPanel> {
                             vertical: AppSpace.sm,
                           ),
                           hintText: widget.searchHint,
-                          hintStyle: const TextStyle(
+                          hintStyle: TextStyle(
                             fontSize: AppType.body,
-                            color: AppColors.iconMuted,
+                            color: context.palette.iconMuted,
                           ),
                         ),
                         onChanged: _setKeyword,
@@ -225,10 +225,10 @@ class _FilterPanelState extends State<FilterPanel> {
                           _query.clear();
                           _setKeyword('');
                         },
-                        child: const Icon(
+                        child: Icon(
                           Icons.cancel,
                           size: 15,
-                          color: AppColors.iconMuted,
+                          color: context.palette.iconMuted,
                         ),
                       ),
                   ],
@@ -239,9 +239,9 @@ class _FilterPanelState extends State<FilterPanel> {
                   ? Center(
                       child: Text(
                         widget.emptyText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.footnote,
-                          color: AppColors.textMuted,
+                          color: context.palette.textMuted,
                         ),
                       ),
                     )
@@ -269,10 +269,10 @@ class _FilterPanelState extends State<FilterPanel> {
                                   SizedBox(
                                     width: 20,
                                     child: option.selected
-                                        ? const Icon(
+                                        ? Icon(
                                             Icons.check,
                                             size: 16,
-                                            color: AppColors.usstRed,
+                                            color: context.palette.usstRed,
                                           )
                                         : null,
                                   ),
@@ -291,10 +291,10 @@ class _FilterPanelState extends State<FilterPanel> {
                                     ),
                                   ),
                                   if (option.starred)
-                                    const Icon(
+                                    Icon(
                                       Icons.star,
                                       size: 13,
-                                      color: AppColors.star,
+                                      color: context.palette.star,
                                     ),
                                 ],
                               ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 
 /// 弹窗里的一个按钮。
@@ -68,11 +68,12 @@ class AppAlertDialog<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Center(
       child: SizedBox(
         width: width,
         child: Material(
-          color: Colors.white,
+          color: palette.card,
           borderRadius: BorderRadius.circular(AppRadius.card),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -90,10 +91,10 @@ class AppAlertDialog<T> extends StatelessWidget {
                   children: <Widget>[
                     if (titleWidget != null)
                       DefaultTextStyle.merge(
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.headline,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                           height: AppType.lineSnug,
                         ),
                         textAlign: TextAlign.center,
@@ -103,10 +104,10 @@ class AppAlertDialog<T> extends StatelessWidget {
                       Text(
                         title!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.headline,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                           height: AppType.lineSnug,
                         ),
                       ),
@@ -115,9 +116,9 @@ class AppAlertDialog<T> extends StatelessWidget {
                       Text(
                         message!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: AppType.subhead,
-                          color: AppColors.textSecondary,
+                          color: palette.textSecondary,
                           height: AppType.lineNormal,
                         ),
                       ),
@@ -138,7 +139,11 @@ class AppAlertDialog<T> extends StatelessWidget {
   }
 
   List<Widget> _buildActions(BuildContext context) {
-    const line = Divider(height: 0.5, thickness: 0.5, color: AppColors.border);
+    final line = Divider(
+      height: 0.5,
+      thickness: 0.5,
+      color: context.palette.border,
+    );
 
     // 1~2 个按钮横排等分（iOS 的标准形态），3 个以上改竖排
     if (actions.length <= 2) {
@@ -150,10 +155,10 @@ class AppAlertDialog<T> extends StatelessWidget {
             children: <Widget>[
               for (var i = 0; i < actions.length; i++) ...<Widget>[
                 if (i > 0)
-                  const VerticalDivider(
+                  VerticalDivider(
                     width: 0.5,
                     thickness: 0.5,
-                    color: AppColors.border,
+                    color: context.palette.border,
                   ),
                 Expanded(
                   child: _button(context, actions[i], isCancel: _isCancel(i)),
@@ -189,9 +194,10 @@ class AppAlertDialog<T> extends StatelessWidget {
     AppAlertAction<T> action, {
     required bool isCancel,
   }) {
+    final palette = context.palette;
     final color = action.destructive
-        ? AppColors.danger
-        : (isCancel ? AppColors.textSecondary : AppColors.usstRed);
+        ? palette.danger
+        : (isCancel ? palette.textSecondary : palette.usstRed);
     return InkWell(
       onTap: () {
         if (action.dismiss) {

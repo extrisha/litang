@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_pressable.dart';
 
@@ -60,15 +60,16 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final content = Container(
       width: width,
       margin: margin,
       padding: padding,
       clipBehavior: clipBehavior,
       decoration: BoxDecoration(
-        color: color ?? AppColors.card,
+        color: color ?? palette.card,
         borderRadius: BorderRadius.circular(radius),
-        border: bordered ? Border.all(color: AppColors.divider) : null,
+        border: bordered ? Border.all(color: palette.divider) : null,
       ),
       child: child,
     );
@@ -111,7 +112,16 @@ class AppSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = Text(text, style: AppText.cardTitleStrong);
+    final palette = context.palette;
+    final title = Text(
+      text,
+      style: TextStyle(
+        fontSize: AppType.callout,
+        fontWeight: FontWeight.w700,
+        color: palette.textPrimary,
+        height: AppType.lineSnug,
+      ),
+    );
     return Padding(
       padding: padding,
       child: trailing == null
@@ -148,10 +158,10 @@ class AppGroupHeader extends StatelessWidget {
       padding: padding,
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: AppType.footnote,
           fontWeight: FontWeight.w600,
-          color: AppColors.textSecondary,
+          color: context.palette.textSecondary,
         ),
       ),
     );
@@ -167,15 +177,15 @@ class AppTag extends StatelessWidget {
   const AppTag(
     this.text, {
     super.key,
-    this.color = AppColors.textSecondary,
+    this.color,
     this.background,
     this.dense = false,
   });
 
   final String text;
 
-  /// 文字色；底色默认由它派生（10% 透明度），保证对比度一致
-  final Color color;
+  /// 文字色；不传就用当前主题的次要文字色。底色默认由它派生（10% 透明度）。
+  final Color? color;
 
   /// 显式底色。状态类标签用四族语义色对（如 `successText` + `successFaint`），
   /// 这时不要再让底色从文字色派生——10% 的成功绿在浅色卡片上几乎看不见。
@@ -201,10 +211,11 @@ class AppTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tint = color ?? context.palette.textSecondary;
     return Container(
       padding: dense ? densePadding : padding,
       decoration: BoxDecoration(
-        color: background ?? color.withValues(alpha: 0.1),
+        color: background ?? tint.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(
           dense ? AppRadius.micro : AppRadius.xs,
         ),
@@ -213,7 +224,7 @@ class AppTag extends StatelessWidget {
         text,
         style: TextStyle(
           fontSize: dense ? AppType.caption2 : AppType.caption1,
-          color: color,
+          color: tint,
         ),
       ),
     );
@@ -235,7 +246,7 @@ class AppInsetDivider extends StatelessWidget {
       height: 0.6,
       thickness: 0.6,
       indent: indent,
-      color: AppColors.pressOverlay,
+      color: context.palette.divider,
     );
   }
 }

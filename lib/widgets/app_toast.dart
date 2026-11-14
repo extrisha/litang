@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_palette.dart';
 import '../app_tokens.dart';
 
 /// 全局唯一的轻量提示（toast）。
@@ -17,9 +18,6 @@ import '../app_tokens.dart';
 class AppToast {
   AppToast._();
 
-  /// 深色 HUD：比纯黑轻一点，和 iOS 的提示胶囊一致
-  static const Color _background = Color(0xF01C1C1E);
-
   static const Duration _duration = Duration(milliseconds: 1800);
 
   /// 上一条消息与时间：连点同一句时不重复弹（避免刷屏）
@@ -29,12 +27,16 @@ class AppToast {
   static void show(BuildContext context, String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
-    showWith(messenger, message);
+    showWith(messenger, message, background: context.palette.hud);
   }
 
   /// 直接给 messenger：在 `await` 之后、`context` 不能再用的地方用它，
   /// 避免 `use_build_context_synchronously`。
-  static void showWith(ScaffoldMessengerState messenger, String message) {
+  static void showWith(
+    ScaffoldMessengerState messenger,
+    String message, {
+    Color? background,
+  }) {
     if (message.trim().isEmpty) return;
 
     final now = DateTime.now();
@@ -62,7 +64,7 @@ class AppToast {
           ),
           duration: _duration,
           behavior: SnackBarBehavior.floating,
-          backgroundColor: _background,
+          backgroundColor: background ?? const Color(0xF01C1C1E),
           elevation: 0,
           margin: const EdgeInsets.fromLTRB(
             AppSpace.xxl,
