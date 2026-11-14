@@ -419,20 +419,27 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            // 向下展开的周次选项栏
+            // 向下展开的周次选项栏。
+            //
+            // 面板和遮罩都用 MotionAppear 入场：之前是 `if (...)` 直接插进
+            // Stack，点一下"啪"地出现，和弹层那套 300ms 缩放落位不是一回事。
+            // 遮罩传 scale: false —— 整屏纯色缩放会在首帧露出四条边。
             if (_showWeekSelector) ...<Widget>[
               Positioned.fill(
                 top: 56,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _showWeekSelector = false),
-                  child: Container(color: AppColors.scrim),
+                  child: MotionAppear(
+                    scale: false,
+                    child: Container(color: AppColors.scrim),
+                  ),
                 ),
               ),
               Positioned(
                 top: 56,
                 left: AppSpace.lg,
-                child: _weekDropdownPanel(),
+                child: MotionAppear(child: _weekDropdownPanel()),
               ),
             ],
           ],

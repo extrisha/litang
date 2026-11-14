@@ -301,6 +301,29 @@ void main() {
       expect(opacityOf(tester), 1);
     });
 
+    testWidgets('scale: false 时只淡入，不缩放（整屏遮罩用）', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          const MotionAppear(
+            scale: false,
+            child: SizedBox(width: 40, height: 40),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      // 首帧应该是半透明、且没有 Transform：整屏纯色缩放会露出四条边
+      expect(
+        find.descendant(
+          of: find.byType(MotionAppear),
+          matching: find.byType(Transform),
+        ),
+        findsNothing,
+      );
+      expect(opacityOf(tester), lessThan(1));
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester), 1);
+    });
+
     testWidgets('系统移除动画时延迟也一起跳过', (tester) async {
       await tester.pumpWidget(
         _host(

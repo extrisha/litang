@@ -237,15 +237,22 @@ class MotionSwitcher extends StatelessWidget {
 /// 一次性入场：放大到位 + 淡入（iOS 的浮层、菜单、卡片观感）。
 ///
 /// 起始缩放取 [AppMotion.appearScale]，比"从下方飞入"更像系统控件。
+///
+/// 整屏遮罩（点外面关闭用的那层）要传 `scale: false`：缩放一层铺满屏幕的
+/// 纯色会在首帧露出四条边，看起来像闪了一下。
 class MotionAppear extends StatelessWidget {
   const MotionAppear({
     super.key,
     required this.child,
     this.delay = Duration.zero,
+    this.scale = true,
   });
 
   final Widget child;
   final Duration delay;
+
+  /// 是否带起始缩放；整屏遮罩关掉
+  final bool scale;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +270,7 @@ class MotionAppear extends StatelessWidget {
       ),
       builder: (context, value, child) {
         final t = value.clamp(0.0, 1.0);
+        if (!scale) return Opacity(opacity: t, child: child);
         return Opacity(
           opacity: t,
           child: Transform.scale(
