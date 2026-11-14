@@ -53,6 +53,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.iconMuted,
     required this.scrim,
     required this.pressOverlay,
+    required this.shadow,
+    required this.segmentSelected,
     required this.hud,
     required this.success,
     required this.successText,
@@ -105,6 +107,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color scrim;
   final Color pressOverlay;
 
+  /// 投影色。深色下必须仍是黑色而不是 [pressOverlay]（那个在深色下是白色），
+  /// 否则搜索框/分段控件的阴影会变成一圈白色发光。
+  final Color shadow;
+
+  /// 分段控件（.tabSwitcher 那一类）选中块的底色。
+  ///
+  /// 深色下不能直接用 [card]：轨道是 ill 12% 叠出来的 ≈ #1D1D22，
+  /// 而 card 是 #1E1E20，两者几乎同色，选中态就只剩文字差异了。
+  final Color segmentSelected;
+
   /// 轻提示胶囊的底色（两个主题都是深色系，深色下略提亮）
   final Color hud;
 
@@ -150,6 +162,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     iconMuted: AppColors.iconMuted,
     scrim: AppColors.scrim,
     pressOverlay: AppColors.pressOverlay,
+    shadow: AppColors.pressOverlay,
+    segmentSelected: AppColors.card,
     hud: Color(0xF01C1C1E),
     success: AppColors.success,
     successText: AppColors.successText,
@@ -197,6 +211,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     iconMuted: Color(0xFF9A9AA2),
     scrim: Color(0x66000000),
     pressOverlay: Color(0x1FFFFFFF),
+    shadow: Color(0x66000000),
+    segmentSelected: Color(0xFF2A2A2D),
     hud: Color(0xF0292A2E),
     success: Color(0xFF4FA97A),
     successText: Color(0xFF6FD3A0),
@@ -239,6 +255,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? iconMuted,
     Color? scrim,
     Color? pressOverlay,
+    Color? shadow,
+    Color? segmentSelected,
     Color? hud,
     Color? success,
     Color? successText,
@@ -279,6 +297,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       iconMuted: iconMuted ?? this.iconMuted,
       scrim: scrim ?? this.scrim,
       pressOverlay: pressOverlay ?? this.pressOverlay,
+      shadow: shadow ?? this.shadow,
+      segmentSelected: segmentSelected ?? this.segmentSelected,
       hud: hud ?? this.hud,
       success: success ?? this.success,
       successText: successText ?? this.successText,

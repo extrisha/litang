@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_tokens.dart';
 
@@ -84,26 +83,11 @@ void main() {
     }
   });
 
-  test('预置文字样式取的是 token，不是各自写死的字面量', () {
-    expect(AppText.itemTitle.fontSize, AppType.body);
-    expect(AppText.itemTitle.fontWeight, FontWeight.w600);
-    expect(AppText.cardTitleStrong.fontSize, AppType.callout);
-    expect(AppText.cardTitleStrong.fontWeight, FontWeight.w700);
-    expect(AppText.navTitle.fontSize, AppType.title3);
-    expect(AppText.body.fontSize, AppType.body);
-    expect(AppText.caption.fontSize, AppType.caption1);
-    expect(AppText.pageTitle.fontSize, AppType.title2);
-    for (final style in <TextStyle>[
-      AppText.pageTitle,
-      AppText.navTitle,
-      AppText.cardTitleStrong,
-      AppText.itemTitle,
-      AppText.body,
-      AppText.caption,
-    ]) {
-      expect(style.fontSize, isNotNull);
-      expect(style.color, isNotNull);
-    }
+  test('文字样式不再集中成 const 表（颜色必须来自 palette）', () {
+    // AppText 已删除：static const TextStyle 装不了主题色，深色下会把黑字
+    // 压在黑底上。字号/字重/行高仍由 AppType 统一，颜色就地取 context.palette。
+    expect(AppType.body, 14);
+    expect(AppType.lineSnug, lessThan(AppType.lineNormal));
   });
 
   group('守门：页面里不许再出现裸值', () {

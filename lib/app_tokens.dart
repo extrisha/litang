@@ -76,66 +76,13 @@ class AppType {
   static const double lineLoose = 1.6;
 }
 
-/// 常用文字样式组合。
+/// 文字样式**不在这里**：颜色必须来自 `context.palette`（浅色/深色两套），
+/// 而 `static const TextStyle` 只能装编译期常量，写在这里就等于把颜色锁死成
+/// 浅色一个值——之前 `AppText.cardTitleStrong` 等 7 档就是这样，深色模式下
+/// 它们会把黑字压到黑底上。
 ///
-/// 页面里继续手写 `TextStyle(fontSize: ..., fontWeight: ..., color: ...)`
-/// 也允许，但同一语义请优先取这里的，避免十个页面写出十种"卡片标题"。
-class AppText {
-  AppText._();
-
-  /// 页面级标题（AppBar 之外的大标题）
-  static const TextStyle pageTitle = TextStyle(
-    fontSize: AppType.title2,
-    fontWeight: FontWeight.w700,
-    color: AppColors.textPrimary,
-    height: AppType.lineSnug,
-  );
-
-  /// 导航栏标题（「第 12 周」这类顶栏主标题）
-  static const TextStyle navTitle = TextStyle(
-    fontSize: AppType.title3,
-    fontWeight: FontWeight.w700,
-    color: AppColors.textPrimary,
-    height: AppType.lineSnug,
-  );
-
-  /// 卡片标题（各卡片顶部那行「进行中的签到」「课程信息」）
-  static const TextStyle cardTitleStrong = TextStyle(
-    fontSize: AppType.callout,
-    fontWeight: FontWeight.w700,
-    color: AppColors.textPrimary,
-    height: AppType.lineSnug,
-  );
-
-  /// 卡片内条目标题（课程名、待办标题、考试科目）
-  static const TextStyle itemTitle = TextStyle(
-    fontSize: AppType.body,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
-    height: AppType.lineSnug,
-  );
-
-  /// 卡片正文 / 列表主标题
-  static const TextStyle body = TextStyle(
-    fontSize: AppType.body,
-    color: AppColors.textPrimary,
-    height: AppType.lineNormal,
-  );
-
-  /// 列表副标题 / 补充信息
-  static const TextStyle secondary = TextStyle(
-    fontSize: AppType.footnote,
-    color: AppColors.textSecondary,
-    height: AppType.lineNormal,
-  );
-
-  /// 说明、提示、时间戳
-  static const TextStyle caption = TextStyle(
-    fontSize: AppType.caption1,
-    color: AppColors.textSecondary,
-    height: AppType.lineNormal,
-  );
-}
+/// 现在的写法：就地写 `TextStyle(fontSize: AppType.x, fontWeight: ..., color: p.y)`，
+/// 字号/字重/行高取自下面这些 token，颜色取自 `context.palette`。
 
 // ---------------------------------------------------------------------------
 // 圆角

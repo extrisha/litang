@@ -142,12 +142,52 @@ int nameHash(String name) {
   return h;
 }
 
-CourseTheme themeForCourse(String name) {
-  return coursePalettes[nameHash(name) % coursePalettes.length];
+/// 由浅色配色派生深色配色。
+///
+/// 课程块的颜色是**数据**（16 套莫兰迪色，按课程名哈希分配），不能简单套
+/// `AppPalette`——那样所有课程会变成同一个色。深色下要保留"每门课一个色相"，
+/// 只把明度反过来：底色压到暗、文字提到亮。
+///
+/// 做法是取浅色里 [CourseTheme.accent] 的色相，按固定饱和度/明度重建五档。
+/// 手写 16×5 = 80 个色值既难维护又容易调歪，派生能保证 16 套的色相间距不变。
+///
+/// 数值是按"白字压在课块上仍可读"调的（bg 明度 0.16、text 0.86），
+/// 真机上如果觉得课块偏灰，优先动 bg 的明度而不是饱和度。
+CourseTheme darkCourseTheme(CourseTheme light) {
+  final hue = HSLColor.fromColor(light.accent).hue;
+  Color hsl(double saturation, double lightness) =>
+      HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
+  return CourseTheme(
+    bg: hsl(0.22, 0.16),
+    border: hsl(0.30, 0.30),
+    text: hsl(0.55, 0.86),
+    subText: hsl(0.50, 0.70),
+    accent: hsl(0.62, 0.60),
+  );
+}
+
+/// 深色下的 16 套课程配色，与 [coursePalettes] 一一对应（同色调）。
+final List<CourseTheme> coursePalettesDark = <CourseTheme>[
+  for (final theme in coursePalettes) darkCourseTheme(theme),
+];
+
+List<CourseTheme> coursePalettesFor(Brightness brightness) =>
+    brightness == Brightness.dark ? coursePalettesDark : coursePalettes;
+
+CourseTheme themeForCourse(
+  String name, {
+  Brightness brightness = Brightness.light,
+}) {
+  final palettes = coursePalettesFor(brightness);
+  return palettes[nameHash(name) % palettes.length];
 }
 
 /// 同一界面课程颜色分配器：保证当周同屏出现的不同课程颜色尽量不重复
-Map<String, CourseTheme> buildCourseThemeMap(List<Course> courses) {
+Map<String, CourseTheme> buildCourseThemeMap(
+  List<Course> courses, {
+  Brightness brightness = Brightness.light,
+}) {
+  final palettes = coursePalettesFor(brightness);
   final distinctNames = <String>[];
   for (final c in courses) {
     if (!distinctNames.contains(c.name)) {
@@ -159,14 +199,14 @@ Map<String, CourseTheme> buildCourseThemeMap(List<Course> courses) {
   final usedPaletteIndices = <int>{};
 
   for (final name in distinctNames) {
-    final idealSlot = nameHash(name) % coursePalettes.length;
+    final idealSlot = nameHash(name) % palettes.length;
     var chosenSlot = idealSlot;
 
     // 若理想色槽已被当周其他课程占用，则线性探测下一个空闲色槽，实现同屏零重复
     if (usedPaletteIndices.contains(chosenSlot) &&
-        usedPaletteIndices.length < coursePalettes.length) {
-      for (var offset = 1; offset < coursePalettes.length; offset++) {
-        final candidate = (idealSlot + offset) % coursePalettes.length;
+        usedPaletteIndices.length < palettes.length) {
+      for (var offset = 1; offset < palettes.length; offset++) {
+        final candidate = (idealSlot + offset) % palettes.length;
         if (!usedPaletteIndices.contains(candidate)) {
           chosenSlot = candidate;
           break;
@@ -175,7 +215,7 @@ Map<String, CourseTheme> buildCourseThemeMap(List<Course> courses) {
     }
 
     usedPaletteIndices.add(chosenSlot);
-    assignedThemes[name] = coursePalettes[chosenSlot];
+    assignedThemes[name] = palettes[chosenSlot];
   }
 
   return assignedThemes;
