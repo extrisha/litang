@@ -4,6 +4,27 @@ import 'app_tokens.dart';
 import 'widgets/app_motion.dart';
 
 /// 上理红白配色。主色为占位的绛红，后续按校徽实际取色微调。
+///
+/// ## 谁是颜色的唯一真值
+///
+/// **这里是**。页面代码一律直接取 `AppColors.xxx`，不要为了"尊重主题"改写
+/// 成 `Theme.of(context).colorScheme.xxx`：全库 `Theme.of(context)` 只被读过
+/// 1 次，而 `ColorScheme` 是从 seed 派生出来的，`secondary` / `surface` 这些
+/// 槽位拿到的是 M3 算出来的紫灰，不是校色。散点改造成 Theme 读取只会让
+/// 颜色多出第二个真值。
+///
+/// `ThemeData`（[AppTheme.light]）的职责是另一件事：**框架组件的默认皮肤**
+/// ——按钮、开关、滑杆、chip、分割线、ListTile、TabBar、日期选择器、Dialog、
+/// SnackBar、页面转场。这些组件的默认值来自 Material，不显式覆盖就会回到
+/// M3 的 16/12 字号与派生色。
+///
+/// ## 深色模式
+///
+/// 当前没有，也**不要**用"把静态常量改成 Theme 读取"的方式做。`AppColors`
+/// 是编译期常量，真要支持深色，正确路线是把它变成一份 `ThemeExtension`
+/// （例如 `AppPalette`）并提供 light/dark 两份实例，页面照旧写
+/// `AppColors.x` → 改成 `context.palette.x`。那是独立一轮工程，不要和
+/// 日常改样式混在一起做。
 class AppColors {
   static const Color usstRed = Color(0xFFA31C1C);
   static const Color bg = Color(0xFFF6F6F8);
