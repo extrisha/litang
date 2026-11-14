@@ -290,7 +290,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   SizedBox(height: 6),
                   Text(
                     '请尝试更换关键词、学院或放宽筛选条件',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: AppType.footnote),
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: AppType.footnote,
+                    ),
                   ),
                 ],
               ),
@@ -390,7 +393,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
               onPressed: () => _searchSchoolCourses(),
               child: const Text(
                 '查询',
-                style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: AppType.subhead,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -505,7 +511,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     foregroundColor: AppColors.usstRed,
                   ),
                   onPressed: _resetFilters,
-                  child: const Text('重置筛选', style: TextStyle(fontSize: AppType.footnote)),
+                  child: const Text(
+                    '重置筛选',
+                    style: TextStyle(fontSize: AppType.footnote),
+                  ),
                 ),
               ],
             ),
@@ -531,14 +540,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: isFiltered
-                  ? AppColors.redTintBg
-                  : AppColors.surfaceSubtle,
+              color: isFiltered ? AppColors.redTintBg : AppColors.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: isFiltered
-                    ? AppColors.dangerBorder
-                    : AppColors.border,
+                color: isFiltered ? AppColors.dangerBorder : AppColors.border,
                 width: isFiltered ? 1 : 0.8,
               ),
             ),
@@ -719,7 +724,10 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             runSpacing: 8,
             children: tags.map((t) {
               return ActionChip(
-                label: Text(t, style: const TextStyle(fontSize: AppType.footnote)),
+                label: Text(
+                  t,
+                  style: const TextStyle(fontSize: AppType.footnote),
+                ),
                 backgroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.xl),

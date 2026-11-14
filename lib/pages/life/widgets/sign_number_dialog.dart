@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../widgets/app_alert.dart';
 
+import '../../../widgets/app_alert.dart';
 
 /// 输入数字口令的对话框。
 ///

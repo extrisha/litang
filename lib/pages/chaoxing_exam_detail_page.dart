@@ -287,7 +287,8 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
         '?courseid=${widget.course.courseId}&clazzid=${widget.course.classId}'
         '&personid=${widget.course.cpi}';
     Navigator.of(context).push(
-      appRoute<void>((_) => SimpleWebPage(title: '考试', url: url, cookies: cookies),
+      appRoute<void>(
+        (_) => SimpleWebPage(title: '考试', url: url, cookies: cookies),
       ),
     );
   }
@@ -311,7 +312,10 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: AppType.caption1, color: color)),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: AppType.caption1, color: color),
+      ),
     );
   }
 }

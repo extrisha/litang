@@ -179,8 +179,7 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
               _run();
             },
           ),
-          if (!widget.mandatory)
-            const AppAlertAction<void>(label: '关闭'),
+          if (!widget.mandatory) const AppAlertAction<void>(label: '关闭'),
         ],
       ],
     );

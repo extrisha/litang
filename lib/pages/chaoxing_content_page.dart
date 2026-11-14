@@ -105,8 +105,8 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
         }
         if (!mounted) return;
         await Navigator.of(context).push(
-          appRoute<void>((_) =>
-                ChaoxingVideoPage(title: attachment.name, url: stream),
+          appRoute<void>(
+            (_) => ChaoxingVideoPage(title: attachment.name, url: stream),
           ),
         );
         return;
@@ -154,12 +154,14 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
       final lower = attachment.name.toLowerCase();
       if (isPdf || lower.endsWith('.pdf')) {
         await Navigator.of(context).push(
-          appRoute<void>((_) => PdfPreviewPage(title: attachment.name, path: path!),
+          appRoute<void>(
+            (_) => PdfPreviewPage(title: attachment.name, path: path!),
           ),
         );
       } else if (lower.endsWith('.docx')) {
         await Navigator.of(context).push(
-          appRoute<void>((_) => DocxTextPage(title: attachment.name, path: path!),
+          appRoute<void>(
+            (_) => DocxTextPage(title: attachment.name, path: path!),
           ),
         );
       } else {

@@ -52,6 +52,7 @@ class RollcallSigner {
     _warned.clear();
     _gateLog.clear();
   }
+
   /// 数字口令：先从花名册读码，读到就提交，再复核花名册。
   ///
   /// 读不到码不记「已处理」——等班里有人签上、口令出现在花名册里，
@@ -181,7 +182,9 @@ class RollcallSigner {
   }) async {
     final api = RollcallApi(client);
     final me = studentId() ?? '';
-    final recheck = me.isEmpty ? null : await api.recheckAttendance(rollcall, me);
+    final recheck = me.isEmpty
+        ? null
+        : await api.recheckAttendance(rollcall, me);
     final confirmed = recheck?.success ?? result.success;
     final state = confirmed
         ? RollcallWatchState.confirmed
@@ -266,5 +269,4 @@ class RollcallSigner {
       log('自动签到异常，已停止重试：$error');
     }
   }
-
 }

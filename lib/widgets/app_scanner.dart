@@ -121,10 +121,7 @@ class _AppScannerViewState extends State<AppScannerView> {
       return;
     }
     _zoomTimer?.cancel();
-    _zoomTimer = Timer(
-      Duration(milliseconds: 60 - elapsed),
-      _applyZoom,
-    );
+    _zoomTimer = Timer(Duration(milliseconds: 60 - elapsed), _applyZoom);
   }
 
   void _applyZoom() {

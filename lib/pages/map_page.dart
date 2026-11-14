@@ -751,7 +751,10 @@ class _MapPageState extends State<MapPage>
     final mode = await showAppDialog<TraceMode>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('这次怎么走？', style: TextStyle(fontSize: AppType.callout)),
+        title: const Text(
+          '这次怎么走？',
+          style: TextStyle(fontSize: AppType.callout),
+        ),
         children: <Widget>[
           SimpleDialogOption(
             onPressed: () => Navigator.of(dialogContext).pop(TraceMode.walk),
@@ -1384,7 +1387,10 @@ class _MapPageState extends State<MapPage>
               ],
               const Text(
                 '校园地图',
-                style: TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: AppType.title3,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const Spacer(),
               _roundButton(
@@ -1438,7 +1444,10 @@ class _MapPageState extends State<MapPage>
         style: const TextStyle(fontSize: AppType.subhead),
         decoration: InputDecoration(
           hintText: '搜索教学楼、食堂、宿舍、教室号…',
-          hintStyle: const TextStyle(fontSize: AppType.subhead, color: AppColors.textMuted),
+          hintStyle: const TextStyle(
+            fontSize: AppType.subhead,
+            color: AppColors.textMuted,
+          ),
           prefixIcon: const Icon(
             Icons.search,
             size: 18,
@@ -1474,7 +1483,10 @@ class _MapPageState extends State<MapPage>
           child: Center(
             child: Text(
               '没有找到相关地点',
-              style: TextStyle(fontSize: AppType.subhead, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: AppType.subhead,
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
         ),
@@ -1493,7 +1505,10 @@ class _MapPageState extends State<MapPage>
                 size: 18,
                 color: AppColors.usstRed,
               ),
-              title: Text(label.name, style: const TextStyle(fontSize: AppType.subhead)),
+              title: Text(
+                label.name,
+                style: const TextStyle(fontSize: AppType.subhead),
+              ),
               subtitle: Text(
                 _categoryOf(label.name),
                 style: const TextStyle(
@@ -1513,7 +1528,10 @@ class _MapPageState extends State<MapPage>
       color: Colors.white,
       borderRadius: BorderRadius.circular(AppRadius.card),
       elevation: 4,
-      child: ClipRRect(borderRadius: BorderRadius.circular(AppRadius.card), child: child),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: child,
+      ),
     );
   }
 
@@ -1539,10 +1557,8 @@ class _MapPageState extends State<MapPage>
         GestureDetector(
           // 长按定位键进入定位诊断（隐藏入口，不打扰日常使用）
           onLongPress: () async {
-            await Navigator.of(context).push(
-              appRoute<void>((_) => const MapDiagnosticsPage(),
-              ),
-            );
+            await Navigator.of(context)
+                .push(appRoute<void>((_) => const MapDiagnosticsPage()));
             if (mounted && _rawFix != null) {
               setState(() => _userLocation = MapCalibration.apply(_rawFix!));
             }
@@ -1694,7 +1710,10 @@ class _MapPageState extends State<MapPage>
                 child: FilledButton.icon(
                   onPressed: () => _routeTo(label),
                   icon: const Icon(Icons.directions_walk, size: 16),
-                  label: const Text('走过去', style: TextStyle(fontSize: AppType.footnote)),
+                  label: const Text(
+                    '走过去',
+                    style: TextStyle(fontSize: AppType.footnote),
+                  ),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.usstRed,
                     shape: RoundedRectangleBorder(
@@ -1709,7 +1728,10 @@ class _MapPageState extends State<MapPage>
                 child: OutlinedButton.icon(
                   onPressed: () => _openExternalNavigation(label),
                   icon: const Icon(Icons.directions_outlined, size: 16),
-                  label: const Text('导航到此处', style: TextStyle(fontSize: AppType.footnote)),
+                  label: const Text(
+                    '导航到此处',
+                    style: TextStyle(fontSize: AppType.footnote),
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.usstRed,
                     side: const BorderSide(color: AppColors.usstRed, width: 1),

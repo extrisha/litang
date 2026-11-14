@@ -118,7 +118,10 @@ class _LoginPageState extends State<LoginPage> {
           const Text(
             '使用统一身份认证登录',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontSize: AppType.title3,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 28),
           TextField(
@@ -156,7 +159,10 @@ class _LoginPageState extends State<LoginPage> {
                 children: <Widget>[
                   const Text(
                     '密码错误次数过多，需要输入验证码',
-                    style: TextStyle(fontSize: AppType.footnote, color: Color(0xFF9A6A1F)),
+                    style: TextStyle(
+                      fontSize: AppType.footnote,
+                      color: Color(0xFF9A6A1F),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -206,14 +212,20 @@ class _LoginPageState extends State<LoginPage> {
             title: const Text('记住登录', style: TextStyle(fontSize: AppType.body)),
             subtitle: const Text(
               '学号密码用系统级加密（Keystore/Keychain）保存在本机，仅用于自动登录',
-              style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: AppType.caption1,
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: 14),
             Text(
               _error!,
-              style: const TextStyle(color: AppColors.usstRed, fontSize: AppType.subhead),
+              style: const TextStyle(
+                color: AppColors.usstRed,
+                fontSize: AppType.subhead,
+              ),
             ),
           ],
           const SizedBox(height: 24),

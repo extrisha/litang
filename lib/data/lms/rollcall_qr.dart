@@ -155,4 +155,3 @@ class QrPayload {
     return QrPayload(data: text);
   }
 }
-

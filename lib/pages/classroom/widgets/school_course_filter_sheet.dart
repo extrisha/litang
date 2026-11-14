@@ -36,9 +36,7 @@ void showCollegePickerModal({
           final allColleges = <String>['全部学院', ...colleges];
           return Column(
             children: <Widget>[
-              const AppSheetGrabber(
-                padding: EdgeInsets.only(top: AppSpace.sm),
-              ),
+              const AppSheetGrabber(padding: EdgeInsets.only(top: AppSpace.sm)),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+
 import '../data/app_exception.dart';
 import '../data/geo/radar_location.dart';
 import '../data/auth/cas_client.dart';
@@ -235,6 +236,7 @@ class RollcallMonitor {
     final result = await RadarLocationService.instance.locate(prompt: false);
     return result.location;
   }
+
   void _append(String line) {
     final now = DateTime.now();
     String two(int value) => value.toString().padLeft(2, '0');

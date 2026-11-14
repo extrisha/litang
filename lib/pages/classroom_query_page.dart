@@ -35,7 +35,8 @@ class ClassroomQueryPage extends StatelessWidget {
               icon: const Icon(Icons.language_outlined, size: 20),
               onPressed: () {
                 Navigator.of(context).push(
-                  appRoute<void>((_) => const SimpleWebPage(
+                  appRoute<void>(
+                    (_) => const SimpleWebPage(
                       title: '全校排课查询',
                       url: webTimetableUrl,
                     ),
@@ -49,7 +50,10 @@ class ClassroomQueryPage extends StatelessWidget {
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.usstRed,
             indicatorWeight: 3,
-            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: AppType.body),
+            labelStyle: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: AppType.body,
+            ),
             unselectedLabelStyle: TextStyle(
               fontWeight: FontWeight.normal,
               fontSize: AppType.body,

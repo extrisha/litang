@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
-
 import 'app_motion.dart';
 
 /// 全 App 的页面路由入口。别直接 `new MaterialPageRoute`。

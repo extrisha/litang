@@ -119,11 +119,19 @@ class _HomeworkPageState extends State<HomeworkPage> {
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
         activeThumbColor: AppColors.usstRed,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
-        title: const Text('截止前提醒我', style: TextStyle(fontSize: AppType.subhead)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        title: const Text(
+          '截止前提醒我',
+          style: TextStyle(fontSize: AppType.subhead),
+        ),
         subtitle: const Text(
           '截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(fontSize: AppType.caption2, color: AppColors.textSecondary),
+          style: TextStyle(
+            fontSize: AppType.caption2,
+            color: AppColors.textSecondary,
+          ),
         ),
       ),
     );
@@ -178,7 +186,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
         if (mounted) {
           // 如果确实是测验/考试，直接无缝跳转到测验详情页并替换当前页
           Navigator.of(context).pushReplacement(
-            appRoute<void>((_) => TronExamDetailPage(
+            appRoute<void>(
+              (_) => TronExamDetailPage(
                 courseId: widget.todo.courseId.toString(),
                 examId: widget.todo.id,
                 courseName: widget.todo.courseName,
@@ -216,7 +225,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
         '/learning-activity/full-screen#/$targetRoute';
     if (!mounted) return;
     await Navigator.of(context).push(
-      appRoute<void>((_) => SimpleWebPage(
+      appRoute<void>(
+        (_) => SimpleWebPage(
           title: widget.todo.courseName.isEmpty
               ? '作业详情'
               : widget.todo.courseName,
@@ -336,7 +346,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
         children: <Widget>[
           Text(
             detail.title,
-            style: const TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              fontSize: AppType.title3,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -373,7 +386,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: AppType.caption1, color: color)),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: AppType.caption1, color: color),
+      ),
     );
   }
 
@@ -413,10 +429,16 @@ class _HomeworkPageState extends State<HomeworkPage> {
         children: <Widget>[
           const Text(
             '作业要求',
-            style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontSize: AppType.subhead,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 8),
-          Text(text, style: const TextStyle(fontSize: AppType.subhead, height: 1.6)),
+          Text(
+            text,
+            style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
+          ),
         ],
       ),
     );
@@ -434,7 +456,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
         children: <Widget>[
           const Text(
             '附件',
-            style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontSize: AppType.subhead,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           for (final file in attachments)
             InkWell(
@@ -496,7 +521,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
       return;
     }
     final ok = await Navigator.of(context).push<bool>(
-      appRoute<bool>((_) => HomeworkSubmitPage(
+      appRoute<bool>(
+        (_) => HomeworkSubmitPage(
           title: widget.todo.title,
           subtitle: widget.todo.courseName,
           onSubmit: (payload) async {
@@ -535,7 +561,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
               const SizedBox(width: 6),
               const Text(
                 '我的提交',
-                style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: AppType.body,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const Spacer(),
               Text(
@@ -589,7 +618,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   size: 18,
                   color: AppColors.usstRed,
                 ),
-                title: Text(file.name, style: const TextStyle(fontSize: AppType.footnote)),
+                title: Text(
+                  file.name,
+                  style: const TextStyle(fontSize: AppType.footnote),
+                ),
                 subtitle: file.sizeLabel.isEmpty
                     ? null
                     : Text(
@@ -640,8 +672,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
           return;
         }
         await Navigator.of(context).push(
-          appRoute<void>((_) => ImagePreviewPage(title: file.name, path: path),
-          ),
+          appRoute<void>((_) => ImagePreviewPage(title: file.name, path: path)),
         );
       } catch (_) {
         if (mounted) {
@@ -701,8 +732,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         return;
       }
       await Navigator.of(context).push(
-        appRoute<void>((_) => PdfPreviewPage(title: file.name, path: path),
-        ),
+        appRoute<void>((_) => PdfPreviewPage(title: file.name, path: path)),
       );
     } catch (_) {
       if (mounted) {

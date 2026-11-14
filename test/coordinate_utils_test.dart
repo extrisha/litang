@@ -16,10 +16,7 @@ void main() {
   });
 
   test('transformDelta 的 x/y 不能写反（写反会偏约 390 米）', () {
-    final (lat, lng) = CoordinateUtils.wgs84ToGcj02(
-      31.291731,
-      121.556084,
-    );
+    final (lat, lng) = CoordinateUtils.wgs84ToGcj02(31.291731, 121.556084);
     // 一教东这一带 GCJ-02 相对 WGS-84 是「南偏东」约 400 米；
     // 参数写反会变成「北偏西」，正好对上之前雷达签到判超范围的现象。
     expect(lat, lessThan(31.291731));

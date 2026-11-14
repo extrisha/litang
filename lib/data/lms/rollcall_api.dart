@@ -13,6 +13,7 @@ import 'rollcall_result.dart';
 export 'rollcall_model.dart';
 export 'rollcall_qr.dart';
 export 'rollcall_result.dart';
+
 /// 一网畅学签到接口。
 class RollcallApi {
   RollcallApi(this.client);
@@ -505,4 +506,3 @@ class RollcallApi {
     }
   }
 }
-

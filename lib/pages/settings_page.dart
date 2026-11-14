@@ -59,9 +59,9 @@ class _SettingsPageState extends State<SettingsPage> {
             _tile(
               icon: Icons.widgets_outlined,
               title: '桌面小组件',
-              onTap: () => Navigator.of(context).push(
-                appRoute<void>((_) => const WidgetSettingsPage()),
-              ),
+              onTap: () =>
+                  Navigator.of(context)
+                      .push(appRoute<void>((_) => const WidgetSettingsPage())),
             ),
           ]),
           _sectionTitle('存储'),
@@ -80,10 +80,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     _tile(
                       icon: Icons.monitor_heart_outlined,
                       title: '签到监控',
-                      onTap: () => Navigator.of(context).push(
-                        appRoute<void>((_) => const InternalModePage(),
-                        ),
-                      ),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).push(appRoute<void>((_) => const InternalModePage())),
                     ),
                   ]),
                 ],
@@ -186,9 +185,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return FutureBuilder<PackageInfo>(
       future: _packageInfo,
       builder: (context, snap) {
-        final version = snap.data == null
-            ? ''
-            : '当前版本 ${snap.data!.version}';
+        final version = snap.data == null ? '' : '当前版本 ${snap.data!.version}';
         // 整行可点 = 检查更新；长按 = 内部模式入口（原来的长按才是唯一动作，
         // 短按没接，用户以为"检查更新必须长按"）
         return AppTile(
@@ -239,10 +236,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     final info = result.info;
     if (info == null) {
-      AppToast.show(
-        context,
-        result.failed ? '检查更新失败，请检查网络后重试' : '当前已是最新版本',
-      );
+      AppToast.show(context, result.failed ? '检查更新失败，请检查网络后重试' : '当前已是最新版本');
       return;
     }
     await showUpdateDialog(context, info, mandatory: info.mandatory);

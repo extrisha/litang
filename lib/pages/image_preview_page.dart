@@ -58,7 +58,10 @@ class ImagePreviewPage extends StatelessWidget {
             File(path),
             errorBuilder: (_, _, _) => const Text(
               '图片加载失败',
-              style: TextStyle(color: Colors.white70, fontSize: AppType.subhead),
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: AppType.subhead,
+              ),
             ),
           ),
         ),

@@ -66,11 +66,19 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
         activeThumbColor: AppColors.usstRed,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
-        title: const Text('截止前提醒我', style: TextStyle(fontSize: AppType.subhead)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        title: const Text(
+          '截止前提醒我',
+          style: TextStyle(fontSize: AppType.subhead),
+        ),
         subtitle: const Text(
           '按「剩余时间」推算，截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(fontSize: AppType.caption2, color: AppColors.textSecondary),
+          style: TextStyle(
+            fontSize: AppType.caption2,
+            color: AppColors.textSecondary,
+          ),
         ),
       ),
     );
@@ -120,7 +128,8 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
     final cookies =
         client?.jar.cookiesForHost('mooc1.chaoxing.com') ?? const <Never>[];
     Navigator.of(context).push(
-      appRoute<void>((_) => SimpleWebPage(
+      appRoute<void>(
+        (_) => SimpleWebPage(
           title: widget.work.title,
           url: widget.work.taskUrl,
           cookies: cookies.cast(),
@@ -141,7 +150,8 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       return;
     }
     final ok = await Navigator.of(context).push<bool>(
-      appRoute<bool>((_) => HomeworkSubmitPage(
+      appRoute<bool>(
+        (_) => HomeworkSubmitPage(
           title: widget.work.title,
           subtitle: widget.work.courseName,
           onSubmit: (payload) async {
@@ -265,7 +275,10 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             padding: EdgeInsets.all(12),
             child: Text(
               '没有解析到题目，可点右上角「网页版」查看',
-              style: TextStyle(fontSize: AppType.footnote, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: AppType.footnote,
+                color: AppColors.textSecondary,
+              ),
             ),
           )
         else
@@ -283,7 +296,10 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text(
               '该作业已截止，无法提交',
-              style: TextStyle(fontSize: AppType.footnote, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: AppType.footnote,
+                color: AppColors.textSecondary,
+              ),
             ),
           )
         else
@@ -300,7 +316,10 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         Center(
           child: TextButton(
             onPressed: _openWeb,
-            child: const Text('用网页版提交', style: TextStyle(fontSize: AppType.footnote)),
+            child: const Text(
+              '用网页版提交',
+              style: TextStyle(fontSize: AppType.footnote),
+            ),
           ),
         ),
       ],
@@ -327,7 +346,10 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               const SizedBox(width: 6),
               const Text(
                 '我的提交',
-                style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: AppType.subhead,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const Spacer(),
               Text(
@@ -390,7 +412,10 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                 file,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: AppType.caption2, color: AppColors.info),
+                style: const TextStyle(
+                  fontSize: AppType.caption2,
+                  color: AppColors.info,
+                ),
               ),
           ],
         ],

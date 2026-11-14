@@ -261,7 +261,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               children: <Widget>[
                 const Text(
                   '定位校准',
-                  style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: AppType.subhead,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -275,7 +278,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 const SizedBox(height: 4),
                 const Text(
                   '在地图页长按你所在的真实位置即可校准（需室外、精度 ≤25 m）。',
-                  style: TextStyle(fontSize: AppType.caption1, color: AppColors.textMuted),
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: AppColors.textMuted,
+                  ),
                 ),
                 if (MapCalibration.active) ...<Widget>[
                   const SizedBox(height: 8),
@@ -332,7 +338,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               children: <Widget>[
                 const Text(
                   '路线采集',
-                  style: TextStyle(fontSize: AppType.subhead, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: AppType.subhead,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -475,12 +484,18 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           if (p == null)
             const Text(
               '等待定位…',
-              style: TextStyle(fontSize: AppType.footnote, color: AppColors.textMuted),
+              style: TextStyle(
+                fontSize: AppType.footnote,
+                color: AppColors.textMuted,
+              ),
             )
           else ...<Widget>[
             Text(
               '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}',
-              style: const TextStyle(fontSize: AppType.headline, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: AppType.headline,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 4),
             Text(

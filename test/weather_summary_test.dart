@@ -64,9 +64,7 @@ void main() {
     });
 
     test('降雪走 snow 图标', () {
-      final summary = WeatherService.parseCma(
-        cma(dayCode: 14, dayText: '小雪'),
-      );
+      final summary = WeatherService.parseCma(cma(dayCode: 14, dayText: '小雪'));
       expect(summary.iconType, 'snow');
       expect(summary.rainTimeWindow, '今日小雪');
     });

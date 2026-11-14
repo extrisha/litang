@@ -221,10 +221,9 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
     _remember(_query);
-    await Navigator.of(context).push(
-      appRoute<void>((_) => SimpleWebPage(title: notice.title, url: url),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(appRoute<void>((_) => SimpleWebPage(title: notice.title, url: url)));
   }
 
   @override
@@ -475,13 +474,19 @@ class _SearchPageState extends State<SearchPage> {
         const Text(
           '没有找到相关通知',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: AppType.callout, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontSize: AppType.callout,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 6),
         const Text(
           '换个关键词试试',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: AppType.footnote, color: AppColors.textSecondary),
+          style: TextStyle(
+            fontSize: AppType.footnote,
+            color: AppColors.textSecondary,
+          ),
         ),
         const SizedBox(height: 24),
         Wrap(
@@ -499,7 +504,10 @@ class _SearchPageState extends State<SearchPage> {
   Widget _sectionTitle(String text) {
     return Text(
       text,
-      style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700),
+      style: const TextStyle(
+        fontSize: AppType.body,
+        fontWeight: FontWeight.w700,
+      ),
     );
   }
 
@@ -516,7 +524,10 @@ class _SearchPageState extends State<SearchPage> {
         ),
         child: Text(
           text,
-          style: const TextStyle(fontSize: AppType.footnote, color: AppColors.textPrimary),
+          style: const TextStyle(
+            fontSize: AppType.footnote,
+            color: AppColors.textPrimary,
+          ),
         ),
       ),
     );
@@ -656,7 +667,10 @@ class _SearchPageState extends State<SearchPage> {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.micro),
       ),
-      child: Text(kind, style: TextStyle(fontSize: AppType.caption2, color: color)),
+      child: Text(
+        kind,
+        style: TextStyle(fontSize: AppType.caption2, color: color),
+      ),
     );
   }
 }

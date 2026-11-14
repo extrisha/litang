@@ -48,12 +48,7 @@ void main() {
   testWidgets('失败态保留最短重试路径', (tester) async {
     var retries = 0;
     await tester.pumpWidget(
-      host(
-        card(
-          error: '签到信息拉取失败，请稍后重试',
-          onRetry: () => retries++,
-        ),
-      ),
+      host(card(error: '签到信息拉取失败，请稍后重试', onRetry: () => retries++)),
     );
     await tester.pumpAndSettle();
 

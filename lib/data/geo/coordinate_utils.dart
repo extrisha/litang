@@ -38,8 +38,7 @@ class CoordinateUtils {
         (dLat * 180.0) /
         ((earthRadius * (1.0 - _ee)) / (magic * sqrtMagic) * math.pi);
     final deltaLng =
-        (dLng * 180.0) /
-        (earthRadius / sqrtMagic * math.cos(radLat) * math.pi);
+        (dLng * 180.0) / (earthRadius / sqrtMagic * math.cos(radLat) * math.pi);
     return (latitude + deltaLat, longitude + deltaLng);
   }
 
@@ -59,8 +58,7 @@ class CoordinateUtils {
         (dLat * 180.0) /
         ((earthRadius * (1.0 - _ee)) / (magic * sqrtMagic) * math.pi);
     final deltaLng =
-        (dLng * 180.0) /
-        (earthRadius / sqrtMagic * math.cos(radLat) * math.pi);
+        (dLng * 180.0) / (earthRadius / sqrtMagic * math.cos(radLat) * math.pi);
     return (latitude - deltaLat, longitude - deltaLng);
   }
 

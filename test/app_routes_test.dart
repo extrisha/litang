@@ -45,14 +45,13 @@ void main() {
             child: Builder(
               builder: (context) {
                 const child = SizedBox.shrink(key: ValueKey<String>('page'));
-                result = AppCupertinoPageRoute<void>(
-                  builder: (_) => child,
-                ).buildTransitions(
-                  context,
-                  const AlwaysStoppedAnimation<double>(0.5),
-                  const AlwaysStoppedAnimation<double>(0.0),
-                  child,
-                );
+                result = AppCupertinoPageRoute<void>(builder: (_) => child)
+                    .buildTransitions(
+                      context,
+                      const AlwaysStoppedAnimation<double>(0.5),
+                      const AlwaysStoppedAnimation<double>(0.0),
+                      child,
+                    );
                 return const SizedBox.shrink();
               },
             ),

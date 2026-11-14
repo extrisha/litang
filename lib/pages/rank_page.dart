@@ -140,9 +140,7 @@ class _RankPageState extends State<RankPage> {
                     : '登录后自动同步排名',
                 onRetry: () => _refresh(),
               ),
-            ] else ...<Widget>[
-              _rankCard(info),
-            ],
+            ] else ...<Widget>[_rankCard(info)],
           ],
         ),
       ),

@@ -53,10 +53,7 @@ void main() {
         capturedAt,
       );
       expect(sample.data!.length, lessThan(42));
-      expect(
-        sample.notes.any((note) => note.contains('长度')),
-        isTrue,
-      );
+      expect(sample.notes.any((note) => note.contains('长度')), isTrue);
       final rows = sample.rows();
       final dataRow = rows.firstWhere((row) => row.$1 == 'data');
       expect(dataRow.$3, isTrue);
@@ -72,15 +69,9 @@ void main() {
     });
 
     test('控制字符会被识别为官方紧凑编码', () {
-      final sample = QrSample.analyze(
-        '\u00104~1x!3~tok!0~2y',
-        capturedAt,
-      );
+      final sample = QrSample.analyze('\u00104~1x!3~tok!0~2y', capturedAt);
       expect(sample.kind, '紧凑载荷');
-      expect(
-        sample.notes.any((note) => note.contains('控制字符')),
-        isTrue,
-      );
+      expect(sample.notes.any((note) => note.contains('控制字符')), isTrue);
     });
 
     test('裸 token 也能诊断', () {

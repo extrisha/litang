@@ -205,7 +205,8 @@ class ForumPost {
       favorited: json['favorited'] == true,
       mine: json['mine'] == true,
       comments: <ForumComment>[
-        for (final c in (json['comments'] as List<dynamic>? ?? const <dynamic>[]))
+        for (final c
+            in (json['comments'] as List<dynamic>? ?? const <dynamic>[]))
           ForumComment.fromJson(c as Map<String, dynamic>),
       ],
     );

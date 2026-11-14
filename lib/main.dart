@@ -169,8 +169,7 @@ class _RootScaffoldState extends State<RootScaffold>
     }
     final target = MapFocus.target.value;
     if (target != null && mounted) {
-      Navigator.of(context)
-          .push(appRoute<void>((_) => const MapPage()));
+      Navigator.of(context).push(appRoute<void>((_) => const MapPage()));
     }
   }
 
@@ -197,8 +196,7 @@ class _RootScaffoldState extends State<RootScaffold>
           if (!mounted) return;
           final page = _pageForReminder(target);
           if (page != null) {
-            Navigator.of(context)
-                .push(appRoute<void>((_) => page));
+            Navigator.of(context).push(appRoute<void>((_) => page));
           }
         });
       } else if (uri.host == 'schedule') {

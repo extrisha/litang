@@ -28,8 +28,10 @@ void main() {
     expect(snack.behavior, SnackBarBehavior.floating);
     expect(snack.backgroundColor, const Color(0xF01C1C1E));
     expect(snack.elevation, 0);
-    expect((snack.shape! as RoundedRectangleBorder).borderRadius,
-        BorderRadius.circular(12));
+    expect(
+      (snack.shape! as RoundedRectangleBorder).borderRadius,
+      BorderRadius.circular(12),
+    );
     // 自动消失靠 Timer，这里只锁"约 2 秒"这个契约，不追动画帧
     expect(snack.duration, const Duration(milliseconds: 1800));
     await tester.pumpAndSettle();

@@ -103,10 +103,7 @@ void main() {
 
     testWidgets('系统开了「移除动画」就不缩放', (tester) async {
       await tester.pumpWidget(
-        _host(
-          PressableScale(child: const _HitTarget()),
-          reduceMotion: true,
-        ),
+        _host(PressableScale(child: const _HitTarget()), reduceMotion: true),
       );
 
       final gesture = await tester.startGesture(
@@ -324,7 +321,8 @@ void main() {
       return MaterialApp(
         theme: AppTheme.light(),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+          data: MediaQuery.of(context)
+              .copyWith(disableAnimations: reduceMotion),
           child: child ?? const SizedBox.shrink(),
         ),
         home: Builder(

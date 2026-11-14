@@ -56,7 +56,10 @@ class _AboutPageState extends State<AboutPage> {
                 const SizedBox(height: 12),
                 const Text(
                   '理堂',
-                  style: TextStyle(fontSize: AppType.title2, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: AppType.title2,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 FutureBuilder<PackageInfo>(
@@ -83,7 +86,10 @@ class _AboutPageState extends State<AboutPage> {
                 const SizedBox(height: 6),
                 const Text(
                   '上海理工大学校园助手 · 非官方个人项目',
-                  style: TextStyle(fontSize: AppType.caption1, color: AppColors.textMuted),
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ],
             ),

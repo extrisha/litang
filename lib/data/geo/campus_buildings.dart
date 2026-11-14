@@ -74,15 +74,7 @@ const List<CampusBuilding> kUsstBuildings = <CampusBuilding>[
     campus: '本部北校区',
     latitude: 31.290008,
     longitude: 121.552855,
-    aliases: <String>[
-      '综合楼A区',
-      '综合楼A',
-      '综A',
-      '综楼A',
-      '综合A',
-      '教学综合楼A区',
-      '教学综合楼A',
-    ],
+    aliases: <String>['综合楼A区', '综合楼A', '综A', '综楼A', '综合A', '教学综合楼A区', '教学综合楼A'],
   ),
   CampusBuilding(
     id: 'b_516_zh_b',
@@ -90,15 +82,7 @@ const List<CampusBuilding> kUsstBuildings = <CampusBuilding>[
     campus: '本部北校区',
     latitude: 31.290425,
     longitude: 121.553512,
-    aliases: <String>[
-      '综合楼B区',
-      '综合楼B',
-      '综B',
-      '综楼B',
-      '综合B',
-      '教学综合楼B区',
-      '教学综合楼B',
-    ],
+    aliases: <String>['综合楼B区', '综合楼B', '综B', '综楼B', '综合B', '教学综合楼B区', '教学综合楼B'],
   ),
   CampusBuilding(
     id: 'b_516_zh_c',
@@ -106,15 +90,7 @@ const List<CampusBuilding> kUsstBuildings = <CampusBuilding>[
     campus: '本部北校区',
     latitude: 31.289549,
     longitude: 121.553327,
-    aliases: <String>[
-      '综合楼C区',
-      '综合楼C',
-      '综C',
-      '综楼C',
-      '综合C',
-      '教学综合楼C区',
-      '教学综合楼C',
-    ],
+    aliases: <String>['综合楼C区', '综合楼C', '综C', '综楼C', '综合C', '教学综合楼C区', '教学综合楼C'],
   ),
   CampusBuilding(
     id: 'b_516_zh_d',
@@ -122,15 +98,7 @@ const List<CampusBuilding> kUsstBuildings = <CampusBuilding>[
     campus: '本部北校区',
     latitude: 31.289939,
     longitude: 121.553901,
-    aliases: <String>[
-      '综合楼D区',
-      '综合楼D',
-      '综D',
-      '综楼D',
-      '综合D',
-      '教学综合楼D区',
-      '教学综合楼D',
-    ],
+    aliases: <String>['综合楼D区', '综合楼D', '综D', '综楼D', '综合D', '教学综合楼D区', '教学综合楼D'],
   ),
   CampusBuilding(
     id: 'b_516_ggsy',
@@ -333,9 +301,7 @@ CampusBuilding? findMatchingBuilding(String? placeOrRoom) {
   // 3. 专属单体与组合楼宇智能规则分流。
   final roomOffset = _extractRoomOffset(lower);
 
-  if (lower.contains('一教') ||
-      lower.contains('第一教学楼') ||
-      lower.contains('1教')) {
+  if (lower.contains('一教') || lower.contains('第一教学楼') || lower.contains('1教')) {
     if (lower.contains('西')) {
       return _byId('b_516_1j_w');
     }
@@ -351,15 +317,11 @@ CampusBuilding? findMatchingBuilding(String? placeOrRoom) {
     return _byId('b_516_1j_e');
   }
 
-  if (lower.contains('三教') ||
-      lower.contains('第三教学楼') ||
-      lower.contains('3教')) {
+  if (lower.contains('三教') || lower.contains('第三教学楼') || lower.contains('3教')) {
     return _byId('b_516_3j_e');
   }
 
-  if (lower.contains('四教') ||
-      lower.contains('第四教学楼') ||
-      lower.contains('4教')) {
+  if (lower.contains('四教') || lower.contains('第四教学楼') || lower.contains('4教')) {
     return _byId('b_516_4j_w');
   }
 

@@ -1,4 +1,4 @@
-﻿import 'dart:core';
+import 'dart:core';
 
 import 'rollcall_qr.dart';
 
@@ -49,7 +49,9 @@ class QrSample {
     }
     for (final code in <String>['\u0010', '\u001a', '\u001e', '\u001f']) {
       if (raw.contains(code)) {
-        notes.add('载荷含控制字符 U+${code.codeUnitAt(0).toRadixString(16)}（官方紧凑编码会这样）');
+        notes.add(
+          '载荷含控制字符 U+${code.codeUnitAt(0).toRadixString(16)}（官方紧凑编码会这样）',
+        );
         break;
       }
     }
@@ -200,7 +202,8 @@ class QrSample {
           : null,
       data: json['data'] as String?,
       ts: json['ts'] is int ? json['ts'] as int : null,
-      notes: (json['notes'] as List?)?.map((note) => '$note').toList() ??
+      notes:
+          (json['notes'] as List?)?.map((note) => '$note').toList() ??
           const <String>[],
     );
   }

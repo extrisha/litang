@@ -68,7 +68,8 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
   }
 
   void _openWeb() => Navigator.of(context).push(
-    appRoute<void>((_) => SimpleWebPage(title: '学校培养计划', url: _webUrl.toString()),
+    appRoute<void>(
+      (_) => SimpleWebPage(title: '学校培养计划', url: _webUrl.toString()),
     ),
   );
 
@@ -133,7 +134,8 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
       );
       if (!mounted || cancel.isCancelled) return;
       await Navigator.of(context).push(
-        appRoute<void>((_) => PdfPreviewPage(title: document.title, path: path),
+        appRoute<void>(
+          (_) => PdfPreviewPage(title: document.title, path: path),
         ),
       );
     } catch (e) {

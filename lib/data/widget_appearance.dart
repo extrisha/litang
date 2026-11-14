@@ -25,11 +25,7 @@ enum WidgetViewMode {
 }
 
 /// 小组件配色：跟随系统 / 强制浅色 / 强制深色。
-enum WidgetTheme {
-  system,
-  light,
-  dark,
-}
+enum WidgetTheme { system, light, dark }
 
 /// 小组件设置：风格 + 不透明度 + 默认视图 + 提前提示量 + 主题。
 @immutable

@@ -85,7 +85,9 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     try {
       final rawStyle = await HomeWidget.getWidgetData<String>('widget_style');
       final rawAlpha = await HomeWidget.getWidgetData<int>('widget_alpha');
-      final rawMode = await HomeWidget.getWidgetData<String>('widget_view_mode');
+      final rawMode = await HomeWidget.getWidgetData<String>(
+        'widget_view_mode',
+      );
       final rawUpcoming = await HomeWidget.getWidgetData<int>(
         'widget_upcoming_minutes',
       );
@@ -96,9 +98,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       _weatherError = await HomeWidget.getWidgetData<String>(
         'weather_last_error',
       );
-      _weatherSource = await HomeWidget.getWidgetData<String>(
-        'weather_source',
-      );
+      _weatherSource = await HomeWidget.getWidgetData<String>('weather_source');
 
       final hasWidgetData =
           rawStyle != null ||
@@ -156,10 +156,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     // 先落本地缓存：即使下面写小组件失败，设置也不会丢
     await _saveLocal(next);
     try {
-      await HomeWidget.saveWidgetData<String>(
-        'widget_style',
-        next.style.name,
-      );
+      await HomeWidget.saveWidgetData<String>('widget_style', next.style.name);
       await HomeWidget.saveWidgetData<int>('widget_alpha', next.effectiveAlpha);
       await HomeWidget.saveWidgetData<String>(
         'widget_view_mode',
@@ -206,8 +203,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                 _card(
                   title: '风格',
                   children: <Widget>[
-                    for (final style in WidgetStyle.values)
-                      _styleTile(style),
+                    for (final style in WidgetStyle.values) _styleTile(style),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -248,9 +244,12 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                               onChanged: _appearance.style == WidgetStyle.glass
                                   ? _previewAlpha
                                   : null,
-                              onChangeEnd: _appearance.style == WidgetStyle.glass
+                              onChangeEnd:
+                                  _appearance.style == WidgetStyle.glass
                                   ? (value) => _apply(
-                                      _appearance.copyWith(alpha: value.round()),
+                                      _appearance.copyWith(
+                                        alpha: value.round(),
+                                      ),
                                     )
                                   : null,
                             ),
@@ -287,8 +286,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                 _card(
                   title: '默认显示',
                   children: <Widget>[
-                    for (final mode in WidgetViewMode.values)
-                      _modeTile(mode),
+                    for (final mode in WidgetViewMode.values) _modeTile(mode),
                     const Padding(
                       padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
                       child: Text(
@@ -315,7 +313,9 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                             ChoiceChip(
                               label: Text(
                                 minutes == 0 ? '不提示' : '$minutes 分钟',
-                                style: const TextStyle(fontSize: AppType.footnote),
+                                style: const TextStyle(
+                                  fontSize: AppType.footnote,
+                                ),
                               ),
                               selected:
                                   _appearance.effectiveUpcoming == minutes,
@@ -365,7 +365,9 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                               ? const SizedBox(
                                   width: 14,
                                   height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(Icons.refresh, size: 18),
                           label: Text(_refreshing ? '正在抓取…' : '立即抓取天气'),
@@ -374,7 +376,6 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                     ),
                   ],
                 ),
-
               ],
             ),
     );
@@ -388,11 +389,16 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     } else {
       final at = DateTime.fromMillisecondsSinceEpoch(syncedAt);
       String two(int v) => v.toString().padLeft(2, '0');
-      buffer.write('上次成功：${two(at.month)}-${two(at.day)} '
-          '${two(at.hour)}:${two(at.minute)}');
+      buffer.write(
+        '上次成功：${two(at.month)}-${two(at.day)} '
+        '${two(at.hour)}:${two(at.minute)}',
+      );
     }
     final source = _weatherSource;
-    if (source != null && source.isNotEmpty && syncedAt != null && syncedAt > 0) {
+    if (source != null &&
+        source.isNotEmpty &&
+        syncedAt != null &&
+        syncedAt > 0) {
       buffer.write(' · 来源：');
     }
     final error = _weatherError;
@@ -454,7 +460,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       ),
       subtitle: Text(
         hint,
-        style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
+        style: const TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.textSecondary,
+        ),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -473,16 +482,8 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         '系统切深色时小组件一起变',
         Icons.brightness_auto_outlined,
       ),
-      WidgetTheme.light => (
-        '浅色',
-        '始终浅色玻璃，白底深字',
-        Icons.light_mode_outlined,
-      ),
-      WidgetTheme.dark => (
-        '深色',
-        '始终深色玻璃，深底浅字',
-        Icons.dark_mode_outlined,
-      ),
+      WidgetTheme.light => ('浅色', '始终浅色玻璃，白底深字', Icons.light_mode_outlined),
+      WidgetTheme.dark => ('深色', '始终深色玻璃，深底浅字', Icons.dark_mode_outlined),
     };
     return ListTile(
       dense: true,
@@ -501,7 +502,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       ),
       subtitle: Text(
         hint,
-        style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
+        style: const TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.textSecondary,
+        ),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -528,7 +532,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       ),
       subtitle: Text(
         sample.description,
-        style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
+        style: const TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.textSecondary,
+        ),
       ),
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -657,7 +664,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
             const SizedBox(height: 2),
             const Text(
               '卓越楼 405 · 张老师',
-              style: TextStyle(fontSize: AppType.caption2, color: Color(0xFF4A5568)),
+              style: TextStyle(
+                fontSize: AppType.caption2,
+                color: Color(0xFF4A5568),
+              ),
             ),
           ],
         ),

@@ -178,8 +178,30 @@ class WeatherService {
   /// 中国天气网天气现象码里带降水的那些。
   @visibleForTesting
   static bool isCmaWet(int code) => const <int>{
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-    19, 21, 22, 23, 24, 25, 26, 27, 28,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    19,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
   }.contains(code);
 
   static bool _cmaSnow(int code) =>

@@ -38,11 +38,7 @@ class RatingBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(
-            Icons.star_rounded,
-            size: 13,
-            color: AppColors.warning,
-          ),
+          const Icon(Icons.star_rounded, size: 13, color: AppColors.warning),
           const SizedBox(width: AppSpace.xxs),
           Text(
             rating.toStringAsFixed(1),
@@ -321,7 +317,9 @@ class PartnerCard extends StatelessWidget {
                         vertical: AppSpace.xxs,
                       ),
                       decoration: BoxDecoration(
-                        color: full ? AppColors.surfaceMuted : AppColors.redTint,
+                        color: full
+                            ? AppColors.surfaceMuted
+                            : AppColors.redTint,
                         borderRadius: BorderRadius.circular(AppRadius.xs),
                       ),
                       child: Text(
@@ -331,7 +329,9 @@ class PartnerCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: AppType.caption1,
                           fontWeight: FontWeight.w600,
-                          color: full ? AppColors.textSecondary : AppColors.usstRed,
+                          color: full
+                              ? AppColors.textSecondary
+                              : AppColors.usstRed,
                         ),
                       ),
                     ),
@@ -342,7 +342,9 @@ class PartnerCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppType.caption1,
                       fontWeight: full ? FontWeight.w400 : FontWeight.w600,
-                      color: full ? AppColors.textMuted : AppColors.textSecondary,
+                      color: full
+                          ? AppColors.textMuted
+                          : AppColors.textSecondary,
                     ),
                   ),
                 ],

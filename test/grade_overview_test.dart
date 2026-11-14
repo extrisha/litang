@@ -158,7 +158,8 @@ void main() {
         expect(
           ratio,
           greaterThanOrEqualTo(4.4),
-          reason: '${tier.name} (${tier.label}) 对比度只有 ${ratio.toStringAsFixed(2)}',
+          reason:
+              '${tier.name} (${tier.label}) 对比度只有 ${ratio.toStringAsFixed(2)}',
         );
       }
     });

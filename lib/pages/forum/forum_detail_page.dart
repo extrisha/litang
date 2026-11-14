@@ -274,12 +274,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  post.courseName,
-                  style: AppText.navTitle,
-                ),
-              ),
+              Expanded(child: Text(post.courseName, style: AppText.navTitle)),
               if (post.isReview) RatingBadge(rating: post.rating),
             ],
           ),
@@ -298,9 +293,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             Wrap(
               spacing: AppRadius.xs,
               runSpacing: AppRadius.xs,
-              children: <Widget>[
-                for (final t in post.tags) TagPill(label: t),
-              ],
+              children: <Widget>[for (final t in post.tags) TagPill(label: t)],
             ),
           ],
           const SizedBox(height: AppSpace.md),
@@ -358,9 +351,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           width: double.infinity,
           child: FilledButton(
             onPressed: post.mine || full ? null : _join,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.usstRed,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.usstRed),
             child: Text(post.mine ? '这是你发布的' : (full ? '已满员' : '加入这队')),
           ),
         ),

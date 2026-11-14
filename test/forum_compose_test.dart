@@ -8,7 +8,10 @@ import 'package:project_usst/pages/forum/widgets/forum_cards.dart';
 import 'package:project_usst/pages/forum_page.dart';
 
 Widget host(ForumRepository repo) {
-  return MaterialApp(theme: AppTheme.light(), home: ForumPage(repository: repo));
+  return MaterialApp(
+    theme: AppTheme.light(),
+    home: ForumPage(repository: repo),
+  );
 }
 
 Future<void> openCompose(WidgetTester tester) async {

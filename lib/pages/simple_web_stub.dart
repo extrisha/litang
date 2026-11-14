@@ -28,7 +28,10 @@ class SimpleWebPage extends StatelessWidget {
           child: Text(
             '该页面只能在手机 App 内打开。',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.body, color: AppColors.textSecondary),
+            style: TextStyle(
+              fontSize: AppType.body,
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
       ),

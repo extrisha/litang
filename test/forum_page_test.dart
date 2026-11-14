@@ -8,7 +8,10 @@ import 'package:project_usst/pages/forum/widgets/forum_cards.dart';
 import 'package:project_usst/pages/forum_page.dart';
 
 Widget host(ForumRepository repo) {
-  return MaterialApp(theme: AppTheme.light(), home: ForumPage(repository: repo));
+  return MaterialApp(
+    theme: AppTheme.light(),
+    home: ForumPage(repository: repo),
+  );
 }
 
 ForumPost makeReview({
@@ -77,7 +80,12 @@ void main() {
   testWidgets('点卡片进详情，AppBar 标题跟着类型走', (tester) async {
     final repo = MemoryForumRepository(
       seed: <ForumPost>[
-        makeReview(id: 'r1', course: '离散数学', likes: 3, age: const Duration(hours: 1)),
+        makeReview(
+          id: 'r1',
+          course: '离散数学',
+          likes: 3,
+          age: const Duration(hours: 1),
+        ),
       ],
     );
     await tester.pumpWidget(host(repo));
@@ -94,17 +102,19 @@ void main() {
   testWidgets('点赞后计数 +1，图标变实心', (tester) async {
     final repo = MemoryForumRepository(
       seed: <ForumPost>[
-        makeReview(id: 'r1', course: '离散数学', likes: 3, age: const Duration(hours: 1)),
+        makeReview(
+          id: 'r1',
+          course: '离散数学',
+          likes: 3,
+          age: const Duration(hours: 1),
+        ),
       ],
     );
     await tester.pumpWidget(host(repo));
     await tester.pumpAndSettle();
 
     final card = find.byType(ReviewCard).first;
-    expect(
-      find.descendant(of: card, matching: find.text('3')),
-      findsOneWidget,
-    );
+    expect(find.descendant(of: card, matching: find.text('3')), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -124,7 +134,12 @@ void main() {
   testWidgets('收藏后给出提示', (tester) async {
     final repo = MemoryForumRepository(
       seed: <ForumPost>[
-        makeReview(id: 'r1', course: '离散数学', likes: 0, age: const Duration(hours: 1)),
+        makeReview(
+          id: 'r1',
+          course: '离散数学',
+          likes: 0,
+          age: const Duration(hours: 1),
+        ),
       ],
     );
     await tester.pumpWidget(host(repo));
@@ -134,17 +149,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('已收藏'), findsOneWidget);
-    expect(
-      find.byIcon(Icons.bookmark_rounded),
-      findsWidgets,
-    );
+    expect(find.byIcon(Icons.bookmark_rounded), findsWidgets);
   });
 
   testWidgets('排序：最新 → 最热，第一位换人', (tester) async {
     final repo = MemoryForumRepository(
       seed: <ForumPost>[
-        makeReview(id: 'new', course: '新课', likes: 1, age: const Duration(minutes: 30)),
-        makeReview(id: 'hot', course: '热门课', likes: 99, age: const Duration(days: 3)),
+        makeReview(
+          id: 'new',
+          course: '新课',
+          likes: 1,
+          age: const Duration(minutes: 30),
+        ),
+        makeReview(
+          id: 'hot',
+          course: '热门课',
+          likes: 99,
+          age: const Duration(days: 3),
+        ),
       ],
     );
     await tester.pumpWidget(host(repo));
@@ -166,7 +188,9 @@ void main() {
   });
 
   testWidgets('空列表显示空态文案', (tester) async {
-    await tester.pumpWidget(host(MemoryForumRepository(seed: const <ForumPost>[])));
+    await tester.pumpWidget(
+      host(MemoryForumRepository(seed: const <ForumPost>[])),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('还没有人写评价'), findsOneWidget);
@@ -174,8 +198,7 @@ void main() {
   });
 
   testWidgets('读取失败显示错误与重试，重试后恢复', (tester) async {
-    final repo = MemoryForumRepository()
-      ..failNextLoad = true;
+    final repo = MemoryForumRepository()..failNextLoad = true;
     await tester.pumpWidget(host(repo));
     await tester.pumpAndSettle();
 
@@ -219,7 +242,12 @@ void main() {
   testWidgets('筛选：只看 4 分以上会过滤掉低分', (tester) async {
     final repo = MemoryForumRepository(
       seed: <ForumPost>[
-        makeReview(id: 'good', course: '好课', likes: 5, age: const Duration(hours: 1)),
+        makeReview(
+          id: 'good',
+          course: '好课',
+          likes: 5,
+          age: const Duration(hours: 1),
+        ),
         ForumPost(
           id: 'bad',
           kind: ForumKind.review,

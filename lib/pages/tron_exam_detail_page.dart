@@ -123,7 +123,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                   _card(
                     child: Text(
                       detail.description,
-                      style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
+                      style: const TextStyle(
+                        fontSize: AppType.subhead,
+                        height: 1.7,
+                      ),
                     ),
                   ),
                 ],
@@ -154,7 +157,8 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         '/learning-activity/full-screen#/exam/${widget.examId}';
     if (!mounted) return;
     await Navigator.of(context).push(
-      appRoute<void>((_) => SimpleWebPage(
+      appRoute<void>(
+        (_) => SimpleWebPage(
           title: widget.courseName.isEmpty ? '测验与考试' : widget.courseName,
           url: url,
           cookies: cookies,
@@ -176,7 +180,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         children: <Widget>[
           Text(
             detail.title,
-            style: const TextStyle(fontSize: AppType.title3, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              fontSize: AppType.title3,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -233,7 +240,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         children: <Widget>[
           const Text(
             '提交记录',
-            style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: AppType.body,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 10),
           for (var i = 0; i < detail.submissions.length; i++) ...<Widget>[
@@ -302,7 +312,12 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
               ),
             ),
           ),
-          Expanded(child: Text(value, style: const TextStyle(fontSize: AppType.subhead))),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: AppType.subhead),
+            ),
+          ),
         ],
       ),
     );
@@ -329,7 +344,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(text, style: TextStyle(fontSize: AppType.caption1, color: color)),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: AppType.caption1, color: color),
+      ),
     );
   }
 

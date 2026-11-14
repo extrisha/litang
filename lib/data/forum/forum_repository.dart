@@ -10,7 +10,8 @@ class ForumValidationException implements Exception {
 
   final Map<String, String> errors;
 
-  String get firstMessage => errors.values.isEmpty ? '内容不完整' : errors.values.first;
+  String get firstMessage =>
+      errors.values.isEmpty ? '内容不完整' : errors.values.first;
 
   @override
   String toString() => 'ForumValidationException($errors)';
@@ -293,10 +294,14 @@ class MemoryForumRepository extends ChangeNotifier implements ForumRepository {
     await _tick();
     final text = body.trim();
     if (text.isEmpty) {
-      throw const ForumValidationException(<String, String>{'comment': '评论不能为空'});
+      throw const ForumValidationException(<String, String>{
+        'comment': '评论不能为空',
+      });
     }
     if (text.length > 200) {
-      throw const ForumValidationException(<String, String>{'comment': '评论最多 200 字'});
+      throw const ForumValidationException(<String, String>{
+        'comment': '评论最多 200 字',
+      });
     }
     final post = _require(id);
     _seq++;
@@ -306,7 +311,9 @@ class MemoryForumRepository extends ChangeNotifier implements ForumRepository {
       body: text,
       createdAt: DateTime.now(),
     );
-    final next = post.copyWith(comments: <ForumComment>[...post.comments, comment]);
+    final next = post.copyWith(
+      comments: <ForumComment>[...post.comments, comment],
+    );
     _replace(next);
     return next;
   }

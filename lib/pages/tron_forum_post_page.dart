@@ -135,7 +135,10 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
             const SizedBox(height: 10),
             Text(
               _error!,
-              style: const TextStyle(fontSize: AppType.footnote, color: AppColors.usstRed),
+              style: const TextStyle(
+                fontSize: AppType.footnote,
+                color: AppColors.usstRed,
+              ),
             ),
           ],
           const SizedBox(height: 16),
@@ -150,7 +153,10 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
           const SizedBox(height: 10),
           const Text(
             '发布后会出现在这门课的讨论里，所有选课同学可见。',
-            style: TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
+            style: TextStyle(
+              fontSize: AppType.caption1,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),

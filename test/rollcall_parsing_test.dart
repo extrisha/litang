@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:project_usst/data/lms/rollcall_api.dart';
+
 void main() {
   group('RollcallApi.buildRadarPayload（对齐 usst-jwgl-client）', () {
     test('字段固定：accuracy 默认 15、altitude 10.0、radarSignal null', () {

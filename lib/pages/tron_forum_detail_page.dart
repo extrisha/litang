@@ -88,7 +88,8 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
 
   Future<void> _compose() async {
     final created = await Navigator.of(context).push<bool>(
-      appRoute<bool>((_) => TronForumPostPage(
+      appRoute<bool>(
+        (_) => TronForumPostPage(
           courseId: widget.courseId,
           activityId: widget.activityId,
           courseName: widget.courseName,
@@ -165,7 +166,10 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           if (widget.title.isNotEmpty) ...<Widget>[
             Text(
               widget.title,
-              style: const TextStyle(fontSize: AppType.headline, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: AppType.headline,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -205,7 +209,10 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
         const Spacer(),
         Text(
           '$count 条',
-          style: const TextStyle(fontSize: AppType.caption1, color: AppColors.textSecondary),
+          style: const TextStyle(
+            fontSize: AppType.caption1,
+            color: AppColors.textSecondary,
+          ),
         ),
       ],
     );
@@ -338,7 +345,10 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                     const SizedBox(height: 6),
                     Text(
                       reply.content,
-                      style: const TextStyle(fontSize: AppType.footnote, height: 1.6),
+                      style: const TextStyle(
+                        fontSize: AppType.footnote,
+                        height: 1.6,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(

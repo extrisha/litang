@@ -24,10 +24,8 @@ void main() {
       host((context) {
         showAppSheet<void>(
           context: context,
-          builder: (_) => const SizedBox(
-            height: 120,
-            child: Center(child: Text('内容')),
-          ),
+          builder: (_) =>
+              const SizedBox(height: 120, child: Center(child: Text('内容'))),
         );
       }),
     );
@@ -44,16 +42,16 @@ void main() {
     expect(find.text('内容'), findsOneWidget);
   });
 
-  testWidgets('showGrabber: false 时不自带手柄（DraggableScrollableSheet 场景）', (tester) async {
+  testWidgets('showGrabber: false 时不自带手柄（DraggableScrollableSheet 场景）', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       host((context) {
         showAppSheet<void>(
           context: context,
           showGrabber: false,
-          builder: (_) => const SizedBox(
-            height: 120,
-            child: Center(child: Text('内容')),
-          ),
+          builder: (_) =>
+              const SizedBox(height: 120, child: Center(child: Text('内容'))),
         );
       }),
     );

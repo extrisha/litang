@@ -61,13 +61,17 @@ class _ComposeSheetState extends State<ComposeSheet> {
 
   void _clearCourseError() {
     if (_errors.containsKey('courseName')) {
-      setState(() => _errors = Map<String, String>.from(_errors)..remove('courseName'));
+      setState(
+        () => _errors = Map<String, String>.from(_errors)..remove('courseName'),
+      );
     }
   }
 
   void _clearBodyError() {
     if (_errors.containsKey('body')) {
-      setState(() => _errors = Map<String, String>.from(_errors)..remove('body'));
+      setState(
+        () => _errors = Map<String, String>.from(_errors)..remove('body'),
+      );
     }
   }
 
@@ -130,10 +134,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              _isReview ? '写课程点评' : '发布找搭子',
-              style: AppText.pageTitle,
-            ),
+            Text(_isReview ? '写课程点评' : '发布找搭子', style: AppText.pageTitle),
             const SizedBox(height: AppSpace.lg),
             _field(
               controller: _course,
@@ -222,7 +223,9 @@ class _ComposeSheetState extends State<ComposeSheet> {
                 ),
               ],
             ),
-            SizedBox(height: MediaQuery.paddingOf(context).bottom + AppSpace.sm),
+            SizedBox(
+              height: MediaQuery.paddingOf(context).bottom + AppSpace.sm,
+            ),
           ],
         ),
       ),
@@ -273,7 +276,9 @@ class _ComposeSheetState extends State<ComposeSheet> {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
               borderSide: BorderSide(
-                color: error == null ? AppColors.border : AppColors.dangerBorder,
+                color: error == null
+                    ? AppColors.border
+                    : AppColors.dangerBorder,
               ),
             ),
             focusedBorder: OutlineInputBorder(
@@ -316,7 +321,9 @@ class _ComposeSheetState extends State<ComposeSheet> {
               child: Icon(
                 i <= _rating ? Icons.star_rounded : Icons.star_border_rounded,
                 size: 30,
-                color: i <= _rating ? AppColors.warning : AppColors.borderStrong,
+                color: i <= _rating
+                    ? AppColors.warning
+                    : AppColors.borderStrong,
               ),
             ),
           ),

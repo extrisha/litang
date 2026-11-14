@@ -8,7 +8,10 @@ import 'package:project_usst/pages/forum/widgets/forum_cards.dart';
 import 'package:project_usst/pages/forum_page.dart';
 
 Widget host(ForumRepository repo) {
-  return MaterialApp(theme: AppTheme.light(), home: ForumPage(repository: repo));
+  return MaterialApp(
+    theme: AppTheme.light(),
+    home: ForumPage(repository: repo),
+  );
 }
 
 ForumPost review({int likes = 3, String id = 'r1'}) => ForumPost(
@@ -24,17 +27,18 @@ ForumPost review({int likes = 3, String id = 'r1'}) => ForumPost(
   likes: likes,
 );
 
-ForumPost partner({int slots = 3, int joined = 1, String id = 'p1'}) => ForumPost(
-  id: id,
-  kind: ForumKind.partner,
-  courseName: '嵌入式系统设计',
-  author: '同学',
-  body: '缺一位做上位机的队友，硬件已调通。',
-  createdAt: DateTime.now().subtract(const Duration(hours: 1)),
-  slots: slots,
-  joined: joined,
-  likes: 1,
-);
+ForumPost partner({int slots = 3, int joined = 1, String id = 'p1'}) =>
+    ForumPost(
+      id: id,
+      kind: ForumKind.partner,
+      courseName: '嵌入式系统设计',
+      author: '同学',
+      body: '缺一位做上位机的队友，硬件已调通。',
+      createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+      slots: slots,
+      joined: joined,
+      likes: 1,
+    );
 
 Future<void> openFirstCard(WidgetTester tester) async {
   await tester.tap(find.byType(ReviewCard).first);

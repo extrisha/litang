@@ -71,11 +71,7 @@ void main() {
 
     test('教师基准点为 0,0 视为没下发', () {
       final target = resolveRadarTarget(
-        rollcall: _rollcall(
-          classroom: '卓越楼201',
-          latitude: 0,
-          longitude: 0,
-        ),
+        rollcall: _rollcall(classroom: '卓越楼201', latitude: 0, longitude: 0),
       );
       expect(target!.source, RadarTargetSource.building);
       expect(target.label, contains('卓越楼'));

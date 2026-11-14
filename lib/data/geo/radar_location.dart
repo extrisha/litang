@@ -204,10 +204,7 @@ class RadarLocationService {
     }
   }
 
-  Future<Position> _currentPosition(
-    LocationAccuracy accuracy,
-    int seconds,
-  ) {
+  Future<Position> _currentPosition(LocationAccuracy accuracy, int seconds) {
     // Android 强制走 LocationManager：部分无 GMS / 国内 ROM 的机器上
     // FusedLocationProvider 会一直不回调，最后只能超时。
     final android = defaultTargetPlatform == TargetPlatform.android;

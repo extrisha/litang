@@ -102,18 +102,20 @@ class _TronContentPageState extends State<TronContentPage> {
       final lower = attachment.name.toLowerCase();
       if (isImageName(attachment.name)) {
         await Navigator.of(context).push(
-          appRoute<void>((_) =>
-                ImagePreviewPage(title: attachment.name, path: path),
+          appRoute<void>(
+            (_) => ImagePreviewPage(title: attachment.name, path: path),
           ),
         );
       } else if (lower.endsWith('.pdf')) {
         await Navigator.of(context).push(
-          appRoute<void>((_) => PdfPreviewPage(title: attachment.name, path: path),
+          appRoute<void>(
+            (_) => PdfPreviewPage(title: attachment.name, path: path),
           ),
         );
       } else if (lower.endsWith('.docx')) {
         await Navigator.of(context).push(
-          appRoute<void>((_) => DocxTextPage(title: attachment.name, path: path),
+          appRoute<void>(
+            (_) => DocxTextPage(title: attachment.name, path: path),
           ),
         );
       } else {
@@ -170,7 +172,10 @@ class _TronContentPageState extends State<TronContentPage> {
                     ),
                     child: Text(
                       text,
-                      style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
+                      style: const TextStyle(
+                        fontSize: AppType.subhead,
+                        height: 1.7,
+                      ),
                     ),
                   ),
                 if (detail.attachments.isEmpty)

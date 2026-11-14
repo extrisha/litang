@@ -18,7 +18,10 @@ class JwglWebPage extends StatelessWidget {
           child: Text(
             '网页版教务系统只能在手机 App 内打开。',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.body, color: AppColors.textSecondary),
+            style: TextStyle(
+              fontSize: AppType.body,
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
       ),

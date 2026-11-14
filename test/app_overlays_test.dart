@@ -48,7 +48,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
 
-      expect(dialogScale(tester), greaterThan(1), reason: 'iOS alert 是从放大位置缩回来的');
+      expect(
+        dialogScale(tester),
+        greaterThan(1),
+        reason: 'iOS alert 是从放大位置缩回来的',
+      );
 
       await tester.pumpAndSettle();
       expect(find.text('hi'), findsOneWidget);
@@ -125,10 +129,8 @@ void main() {
   });
 
   group('showAppSheet', () {
-    Widget sheetBody() => const SizedBox(
-      height: 240,
-      child: Center(child: Text('sheet')),
-    );
+    Widget sheetBody() =>
+        const SizedBox(height: 240, child: Center(child: Text('sheet')));
 
     double sheetTop(WidgetTester tester) =>
         tester.getTopLeft(find.text('sheet')).dy;
@@ -136,10 +138,8 @@ void main() {
     testWidgets('从底部上推到位', (tester) async {
       await tester.pumpWidget(
         host(
-          onPressed: (context) => showAppSheet<void>(
-            context: context,
-            builder: (_) => sheetBody(),
-          ),
+          onPressed: (context) =>
+              showAppSheet<void>(context: context, builder: (_) => sheetBody()),
         ),
       );
 
@@ -186,10 +186,8 @@ void main() {
       await tester.pumpWidget(
         host(
           reduceMotion: true,
-          onPressed: (context) => showAppSheet<void>(
-            context: context,
-            builder: (_) => sheetBody(),
-          ),
+          onPressed: (context) =>
+              showAppSheet<void>(context: context, builder: (_) => sheetBody()),
         ),
       );
 

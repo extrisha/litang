@@ -234,7 +234,10 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
             ),
             title: Text(
               unit.title,
-              style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: AppType.body,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             subtitle: Text(
               '${unit.chapters.length} 个章节',
@@ -257,7 +260,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         : const Color(0xFFF0A23B),
                   ),
                   onTap: () => Navigator.of(context).push(
-                    appRoute<void>((_) => ChaoxingContentPage(
+                    appRoute<void>(
+                      (_) => ChaoxingContentPage(
                         course: widget.course,
                         chapterId: chapter.id,
                         title: chapter.title,
@@ -308,10 +312,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
         final work = _homeworks[i];
         return InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: () => Navigator.of(context).push(
-            appRoute<void>((_) => ChaoxingHomeworkPage(work: work),
-            ),
-          ),
+          onTap: () => Navigator.of(context)
+              .push(appRoute<void>((_) => ChaoxingHomeworkPage(work: work))),
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -377,8 +379,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
         return InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context).push(
-            appRoute<void>((_) =>
-                  ChaoxingExamDetailPage(exam: exam, course: widget.course),
+            appRoute<void>(
+              (_) => ChaoxingExamDetailPage(exam: exam, course: widget.course),
             ),
           ),
           child: Container(

@@ -151,7 +151,10 @@ class _JwglWebPageState extends State<JwglWebPage> {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: AppType.body, color: AppColors.textSecondary),
+        style: const TextStyle(
+          fontSize: AppType.body,
+          color: AppColors.textSecondary,
+        ),
       ),
     ),
   );

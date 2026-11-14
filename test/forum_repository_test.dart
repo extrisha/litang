@@ -37,7 +37,10 @@ void main() {
         pageSize: 20,
       );
       for (var i = 1; i < page.items.length; i++) {
-        expect(page.items[i - 1].likes, greaterThanOrEqualTo(page.items[i].likes));
+        expect(
+          page.items[i - 1].likes,
+          greaterThanOrEqualTo(page.items[i].likes),
+        );
       }
     });
 
@@ -46,7 +49,11 @@ void main() {
       expect(first.items, hasLength(4));
       expect(first.hasMore, isTrue);
 
-      final second = await repo.load(kind: ForumKind.review, page: 1, pageSize: 4);
+      final second = await repo.load(
+        kind: ForumKind.review,
+        page: 1,
+        pageSize: 4,
+      );
       expect(second.items, isNotEmpty);
       expect(second.hasMore, isFalse);
 
@@ -179,7 +186,12 @@ void main() {
     test('课程名为空时不写库', () async {
       await expectLater(
         repo.publish(
-          const ForumDraft(kind: ForumKind.review, courseName: '  ', body: '老师很好，给分高。', rating: 4),
+          const ForumDraft(
+            kind: ForumKind.review,
+            courseName: '  ',
+            body: '老师很好，给分高。',
+            rating: 4,
+          ),
         ),
         throwsA(
           isA<ForumValidationException>().having(
@@ -194,7 +206,12 @@ void main() {
     test('评价正文太短被拒', () async {
       await expectLater(
         repo.publish(
-          const ForumDraft(kind: ForumKind.review, courseName: '离散数学', body: '很好', rating: 4),
+          const ForumDraft(
+            kind: ForumKind.review,
+            courseName: '离散数学',
+            body: '很好',
+            rating: 4,
+          ),
         ),
         throwsA(isA<ForumValidationException>()),
       );
@@ -254,10 +271,7 @@ void main() {
       expect(post.closed, isTrue);
       expect(post.joined, post.slots);
 
-      await expectLater(
-        repo.joinPartner(post.id),
-        throwsStateError,
-      );
+      await expectLater(repo.joinPartner(post.id), throwsStateError);
     });
   });
 

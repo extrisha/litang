@@ -273,4 +273,3 @@ class Rollcall {
     return raw;
   }
 }
-

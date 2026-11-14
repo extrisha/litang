@@ -157,7 +157,10 @@ class _AppRefreshViewState extends State<AppRefreshView> {
                             : _Ring(
                                 key: const ValueKey<String>('pull'),
                                 size: _indicatorSize,
-                                progress: (pull / widget.trigger).clamp(0.0, 1.0),
+                                progress: (pull / widget.trigger).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
                                 armed: pull >= widget.trigger,
                                 color: widget.color,
                               ),
@@ -198,10 +201,7 @@ class _Ring extends StatelessWidget {
         color ?? (armed ? AppColors.textPrimary : AppColors.iconMuted);
     return CustomPaint(
       size: Size.square(size),
-      painter: _RingPainter(
-        progress: armed ? 1 : progress,
-        color: paintColor,
-      ),
+      painter: _RingPainter(progress: armed ? 1 : progress, color: paintColor),
     );
   }
 }
@@ -215,7 +215,8 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final stroke = 1.6;
-    final rect = Offset(stroke, stroke) &
+    final rect =
+        Offset(stroke, stroke) &
         Size(size.width - stroke * 2, size.height - stroke * 2);
     final paint = Paint()
       ..style = PaintingStyle.stroke

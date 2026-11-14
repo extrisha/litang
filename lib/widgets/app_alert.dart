@@ -138,11 +138,7 @@ class AppAlertDialog<T> extends StatelessWidget {
   }
 
   List<Widget> _buildActions(BuildContext context) {
-    const line = Divider(
-      height: 0.5,
-      thickness: 0.5,
-      color: AppColors.border,
-    );
+    const line = Divider(height: 0.5, thickness: 0.5, color: AppColors.border);
 
     // 1~2 个按钮横排等分（iOS 的标准形态），3 个以上改竖排
     if (actions.length <= 2) {
@@ -159,7 +155,9 @@ class AppAlertDialog<T> extends StatelessWidget {
                     thickness: 0.5,
                     color: AppColors.border,
                   ),
-                Expanded(child: _button(context, actions[i], isCancel: _isCancel(i))),
+                Expanded(
+                  child: _button(context, actions[i], isCancel: _isCancel(i)),
+                ),
               ],
             ],
           ),

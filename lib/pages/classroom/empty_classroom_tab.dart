@@ -315,10 +315,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   decoration: BoxDecoration(
                     color: AppColors.surfaceSubtle,
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(
-                      color: AppColors.border,
-                      width: 0.8,
-                    ),
+                    border: Border.all(color: AppColors.border, width: 0.8),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(
@@ -486,14 +483,10 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: isFiltered
-                  ? AppColors.redTintBg
-                  : AppColors.surfaceSubtle,
+              color: isFiltered ? AppColors.redTintBg : AppColors.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: isFiltered
-                    ? AppColors.dangerBorder
-                    : AppColors.border,
+                color: isFiltered ? AppColors.dangerBorder : AppColors.border,
                 width: isFiltered ? 1 : 0.8,
               ),
             ),
