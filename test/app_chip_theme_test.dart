@@ -60,4 +60,52 @@ void main() {
     expect(divider.color, AppColors.divider);
     expect(divider.thickness, lessThan(1));
   });
+
+  // -------------------------------------------------------------------------
+  // 框架组件族：这些组件的默认皮肤来自 ThemeData，不写就会回到 M3 的 16/12
+  // 字号与 colorScheme 派生色，和全站自绘组件不是一张脸。
+  // -------------------------------------------------------------------------
+  group('框架组件族也走同一套 token', () {
+    test('ListTile 标题 14 / 副标题 11，比 M3 默认小一码', () {
+      final tile = AppTheme.light().listTileTheme;
+      expect(tile.titleTextStyle?.fontSize, AppType.body);
+      expect(tile.subtitleTextStyle?.fontSize, AppType.caption1);
+      expect(tile.subtitleTextStyle?.color, AppColors.textSecondary);
+    });
+
+    test('TabBar 的选中色与指示器都是主色', () {
+      final tab = AppTheme.light().tabBarTheme;
+      expect(tab.labelColor, AppColors.usstRed);
+      expect(tab.indicatorColor, AppColors.usstRed);
+      expect(tab.dividerColor, Colors.transparent);
+    });
+
+    test('光标与选中底色来自主色', () {
+      final selection = AppTheme.light().textSelectionTheme;
+      expect(selection.cursorColor, AppColors.usstRed);
+      expect(selection.selectionColor, isNotNull);
+    });
+
+    test('输入框不设边框，免得盖掉各页自带的 InputDecoration', () {
+      final input = AppTheme.light().inputDecorationTheme;
+      expect(input.border, InputBorder.none);
+      expect(input.hintStyle?.color, AppColors.textMuted);
+    });
+
+    test('Dialog / BottomSheet 无阴影，圆角走 token', () {
+      final theme = AppTheme.light();
+      expect(theme.dialogTheme.elevation, 0);
+      expect(theme.bottomSheetTheme.elevation, 0);
+      expect(
+        (theme.bottomSheetTheme.shape! as RoundedRectangleBorder).borderRadius,
+        const BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
+      );
+    });
+
+    test('日期选择器头部是主色，不是 M3 派生的浅色', () {
+      final picker = AppTheme.light().datePickerTheme;
+      expect(picker.headerBackgroundColor, AppColors.usstRed);
+      expect(picker.headerForegroundColor, Colors.white);
+    });
+  });
 }

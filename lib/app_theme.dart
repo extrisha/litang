@@ -214,6 +214,121 @@ class AppTheme {
         backgroundColor: Colors.white,
         indicatorColor: AppColors.redTint,
       ),
+      // 默认文字阶梯：页面里绝大多数文字都显式取 AppType，但框架自带的
+      // 那些（ListTile 标题/副标题之外的、Tooltip、SnackBar、日期选择器等）
+      // 吃的是 textTheme。之前完全没设，于是 M3 的 16/12 和全站的 15/14/11
+      // 混在一起。这里把最常用的几档对齐到 AppType/AppText。
+      textTheme: const TextTheme(
+        bodyLarge: AppText.body,
+        bodyMedium: AppText.body,
+        bodySmall: TextStyle(
+          fontSize: AppType.footnote,
+          color: AppColors.textSecondary,
+          height: AppType.lineNormal,
+        ),
+        titleMedium: TextStyle(
+          fontSize: AppType.callout,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+          height: AppType.lineSnug,
+        ),
+        titleSmall: TextStyle(
+          fontSize: AppType.subhead,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+          height: AppType.lineSnug,
+        ),
+        labelLarge: TextStyle(
+          fontSize: AppType.callout,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      // 列表行：M3 默认标题 16/w500、副标题 14，和全站的 14 / 11 不是一档，
+      // 所以同一个屏幕上 ListTile 行总比自绘行"大一码"。
+      listTileTheme: const ListTileThemeData(
+        titleTextStyle: TextStyle(
+          fontSize: AppType.body,
+          fontWeight: FontWeight.w400,
+          color: AppColors.textPrimary,
+          height: AppType.lineSnug,
+        ),
+        subtitleTextStyle: TextStyle(
+          fontSize: AppType.caption1,
+          color: AppColors.textSecondary,
+          height: AppType.lineNormal,
+        ),
+        iconColor: AppColors.textSecondary,
+      ),
+      // 四个页面用 TabBar：M3 默认字重/选中色来自 colorScheme，这里写死，
+      // 免得换 seed 色时标签跟着变色。
+      tabBarTheme: const TabBarThemeData(
+        labelColor: AppColors.usstRed,
+        unselectedLabelColor: AppColors.textSecondary,
+        indicatorColor: AppColors.usstRed,
+        dividerColor: Colors.transparent,
+        labelStyle: TextStyle(
+          fontSize: AppType.subhead,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(fontSize: AppType.subhead),
+      ),
+      // 光标与选中底色：之前只有 filter_panel 一处手写 cursorColor。
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: AppColors.usstRed,
+        selectionColor: AppColors.usstRed.withValues(alpha: 0.24),
+        selectionHandleColor: AppColors.usstRed,
+      ),
+      // 输入框只统一提示文字与光标，**不设边框**：20 处 TextField 大多自带
+      // InputDecoration（无边框的搜索框、填底的登录框），加全局 outline 会把
+      // 它们变成"框住"的样子，属于改设计而不是统一。
+      inputDecorationTheme: const InputDecorationTheme(
+        hintStyle: TextStyle(
+          fontSize: AppType.body,
+          color: AppColors.textMuted,
+        ),
+        isDense: true,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+      ),
+      // 日期选择器：M3 默认头部是浅色 primaryContainer，和全站的红色头图不一致
+      datePickerTheme: const DatePickerThemeData(
+        backgroundColor: Colors.white,
+        headerBackgroundColor: AppColors.usstRed,
+        headerForegroundColor: Colors.white,
+      ),
+      // 兜底：任何没走 AppAlertDialog 的 Dialog / bottom sheet 也不该有阴影
+      // 和 Material 大圆角。
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xxl),
+          ),
+        ),
+      ),
+      // 兜底：正常情况下提示走 AppToast；万一有裸 SnackBar，也长成同一个胶囊。
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: const Color(0xF01C1C1E),
+        contentTextStyle: const TextStyle(
+          fontSize: AppType.subhead,
+          color: Colors.white,
+          height: AppType.lineSnug,
+        ),
+        behavior: SnackBarBehavior.floating,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+      ),
       // 按压反馈向 iOS 看齐：按下去整块变暗，而不是 Android 的水波纹/火花。
       // Material 3 的按钮走 overlayColor 状态层，不受这里影响，仍有反馈；
       // 受影响的是 InkWell / ListTile 这类「点整行」的地方。
