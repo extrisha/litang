@@ -159,145 +159,153 @@ class _FilterPanelState extends State<FilterPanel> {
               .where((o) => o.label.contains(_keyword))
               .toList(growable: false);
 
-    return Material(
-      color: Colors.white,
-      elevation: 12,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: <Widget>[
-          if (widget.searchable)
-            Container(
-              height: 34,
-              margin: const EdgeInsets.fromLTRB(
-                AppSpace.md,
-                AppSpace.sm,
-                AppSpace.md,
-                AppSpace.xs,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-              decoration: BoxDecoration(
-                // iOS 的 UISearchBar 底色：systemFill，无描边
-                color: AppColors.fill.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Row(
-                children: <Widget>[
-                  const Icon(
-                    Icons.search,
-                    size: 16,
-                    color: AppColors.iconMuted,
-                  ),
-                  const SizedBox(width: AppRadius.xs),
-                  Expanded(
-                    child: TextField(
-                      controller: _query,
-                      style: const TextStyle(fontSize: AppType.body),
-                      cursorColor: AppColors.usstRed,
-                      cursorHeight: 16,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: AppSpace.sm,
+    // 浮层投影走 AppShadow.overlay（和课表周次下拉面板同一档），不再用
+    // Material 的 elevation: 12 —— 那是另一套阴影，两层叠在同屏会看出深浅不一。
+    // Material 本身保留：列表里的 InkWell 需要一个 Material 祖先。
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        boxShadow: AppShadow.overlay,
+      ),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: <Widget>[
+            if (widget.searchable)
+              Container(
+                height: 34,
+                margin: const EdgeInsets.fromLTRB(
+                  AppSpace.md,
+                  AppSpace.sm,
+                  AppSpace.md,
+                  AppSpace.xs,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                decoration: BoxDecoration(
+                  // iOS 的 UISearchBar 底色：systemFill，无描边
+                  color: AppColors.fill.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    const Icon(
+                      Icons.search,
+                      size: 16,
+                      color: AppColors.iconMuted,
+                    ),
+                    const SizedBox(width: AppRadius.xs),
+                    Expanded(
+                      child: TextField(
+                        controller: _query,
+                        style: const TextStyle(fontSize: AppType.body),
+                        cursorColor: AppColors.usstRed,
+                        cursorHeight: 16,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: AppSpace.sm,
+                          ),
+                          hintText: widget.searchHint,
+                          hintStyle: const TextStyle(
+                            fontSize: AppType.body,
+                            color: AppColors.iconMuted,
+                          ),
                         ),
-                        hintText: widget.searchHint,
-                        hintStyle: const TextStyle(
-                          fontSize: AppType.body,
+                        onChanged: _setKeyword,
+                      ),
+                    ),
+                    if (_keyword.isNotEmpty)
+                      GestureDetector(
+                        onTap: () {
+                          _query.clear();
+                          _setKeyword('');
+                        },
+                        child: const Icon(
+                          Icons.cancel,
+                          size: 15,
                           color: AppColors.iconMuted,
                         ),
                       ),
-                      onChanged: _setKeyword,
-                    ),
-                  ),
-                  if (_keyword.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _query.clear();
-                        _setKeyword('');
-                      },
-                      child: const Icon(
-                        Icons.cancel,
-                        size: 15,
-                        color: AppColors.iconMuted,
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          Expanded(
-            child: visible.isEmpty
-                ? Center(
-                    child: Text(
-                      widget.emptyText,
-                      style: const TextStyle(
-                        fontSize: AppType.footnote,
-                        color: AppColors.textMuted,
+            Expanded(
+              child: visible.isEmpty
+                  ? Center(
+                      child: Text(
+                        widget.emptyText,
+                        style: const TextStyle(
+                          fontSize: AppType.footnote,
+                          color: AppColors.textMuted,
+                        ),
                       ),
-                    ),
-                  )
-                : Scrollbar(
-                    controller: _scroll,
-                    thumbVisibility: true,
-                    radius: const Radius.circular(AppRadius.hairline),
-                    child: ListView.builder(
+                    )
+                  : Scrollbar(
                       controller: _scroll,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpace.xs,
-                      ),
-                      itemCount: visible.length,
-                      itemBuilder: (context, index) {
-                        final option = visible[index];
-                        return InkWell(
-                          onTap: () => widget.onPick(option.value),
-                          child: Container(
-                            height: 44,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.md,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 20,
-                                  child: option.selected
-                                      ? const Icon(
-                                          Icons.check,
-                                          size: 16,
-                                          color: AppColors.usstRed,
-                                        )
-                                      : null,
-                                ),
-                                const SizedBox(width: AppRadius.xs),
-                                Expanded(
-                                  child: Text(
-                                    option.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: AppType.body,
-                                      fontWeight: option.selected
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
+                      thumbVisibility: true,
+                      radius: const Radius.circular(AppRadius.hairline),
+                      child: ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpace.xs,
+                        ),
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final option = visible[index];
+                          return InkWell(
+                            onTap: () => widget.onPick(option.value),
+                            child: Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.md,
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  SizedBox(
+                                    width: 20,
+                                    child: option.selected
+                                        ? const Icon(
+                                            Icons.check,
+                                            size: 16,
+                                            color: AppColors.usstRed,
+                                          )
+                                        : null,
+                                  ),
+                                  const SizedBox(width: AppRadius.xs),
+                                  Expanded(
+                                    child: Text(
+                                      option.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: AppType.body,
+                                        fontWeight: option.selected
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                if (option.starred)
-                                  const Icon(
-                                    Icons.star,
-                                    size: 13,
-                                    color: AppColors.star,
-                                  ),
-                              ],
+                                  if (option.starred)
+                                    const Icon(
+                                      Icons.star,
+                                      size: 13,
+                                      color: AppColors.star,
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

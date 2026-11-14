@@ -278,6 +278,44 @@ class AppTheme {
           color: Colors.white,
         ),
       ),
+      // 选项 chip 全局统一：之前 5 处 ChoiceChip 各自 inline 重写
+      // selectedColor / backgroundColor / shape / padding，同一套"可选项"
+      // 在不同页面宽度、圆角、选中色都不一样；M3 的选中动画也因此各走各的。
+      //
+      // 选中态的文字颜色用 WidgetStateColor：`WidgetStateColor` 本身是
+      // `Color` 的子类，所以能直接塞进 TextStyle.color，由框架按 selected
+      // 状态解析——调用点就不用再写 `color: isSel ? Colors.white : ...`。
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.surfaceMuted,
+        selectedColor: AppColors.usstRed,
+        disabledColor: AppColors.surfaceMuted,
+        showCheckmark: false,
+        checkmarkColor: Colors.transparent,
+        side: BorderSide.none,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm,
+          vertical: AppSpace.xxs,
+        ),
+        labelStyle: TextStyle(
+          fontSize: AppType.caption1,
+          fontWeight: FontWeight.w500,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Colors.white
+                : AppColors.textPrimary,
+          ),
+        ),
+      ),
+      // 分隔线：全项目 25 处 Divider，其中 14 处是裸 `Divider()`（默认 1px、
+      // 颜色取 M3 outlineVariant），和别处手写的 0.6px + AppColors.divider
+      // 不是一条线。这里只统一颜色与粗细，**不动 space/height**，避免改变布局。
+      dividerTheme: const DividerThemeData(
+        color: AppColors.divider,
+        thickness: 0.6,
+      ),
       // 全局页面转场：iOS 那套（新页整屏右滑入、下页左退 1/3、顶部投影）。
       // 调用点（MaterialPageRoute）不用改。
       //
