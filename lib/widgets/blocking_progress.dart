@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
+import 'app_overlays.dart';
 
 /// 当前是否已有一个遮罩在显示。
 ///
@@ -29,9 +31,11 @@ Future<T> runWithBlockingProgress<T>(
   _progressVisible = true;
   try {
     unawaited(
-      showDialog<void>(
+      showAppDialog<void>(
         context: context,
         barrierDismissible: false,
+        // iOS 的 HUD 只淡入，不从 1.15 弹出来
+        startScale: 1,
         builder: (_) => Center(
           child: Card(
             child: Padding(
@@ -44,7 +48,7 @@ Future<T> runWithBlockingProgress<T>(
                     color: AppColors.usstRed,
                   ),
                   const SizedBox(width: 16),
-                  Text(message, style: const TextStyle(fontSize: 14)),
+                  Text(message, style: const TextStyle(fontSize: AppType.body)),
                 ],
               ),
             ),

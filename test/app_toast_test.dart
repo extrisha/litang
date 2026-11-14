@@ -1,0 +1,100 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/widgets/app_toast.dart';
+
+Widget host() => MaterialApp(
+  theme: AppTheme.light(),
+  home: Scaffold(
+    body: Builder(
+      builder: (context) => Center(
+        child: ElevatedButton(
+          onPressed: () => AppToast.show(context, '课表同步完成'),
+          child: const Text('toast'),
+        ),
+      ),
+    ),
+  ),
+);
+
+void main() {
+  testWidgets('弹出深色浮起胶囊，内容居中', (tester) async {
+    await tester.pumpWidget(host());
+    await tester.tap(find.text('toast'));
+    await tester.pump();
+
+    expect(find.text('课表同步完成'), findsOneWidget);
+    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snack.behavior, SnackBarBehavior.floating);
+    expect(snack.backgroundColor, const Color(0xF01C1C1E));
+    expect(snack.elevation, 0);
+    expect((snack.shape! as RoundedRectangleBorder).borderRadius,
+        BorderRadius.circular(12));
+    // 自动消失靠 Timer，这里只锁"约 2 秒"这个契约，不追动画帧
+    expect(snack.duration, const Duration(milliseconds: 1800));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('空消息不弹', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => AppToast.show(context, '   '),
+              child: const Text('toast'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('toast'));
+    await tester.pump();
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('短时间内同一句不重复弹（防连点刷屏）', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                AppToast.show(context, '签到成功');
+                AppToast.show(context, '签到成功');
+              },
+              child: const Text('toast'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('toast'));
+    await tester.pump();
+    expect(find.text('签到成功'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('showWith 可以直接用 messenger（await 之后没有 context 时）', (tester) async {
+    late ScaffoldMessengerState messenger;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              messenger = ScaffoldMessenger.of(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+    AppToast.showWith(messenger, '已复制');
+    await tester.pump();
+    expect(find.text('已复制'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+}

@@ -1,0 +1,245 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../app_theme.dart';
+import '../app_tokens.dart';
+import 'app_spinner.dart';
+
+/// iOS 观感的下拉刷新。
+///
+/// 为什么不用 Material 的 [RefreshIndicator]：它是 Android 那套「白底圆盘从
+/// 上方滑下来」。全站现在用的是 iOS 的 rubber-band 物理（`BouncingScrollPhysics`），
+/// 圆盘跟手性差、还带投影，和回弹放在一起很出戏。iOS 的 UIRefreshControl 是：
+///
+///   1. 一根细圆环，随下拉进度画弧（拉多少画多少）；
+///   2. 越过阈值后颜色变实，松手才开始转；
+///   3. 旋转停在顶部，完成后淡出。
+///
+/// 这里就用一只 [ValueNotifier] 记录下拉距离 + 一个旋转控制器复刻这三步，
+/// 不动布局、不改物理，[child] 仍可以是任意可滚动组件。
+class AppRefreshView extends StatefulWidget {
+  const AppRefreshView({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.trigger = 72,
+    this.color,
+  });
+
+  /// 下拉超过 [trigger] 后松手触发
+  final double trigger;
+
+  final Future<void> Function() onRefresh;
+
+  /// 任意可滚动组件（`ListView` / `CustomScrollView` / `SingleChildScrollView`）
+  final Widget child;
+
+  final Color? color;
+
+  @override
+  State<AppRefreshView> createState() => _AppRefreshViewState();
+}
+
+class _AppRefreshViewState extends State<AppRefreshView> {
+  final ValueNotifier<double> _pull = ValueNotifier<double>(0);
+
+  bool _refreshing = false;
+  bool _fadingOut = false;
+
+  static const double _indicatorSize = 22;
+
+  @override
+  void dispose() {
+    _pull.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    // 只跟最外层滚动，别被列表里的横向滚动带跑
+    if (notification.depth != 0) return false;
+
+    final metrics = notification.metrics;
+    if (_refreshing) return false;
+
+    if (notification is OverscrollNotification) {
+      // clamping 物理（Android 默认）：越界量不进 metrics.pixels，
+      // 走的是 notification.overscroll（向下拉为负），自己累计。
+      _pull.value = (_pull.value - notification.overscroll).clamp(
+        0.0,
+        widget.trigger + 40,
+      );
+    } else if (notification is ScrollUpdateNotification) {
+      // bouncing 物理（iOS / 全站默认）：pixels 会真的小于 minScrollExtent
+      final overscroll = metrics.minScrollExtent - metrics.pixels;
+      _pull.value = overscroll > 0
+          ? overscroll.clamp(0.0, widget.trigger + 40)
+          : 0;
+    }
+
+    // 松手判定。
+    //
+    // 单看 `ScrollEndNotification` 在 bouncing 下会晚一步——它要等回弹动画
+    // 结束才发，用户松手后得等两百多毫秒才开始转圈，手感发钝。所以补上
+    // "进入非拖拽滚动（dragDetails == null）"这个更早的信号。
+    final released =
+        notification is ScrollEndNotification ||
+        (notification is ScrollUpdateNotification &&
+            notification.dragDetails == null);
+    if (released && _pull.value >= widget.trigger) {
+      _handleRelease();
+    }
+    return false;
+  }
+
+  Future<void> _handleRelease() async {
+    if (_refreshing) return;
+    if (_pull.value < widget.trigger) {
+      _pull.value = 0;
+      return;
+    }
+
+    setState(() => _refreshing = true);
+    _pull.value = widget.trigger;
+
+    try {
+      await widget.onRefresh();
+    } on Object {
+      // 刷新失败由页面自己提示，这里只负责收起动画
+    }
+    if (!mounted) return;
+
+    setState(() => _fadingOut = true);
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (!mounted) return;
+
+    setState(() {
+      _refreshing = false;
+      _fadingOut = false;
+    });
+    _pull.value = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: widget.child,
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _pull,
+              builder: (context, pull, _) {
+                final visible = pull > 0 || _refreshing;
+                // 下拉时圆环跟着手指往下走；刷新时停在顶部附近
+                final top = _refreshing
+                    ? AppSpace.md
+                    : (pull * 0.6).clamp(0.0, widget.trigger * 0.9);
+                return AnimatedOpacity(
+                  opacity: visible ? (_fadingOut ? 0 : 1) : 0,
+                  duration: const Duration(milliseconds: 150),
+                  child: Transform.translate(
+                    offset: Offset(0, top),
+                    child: Center(
+                      // 下拉时是"拉多少画多少"的细弧；松手进入刷新后换成
+                      // iOS 的菊花（UIActivityIndicatorView），两者不是同一个
+                      // 形态——一直转同一个黑环看着像卡住了。
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        child: _refreshing
+                            ? const AppSpinner(key: ValueKey<String>('busy'))
+                            : _Ring(
+                                key: const ValueKey<String>('pull'),
+                                size: _indicatorSize,
+                                progress: (pull / widget.trigger).clamp(0.0, 1.0),
+                                armed: pull >= widget.trigger,
+                                color: widget.color,
+                              ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 下拉阶段的细圆环。
+///
+/// 未达阈值：只画一段弧（拉多少画多少），偏灰；
+/// 达到阈值：整圈，颜色变深，提示"可以松手了"。
+class _Ring extends StatelessWidget {
+  const _Ring({
+    super.key,
+    required this.size,
+    required this.progress,
+    required this.armed,
+    this.color,
+  });
+
+  final double size;
+  final double progress;
+  final bool armed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final paintColor =
+        color ?? (armed ? AppColors.textPrimary : AppColors.iconMuted);
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _RingPainter(
+        progress: armed ? 1 : progress,
+        color: paintColor,
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.progress, required this.color});
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = 1.6;
+    final rect = Offset(stroke, stroke) &
+        Size(size.width - stroke * 2, size.height - stroke * 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+
+    // 底圈永远画得很淡，让人知道"这里有个可拉的圈"
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      math.pi * 2,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = color.withValues(alpha: 0.16),
+    );
+
+    if (progress <= 0) return;
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * progress, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.progress != progress || old.color != color;
+}

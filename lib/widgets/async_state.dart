@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import '../app_tokens.dart';
+import 'app_motion.dart';
 
 /// 统一的「加载中 / 失败 / 空」三态占位。
 ///
@@ -53,15 +55,18 @@ class AsyncStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: compact ? 20 : 48),
-        child: const Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
-              color: AppColors.usstRed,
+      return MotionSwitcher(
+        child: Padding(
+          key: const ValueKey<String>('loading'),
+          padding: EdgeInsets.symmetric(vertical: compact ? 20 : 48),
+          child: const Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: AppColors.usstRed,
+              ),
             ),
           ),
         ),
@@ -70,59 +75,67 @@ class AsyncStateView extends StatelessWidget {
 
     final message = error ?? emptyText;
     if (message == null) {
-      return const SizedBox.shrink();
+      // 什么都不渲染时也要过一层 MotionSwitcher：否则「加载中 → 页面自己画正文」
+      // 这条最常见的路径会直接硬切，前面两态的淡入等于白做。
+      return const MotionSwitcher(
+        child: SizedBox.shrink(key: ValueKey<String>('none')),
+      );
     }
 
     final isError = error != null;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: compact ? 16 : 40,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(
-            isError ? errorIcon : emptyIcon,
-            size: compact ? 32 : 48,
-            color: AppColors.textSecondary,
-          ),
-          SizedBox(height: compact ? 8 : 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: compact ? 12 : 14,
+    return MotionSwitcher(
+      child: Padding(
+        key: ValueKey<String>('msg:$message'),
+        padding: EdgeInsets.symmetric(
+          horizontal: 24,
+          vertical: compact ? 16 : 40,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              isError ? errorIcon : emptyIcon,
+              size: compact ? 32 : 48,
               color: AppColors.textSecondary,
-              height: 1.4,
             ),
-          ),
-          if (isError && (onRetry != null || onSecondary != null)) ...<Widget>[
-            SizedBox(height: compact ? 10 : 16),
-            // 用 Wrap 而不是 Row：窄屏 + 两个按钮时不会溢出
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                if (onRetry != null)
-                  OutlinedButton.icon(
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh, size: 16),
-                    label: Text(retryLabel),
-                  ),
-                if (onSecondary != null && secondaryLabel != null)
-                  FilledButton(
-                    onPressed: onSecondary,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.usstRed,
+            SizedBox(height: compact ? 8 : 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: compact ? AppType.footnote : AppType.body,
+                color: AppColors.textSecondary,
+                height: AppType.lineNormal,
+              ),
+            ),
+            if (isError &&
+                (onRetry != null || onSecondary != null)) ...<Widget>[
+              SizedBox(height: compact ? 10 : 16),
+              // 用 Wrap 而不是 Row：窄屏 + 两个按钮时不会溢出
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  if (onRetry != null)
+                    OutlinedButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(retryLabel),
                     ),
-                    child: Text(secondaryLabel!),
-                  ),
-              ],
-            ),
+                  if (onSecondary != null && secondaryLabel != null)
+                    FilledButton(
+                      onPressed: onSecondary,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.usstRed,
+                      ),
+                      child: Text(secondaryLabel!),
+                    ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

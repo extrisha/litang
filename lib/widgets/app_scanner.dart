@@ -1,0 +1,334 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../app_tokens.dart';
+import 'app_toast.dart';
+
+/// 全 App 唯一的扫码/取景界面。
+///
+/// 原来有两套：`qr_scan_page`（扫码签到）和 `qr_diagnostic_page`（内部诊断），
+/// 都是黑底 + `MobileScanner`，但取景框、底部条、按钮各不相同，而且都带手电筒。
+/// 现在统一成这一份：黑底、矩形取景框、底部一条半透明操作栏（提示 + 缩放 +
+/// 相册），**不提供手电筒**（实际使用中几乎没人开，还占一个按钮位）。
+///
+/// 相册入口：`MobileScannerController.analyzeImage` 能直接对本地图片做识别，
+/// 所以「老师把二维码发到群里、现场又拍不清」时，可以从相册选图。
+class AppScannerView extends StatefulWidget {
+  const AppScannerView({
+    super.key,
+    required this.onDetected,
+    this.hint = '将二维码放入取景框内',
+    this.continuous = false,
+    this.formats = const <BarcodeFormat>[
+      BarcodeFormat.qrCode,
+      BarcodeFormat.dataMatrix,
+    ],
+  });
+
+  /// 识别到内容时回调（已 trim）。
+  final ValueChanged<String> onDetected;
+
+  final String hint;
+
+  /// 诊断页那种"连着扫"的模式：识别后不退出，1.2 秒后可以继续扫。
+  final bool continuous;
+
+  final List<BarcodeFormat> formats;
+
+  @override
+  State<AppScannerView> createState() => _AppScannerViewState();
+}
+
+class _AppScannerViewState extends State<AppScannerView> {
+  late final MobileScannerController _controller = MobileScannerController(
+    detectionSpeed: DetectionSpeed.noDuplicates,
+    formats: widget.formats,
+    // 关掉自动缩放：它会在识别到远处的码时自己拉近，和用户手动调的值打架，
+    // 表现就是"滑杆自己弹回去 / 偶尔闪一下最小倍率"
+    autoZoom: false,
+  );
+
+  bool _handled = false;
+
+  /// 滑杆/捏合的位置，0..1，**只用于界面**
+  double _zoomUi = 0;
+  double _scaleStart = 0;
+  DateTime _lastZoomApplied = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _zoomTimer;
+  bool _analyzing = false;
+
+  /// `MobileScannerController.setZoomScale` 收的是 **0~1 的归一化值**，
+  /// 不是相机倍率。之前按倍率算（1 + ui×3，即 1~4），传进去全被夹到 1.0，
+  /// 表现就是"一点就放到最大、之后怎么调都不变"。
+  double get _zoomScale => _zoomUi.clamp(0.0, 1.0);
+
+  @override
+  void dispose() {
+    _zoomTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _emit(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return;
+    if (!widget.continuous) {
+      if (_handled) return;
+      _handled = true;
+      unawaited(HapticFeedback.mediumImpact());
+      widget.onDetected(value);
+      return;
+    }
+    // 连续模式：防抖一下，否则一次取景会连着回调好几次
+    if (_handled) return;
+    _handled = true;
+    unawaited(HapticFeedback.mediumImpact());
+    widget.onDetected(value);
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted) setState(() => _handled = false);
+      }),
+    );
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw != null && raw.trim().isNotEmpty) {
+        _emit(raw);
+        return;
+      }
+    }
+  }
+
+  /// 更新滑杆位置。界面立即跟手，相机端节流 60ms 一次。
+  void _setZoomUi(double value) {
+    final next = value.clamp(0.0, 1.0);
+    if ((next - _zoomUi).abs() < 0.002) return;
+    setState(() => _zoomUi = next);
+    _scheduleZoomApply();
+  }
+
+  /// 相机缩放是硬件操作，每帧都调会抖；拖得越快越明显。节流到 ~16fps。
+  void _scheduleZoomApply() {
+    final elapsed = DateTime.now().difference(_lastZoomApplied).inMilliseconds;
+    if (elapsed >= 60) {
+      _applyZoom();
+      return;
+    }
+    _zoomTimer?.cancel();
+    _zoomTimer = Timer(
+      Duration(milliseconds: 60 - elapsed),
+      _applyZoom,
+    );
+  }
+
+  void _applyZoom() {
+    _lastZoomApplied = DateTime.now();
+    unawaited(
+      _controller.setZoomScale(_zoomScale).catchError((Object _) {
+        // 相机还没初始化时忽略，等下一帧用户再拖即可
+      }),
+    );
+  }
+
+  /// 从相册选一张图做识别（不会真的拍照，只是把图喂给扫描器）
+  Future<void> _pickFromGallery() async {
+    if (_analyzing) return;
+    setState(() => _analyzing = true);
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final capture = await _controller.analyzeImage(file.path);
+      final raw = capture?.barcodes
+          .map((barcode) => barcode.rawValue)
+          .whereType<String>()
+          .map((value) => value.trim())
+          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+      if (!mounted) return;
+      if (raw == null || raw.isEmpty) {
+        AppToast.show(context, '这张图里没找到二维码');
+        return;
+      }
+      widget.onDetected(raw);
+    } catch (error) {
+      if (mounted) {
+        AppToast.show(context, '读取图片失败，换一张试试');
+        debugPrint('[scan] 相册识别失败: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        MobileScanner(
+          controller: _controller,
+          onDetect: _onDetect,
+          // 相机权限被拒 / 没有可用相机时默认是黑屏，用户不知道该怎么办
+          errorBuilder: (context, error) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                '无法使用相机：${error.errorCode.name}\n'
+                '请到系统设置里允许「理堂」使用相机，或改用相册里的图片。',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: AppType.subhead,
+                ),
+              ),
+            ),
+          ),
+        ),
+        // 取景框
+        IgnorePointer(
+          child: Center(
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white54, width: 2),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+              ),
+            ),
+          ),
+        ),
+        // 双指捏合缩放，覆盖在预览上，不影响识别
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onScaleStart: (_) => _scaleStart = _zoomUi,
+            onScaleUpdate: (details) {
+              if (details.pointerCount < 2) return;
+              _setZoomUi(_scaleStart + (details.scale - 1) * 0.6);
+            },
+            child: const SizedBox.expand(),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: SafeArea(
+            top: false,
+            child: Container(
+              margin: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.md,
+                AppSpace.sm,
+                AppSpace.sm,
+                AppSpace.sm,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    widget.hint,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: AppType.footnote,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  // 只留两个动作：从相册选图 / 切换前摄。缩放交给双指捏合，
+                  // 滑杆在取景框上又长又难拖，反而挡住画面。
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      _ScanAction(
+                        icon: Icons.photo_library_outlined,
+                        label: '相册',
+                        busy: _analyzing,
+                        onPressed: _analyzing ? null : _pickFromGallery,
+                      ),
+                      const SizedBox(width: AppSpace.xxl),
+                      _ScanAction(
+                        icon: Icons.cameraswitch_outlined,
+                        label: '切换镜头',
+                        onPressed: () => unawaited(
+                          _controller.switchCamera().catchError((Object e) {
+                            debugPrint('[scan] 切换摄像头失败: $e');
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 取景界面底部的大图标按钮（图标 26 + 下方小字）
+class _ScanAction extends StatelessWidget {
+  const _ScanAction({
+    required this.icon,
+    required this.label,
+    this.onPressed,
+    this.busy = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.xs,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(
+              height: 30,
+              child: busy
+                  ? const Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    )
+                  : Icon(icon, size: 26, color: Colors.white),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: AppType.caption2,
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

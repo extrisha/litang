@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/async_state.dart';
 
 void main() {
@@ -49,6 +50,12 @@ void main() {
   testWidgets('三个参数都不给时什么都不渲染', (tester) async {
     await pump(tester, const AsyncStateView());
     expect(find.byType(Text), findsNothing);
+  });
+
+  testWidgets('什么都不渲染时也过一层 MotionSwitcher', (tester) async {
+    // 否则「加载中 → 页面自己画正文」这条最常见的路径会硬切
+    await pump(tester, const AsyncStateView());
+    expect(find.byType(MotionSwitcher), findsOneWidget);
   });
 
   testWidgets('错误但没有 onRetry 时不显示按钮', (tester) async {

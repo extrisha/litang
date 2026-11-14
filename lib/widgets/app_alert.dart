@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+
+import '../app_theme.dart';
+import '../app_tokens.dart';
+
+/// 弹窗里的一个按钮。
+///
+/// [result] 是按下后 `Navigator.pop` 回传的值——调用方通常写成
+/// `final ok = await showAppDialog<bool>(...)`，用 `AppAlertAction(result: true)`
+/// 表示"确认"，就不用每次手写 `Navigator.pop(dialogContext, true)`。
+class AppAlertAction<T> {
+  const AppAlertAction({
+    required this.label,
+    this.result,
+    this.destructive = false,
+    this.onPressed,
+    this.dismiss = true,
+  });
+
+  final String label;
+
+  /// 回传给 `showAppDialog` 的值
+  final T? result;
+
+  /// 破坏性操作（删除、退出）：文字用危险色
+  final bool destructive;
+
+  /// 额外的副作用（回传值之外还要做的事）
+  final VoidCallback? onPressed;
+
+  /// 点下后是否关闭弹窗。`false` 用于「重试」「手动下载」这类原地继续的操作。
+  final bool dismiss;
+}
+
+/// iOS `UIAlertController` 观感的弹窗。
+///
+/// Material 的 `AlertDialog` 是「标题左对齐 + 按钮挤在右下角」，和 iOS 差得很远：
+/// iOS 是 **270 宽的小卡片、标题与正文居中、按钮横向等分并用 0.5px 细线隔开**，
+/// 破坏性操作用红字、取消按钮字重更粗。
+///
+/// 这个组件只管外观；转场动画（放大落位 + 淡入）仍由 `showAppDialog` 提供。
+class AppAlertDialog<T> extends StatelessWidget {
+  const AppAlertDialog({
+    super.key,
+    this.title,
+    this.titleWidget,
+    this.message,
+    this.body,
+    this.actions = const <AppAlertAction<Never>>[],
+    this.width = 270,
+  });
+
+  /// 标题（居中、16pt semibold）
+  final String? title;
+
+  /// 需要图标 + 文字的标题时用它，替代 [title]
+  final Widget? titleWidget;
+
+  /// 正文（居中、13pt 次要色）；和 [body] 二选一
+  final String? message;
+
+  /// 复杂内容（输入框、列表等），替代 [message]
+  final Widget? body;
+
+  final List<AppAlertAction<T>> actions;
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SizedBox(
+        width: width,
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.xl,
+                  AppSpace.lg,
+                  AppSpace.lg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (titleWidget != null)
+                      DefaultTextStyle.merge(
+                        style: const TextStyle(
+                          fontSize: AppType.headline,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
+                        textAlign: TextAlign.center,
+                        child: titleWidget!,
+                      )
+                    else if (title != null)
+                      Text(
+                        title!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: AppType.headline,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
+                      ),
+                    if (message != null) ...<Widget>[
+                      const SizedBox(height: AppSpace.sm),
+                      Text(
+                        message!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: AppType.subhead,
+                          color: AppColors.textSecondary,
+                          height: AppType.lineNormal,
+                        ),
+                      ),
+                    ],
+                    if (body != null) ...<Widget>[
+                      const SizedBox(height: AppSpace.md),
+                      body!,
+                    ],
+                  ],
+                ),
+              ),
+              if (actions.isNotEmpty) ..._buildActions(context),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildActions(BuildContext context) {
+    const line = Divider(
+      height: 0.5,
+      thickness: 0.5,
+      color: AppColors.border,
+    );
+
+    // 1~2 个按钮横排等分（iOS 的标准形态），3 个以上改竖排
+    if (actions.length <= 2) {
+      return <Widget>[
+        line,
+        SizedBox(
+          height: 44,
+          child: Row(
+            children: <Widget>[
+              for (var i = 0; i < actions.length; i++) ...<Widget>[
+                if (i > 0)
+                  const VerticalDivider(
+                    width: 0.5,
+                    thickness: 0.5,
+                    color: AppColors.border,
+                  ),
+                Expanded(child: _button(context, actions[i], isCancel: _isCancel(i))),
+              ],
+            ],
+          ),
+        ),
+      ];
+    }
+
+    return <Widget>[
+      for (var i = 0; i < actions.length; i++) ...<Widget>[
+        line,
+        SizedBox(
+          height: 44,
+          width: double.infinity,
+          child: _button(context, actions[i], isCancel: _isCancel(i)),
+        ),
+      ],
+    ];
+  }
+
+  /// 取消类按钮：iOS 会把它加粗。约定「取消」永远放最后一个或第一个由调用方决定，
+  /// 这里只按文字判断。
+  bool _isCancel(int index) {
+    final label = actions[index].label;
+    return label == '取消' || label == '关闭' || label == '知道了';
+  }
+
+  Widget _button(
+    BuildContext context,
+    AppAlertAction<T> action, {
+    required bool isCancel,
+  }) {
+    final color = action.destructive
+        ? AppColors.danger
+        : (isCancel ? AppColors.textSecondary : AppColors.usstRed);
+    return InkWell(
+      onTap: () {
+        if (action.dismiss) {
+          Navigator.of(context).pop(action.result);
+        }
+        action.onPressed?.call();
+      },
+      child: Center(
+        child: Text(
+          action.label,
+          style: TextStyle(
+            fontSize: AppType.callout,
+            fontWeight: isCancel ? FontWeight.w600 : FontWeight.w400,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+}

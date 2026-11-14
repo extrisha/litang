@@ -1,11 +1,17 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../widgets/app_alert.dart';
+import '../../widgets/app_scanner.dart';
+
+import 'package:flutter/services.dart';
+
+import '../../widgets/app_toast.dart';
+import '../../widgets/app_overlays.dart';
 import '../../app_theme.dart';
+import '../../app_tokens.dart';
 import '../../data/cache_store.dart';
 import '../../data/lms/qr_diagnosis.dart';
 
@@ -29,27 +35,15 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
   static const String _storeKey = 'usst_qr_diag_v1';
   static const int _keep = 60;
 
-  final MobileScannerController _controller = MobileScannerController(
-    formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
-  );
-
   final List<QrSample> _samples = <QrSample>[];
   QrSample? _current;
   String? _lastRaw;
-  bool _torch = false;
   bool _loaded = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_loadHistory());
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
   }
 
   Future<void> _loadHistory() async {
@@ -106,39 +100,29 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
     unawaited(_persist());
   }
 
-  Future<void> _onDetect(BarcodeCapture capture) async {
-    for (final barcode in capture.barcodes) {
-      final raw = barcode.rawValue;
-      if (raw == null || raw.isEmpty) continue;
-      _absorb(raw);
-      return;
-    }
-  }
-
   Future<void> _pasteRaw() async {
     final controller = TextEditingController();
-    final raw = await showDialog<String>(
+    final raw = await showAppDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('粘贴二维码内容', style: TextStyle(fontSize: 16)),
-        content: TextField(
+      builder: (_) => AppAlertDialog<String>(
+        title: '粘贴二维码内容',
+        width: 300,
+        body: TextField(
           controller: controller,
           maxLines: 3,
           autofocus: true,
-          style: const TextStyle(fontSize: 12),
+          style: const TextStyle(fontSize: AppType.footnote),
           decoration: const InputDecoration(
             hintText: '/j?p=0~...!3~<校验串>!4~...',
-            hintStyle: TextStyle(fontSize: 11),
+            hintStyle: TextStyle(fontSize: AppType.caption1),
           ),
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          TextButton(
+        actions: <AppAlertAction<String>>[
+          const AppAlertAction<String>(label: '取消'),
+          AppAlertAction<String>(
+            label: '诊断',
             onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('诊断'),
+            dismiss: false,
           ),
         ],
       ),
@@ -152,22 +136,17 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
       _toast('还没有样本');
       return;
     }
-    final text = const JsonEncoder.withIndent('  ').convert(
-      <String, dynamic>{
-        'exported_at': DateTime.now().toIso8601String(),
-        'count': _samples.length,
-        'samples': _samples.map((sample) => sample.toJson()).toList(),
-      },
-    );
+    final text = const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
+      'exported_at': DateTime.now().toIso8601String(),
+      'count': _samples.length,
+      'samples': _samples.map((sample) => sample.toJson()).toList(),
+    });
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     _toast('已复制 ${_samples.length} 枚样本的 JSON');
   }
 
-  void _toast(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _toast(String message) => AppToast.show(context, message);
 
   @override
   Widget build(BuildContext context) {
@@ -190,44 +169,14 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
             onPressed: _export,
             icon: const Icon(Icons.ios_share),
           ),
-          IconButton(
-            tooltip: '手电筒',
-            onPressed: () async {
-              await _controller.toggleTorch();
-              setState(() => _torch = !_torch);
-            },
-            icon: Icon(_torch ? Icons.flashlight_on : Icons.flashlight_off),
-          ),
         ],
       ),
       body: Stack(
         children: <Widget>[
-          MobileScanner(
-            controller: _controller,
-            onDetect: _onDetect,
-            errorBuilder: (context, error) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  '相机不可用：${error.errorCode.name}\n'
-                  '${error.errorDetails?.message ?? ''}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ),
-            ),
-          ),
-          IgnorePointer(
-            child: Center(
-              child: Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white54, width: 2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
+          AppScannerView(
+            continuous: true,
+            hint: '对准签到二维码，也可以从相册选图',
+            onDetected: _absorb,
           ),
           Align(
             alignment: Alignment.bottomCenter,
@@ -253,7 +202,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                             '只读诊断：本页不发送任何请求',
                             style: TextStyle(
                               color: AppColors.successText,
-                              fontSize: 11.5,
+                              fontSize: AppType.caption1,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -262,7 +211,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                           '${_samples.length} 枚',
                           style: const TextStyle(
                             color: Colors.white54,
-                            fontSize: 11,
+                            fontSize: AppType.caption1,
                           ),
                         ),
                       ],
@@ -271,21 +220,33 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                     if (!_loaded)
                       const Text(
                         '正在读取历史…',
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: AppType.footnote,
+                        ),
                       )
                     else if (current == null)
                       const Text(
                         '对准签到二维码，或点右上角粘贴。\n'
                         '建议在真正提交之前先扫一枚，签完之后再扫同一枚『已签』会盖住校验结果。',
-                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: AppType.footnote,
+                        ),
                       )
                     else
-                      _DiagnosisCard(sample: current, previous: _previousOf(current)),
+                      _DiagnosisCard(
+                        sample: current,
+                        previous: _previousOf(current),
+                      ),
                     if (_samples.length > 1) ...<Widget>[
                       const SizedBox(height: 12),
                       const Text(
                         '最近样本',
-                        style: TextStyle(color: Colors.white54, fontSize: 11),
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: AppType.caption1,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       for (final sample in _samples.take(4))
@@ -295,7 +256,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                             sample.summaryLine,
                             style: const TextStyle(
                               color: Colors.white38,
-                              fontSize: 10.5,
+                              fontSize: AppType.caption2,
                               fontFeatures: <FontFeature>[
                                 FontFeature.tabularFigures(),
                               ],
@@ -344,7 +305,7 @@ class _DiagnosisCard extends StatelessWidget {
                     row.$1,
                     style: const TextStyle(
                       color: Colors.white38,
-                      fontSize: 10.5,
+                      fontSize: AppType.caption2,
                     ),
                   ),
                 ),
@@ -353,7 +314,7 @@ class _DiagnosisCard extends StatelessWidget {
                     row.$2,
                     style: TextStyle(
                       color: row.$3 ? AppColors.danger : Colors.white,
-                      fontSize: 11.5,
+                      fontSize: AppType.caption1,
                       fontFeatures: const <FontFeature>[
                         FontFeature.tabularFigures(),
                       ],
