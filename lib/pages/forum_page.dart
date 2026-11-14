@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/app_pressable.dart';
+import '../widgets/app_motion.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/forum/forum_models.dart';
@@ -368,8 +369,8 @@ class _ForumPageState extends State<ForumPage> {
       onTap: () => _switchKind(kind),
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.standard,
         margin: const EdgeInsets.symmetric(horizontal: 1),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md,

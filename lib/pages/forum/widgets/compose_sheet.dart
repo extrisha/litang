@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../widgets/app_pressable.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/forum/forum_models.dart';
@@ -386,7 +387,8 @@ class TagChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+      duration: AppMotion.of(context, AppMotion.quick),
+      curve: AppMotion.standard,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.md,
         vertical: AppSpace.sm,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import 'app_motion.dart';
 
 /// 统一的「可点行」。
 ///
@@ -10,10 +11,10 @@ import '../app_tokens.dart';
 ///   * 有的行只有右侧小按钮能点（`trailing: TextButton`，`onTap` 忘了传），
 ///   * 内部模式入口还挂在 `GestureDetector.onLongPress` 上，连点击反馈都没有。
 ///
-/// 反馈走**视觉**，不依赖震动：按下时整行轻微缩小（0.985，110ms easeOut），
-/// 松手弹回。有些人常年关着系统震动，靠 HapticFeedback 做的"反馈"等于没有，
-/// 这里用 `Listener` 而不是 `GestureDetector`，不参与手势竞技场，
-/// 所以不会抢掉 `ListTile` 自己的点击。
+/// 反馈走**视觉**，不依赖震动：按下时整行叠一层 [AppColors.pressOverlay]
+/// （[AppMotion.press] 的时长），松手退掉。有些人常年关着系统震动，靠
+/// HapticFeedback 做的"反馈"等于没有；这里用 `Listener` 而不是
+/// `GestureDetector`，不参与手势竞技场，所以不会抢掉 `ListTile` 自己的点击。
 class AppTile extends StatefulWidget {
   const AppTile({
     super.key,
@@ -74,10 +75,10 @@ class _AppTileState extends State<AppTile> {
       onPointerCancel: (_) => _setPressed(false),
       child: AnimatedContainer(
         // 用自己画的底色做按压反馈，而不是 ListTile 的 ink highlight：
-        // 之前那层 highlight 由最近的 Material 绘制，缩放到 0.985 时它会
-        // 跟着一起缩，四周露出白底，看起来"没盖满"。
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOut,
+        // highlight 由最近的 Material 绘制，在外层做任何变换时它会露白，
+        // 看起来"没盖满"。底色 + pressOverlay 这层不会跟着变形状。
+        duration: AppMotion.of(context, AppMotion.press),
+        curve: AppMotion.standard,
         color: _pressed && _enabled
             ? AppColors.pressOverlay
             : Colors.transparent,

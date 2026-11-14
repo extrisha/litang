@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import 'app_motion.dart';
 import 'app_spinner.dart';
 
 /// iOS 观感的下拉刷新。
@@ -109,8 +110,11 @@ class _AppRefreshViewState extends State<AppRefreshView> {
     }
     if (!mounted) return;
 
+    // 淡出时长必须和下面 AnimatedOpacity 的那个值同源，否则要么菊花先消失、
+    // 要么收完还在屏上多停一下。
+    final fadeOut = AppMotion.of(context, AppMotion.quick);
     setState(() => _fadingOut = true);
-    await Future<void>.delayed(const Duration(milliseconds: 180));
+    await Future<void>.delayed(fadeOut);
     if (!mounted) return;
 
     setState(() {
@@ -143,7 +147,7 @@ class _AppRefreshViewState extends State<AppRefreshView> {
                     : (pull * 0.6).clamp(0.0, widget.trigger * 0.9);
                 return AnimatedOpacity(
                   opacity: visible ? (_fadingOut ? 0 : 1) : 0,
-                  duration: const Duration(milliseconds: 150),
+                  duration: AppMotion.of(context, AppMotion.quick),
                   child: Transform.translate(
                     offset: Offset(0, top),
                     child: Center(
@@ -151,7 +155,7 @@ class _AppRefreshViewState extends State<AppRefreshView> {
                       // iOS 的菊花（UIActivityIndicatorView），两者不是同一个
                       // 形态——一直转同一个黑环看着像卡住了。
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 160),
+                        duration: AppMotion.of(context, AppMotion.quick),
                         child: _refreshing
                             ? const AppSpinner(key: ValueKey<String>('busy'))
                             : _Ring(

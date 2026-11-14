@@ -327,13 +327,13 @@ class _MapPageState extends State<MapPage>
     final zoomTween = Tween<double>(begin: camera.zoom, end: zoom);
 
     final controller = AnimationController(
-      duration: const Duration(milliseconds: 420),
+      duration: AppMotion.mapFly,
       vsync: this,
     );
     _flying = controller;
     final animation = CurvedAnimation(
       parent: controller,
-      curve: Curves.easeInOutCubic,
+      curve: AppMotion.mapFlyCurve,
     );
 
     controller.addListener(() {

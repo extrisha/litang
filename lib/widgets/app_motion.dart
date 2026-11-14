@@ -32,6 +32,11 @@ class AppMotion {
   /// 按压反馈：按下缩小，松手回弹。iOS 的按压反馈很快，别拖。
   static const Duration press = Duration(milliseconds: 110);
 
+  /// 地图相机飞行（定位到自己、跳到某栋楼）的时长。
+  ///
+  /// 比 UI 转场长一档：镜头要有"飞过去"的距离感，太快会像瞬移。
+  static const Duration mapFly = Duration(milliseconds: 420);
+
   /// 按压缩放的目标比例（0.96，比 Material 的 0.97 略深一点）。
   static const double pressScale = 0.96;
 
@@ -54,6 +59,10 @@ class AppMotion {
 
   /// 退出统一用这条，别另选。
   static const Curve exit = Curves.easeIn;
+
+  /// 地图镜头飞行专用：起手与落位都慢、中段快。用 [standard]（easeOut）
+  /// 会一上来就冲出去，看着像被甩了一下，不像镜头推进。
+  static const Curve mapFlyCurve = Curves.easeInOutCubic;
 
   /// 内容出现时轻微上移的距离（占自身高度比例），只在 [MotionSwitcher.slide]
   /// 打开时用；iOS 的内容切换默认是纯淡入淡出，不带位移。

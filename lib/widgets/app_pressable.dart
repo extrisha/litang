@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
+import 'app_motion.dart';
 
 /// 给任意可点元素加「按下变色」的视觉反馈。
 ///
@@ -54,8 +55,10 @@ class _AppPressableState extends State<AppPressable> {
   @override
   Widget build(BuildContext context) {
     final content = AnimatedContainer(
-      duration: const Duration(milliseconds: 110),
-      curve: Curves.easeOut,
+      // 时长与曲线都来自 AppMotion：系统开了「移除动画」时这里退化成 0ms，
+      // 而不是继续播一段 110ms 的变色。
+      duration: AppMotion.of(context, AppMotion.press),
+      curve: AppMotion.standard,
       foregroundDecoration: _pressed
           ? BoxDecoration(
               color: widget.pressedColor ?? AppColors.pressOverlay,

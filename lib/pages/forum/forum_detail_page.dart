@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../widgets/app_alert.dart';
+import '../../widgets/app_motion.dart';
 import '../../widgets/app_toast.dart';
 import '../../app_theme.dart';
 import '../../app_tokens.dart';
@@ -130,13 +131,14 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
       if (!mounted) return;
       _comment.clear();
       _apply(next);
-      // 发完滚到最下面，能立刻看到自己那条
+      // 发完滚到最下面，能立刻看到自己那条。
+      // 60ms 是等列表把新评论排完版（不是动画时长），滚动时长走 AppMotion。
       await Future<void>.delayed(const Duration(milliseconds: 60));
       if (mounted && _scroll.hasClients) {
         await _scroll.animateTo(
           _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
+          duration: AppMotion.of(context, AppMotion.quick),
+          curve: AppMotion.standard,
         );
       }
     } on ForumValidationException catch (e) {
@@ -407,7 +409,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   Widget _commentBar() {
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     return AnimatedPadding(
-      duration: const Duration(milliseconds: 120),
+      duration: AppMotion.of(context, AppMotion.quick),
       padding: EdgeInsets.only(bottom: insets),
       child: Container(
         padding: const EdgeInsets.fromLTRB(
