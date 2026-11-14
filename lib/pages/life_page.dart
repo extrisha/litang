@@ -1328,7 +1328,7 @@ class _LifePageState extends State<LifePage> {
               const Divider(height: 1),
               ListTile(
                 leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFFFF1F0),
+                  backgroundColor: AppColors.redWash,
                   child: Icon(
                     Icons.camera_alt_outlined,
                     color: AppColors.usstRed,

@@ -67,18 +67,7 @@ class _SearchPageState extends State<SearchPage> {
     '新闻',
   ];
 
-  /// 通知类型标签色：从原 `_kindBadge` 里搬出来的取值表，颜色值一字未改。
-  static const Map<String, Color> _kindColors = <String, Color>{
-    '竞赛': Color(0xFFE53935),
-    '教学': Color(0xFF1E88E5),
-    '通知': Color(0xFFF29D38),
-    '讲座': Color(0xFF7E57C2),
-    '学工': Color(0xFF26A69A),
-    '就业': Color(0xFF43A047),
-    '科研': Color(0xFF3949AB),
-    '招生': Color(0xFF00ACC1),
-    '新闻': AppColors.textSecondary,
-  };
+  /// 通知类型标签色表已上收到 [AppColors.noticeKind]（和首页共用一份）
 
   final TextEditingController _controller = TextEditingController();
   Timer? _debounce;
@@ -559,7 +548,9 @@ class _SearchPageState extends State<SearchPage> {
             children: <Widget>[
               AppTag(
                 notice.kind,
-                color: _kindColors[notice.kind] ?? AppColors.textSecondary,
+                color:
+                    AppColors.noticeKind[notice.kind] ??
+                    AppColors.textSecondary,
               ),
               const SizedBox(width: 8),
               Expanded(

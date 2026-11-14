@@ -536,18 +536,6 @@ class _HomePageState extends State<HomePage> {
 
   // ---------------------------------------------------------------- 列表项
 
-  static const Map<String, Color> _kindColors = <String, Color>{
-    '竞赛': Color(0xFFE53935),
-    '教学': Color(0xFF1E88E5),
-    '通知': Color(0xFFF29D38),
-    '讲座': Color(0xFF7E57C2),
-    '学工': Color(0xFF26A69A),
-    '就业': Color(0xFF43A047),
-    '科研': Color(0xFF3949AB),
-    '招生': Color(0xFF00ACC1),
-    '新闻': AppColors.textSecondary,
-    '党群': AppColors.textMuted,
-  };
   Future<void> _openNotice(Notice notice) async {
     final raw = notice.url;
     if (raw == null || raw.isEmpty) return;
@@ -569,7 +557,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _noticeRow(Notice n) {
-    final color = _kindColors[n.kind] ?? AppColors.textMuted;
+    final color = AppColors.noticeKind[n.kind] ?? AppColors.textMuted;
     // 用 Material 承载白底：原来白底画在 Container 上，会把 InkWell 的水波纹
     // 盖住，点击毫无反馈
     return Padding(

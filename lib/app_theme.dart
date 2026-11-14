@@ -96,6 +96,24 @@ class AppColors {
   /// 星级标记（「教务识别到的学院」这类强调项）：比 warning 更暖的金
   static const Color star = Color(0xFFE0A030);
 
+  /// 通知 / 资讯类型 → 强调色。
+  ///
+  /// 首页筛选条与搜索结果页的类型标签共用这一份：之前两处各抄了一遍
+  /// 8~10 项的同值 Map，改一处就会两处不一致（首页还多「党群」一项）。
+  /// 这类"类型色"属于主题，不是数据，所以放在这里而不是 data/。
+  static const Map<String, Color> noticeKind = <String, Color>{
+    '竞赛': Color(0xFFE53935),
+    '教学': Color(0xFF1E88E5),
+    '通知': Color(0xFFF29D38),
+    '讲座': Color(0xFF7E57C2),
+    '学工': Color(0xFF26A69A),
+    '就业': Color(0xFF43A047),
+    '科研': Color(0xFF3949AB),
+    '招生': Color(0xFF00ACC1),
+    '新闻': textSecondary,
+    '党群': textMuted,
+  };
+
   /// 绩点档位：颜色收敛在 [AppGrade] 里，不再按 0.5 细分八种色相。
   static Color gradeColor(double? gpa) => AppGrade.color(gpa);
 }
