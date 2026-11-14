@@ -382,7 +382,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
               AppTag(detail.typeLabel, color: AppColors.textSecondary),
               if (detail.closed) ...<Widget>[
                 const SizedBox(width: 8),
-                AppTag('已截止', color: const Color(0xFFB03A2E)),
+                AppTag('已截止', color: AppColors.danger),
               ],
             ],
           ),

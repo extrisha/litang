@@ -168,13 +168,18 @@ class AppTag extends StatelessWidget {
     this.text, {
     super.key,
     this.color = AppColors.textSecondary,
+    this.background,
     this.dense = false,
   });
 
   final String text;
 
-  /// 底色由它派生（10% 透明度），文字也用同一个色，保证对比度一致
+  /// 文字色；底色默认由它派生（10% 透明度），保证对比度一致
   final Color color;
+
+  /// 显式底色。状态类标签用四族语义色对（如 `successText` + `successFaint`），
+  /// 这时不要再让底色从文字色派生——10% 的成功绿在浅色卡片上几乎看不见。
+  final Color? background;
 
   /// 紧凑档：卡片内的元信息（标签、来源）用它，比默认档小一号。
   ///
@@ -199,7 +204,7 @@ class AppTag extends StatelessWidget {
     return Container(
       padding: dense ? densePadding : padding,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: background ?? color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(
           dense ? AppRadius.micro : AppRadius.xs,
         ),

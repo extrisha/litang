@@ -40,45 +40,17 @@ class SchoolCourseCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              // 本研标签
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: course.isGraduate
-                      ? const Color(0xFFF3E8FF)
-                      : const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
-                ),
-                child: Text(
-                  course.isGraduate ? '研究生' : '本科',
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    fontWeight: FontWeight.bold,
-                    color: course.isGraduate
-                        ? const Color(0xFF7E22CE)
-                        : const Color(0xFF1D4ED8),
-                  ),
-                ),
+              // 本研标签：研究生用主色标、本科生用信息色，底色同族浅底
+              AppTag(
+                course.isGraduate ? '研究生' : '本科',
+                color: course.isGraduate ? AppColors.usstRed : AppColors.info,
+                background: course.isGraduate
+                    ? AppColors.redTintBg
+                    : AppColors.infoBg,
               ),
               if (course.courseType.isNotEmpty) ...<Widget>[
                 const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF4F4F5),
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
-                  ),
-                  child: Text(
-                    course.courseType,
-                    style: const TextStyle(
-                      fontSize: AppType.caption1,
-                      color: Color(0xFF52525B),
-                    ),
-                  ),
-                ),
+                AppTag(course.courseType),
               ],
             ],
           ),

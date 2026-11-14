@@ -64,7 +64,7 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F5F7),
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
         title: Text(widget.title),
         actions: <Widget>[

@@ -520,13 +520,7 @@ class ScheduleGrid extends StatelessWidget {
             color: theme.bg,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             border: Border.all(color: theme.border, width: 0.7),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x08000000),
-                offset: Offset(0, 1),
-                blurRadius: 2,
-              ),
-            ],
+            boxShadow: AppShadow.tile,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

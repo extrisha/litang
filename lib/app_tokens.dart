@@ -216,15 +216,23 @@ class AppSpace {
 // 阴影
 // ---------------------------------------------------------------------------
 
-/// 阴影只留一级：浮层（菜单、下拉面板）。
+/// 阴影只留两级：浮层（菜单、下拉面板）与色块（课表格子、教室卡）。
 ///
-/// 卡片目前一律「白底 + 页面灰底」区分层次，不加投影——iOS 的 grouped list
-/// 也是这个路子。真需要浮起来时再用 [overlay]，别新开一档。
+/// 卡片一律「白底 + 页面灰底」区分层次，不加投影——iOS 的 grouped list
+/// 也是这个路子。真需要浮起来时用 [overlay]，别新开一档。
 class AppShadow {
   AppShadow._();
 
   /// 浮层：菜单、下拉面板
   static const List<BoxShadow> overlay = <BoxShadow>[
     BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 6)),
+  ];
+
+  /// 色块：课表格子、教室卡这类"贴在网格/列表上的小块"。
+  ///
+  /// 之前课表用 `0x08` + blur 2、教室卡用 `0x06` + blur 4，两处各写一遍；
+  /// 这一档取中间值，色块边缘的提亮程度就一致了。
+  static const List<BoxShadow> tile = <BoxShadow>[
+    BoxShadow(color: Color(0x08000000), blurRadius: 3, offset: Offset(0, 1)),
   ];
 }

@@ -575,7 +575,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           decoration: BoxDecoration(
                             color: item == avatar
                                 ? AppColors.redTint
-                                : const Color(0xFFF4F4F6),
+                                : AppColors.surfaceMuted,
                             borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(
                               color: item == avatar

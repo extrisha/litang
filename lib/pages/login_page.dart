@@ -152,7 +152,7 @@ class _LoginPageState extends State<LoginPage> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF4E5),
+                color: AppColors.warningFaint,
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Column(
@@ -162,7 +162,7 @@ class _LoginPageState extends State<LoginPage> {
                     '密码错误次数过多，需要输入验证码',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: Color(0xFF9A6A1F),
+                      color: AppColors.warningText,
                     ),
                   ),
                   const SizedBox(height: 10),

@@ -331,7 +331,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
               padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
               decoration: const BoxDecoration(
                 border: Border(
-                  left: BorderSide(color: Color(0xFFE6E6E9), width: 2),
+                  left: BorderSide(color: AppColors.border, width: 2),
                 ),
               ),
               child: Column(

@@ -243,7 +243,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5EE),
+                    color: AppColors.successFaint,
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                   child: Text(
@@ -330,7 +330,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               const Icon(
                 Icons.check_circle_outline,
                 size: 18,
-                color: Color(0xFF2E9E5B),
+                color: AppColors.success,
               ),
               const SizedBox(width: 6),
               const Text(

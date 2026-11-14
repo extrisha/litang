@@ -1342,8 +1342,8 @@ class _LifePageState extends State<LifePage> {
               ),
               ListTile(
                 leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFE6F4FF),
-                  child: Icon(Icons.qr_code_scanner, color: Color(0xFF1677FF)),
+                  backgroundColor: AppColors.infoBg,
+                  child: Icon(Icons.qr_code_scanner, color: AppColors.info),
                 ),
                 title: const Text(
                   '扫描二维码签到',

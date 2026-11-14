@@ -368,12 +368,12 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: _onlyFree
-                        ? const Color(0xFFECFDF5)
+                        ? AppColors.successFaint
                         : AppColors.surfaceSubtle,
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
                       color: _onlyFree
-                          ? const Color(0xFFA7F3D0)
+                          ? AppColors.successBorderSoft
                           : AppColors.border,
                       width: 0.8,
                     ),
@@ -387,7 +387,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                             : Icons.radio_button_unchecked,
                         size: 15,
                         color: _onlyFree
-                            ? const Color(0xFF059669)
+                            ? AppColors.successText
                             : AppColors.textSecondary,
                       ),
                       const SizedBox(width: 4),
@@ -399,7 +399,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                               ? FontWeight.bold
                               : FontWeight.normal,
                           color: _onlyFree
-                              ? const Color(0xFF059669)
+                              ? AppColors.successText
                               : AppColors.textSecondary,
                         ),
                       ),
@@ -548,7 +548,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 TextSpan(
                   text: '$freeCount ',
                   style: const TextStyle(
-                    color: Color(0xFF16A34A),
+                    color: AppColors.successText,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

@@ -136,7 +136,7 @@ class LifeCourseCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: isCx ? AppColors.redTint : const Color(0xFFE3EAFE),
+          color: isCx ? AppColors.redTint : AppColors.infoBg,
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Row(
@@ -199,9 +199,7 @@ class LifeCourseCard extends StatelessWidget {
   }
 
   Widget _buildCourseTile(BuildContext context, LmsCourseInfo course) {
-    final color = showChaoxingCourses
-        ? const Color(0xFFFDF2F2)
-        : AppColors.infoBg;
+    final color = showChaoxingCourses ? AppColors.redTintBg : AppColors.infoBg;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: () => onOpenCourse(course),

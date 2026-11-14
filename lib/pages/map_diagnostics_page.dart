@@ -246,7 +246,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                       width: 8,
                       height: 8,
                       decoration: const BoxDecoration(
-                        color: Color(0xFF2E7D32),
+                        color: AppColors.success,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -305,7 +305,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                       width: 8,
                       height: 8,
                       decoration: const BoxDecoration(
-                        color: Color(0xFF1565C0),
+                        color: AppColors.info,
                         shape: BoxShape.circle,
                       ),
                     ),

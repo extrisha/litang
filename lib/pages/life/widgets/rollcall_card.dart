@@ -147,7 +147,7 @@ class RollcallCard extends StatelessWidget {
               vertical: AppSpace.xxs,
             ),
             decoration: BoxDecoration(
-              color: const Color(0xFFE3EAFE),
+              color: AppColors.infoBg,
               borderRadius: BorderRadius.circular(AppRadius.micro),
             ),
             child: const Text(
@@ -206,7 +206,7 @@ class RollcallCard extends StatelessWidget {
         vertical: AppSpace.md,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDF2F2),
+        color: AppColors.redTintBg,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(

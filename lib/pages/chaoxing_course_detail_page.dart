@@ -256,8 +256,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                         : Icons.radio_button_unchecked,
                     size: 18,
                     color: chapter.completed
-                        ? const Color(0xFF2E9E5B)
-                        : const Color(0xFFF0A23B),
+                        ? AppColors.success
+                        : AppColors.warning,
                   ),
                   onTap: () => Navigator.of(context).push(
                     appRoute<void>(

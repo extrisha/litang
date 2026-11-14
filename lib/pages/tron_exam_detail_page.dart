@@ -175,7 +175,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   Widget _header(TronExamDetail detail) {
     final color = detail.closed
         ? AppColors.textSecondary
-        : (detail.started ? AppColors.usstRed : const Color(0xFF2E6FA3));
+        : (detail.started ? AppColors.usstRed : AppColors.info);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -35,13 +35,7 @@ class ClassroomCard extends StatelessWidget {
           color: room.isFree ? AppColors.successBorderSoft : AppColors.border,
           width: room.isFree ? 1 : 0.8,
         ),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x06000000),
-            blurRadius: 4,
-            offset: Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppShadow.tile,
       ),
       child: Row(
         children: <Widget>[
@@ -56,7 +50,7 @@ class ClassroomCard extends StatelessWidget {
                   ? Icons.meeting_room_outlined
                   : Icons.lock_clock_outlined,
               size: 20,
-              color: room.isFree ? const Color(0xFF16A34A) : AppColors.usstRed,
+              color: room.isFree ? AppColors.successText : AppColors.usstRed,
             ),
           ),
           const SizedBox(width: 12),
@@ -100,7 +94,7 @@ class ClassroomCard extends StatelessWidget {
                     '当前时段空闲 · 可自习',
                     style: TextStyle(
                       fontSize: AppType.footnote,
-                      color: Color(0xFF16A34A),
+                      color: AppColors.successText,
                       fontWeight: FontWeight.w500,
                     ),
                   )
@@ -128,9 +122,7 @@ class ClassroomCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppType.caption1,
                 fontWeight: FontWeight.bold,
-                color: room.isFree
-                    ? AppColors.successText
-                    : const Color(0xFFB91C1C),
+                color: room.isFree ? AppColors.successText : AppColors.danger,
               ),
             ),
           ),

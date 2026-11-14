@@ -22,8 +22,8 @@ class QuickToolsRow extends StatelessWidget {
             icon: Icons.event_seat_outlined,
             title: '空间预约',
             desc: '图书馆 · 研讨间/静音舱',
-            color: const Color(0xFF1E88E5),
-            bgColor: const Color(0xFFE8F3FC),
+            color: AppColors.info,
+            bgColor: AppColors.infoBg,
             onTap: () {
               Navigator.of(context)
                   .push(appRoute<void>((_) => const SpaceBookingPage()));
@@ -38,7 +38,7 @@ class QuickToolsRow extends StatelessWidget {
             title: '教室与排课',
             desc: '空教室 · 全校课表',
             color: AppColors.usstRed,
-            bgColor: const Color(0xFFFDE8E8),
+            bgColor: AppColors.redTintBg,
             onTap: () {
               Navigator.of(context)
                   .push(appRoute<void>((_) => const ClassroomQueryPage()));

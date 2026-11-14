@@ -48,7 +48,7 @@ class LifeTodoCard extends StatelessWidget {
   static Color _urgencyColor(Duration? diff) {
     if (diff == null) return AppColors.textSecondary;
     if (diff.isNegative || diff.inHours < 24) return AppColors.usstRed;
-    if (diff.inDays < 3) return const Color(0xFFB8860B);
+    if (diff.inDays < 3) return AppColors.warning;
     return AppColors.textSecondary;
   }
 
@@ -203,8 +203,8 @@ class LifeTodoCard extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: isTron
-                                    ? const Color(0xFFE8F0FE)
-                                    : const Color(0xFFFDE8E8),
+                                    ? AppColors.infoBg
+                                    : AppColors.redTintBg,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.micro,
                                 ),
@@ -215,7 +215,7 @@ class LifeTodoCard extends StatelessWidget {
                                   fontSize: AppType.micro,
                                   fontWeight: FontWeight.w600,
                                   color: isTron
-                                      ? const Color(0xFF1967D2)
+                                      ? AppColors.info
                                       : AppColors.usstRed,
                                 ),
                               ),

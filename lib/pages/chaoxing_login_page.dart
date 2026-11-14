@@ -334,7 +334,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                 if (_error != null)
                   Container(
                     width: double.infinity,
-                    color: const Color(0xFFFFF4E5),
+                    color: AppColors.warningFaint,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 8,
@@ -343,7 +343,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                       _error!,
                       style: const TextStyle(
                         fontSize: AppType.footnote,
-                        color: Color(0xFF9A6A1F),
+                        color: AppColors.warningText,
                       ),
                     ),
                   ),
