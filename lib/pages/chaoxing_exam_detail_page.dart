@@ -186,7 +186,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(title: const Text('考试详情')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: AppSpace.listInsets,
         children: <Widget>[
           AppCard(
             child: Column(

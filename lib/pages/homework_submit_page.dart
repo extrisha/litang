@@ -242,7 +242,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
         backgroundColor: AppColors.bg,
         appBar: AppBar(title: const Text('提交作业')),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: AppSpace.listInsets,
           children: <Widget>[
             AppCard(
               padding: const EdgeInsets.all(AppSpace.md),

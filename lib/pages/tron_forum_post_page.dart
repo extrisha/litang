@@ -111,7 +111,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: AppSpace.listInsets,
         children: <Widget>[
           Text(
             widget.courseName,

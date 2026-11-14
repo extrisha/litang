@@ -486,7 +486,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               onRefresh: _loadDetail,
               child: SingleChildScrollView(
                 physics: kAppListPhysics,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                padding: AppSpace.listInsets,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[

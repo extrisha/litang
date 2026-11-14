@@ -115,7 +115,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              padding: AppSpace.listInsets,
               children: <Widget>[
                 _header(detail),
                 const SizedBox(height: 12),

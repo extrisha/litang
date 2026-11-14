@@ -231,5 +231,22 @@ void main() {
             '${offenders.join('\n')}',
       );
     });
+
+    test('列表页留白用 AppSpace.listInsets', () {
+      // 迁移前 7 处各写一遍这个四元组。特例（带顶部标题栏、Tab 页）可以显式
+      // 写自己的 padding，但这一个值反复出现就说明有人又在抄。
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final text = file.readAsStringSync();
+        if (text.contains('EdgeInsets.fromLTRB(16, 12, 16, 24)')) {
+          offenders.add(file.path);
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason: '列表页留白请用 AppSpace.listInsets\n${offenders.join('\n')}',
+      );
+    });
   });
 }

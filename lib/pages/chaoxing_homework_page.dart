@@ -203,7 +203,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
 
   Widget _content(ChaoxingWorkDetail detail) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: AppSpace.listInsets,
       children: <Widget>[
         AppCard(
           child: Column(
