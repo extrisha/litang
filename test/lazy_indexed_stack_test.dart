@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/lazy_indexed_stack.dart';
 
 class _Page extends StatefulWidget {
@@ -55,5 +56,42 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     expect(disposed.toSet(), {0, 2});
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('切页是交叉淡化，不是硬切', (tester) async {
+    final pages = List.generate(3, (i) => _Page(i, <int>[], <int>[]));
+    Widget view(int index, {bool reduceMotion = false}) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduceMotion),
+        child: Scaffold(
+          body: LazyIndexedStack(index: index, children: pages),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(view(0));
+    await tester.pumpWidget(view(1));
+    await tester.pumpAndSettle();
+    // 切回 0：0 淡入、1 淡出，两者同时在屏上
+    await tester.pumpWidget(view(0));
+    final opacities = tester
+        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .map((w) => w.opacity)
+        .toSet();
+    expect(opacities, {0.0, 1.0});
+    final durations = tester
+        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .map((w) => w.duration)
+        .toSet();
+    expect(durations, {AppMotion.quick});
+    await tester.pumpAndSettle();
+
+    // 系统开了「移除动画」：时长为 0，退化成硬切
+    await tester.pumpWidget(view(1, reduceMotion: true));
+    final reduced = tester
+        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .map((w) => w.duration)
+        .toSet();
+    expect(reduced, {Duration.zero});
   });
 }
