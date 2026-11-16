@@ -571,6 +571,10 @@ class _LifeTodoCardState extends State<LifeTodoCard>
       child: AppPressable(
         borderRadius: BorderRadius.circular(AppRadius.md),
         tooltip: '打开${item.typeLabel}：${item.title}',
+        // **必须 manual**：默认的 `longPress` 会在按住 500ms 后赢下手势竞技场，
+        // 于是"按住作业行再上下拖"完全滚不动（只有行上有 Tooltip，空白处正常）。
+        // 悬停提示照旧，长按不再抢拖动。
+        tooltipTriggerMode: TooltipTriggerMode.manual,
         onTap: item.onTap,
         builder: (context, pressed) => PressScaleContent(
           pressed: pressed,

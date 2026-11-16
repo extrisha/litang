@@ -520,6 +520,29 @@ void main() {
     );
   });
 
+  testWidgets('按住行超过长按时长再拖，仍然能滚（Tooltip 不抢手势）', (tester) async {
+    await pump(tester, opened: <String>[], appScrollBehavior: true);
+    final position = cardPosition(tester);
+
+    // 行带 tooltip；默认 triggerMode 是 longPress，按住 500ms 后它的识别器会
+    // 赢下手势竞技场，拖动直接失效（空白处没有 tooltip，所以只有按在行上才有）。
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump();
+    final moved = position.pixels;
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      moved,
+      greaterThan(0),
+      reason: 'Tooltip 必须 manual，否则长按之后拖不动——就是"按在作业条上会被锁住"',
+    );
+  });
+
   testWidgets('从行上按住再拖：第一下就能滚动，不会被行"锁住"', (tester) async {
     await pump(tester, opened: <String>[], appScrollBehavior: true);
     final position = cardPosition(tester);

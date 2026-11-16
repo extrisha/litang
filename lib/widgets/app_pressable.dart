@@ -32,7 +32,7 @@ class AppPressable extends StatefulWidget {
     this.pressedColor,
     this.highlight = true,
     this.tooltip,
-    this.tooltipTriggerMode,
+    this.tooltipTriggerMode = TooltipTriggerMode.manual,
   }) : assert(child != null || builder != null, '需要 child 或 builder');
 
   final Widget? child;
@@ -68,12 +68,15 @@ class AppPressable extends StatefulWidget {
   /// 文字本身就是语义。
   final String? tooltip;
 
-  /// `Tooltip` 的触发方式，默认跟随框架（`longPress`）。
+  /// `Tooltip` 的触发方式，**默认 `manual`**。
   ///
-  /// 开关型按钮必须显式传 `TooltipTriggerMode.manual`：长按识别器会先赢下手势
-  /// 竞技场，`onTap` 只能等到抬手才发生——同一个按钮"点一下"和"按住一会儿"，
-  /// 动作的时机就不一样了（展开箭头会表现为"长按的时候翻转得慢一截"）。
-  /// 传 `manual` 之后悬停提示照旧，长按不再抢点击。
+  /// 框架默认是 `longPress`：长按识别器会先赢下手势竞技场——
+  ///   * 开关型按钮：`onTap` 要等到抬手才发生（"长按翻转得慢一截"）；
+  ///   * **滚动列表里的行**：按住 500ms 再拖，`Scrollable` 的 drag 直接被拒，
+  ///     表现就是"按在行上拖不动"（待办行踩过这个坑）。
+  ///
+  /// `manual` 之后悬停提示（桌面）和读屏语义都照旧，只是长按不再抢手势。
+  /// 确实需要"长按看提示"的场景再显式传 `longPress`。
   final TooltipTriggerMode? tooltipTriggerMode;
 
   @override
