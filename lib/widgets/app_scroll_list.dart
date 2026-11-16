@@ -187,23 +187,33 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
   }
 
   Widget buildShell(ScrollController controller, Widget view) {
+    final skin = appScrollbarTheme(
+      context,
+      // 轨道两端 = 面板缩进 + 首行留白：滚到顶时滑条头贴第一行
+      mainAxisMargin: shellBarInset + shellBarTopInset,
+    );
+    // `RawScrollbar` **不读** `ScrollbarTheme`（只有 `Scrollbar` 会读），外观参数
+    // 必须显式传：不传就回落成 6px + `onSurface` 半透明灰——就是"滑条突然变粗变灰"。
+    final thumbColor = skin.thumbColor?.resolve(<WidgetState>{});
     return ScrollConfiguration(
       // didChangeDependencies 里一定会赋值；这里给个兜底只是为了非空类型
       behavior: _behavior ?? const ScrollBehavior(),
       child: ScrollbarTheme(
-        data: appScrollbarTheme(
-          context,
-          // 轨道两端 = 面板缩进 + 首行留白：滚到顶时滑条头贴第一行
-          mainAxisMargin: shellBarInset + shellBarTopInset,
-        ),
-        // 用 RawScrollbar 而不是 Scrollbar：`Scrollbar` 没有 `padding` 参数，
-        // 它会默认拿 `MediaQuery.padding` 当自己的 padding——在没有 AppBar 的
-        // 页面里那是状态栏高度（44），轨道整整下移一行（"把第二行当第一行"）。
-        // 这里必须显式清零，否则 `mainAxisMargin` 再怎么调都是在 44 之上叠加。
+        data: skin,
         child: RawScrollbar(
           controller: controller,
           thumbVisibility: shellShowBar ? true : null,
+          // 不让 Scrollbar 再按 MediaQuery.padding 缩一次：滚动视图已经由页面
+          // 布局避开了状态栏/导航栏，轨道只需要避开列表自己的上下留白
           padding: EdgeInsets.zero,
+          thickness:
+              skin.thickness?.resolve(<WidgetState>{}) ??
+              AppScrollbar.thickness,
+          radius: skin.radius,
+          thumbColor: thumbColor,
+          minThumbLength: skin.minThumbLength ?? AppScrollbar.minThumbLength,
+          mainAxisMargin: skin.mainAxisMargin ?? AppScrollbar.inset,
+          crossAxisMargin: skin.crossAxisMargin ?? AppScrollbar.inset,
           child: view,
         ),
       ),

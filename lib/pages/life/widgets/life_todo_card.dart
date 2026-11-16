@@ -288,16 +288,45 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     return p.textSecondary;
   }
 
+  /// 学习通考试：已结束 / 已过期的不该出现在待办里。
+  ///
+  /// 接口只给「状态 + 倒计时」两段文本，没有绝对时间：状态里能看出"已结束"的
+  /// 直接判过期；否则用 [_remainingDeadline] 把倒计时折成时间再比。
+  static bool _cxExamExpired(ChaoxingExam exam, DateTime now) {
+    final status = exam.status;
+    final remaining = exam.remaining;
+    if (status.contains('已结束') || status.contains('已过期')) return true;
+    if (remaining.contains('已结束') || remaining.contains('已过期')) {
+      return true;
+    }
+    final deadline = _remainingDeadline(remaining);
+    return deadline != null && deadline.isBefore(now);
+  }
+
+  /// 一网畅学：只过滤**过期考试**；作业过期仍要显示（"已截止"本身是信息）。
+  static bool _todoExamExpired(LmsTodo todo, DateTime now) =>
+      todo.type == 'exam' &&
+      todo.deadline != null &&
+      todo.deadline!.isBefore(now);
+
   static Color _ddlColor(BuildContext context, DateTime? deadline) =>
       _urgencyColor(context, deadline?.difference(DateTime.now()));
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final now = DateTime.now();
     final cxActive = widget.cxWorks
         .where((w) => !w.finished && !w.expired)
         .length;
-    final total = cxActive + widget.todos.length + widget.cxExams.length;
+    // 过期的考试不算"待办"：学习通按状态/倒计时判断，一网畅学按类型+截止时间
+    final cxExamActive = widget.cxExams
+        .where((e) => !_cxExamExpired(e.exam, now))
+        .length;
+    final todoActive = widget.todos
+        .where((t) => !_todoExamExpired(t, now))
+        .length;
+    final total = cxActive + todoActive + cxExamActive;
     final collapsible = total > _collapsedCount;
     // 系统开了「移除动画」时两个方向都退化成 0ms（和箭头同一档门控）
     final style = AppMotion.disclosure(context);
@@ -393,6 +422,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
         >[];
 
     for (final t in widget.todos) {
+      if (_todoExamExpired(t, DateTime.now())) continue;
       items.add((
         id: 'tron_${t.id}',
         title: t.title,
@@ -422,6 +452,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
 
     // 学习通考试：状态（待考/已结束）+ 剩余时间都由接口给，这里只做排序
     for (final e in widget.cxExams) {
+      if (_cxExamExpired(e.exam, DateTime.now())) continue;
       final onOpen = widget.onOpenCxExam;
       final remaining = e.exam.remaining;
       items.add((

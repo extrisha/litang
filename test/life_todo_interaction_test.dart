@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_course_detail.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
 import 'package:project_usst/pages/life/widgets/life_todo_card.dart';
 import 'package:project_usst/widgets/app_chevron.dart';
@@ -515,6 +517,88 @@ void main() {
       cardHeight(tester),
       closeTo(before, 1),
       reason: '行高沿用上一次的实测值，折叠高度不该变',
+    );
+  });
+
+  testWidgets('过期的考试不进待办：学习通按状态、一网畅学按类型+截止时间', (tester) async {
+    final now = DateTime.now();
+    final course = const ChaoxingCourse(
+      courseId: '1',
+      classId: '1',
+      cpi: '1',
+      name: '课程',
+    );
+    final todos = <LmsTodo>[
+      LmsTodo(
+        id: 1,
+        title: '一网畅学过期考试',
+        courseId: 1,
+        courseName: '课程',
+        type: 'exam',
+        deadline: now.subtract(const Duration(days: 1)),
+      ),
+      LmsTodo(
+        id: 2,
+        title: '一网畅学待考',
+        courseId: 1,
+        courseName: '课程',
+        type: 'exam',
+        deadline: now.add(const Duration(days: 2)),
+      ),
+      LmsTodo(
+        id: 3,
+        title: '一网畅学过期作业',
+        courseId: 1,
+        courseName: '课程',
+        type: 'homework',
+        deadline: now.subtract(const Duration(days: 1)),
+      ),
+    ];
+    final exams = <({ChaoxingCourse course, ChaoxingExam exam})>[
+      (
+        course: course,
+        exam: const ChaoxingExam(
+          id: 'a',
+          title: '学习通已结束',
+          status: '已结束',
+          remaining: '',
+        ),
+      ),
+      (
+        course: course,
+        exam: const ChaoxingExam(
+          id: 'b',
+          title: '学习通待考',
+          status: '待考',
+          remaining: '剩余 2 天',
+        ),
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: LifeTodoCard(
+            todos: todos,
+            cxWorks: const [],
+            cxExams: exams,
+            onOpenTodo: (_) {},
+            onOpenCxWork: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('一网畅学过期考试'), findsNothing, reason: '过期考试不该出现在待办里');
+    expect(find.text('学习通已结束'), findsNothing);
+    expect(find.text('一网畅学待考'), findsOneWidget);
+    expect(find.text('学习通待考'), findsOneWidget);
+    expect(
+      find.text('一网畅学过期作业'),
+      findsOneWidget,
+      reason: '作业过期要保留——"已截止"本身是信息',
     );
   });
 
