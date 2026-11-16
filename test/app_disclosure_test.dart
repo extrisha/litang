@@ -266,7 +266,7 @@ void main() {
         ),
       );
 
-      final scrollbar = find.byType(Scrollbar);
+      final scrollbar = find.byType(RawScrollbar);
       expect(scrollbar, findsOneWidget, reason: '面板自己挂的那根（不是框架自动补的）');
       final track = tester.getRect(scrollbar);
       final viewport = tester.getRect(find.byType(ListView));
@@ -319,7 +319,11 @@ void main() {
       ),
     );
 
-    expect(find.byType(Scrollbar), findsOneWidget, reason: '面板自己挂的那一根，跟平台无关');
+    expect(
+      find.byType(RawScrollbar),
+      findsOneWidget,
+      reason: '面板自己挂的那一根，跟平台无关',
+    );
     final position = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;

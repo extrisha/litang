@@ -30,7 +30,7 @@ void main() {
 
   testWidgets('手机端也挂一根（框架只给桌面端补）', (tester) async {
     await host(tester);
-    expect(find.byType(Scrollbar), findsOneWidget);
+    expect(find.byType(RawScrollbar), findsOneWidget);
     final position = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
@@ -40,7 +40,7 @@ void main() {
   testWidgets('轨道到顶到底：== 滚动视口', (tester) async {
     await host(tester);
     expect(
-      tester.getRect(find.byType(Scrollbar)),
+      tester.getRect(find.byType(RawScrollbar)),
       tester.getRect(find.byType(ListView)),
       reason: '页面级列表没有卡片壳，滑条要贴屏幕右缘走完整段',
     );
@@ -64,12 +64,26 @@ void main() {
     expect(theme.data.minThumbLength, AppScrollbar.minThumbLength);
   });
 
+  testWidgets('轨道不从 MediaQuery.padding 起算（RawScrollbar.padding 必须是 0）', (
+    tester,
+  ) async {
+    await host(tester);
+    final bar = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
+    expect(
+      bar.padding,
+      EdgeInsets.zero,
+      reason:
+          'Scrollbar 默认拿 MediaQuery.padding 当 padding：无 AppBar 的页面里'
+          '那是状态栏高度（44），轨道会整整下移一行——"第二行成了第一行"',
+    );
+  });
+
   testWidgets('桌面端也只有一根（框架那根被关掉）', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       await host(tester);
       expect(
-        find.byType(Scrollbar),
+        find.byType(RawScrollbar),
         findsOneWidget,
         reason: '不关掉 ScrollConfiguration.scrollbars 就会叠出两条',
       );

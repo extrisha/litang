@@ -64,7 +64,8 @@ void main() {
       tester.widget<AppScrollList>(find.byType(AppScrollList)).controller!;
 
   bool barVisible(WidgetTester tester) =>
-      tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility ?? false;
+      tester.widget<RawScrollbar>(find.byType(RawScrollbar)).thumbVisibility ??
+      false;
 
   testWidgets('一条签到：不滚动、不出滑条', (tester) async {
     await host(tester, 1);
@@ -73,7 +74,7 @@ void main() {
     final controller = controllerOf(tester);
     expect(controller.position.maxScrollExtent, 0, reason: '一条不该有滚动量');
 
-    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    final bar = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
     expect(
       bar.thumbVisibility ?? false,
       isFalse,
@@ -95,7 +96,7 @@ void main() {
     final viewport = tester.getSize(find.byType(AppScrollList));
     expect(viewport.height, lessThanOrEqualTo(84));
 
-    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    final bar = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
     expect(bar.thumbVisibility, isTrue);
   });
 

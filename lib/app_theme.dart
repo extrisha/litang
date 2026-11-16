@@ -588,6 +588,46 @@ const ScrollPhysics kAppListPhysics = BouncingScrollPhysics(
   parent: AlwaysScrollableScrollPhysics(),
 );
 
+/// 卡片内滚动模块（待办卡）的物理：Bouncing 的手感 + 越界上限。
+///
+/// 为什么不能直接用 [kAppListPhysics]：整页列表越界 140px 也只占视口 12%，
+/// 卡片模块视口只有 ~250px，同样的越界占掉一半高度，加上上方就是卡片白边，
+/// 看起来像"内容掉下去了、卡片空了一块"（这就是 35.2 当时退回 Clamping 的原因）。
+/// 这里把越界卡在 [maxOverscroll]：到上限后不再跟手，松手仍由 Bouncing 的弹簧
+/// 回位——滑条跟着离线、回弹，和全站一样，只是最多露 16px 白。
+class AppBoundedBouncePhysics extends BouncingScrollPhysics {
+  const AppBoundedBouncePhysics({super.parent});
+
+  /// 底部白边是 22（见 `_bottomBand`），留 6px 余量。
+  static const double maxOverscroll = 16;
+
+  /// 必须重写：`BouncingScrollPhysics.applyTo` 硬编码返回 `BouncingScrollPhysics`，
+  /// 不重写的话 `Scrollable` 一 `applyTo` 就把子类丢了（上限失效）。
+  @override
+  AppBoundedBouncePhysics applyTo(ScrollPhysics? ancestor) {
+    return AppBoundedBouncePhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    // 手指向下 = offset 正 = pixels 减小（顶部越界方向）
+    final min = position.minScrollExtent;
+    final max = position.maxScrollExtent;
+    final target = (position.pixels - offset).clamp(
+      min - maxOverscroll,
+      max + maxOverscroll,
+    );
+    final allowed = position.pixels - target; // 与 offset 同向
+    if (allowed == 0) return 0;
+
+    // 保留 Bouncing 的阻尼，但这一帧最多走完剩余额度——否则一次大幅拖动
+    // 会在"还没越界"的那一帧直接把 pixels 拽到 -120（Bouncing 不限制越界）
+    final damped = super.applyPhysicsToUserOffset(position, offset);
+    final magnitude = damped.abs().clamp(0.0, allowed.abs());
+    return damped.isNegative ? -magnitude : magnitude;
+  }
+}
+
 class _AppScrollBehavior extends MaterialScrollBehavior {
   const _AppScrollBehavior();
 

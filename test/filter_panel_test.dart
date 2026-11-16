@@ -253,10 +253,10 @@ void main() {
     bool scrollbarAlwaysVisible(WidgetTester tester) {
       final finder = find.descendant(
         of: find.byType(FilterPanel),
-        matching: find.byType(Scrollbar),
+        matching: find.byType(RawScrollbar),
       );
       if (finder.evaluate().isEmpty) return false;
-      return tester.widget<Scrollbar>(finder.first).thumbVisibility ?? false;
+      return tester.widget<RawScrollbar>(finder.first).thumbVisibility ?? false;
     }
 
     testWidgets('滑条用全站皮肤：3px、纯黑、缩进按行高算', (tester) async {
@@ -403,7 +403,10 @@ void main() {
 
     final padded = tester.widget<Padding>(
       find
-          .ancestor(of: find.byType(Scrollbar), matching: find.byType(Padding))
+          .ancestor(
+            of: find.byType(RawScrollbar),
+            matching: find.byType(Padding),
+          )
           .first,
     );
     expect((padded.padding as EdgeInsets).top, AppSpace.xs);

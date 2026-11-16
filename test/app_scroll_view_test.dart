@@ -37,7 +37,7 @@ void main() {
 
   testWidgets('手机端也挂一根（框架只给桌面端补）', (tester) async {
     await host(tester);
-    expect(find.byType(Scrollbar), findsOneWidget);
+    expect(find.byType(RawScrollbar), findsOneWidget);
     final position = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
@@ -47,7 +47,7 @@ void main() {
   testWidgets('轨道到顶到底：== 滚动视口', (tester) async {
     await host(tester);
     expect(
-      tester.getRect(find.byType(Scrollbar)),
+      tester.getRect(find.byType(RawScrollbar)),
       tester.getRect(find.byType(CustomScrollView)),
       reason: '页面级滚动没有卡片壳，滑条贴屏幕右缘走完整段',
     );
@@ -69,7 +69,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       await host(tester);
-      expect(find.byType(Scrollbar), findsOneWidget);
+      expect(find.byType(RawScrollbar), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -77,7 +77,7 @@ void main() {
 
   testWidgets('滑条能拖：内部自建 controller，且只拖一层', (tester) async {
     await host(tester);
-    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    final bar = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
     expect(bar.controller, isNotNull, reason: '没有 controller 滑条只能看不能拖');
     final controller = bar.controller!;
     controller.jumpTo(controller.position.maxScrollExtent);

@@ -196,9 +196,14 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
           // 轨道两端 = 面板缩进 + 首行留白：滚到顶时滑条头贴第一行
           mainAxisMargin: shellBarInset + shellBarTopInset,
         ),
-        child: Scrollbar(
+        // 用 RawScrollbar 而不是 Scrollbar：`Scrollbar` 没有 `padding` 参数，
+        // 它会默认拿 `MediaQuery.padding` 当自己的 padding——在没有 AppBar 的
+        // 页面里那是状态栏高度（44），轨道整整下移一行（"把第二行当第一行"）。
+        // 这里必须显式清零，否则 `mainAxisMargin` 再怎么调都是在 44 之上叠加。
+        child: RawScrollbar(
           controller: controller,
           thumbVisibility: shellShowBar ? true : null,
+          padding: EdgeInsets.zero,
           child: view,
         ),
       ),

@@ -287,10 +287,10 @@ void main() {
     final opened = <String>[];
     await pump(tester, opened: opened);
 
-    final bar = tester.widget<Scrollbar>(
+    final bar = tester.widget<RawScrollbar>(
       find.descendant(
         of: find.byType(LifeTodoCard),
-        matching: find.byType(Scrollbar),
+        matching: find.byType(RawScrollbar),
       ),
     );
     expect(
@@ -355,7 +355,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(LifeTodoCard),
-          matching: find.byType(Scrollbar),
+          matching: find.byType(RawScrollbar),
         ),
         findsOneWidget,
       );
@@ -444,9 +444,10 @@ void main() {
     );
   });
 
-  testWidgets('拉过头不会把内容拽下去（模块用 Clamping，不跟着全站回弹）', (tester) async {
-    // 之前模块继承全站的 BouncingScrollPhysics：在顶部往下拉会把内容整块
-    // 拽出一百多像素再弹回来——表现为"闪一下，然后弹到下面"。
+  testWidgets('拉过头最多露 16px，松手回到最高处（BoundedBounce）', (tester) async {
+    // 全站 Bouncing 在顶部能把内容拽出 140px；卡片视口只有 ~250px，
+    // 140px 会占掉一半高度、露出大片白边，看着像"弹到下面"。
+    // 所以这里用带上限的 Bouncing：跟手、滑条离线、松手回弹，但最多 16px。
     final opened = <String>[];
     await pump(tester, opened: opened, appScrollBehavior: true);
 
@@ -456,12 +457,38 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
     );
+    await gesture.moveBy(const Offset(0, 120));
+    await tester.pump();
     await gesture.moveBy(const Offset(0, 200));
     await tester.pump();
-    expect(inner.pixels, 0, reason: '到顶就是硬停，不该出现负的越界位移');
+
+    expect(inner.pixels, lessThan(0), reason: '要跟手（否则就没有"压缩"的观感了）');
+    expect(
+      inner.pixels,
+      greaterThanOrEqualTo(-AppBoundedBouncePhysics.maxOverscroll - 0.5),
+      reason: '越界必须有上限，不能拽出上百像素',
+    );
+
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(inner.pixels, 0);
+    expect(inner.pixels, 0, reason: '松手回到最高处');
+  });
+
+  testWidgets('待办模块用带上限的 Bouncing，不再依赖 Stretching 指示器', (tester) async {
+    await pump(tester, opened: <String>[], appScrollBehavior: true);
+
+    expect(
+      tester
+          .widget<AppScrollList>(
+            find.descendant(
+              of: find.byType(LifeTodoCard),
+              matching: find.byType(AppScrollList),
+            ),
+          )
+          .physics,
+      isA<AppBoundedBouncePhysics>(),
+      reason: 'Bouncing 的手感 + 16px 上限；Clamping 在卡片里做不出跟手效果',
+    );
   });
 
   testWidgets('滚到很下面再刷新，折叠高度不塌（不退回兜底行高）', (tester) async {
@@ -488,32 +515,6 @@ void main() {
       cardHeight(tester),
       closeTo(before, 1),
       reason: '行高沿用上一次的实测值，折叠高度不该变',
-    );
-  });
-
-  testWidgets('拉过头会"压缩"一下（Stretching 指示器），但不会把内容拽走', (tester) async {
-    final opened = <String>[];
-    await pump(tester, opened: opened, appScrollBehavior: true);
-
-    // 到顶/到底的反馈交给 Android 12 那种拉伸指示器（自己会弹回去），
-    // 内容位移仍然是 Clamping 的，不许越界。
-    expect(
-      find.descendant(
-        of: find.byType(LifeTodoCard),
-        matching: find.byType(StretchingOverscrollIndicator),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<AppScrollList>(
-            find.descendant(
-              of: find.byType(LifeTodoCard),
-              matching: find.byType(AppScrollList),
-            ),
-          )
-          .physics,
-      isA<ClampingScrollPhysics>(),
     );
   });
 

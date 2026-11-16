@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/chaoxing/chaoxing_course_detail.dart';
@@ -468,7 +469,9 @@ class _LifeTodoCardState extends State<LifeTodoCard>
 
     // 滚动壳直接用全站那一个（`AppScrollList`），这里只负责"上限"：
     //   * `shrinkWrap: true`：先按内容量身高，再由外面那个 `ConstrainedBox` 封顶；
-    //   * `Clamping`：位移不许越界（到顶/到底的"压缩"由框架的拉伸指示器给）；
+    //   * `AppBoundedBouncePhysics`：和全站同一套 Bouncing 手感（内容跟手、滑条
+    //     离线、松手回弹），但越界最多 16px——卡片视口只有 ~250px，无线越界会
+    //     露出将近半屏白，像"掉下去"；
     //   * 动画期间禁拖，避免视口一边长一边能滚。
     //
     // **滚动视图是 `AnimatedBuilder` 的 child**：每帧只换外面那个 `ConstrainedBox`，
@@ -486,7 +489,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           separator: const SizedBox(height: _rowGap),
           physics: _animating
               ? const NeverScrollableScrollPhysics()
-              : const ClampingScrollPhysics(),
+              : const AppBoundedBouncePhysics(),
           itemCount: items.length,
           itemBuilder: (context, i) => i == 0
               ? KeyedSubtree(
