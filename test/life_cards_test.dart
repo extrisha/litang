@@ -47,7 +47,7 @@ void main() {
     onOpenCxWork: (_) {},
   );
 
-  testWidgets('待办默认只铺 3 条，点标题行往下展开/收起', (tester) async {
+  testWidgets('待办默认只铺 3 条，点右上角箭头往下展开/收起', (tester) async {
     // 这一条要量「卡片高度」，所以不能用 host()：它把卡片直接挂在 Scaffold 的
     // body 上，卡片会被拉满整屏（高度恒为 812），量不出展开与否。
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -76,15 +76,15 @@ void main() {
     final row0 = tester.getRect(find.byKey(const ValueKey('todo-row-tron_0')));
     expect(row0.height, greaterThan(0), reason: '前三条本来就是露着的');
 
-    await tester.tap(find.text('待办事项'));
+    await tester.tap(find.byType(AppChevronButton));
     await tester.pumpAndSettle();
     expect(
       tester.getSize(find.byType(LifeTodoCard)).height,
       greaterThan(collapsed),
-      reason: '点标题行应往下展开',
+      reason: '点右上角箭头应往下展开',
     );
 
-    await tester.tap(find.text('待办事项'));
+    await tester.tap(find.byType(AppChevronButton));
     await tester.pumpAndSettle();
     expect(
       tester.getSize(find.byType(LifeTodoCard)).height,
@@ -98,7 +98,7 @@ void main() {
     expect(chevron, findsOneWidget);
     expect(tester.widget<AppChevronFlip>(chevron).open, isFalse);
 
-    await tester.tap(find.text('待办事项'));
+    await tester.tap(find.byType(AppChevronButton));
     await tester.pumpAndSettle();
     expect(
       tester.widget<AppChevronFlip>(find.byType(AppChevronFlip)).open,
@@ -110,6 +110,7 @@ void main() {
     await host(tester, todoCard(3));
     expect(find.text('3 项'), findsOneWidget);
     expect(find.byType(AppChevronFlip), findsNothing);
+    expect(find.byType(AppChevronButton), findsNothing);
     expect(find.text('作业 2'), findsOneWidget);
   });
 

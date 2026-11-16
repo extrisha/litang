@@ -146,6 +146,47 @@ void main() {
     expect(detail.exams.last.score, isNull);
   });
 
+  test('章节副标题：先描述、再单个附件名、多附件只报数量，已删除的跳过', () async {
+    final api = TronCourseDetailApi(
+      _FakeCasClient(
+        _routes(
+          activities:
+              '{"activities":['
+              // 1) 有描述：描述优先，附件名不进副标题
+              '{"id":1,"type":"material","module_id":"m1","title":"有描述",'
+              '"data":{"description":"<p>看这一份就够</p>"},'
+              '"uploads":[{"id":11,"name":"课件.pdf","deleted":false}]},'
+              // 2) 没描述、一个附件：副标题就是文件名（学生认的是这个）
+              '{"id":2,"type":"material","module_id":"m1","title":"第1章 电路分析的基本定律",'
+              '"data":{"description":""},'
+              '"uploads":[{"id":12,"name":"第1章  电路分析的基本定律.pdf"}]},'
+              // 3) 没描述、两个附件：只报数量
+              '{"id":3,"type":"material","module_id":"m1","title":"第3章 正弦交流电",'
+              '"data":{"description":""},'
+              '"uploads":[{"id":13,"name":"3-1.pdf"},{"id":14,"name":"3-2.pdf"}]},'
+              // 4) 附件的 deleted:true 要跳过，剩下的那一个才算"单文件"
+              '{"id":4,"type":"material","module_id":"m1","title":"第4章 三相交流电路",'
+              '"data":{"description":""},'
+              '"uploads":[{"id":15,"name":"旧版.pdf","deleted":true},'
+              '{"id":16,"name":"第4章  三相交流电路.pdf"}]}'
+              ']}',
+        ),
+      ),
+    );
+
+    final detail = await api.fetch('42');
+    final byTitle = <String, TronCourseChapter>{
+      for (final c in detail.chapters) c.title: c,
+    };
+
+    expect(byTitle['有描述']!.subtitle, '看这一份就够');
+    expect(byTitle['有描述']!.uploadNames, <String>['课件.pdf']);
+    expect(byTitle['第1章 电路分析的基本定律']!.subtitle, '第1章  电路分析的基本定律.pdf');
+    expect(byTitle['第3章 正弦交流电']!.subtitle, '2 个附件');
+    expect(byTitle['第4章 三相交流电路']!.uploadNames, <String>['第4章  三相交流电路.pdf']);
+    expect(byTitle['第4章 三相交流电路']!.subtitle, '第4章  三相交流电路.pdf');
+  });
+
   test('公告 uploads 里的 .rar 会被解析成附件', () async {
     final api = TronCourseDetailApi(
       _FakeCasClient(

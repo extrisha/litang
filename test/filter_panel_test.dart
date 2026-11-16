@@ -259,6 +259,32 @@ void main() {
       return tester.widget<Scrollbar>(finder.first).thumbVisibility ?? false;
     }
 
+    testWidgets('滑条用全站皮肤：3px、纯黑、缩进按行高算', (tester) async {
+      await open(tester, 20);
+      // 面板外面还有 MaterialApp 默认的 ScrollbarTheme（字段全 null），
+      // 所以按"有没有 thickness"认我们自己那层
+      final theme = tester
+          .widgetList<ScrollbarTheme>(find.byType(ScrollbarTheme))
+          .firstWhere((w) => w.data.thickness != null);
+      expect(
+        theme.data.thickness?.resolve(<WidgetState>{}),
+        AppScrollbar.thickness,
+        reason: '不显式给就吃框架默认：Android 4px / iOS 8px，和别处对不上',
+      );
+      // 行高 44、文字块 ~18 → 缩进 ~13（紧凑档 38 的行各自算，不写死 12）
+      expect(
+        theme.data.mainAxisMargin,
+        closeTo(13, 1.5),
+        reason: '缩进 =（行高 − 文字块高）/ 2',
+      );
+      expect(theme.data.minThumbLength, AppScrollbar.minThumbLength);
+      expect(
+        theme.data.thumbColor?.resolve(<WidgetState>{}),
+        isNot(equals(const Color(0x80000000))),
+        reason: '不要再回到 onSurface 50% 那种灰',
+      );
+    });
+
     testWidgets('条数少于上限：高度正好等于内容，且不挂常显滑条', (tester) async {
       await open(tester, 3);
 
@@ -289,6 +315,56 @@ void main() {
       expect(
         tester.getSize(find.byType(FilterPanel)).height,
         closeTo(kFilterPanelRows * 44 + 8, 1),
+      );
+    });
+
+    testWidgets('锚点靠屏幕底部：高度被夹矮，但仍算"可滚"并常显滑条', (tester) async {
+      // 600 高的屏，锚点在 y=400、高 40 → 只剩 ~142 可用（比 5 项的内容 228 矮）
+      tester.view.physicalSize = const Size(300, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 400),
+                  child: SizedBox(
+                    width: 200,
+                    height: 40,
+                    child: ElevatedButton(
+                      key: key,
+                      onPressed: () => showFilterPanel(
+                        context: context,
+                        anchorKey: key,
+                        items: <FilterOption>[
+                          for (var i = 0; i < 5; i++)
+                            FilterOption(value: '$i', label: '项 $i'),
+                        ],
+                      ),
+                      child: const Text('open'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final height = tester.getSize(find.byType(FilterPanel)).height;
+      expect(height, lessThan(5 * 44 + 8), reason: '被剩余空间夹矮了，不是 5 行的满高');
+      expect(
+        scrollbarAlwaysVisible(tester),
+        isTrue,
+        reason: '内容比视口高就是可滚，滑条要常显——不能按 maxRows 那一档判',
       );
     });
   });

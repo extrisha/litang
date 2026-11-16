@@ -1,14 +1,19 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
 import 'package:project_usst/pages/life/widgets/life_todo_card.dart';
+import 'package:project_usst/widgets/app_chevron.dart';
+import 'package:project_usst/widgets/app_scroll_list.dart';
 
-/// 待办卡的交互模型（和「学习通课程详情」的章节展开同一套）：
+/// 待办卡的交互模型：
 ///
-///   * **点标题行**（含右侧箭头）→ 剩下的几行往下长出来 / 收回；
+///   * **右上角那颗箭头**（`AppChevronButton`，44dp 热区）→ 展开 / 收起，
+///     反馈只有箭头翻转本身（没有按下柔光）；
+///   * **点标题行不再展开**：标题的语义是"这张卡是什么"，不是"点我展开"；
 ///   * **点作业行**（整行，含内边距）→ 打开作业详情；
-///   * 卡片自身**不再是按钮**：行间空隙、底部留白点了不响应。
+///   * 行间空隙、底部留白点了不响应。
 ///
 /// 断言用卡片高度而不是"文字在不在树上"：SizeTransition 要求多出来的行始终
 /// 构建（收起态要有过渡起点），文字一直在树里，只是被裁在 0 高度里。
@@ -29,22 +34,30 @@ void main() {
     WidgetTester tester, {
     required List<String> opened,
     bool reduceMotion = false,
+    double textScale = 1,
+    bool appScrollBehavior = false,
+    int count = 6,
   }) async {
     Widget card = LifeTodoCard(
-      todos: todos(6),
+      todos: todos(count),
       cxWorks: const [],
       onOpenTodo: (t) => opened.add(t.title),
       onOpenCxWork: (_) {},
     );
-    if (reduceMotion) {
+    if (reduceMotion || textScale != 1) {
       card = MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
+        data: MediaQueryData(
+          disableAnimations: reduceMotion,
+          textScaler: TextScaler.linear(textScale),
+        ),
         child: card,
       );
     }
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
+        // 有些断言要还原真机的滚动物理（全站是 Bouncing）
+        scrollBehavior: appScrollBehavior ? AppTheme.scrollBehavior() : null,
         home: Scaffold(
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -58,6 +71,33 @@ void main() {
 
   double cardHeight(WidgetTester tester) =>
       tester.getSize(find.byType(LifeTodoCard)).height;
+
+  /// 箭头当前的旋转值（0 = 朝下/收起，0.5 = 朝上/展开）。
+  ///
+  /// 读 `RotationTransition.turns` 而不是 `AnimatedRotation.turns`：前者是
+  /// **动画中的实际值**，后者只是目标值，钉不住"有没有真的在播"。
+  double chevronTurns(WidgetTester tester) => tester
+      .widget<RotationTransition>(
+        find.descendant(
+          of: find.byType(AppChevronFlip),
+          matching: find.byType(RotationTransition),
+        ),
+      )
+      .turns
+      .value;
+
+  /// 卡片自己那个滚动视口的位置。
+  ///
+  /// 外层页面也有一个 `Scrollable`（宿主是 `SingleChildScrollView`），所以不能
+  /// 按"第几个"取，得按 `LifeTodoCard` 内部找。
+  ScrollPosition cardPosition(WidgetTester tester) => tester
+      .state<ScrollableState>(
+        find.descendant(
+          of: find.byType(LifeTodoCard),
+          matching: find.byType(Scrollable),
+        ),
+      )
+      .position;
 
   testWidgets('点作业行（含内边距）→ 打开作业，卡片不展开', (tester) async {
     final opened = <String>[];
@@ -79,23 +119,149 @@ void main() {
     }
   });
 
-  testWidgets('点标题行 → 展开；再点 → 收起', (tester) async {
+  testWidgets('点右上角箭头 → 展开；再点 → 收起', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    final collapsed = cardHeight(tester);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+    final expanded = cardHeight(tester);
+    expect(expanded, greaterThan(collapsed), reason: '点箭头往下展开');
+    expect(opened, isEmpty);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+    expect(cardHeight(tester), closeTo(collapsed, 0.5));
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('标题行不再是展开入口（只有右上角那颗箭头是）', (tester) async {
     final opened = <String>[];
     await pump(tester, opened: opened);
     final collapsed = cardHeight(tester);
 
     await tester.tap(find.text('待办事项'));
     await tester.pumpAndSettle();
-    final expanded = cardHeight(tester);
-    expect(expanded, greaterThan(collapsed), reason: '点标题行往下展开');
-    expect(opened, isEmpty);
+    expect(cardHeight(tester), closeTo(collapsed, 0.5), reason: '标题点了不展开');
 
-    await tester.tap(find.text('待办事项'));
+    // 计数也在标题行上，同样不响应
+    await tester.tap(find.text('6 项'));
     await tester.pumpAndSettle();
     expect(cardHeight(tester), closeTo(collapsed, 0.5));
+
+    // 展开态下点标题行也不该收起
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+    final expanded = cardHeight(tester);
+    await tester.tap(find.text('待办事项'));
+    await tester.pumpAndSettle();
+    expect(cardHeight(tester), closeTo(expanded, 0.5));
+    expect(opened, isEmpty);
   });
 
-  testWidgets('卡片空白（行间空隙 / 底部留白）不再响应', (tester) async {
+  testWidgets('箭头没有按下柔光：点它只翻转', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(AppChevronButton)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    final tint = tester
+        .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+        .where((w) => w.position == DecorationPosition.foreground)
+        .toList();
+    expect(tint, isEmpty, reason: '展开按钮不该叠按下光影');
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('展开和收回一样快（同一档时长 + 对称曲线）', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    final collapsed = cardHeight(tester);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final openMid = cardHeight(tester);
+    await tester.pumpAndSettle();
+    final expanded = cardHeight(tester);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final closeMid = cardHeight(tester);
+    await tester.pumpAndSettle();
+
+    final span = expanded - collapsed;
+    final openProgress = (openMid - collapsed) / span;
+    final closeProgress = (expanded - closeMid) / span;
+    expect(
+      openProgress,
+      closeTo(0.5, 0.08),
+      reason: '240ms 的 easeInOut 在 120ms 时正好一半',
+    );
+    expect(
+      openProgress,
+      closeTo(closeProgress, 0.05),
+      reason:
+          '两个方向同一时刻的进度必须一致。'
+          '原先用 easeOut 正向播、反向回放同一条曲线：展开看着一下就开，收回慢半拍',
+    );
+  });
+
+  testWidgets('箭头每次点击都翻（第二次点也有动画，不是跳过去）', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    expect(chevronTurns(tester), 0);
+
+    // 第一次：展开
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final opening = chevronTurns(tester);
+    expect(opening, greaterThan(0));
+    expect(opening, lessThan(0.5), reason: '80ms 时还没翻到位，说明真的在播');
+    await tester.pumpAndSettle();
+    expect(chevronTurns(tester), closeTo(0.5, 0.001));
+
+    // 第二次：收起。之前这里不播动画（第一下点完就"哑"了）
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final closing = chevronTurns(tester);
+    expect(closing, lessThan(0.5), reason: '第二次点击也必须从 0.5 往回翻');
+    expect(closing, greaterThan(0), reason: '80ms 时还没翻回去，说明真的在播');
+    await tester.pumpAndSettle();
+    expect(chevronTurns(tester), closeTo(0, 0.001));
+  });
+
+  testWidgets('长按箭头也只翻一次（Tooltip 不抢点击）', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    final collapsed = cardHeight(tester);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(AppChevronButton)),
+    );
+    // 按住 700ms：`Tooltip` 默认的 longPress 识别器到 500ms 就会宣胜、
+    // 把 onTap 判负 —— 那时候"按住再松手"根本不会展开，用户看到的就是
+    // "长按之后箭头要再点一下才动、而且翻得慢"。
+    await tester.pump(const Duration(milliseconds: 700));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(chevronTurns(tester), greaterThan(0), reason: '抬手后立刻开始翻');
+    expect(chevronTurns(tester), lessThan(0.5), reason: '和单点一样，80ms 时没翻完');
+    await tester.pumpAndSettle();
+    expect(chevronTurns(tester), closeTo(0.5, 0.001), reason: '长按也是翻一次到展开');
+    expect(cardHeight(tester), greaterThan(collapsed));
+  });
+
+  testWidgets('行间空隙、标题行下面的留白都不是热区', (tester) async {
     final opened = <String>[];
     await pump(tester, opened: opened);
     final collapsed = cardHeight(tester);
@@ -109,30 +275,287 @@ void main() {
     expect(cardHeight(tester), closeTo(collapsed, 0.5), reason: '行间空隙无热区');
     expect(opened, isEmpty);
 
-    final cardRect = tester.getRect(find.byType(LifeTodoCard));
-    await tester.tapAt(Offset(cardRect.center.dx, cardRect.bottom - 6));
+    // 标题行与第一条之间的那 8px 留白（滚动内容的上内边距）也不是热区
+    final title = tester.getRect(find.text('待办事项'));
+    await tester.tapAt(Offset(title.center.dx, (title.bottom + row0.top) / 2));
     await tester.pumpAndSettle();
-    expect(cardHeight(tester), closeTo(collapsed, 0.5), reason: '底部留白无热区');
-    expect(opened, isEmpty, reason: '整卡不再可点');
+    expect(opened, isEmpty, reason: '标题和第一条之间不响应');
+    expect(cardHeight(tester), closeTo(collapsed, 0.5));
   });
 
-  testWidgets('展开有中间帧：高度与透明度一起过渡', (tester) async {
+  testWidgets('折叠态是个封顶视口：溢出、能滚、滑条只在滚动时出现', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+
+    final bar = tester.widget<Scrollbar>(
+      find.descendant(
+        of: find.byType(LifeTodoCard),
+        matching: find.byType(Scrollbar),
+      ),
+    );
+    expect(
+      bar.thumbVisibility ?? false,
+      isFalse,
+      reason: '不常显：滚动时才出现（一屏好几张卡各挂一根常显滑条太吵）',
+    );
+
+    final position = cardPosition(tester);
+    expect(position.maxScrollExtent, greaterThan(0), reason: '折叠态下面还藏着条目');
+
+    // 视口 = 3 条 + 第 4 条露一半：第 4 条在**视口底边**被切开，第 5 条整条在外面。
+    //
+    // 注意：`getRect` 拿到的是布局矩形（超出视口的部分也照样有尺寸），所以判"切没切"
+    // 要和视口底边比，不能和卡片底边比（卡片底下还有一道包边）。
+    final row0 = tester.getRect(find.byKey(const ValueKey('todo-row-tron_0')));
+    final row3 = tester.getRect(find.byKey(const ValueKey('todo-row-tron_3')));
+    final viewportBottom = row0.top + position.viewportDimension;
+    expect(
+      row3.top,
+      lessThan(viewportBottom),
+      reason: '第 4 条露出来的那一截就是"还有内容"的提示',
+    );
+    expect(
+      row3.bottom,
+      greaterThan(viewportBottom),
+      reason: '第 4 条被视口底边切开（不是整条露出来）',
+    );
+    // 第 5 条以后不在视口里，懒构建不会创建它们——用滚动范围代替 rect 断言
+    expect(
+      find.byKey(const ValueKey('todo-row-tron_4')),
+      findsNothing,
+      reason: '视口外的行没被构建（ListView 懒加载）',
+    );
+    expect(
+      position.maxScrollExtent,
+      greaterThan(position.viewportDimension * 0.4),
+      reason: '下面还压着好几条',
+    );
+    expect(position.viewportDimension, greaterThan(3 * (row0.height + 8) - 8));
+
+    // 拖动卡片本身就能滚（和签到卡一致，不额外做桌面滚轮）
+    await tester.drag(
+      find.byKey(const ValueKey('todo-row-tron_0')),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    expect(cardPosition(tester).pixels, greaterThan(0));
+    expect(
+      tester.getRect(find.text('作业 3')).bottom,
+      lessThanOrEqualTo(viewportBottom + 0.5),
+      reason: '滚下来之后第 4 条的整行都在视口里了',
+    );
+  });
+
+  testWidgets('桌面端也只画一根滑条（框架不会补第二根）', (tester) async {
+    // 卡片自己挂了 Scrollbar；桌面端 MaterialScrollBehavior 还会自动补一根，
+    // 不关掉就是两条重叠的滑条。这里量"卡片里只有一根"。
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await pump(tester, opened: <String>[]);
+      expect(
+        find.descendant(
+          of: find.byType(LifeTodoCard),
+          matching: find.byType(Scrollbar),
+        ),
+        findsOneWidget,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('展开 = 视口抬到内容全高：溢出归零，滑条自然没得画', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    final collapsed = cardHeight(tester);
+    expect(cardPosition(tester).maxScrollExtent, greaterThan(0));
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+
+    expect(
+      cardPosition(tester).maxScrollExtent,
+      0,
+      reason: '视口 == 内容：没有可滚的东西，滑条不需要"展开时隐藏"这套逻辑',
+    );
+    expect(cardHeight(tester), greaterThan(collapsed));
+    expect(find.text('作业 5'), findsOneWidget);
+  });
+
+  testWidgets('展开时滚动位置复位到顶部', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+
+    await tester.drag(
+      find.byKey(const ValueKey('todo-row-tron_0')),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    expect(cardPosition(tester).pixels, greaterThan(0), reason: '先滚到中间');
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+    expect(
+      cardPosition(tester).pixels,
+      0,
+      reason: '不复位的话，展开后卡片一边长高一边从第 4 条开始露，看着像跳了一下',
+    );
+  });
+
+  testWidgets('字号放大后折叠上限跟着长（按实测行高，不写死）', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    final normal = cardHeight(tester);
+    expect(cardPosition(tester).maxScrollExtent, greaterThan(0));
+
+    // 系统大字：行变高，折叠视口必须跟着长（写死 250 的话只剩两条多露一点）
+    await pump(tester, opened: opened, textScale: 1.5);
+    expect(
+      cardHeight(tester),
+      greaterThan(normal * 1.1),
+      reason: '折叠高度按实测行高算，字号变大就一起变大',
+    );
+    expect(
+      cardPosition(tester).maxScrollExtent,
+      greaterThan(0),
+      reason: '仍然有藏在下面的条目',
+    );
+  });
+
+  testWidgets('滑到底：底部白边只有标题那块的一半', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+    final card = tester.getRect(find.byType(LifeTodoCard));
+    final topGap =
+        tester.getRect(find.byKey(const ValueKey('todo-row-tron_0'))).top -
+        card.top;
+
+    await tester.drag(
+      find.byKey(const ValueKey('todo-row-tron_0')),
+      const Offset(0, -4000),
+    );
+    await tester.pumpAndSettle();
+
+    final last = tester.getRect(find.byKey(const ValueKey('todo-row-tron_5')));
+    expect(
+      card.bottom - last.bottom,
+      closeTo(topGap / 2, 1.5),
+      reason: '底部包边取标题那块白的一半：和顶部一样高会显得卡片底下拖着一大块空',
+    );
+  });
+
+  testWidgets('拉过头不会把内容拽下去（模块用 Clamping，不跟着全站回弹）', (tester) async {
+    // 之前模块继承全站的 BouncingScrollPhysics：在顶部往下拉会把内容整块
+    // 拽出一百多像素再弹回来——表现为"闪一下，然后弹到下面"。
+    final opened = <String>[];
+    await pump(tester, opened: opened, appScrollBehavior: true);
+
+    final inner = cardPosition(tester);
+    expect(inner.pixels, 0);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    await gesture.moveBy(const Offset(0, 200));
+    await tester.pump();
+    expect(inner.pixels, 0, reason: '到顶就是硬停，不该出现负的越界位移');
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(inner.pixels, 0);
+  });
+
+  testWidgets('滚到很下面再刷新，折叠高度不塌（不退回兜底行高）', (tester) async {
+    // 懒构建会回收视口外的行。第一条离得足够远时（cacheExtent 之外）量不到它，
+    // 如果这时退回兜底值 65，大字号下 cap 会突然按 65 算，卡片高度塌一下。
+    final opened = <String>[];
+    await pump(tester, opened: opened, textScale: 1.5, count: 20);
+    final before = cardHeight(tester);
+
+    await tester.drag(
+      find.byKey(const ValueKey('todo-row-tron_0')),
+      const Offset(0, -900),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('todo-row-tron_0')),
+      findsNothing,
+      reason: '第一条离视口足够远，已经被回收',
+    );
+
+    // 多一条 → didUpdateWidget → 重测（此时第一条不在树上）
+    await pump(tester, opened: opened, textScale: 1.5, count: 21);
+    expect(
+      cardHeight(tester),
+      closeTo(before, 1),
+      reason: '行高沿用上一次的实测值，折叠高度不该变',
+    );
+  });
+
+  testWidgets('拉过头会"压缩"一下（Stretching 指示器），但不会把内容拽走', (tester) async {
+    final opened = <String>[];
+    await pump(tester, opened: opened, appScrollBehavior: true);
+
+    // 到顶/到底的反馈交给 Android 12 那种拉伸指示器（自己会弹回去），
+    // 内容位移仍然是 Clamping 的，不许越界。
+    expect(
+      find.descendant(
+        of: find.byType(LifeTodoCard),
+        matching: find.byType(StretchingOverscrollIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<AppScrollList>(
+            find.descendant(
+              of: find.byType(LifeTodoCard),
+              matching: find.byType(AppScrollList),
+            ),
+          )
+          .physics,
+      isA<ClampingScrollPhysics>(),
+    );
+  });
+
+  testWidgets('展开动画期间滚动子树不重建（"模块闪烁"的根因）', (tester) async {
+    // 之前 ScrollConfiguration / ScrollbarTheme / Scrollbar / 滚动视图都写在
+    // `AnimatedBuilder.builder` 里：每帧 `copyWith` 出一个新的 ScrollBehavior，
+    // 整棵滚动子树跟着重建，看起来就是模块在闪。现在只有 `ConstrainedBox`
+    // 每帧换，滚动视图是同一个实例。
+    final opened = <String>[];
+    await pump(tester, opened: opened);
+
+    ListView scrollView() => tester.widget<ListView>(
+      find.descendant(
+        of: find.byType(LifeTodoCard),
+        matching: find.byType(ListView),
+      ),
+    );
+
+    final before = scrollView();
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    // 起帧那一下会 setState（切换 physics / _animating），子树重建一次是应该的；
+    // 关键是**之后每帧不能再换**——连续两帧必须是同一个实例。
+    await tester.pump(const Duration(milliseconds: 40));
+    final mid = scrollView();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(
+      identical(scrollView(), mid),
+      isTrue,
+      reason: '动画期间每帧都换一个新的滚动视图 = 整棵滚动子树每帧重建（就是"闪"）',
+    );
+    expect(identical(mid, before), isFalse, reason: '起帧那一次重建是预期的');
+    await tester.pumpAndSettle();
+    expect(cardPosition(tester).maxScrollExtent, 0);
+  });
+
+  testWidgets('展开有中间帧：视口在长，不是瞬移', (tester) async {
     final opened = <String>[];
     await pump(tester, opened: opened);
     final collapsed = cardHeight(tester);
 
-    final sizeTransitions = find.byType(SizeTransition);
-    expect(sizeTransitions, findsWidgets, reason: '多出来的那截靠它进场');
-    expect(
-      find.descendant(
-        of: sizeTransitions.first,
-        matching: find.byType(FadeTransition),
-      ),
-      findsOneWidget,
-      reason: '高度和透明度一起进场才有缓冲感',
-    );
-
-    await tester.tap(find.text('待办事项'));
+    await tester.tap(find.byType(AppChevronButton));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     final mid = cardHeight(tester);
@@ -148,7 +571,7 @@ void main() {
     await pump(tester, opened: opened, reduceMotion: true);
     final collapsed = cardHeight(tester);
 
-    await tester.tap(find.text('待办事项'));
+    await tester.tap(find.byType(AppChevronButton));
     await tester.pump();
     expect(cardHeight(tester), greaterThan(collapsed));
     expect(tester.takeException(), isNull);
@@ -175,6 +598,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SizeTransition), findsNothing);
+    expect(find.byType(AppChevronButton), findsNothing);
     // 没有展开入口：点标题行什么也不会发生
     final before = cardHeight(tester);
     await tester.tap(find.text('待办事项'));

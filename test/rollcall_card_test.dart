@@ -4,6 +4,7 @@ import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
 import 'package:project_usst/data/sign/sign_target.dart';
 import 'package:project_usst/pages/life/widgets/rollcall_card.dart';
+import 'package:project_usst/widgets/app_scroll_list.dart';
 
 /// 签到卡：高度只留**一条**签到，多出来的走右侧滚动条。
 ///
@@ -20,13 +21,22 @@ void main() {
     classId: 'k$id',
   );
 
-  Future<void> host(WidgetTester tester, int count) async {
+  Future<void> host(
+    WidgetTester tester,
+    int count, {
+    double textScale = 1,
+  }) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         // 放进 ListView：卡片高度按内容算（真实页面就是列表里的一张卡）
         home: Scaffold(
           body: ListView(
@@ -50,9 +60,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  ScrollController controllerOf(WidgetTester tester) => tester
-      .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
-      .controller!;
+  ScrollController controllerOf(WidgetTester tester) =>
+      tester.widget<AppScrollList>(find.byType(AppScrollList)).controller!;
+
+  bool barVisible(WidgetTester tester) =>
+      tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility ?? false;
 
   testWidgets('一条签到：不滚动、不出滑条', (tester) async {
     await host(tester, 1);
@@ -62,7 +74,11 @@ void main() {
     expect(controller.position.maxScrollExtent, 0, reason: '一条不该有滚动量');
 
     final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
-    expect(bar.thumbVisibility, isFalse, reason: '一条签到挂滑条是纯噪音');
+    expect(
+      bar.thumbVisibility ?? false,
+      isFalse,
+      reason: '一条签到挂滑条是纯噪音（不常显时传 null）',
+    );
   });
 
   testWidgets('三条签到：内容限高在一条左右，能滚并常显滑条', (tester) async {
@@ -76,7 +92,7 @@ void main() {
     );
 
     // 视口高度被限制住（84）：第二条只露一小截
-    final viewport = tester.getSize(find.byType(SingleChildScrollView));
+    final viewport = tester.getSize(find.byType(AppScrollList));
     expect(viewport.height, lessThanOrEqualTo(84));
 
     final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
@@ -92,5 +108,14 @@ void main() {
 
     // 多条时视口固定 84（一条 + 露一小截当"还有"的提示），所以最多高 ~14
     expect(threeCard - oneCard, lessThan(20), reason: '条数增加不该把卡片撑高（内容自己滚）');
+  });
+
+  testWidgets('字号变大：一条也可能溢出，滑条跟着出现（不只看条数）', (tester) async {
+    await host(tester, 1);
+    expect(barVisible(tester), isFalse, reason: '1x 下一条装得下');
+
+    // 同一个 State 换字号：只认 itemCount 的话这里不会重量，滑条就永远不出现
+    await host(tester, 1, textScale: 2);
+    expect(barVisible(tester), isTrue, reason: '2x 下这一行比 84 高，必须能滚、且滑条常显');
   });
 }

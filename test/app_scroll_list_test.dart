@@ -1,0 +1,104 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/app_tokens.dart';
+import 'package:project_usst/widgets/app_scroll_list.dart';
+
+/// 页面级列表的滚动壳（作业 / 考试 / 公告 / 讨论）。
+///
+/// 这几页之前是裸 `ListView.separated`：手机端**没有滑条**（框架只给桌面端补），
+/// 桌面端是框架那根 8px 的默认条。这里钉住"自己挂一根 + 轨道到顶到底"。
+void main() {
+  Future<void> host(WidgetTester tester, {int count = 30}) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AppScrollList(
+            itemCount: count,
+            itemBuilder: (context, i) => Text('条目 $i'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('手机端也挂一根（框架只给桌面端补）', (tester) async {
+    await host(tester);
+    expect(find.byType(Scrollbar), findsOneWidget);
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(position.maxScrollExtent, greaterThan(0));
+  });
+
+  testWidgets('轨道到顶到底：== 滚动视口', (tester) async {
+    await host(tester);
+    expect(
+      tester.getRect(find.byType(Scrollbar)),
+      tester.getRect(find.byType(ListView)),
+      reason: '页面级列表没有卡片壳，滑条要贴屏幕右缘走完整段',
+    );
+  });
+
+  testWidgets('皮肤是 AppScrollbar 那一套（细、0 间隙、最短 24）', (tester) async {
+    await host(tester);
+    final theme = tester.widget<ScrollbarTheme>(find.byType(ScrollbarTheme));
+    expect(
+      theme.data.thickness?.resolve(<WidgetState>{}),
+      AppScrollbar.thickness,
+    );
+    expect(theme.data.crossAxisMargin, AppScrollbar.inset);
+    expect(theme.data.mainAxisMargin, AppScrollbar.inset);
+    expect(theme.data.minThumbLength, AppScrollbar.minThumbLength);
+  });
+
+  testWidgets('桌面端也只有一根（框架那根被关掉）', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await host(tester);
+      expect(
+        find.byType(Scrollbar),
+        findsOneWidget,
+        reason: '不关掉 ScrollConfiguration.scrollbars 就会叠出两条',
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('条目少于视口时没有溢出（滑条自然没得画）', (tester) async {
+    await host(tester, count: 2);
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(position.maxScrollExtent, 0);
+  });
+
+  test('主题兜底：没套壳的滚动视图（Sliver 页面 / 桌面端自动补的那根）也是 AppScrollbar 皮肤', () {
+    for (final (theme, isDark) in <(ThemeData, bool)>[
+      (AppTheme.light(), false),
+      (AppTheme.dark(), true),
+    ]) {
+      final data = theme.scrollbarTheme;
+      expect(
+        data.thickness?.resolve(<WidgetState>{}),
+        AppScrollbar.thickness,
+        reason: '框架默认 6px，全站是 3px',
+      );
+      expect(data.crossAxisMargin, AppScrollbar.inset);
+      expect(data.mainAxisMargin, AppScrollbar.inset);
+      expect(data.minThumbLength, AppScrollbar.minThumbLength);
+      expect(
+        data.thumbColor?.resolve(<WidgetState>{}),
+        isDark ? Colors.white : Colors.black,
+        reason: '深色下纯白，否则黑底上看不见',
+      );
+    }
+  });
+}

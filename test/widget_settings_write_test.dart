@@ -118,4 +118,25 @@ void main() {
       reason: '不通知 updateWidget，桌面上改了也看不出来',
     );
   });
+
+  testWidgets('滑杆：读屏念百分比，禁用态有自己的配色', (tester) async {
+    await pumpPage(tester);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+
+    expect(
+      slider.semanticFormatterCallback?.call(slider.value),
+      '85%',
+      reason: '40~100 是百分比，读屏不该只念一个数',
+    );
+    expect(slider.divisions, 60, reason: '1% 一档');
+
+    final theme = AppTheme.light().sliderTheme;
+    expect(
+      theme.disabledActiveTrackColor,
+      isNotNull,
+      reason: '不给就回落到 M3 的 onSurface 12%，和这套皮肤不是一家',
+    );
+    expect(theme.disabledInactiveTrackColor, isNotNull);
+    expect(theme.disabledThumbColor, isNotNull);
+  });
 }
