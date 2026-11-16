@@ -8,6 +8,8 @@ import '../widgets/app_detail_header.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../services/reminder_service.dart';
@@ -15,6 +17,7 @@ import 'homework_submit_page.dart';
 import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_pressable.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 学习通作业详情（原生），避免 WebView 登录态问题。
 class ChaoxingHomeworkPage extends StatefulWidget {
@@ -27,16 +30,23 @@ class ChaoxingHomeworkPage extends StatefulWidget {
 }
 
 class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
-  ChaoxingWorkDetail? _detail;
+  /// 作业详情：缓存没有，纯网络三态
+  final AsyncController<ChaoxingWorkDetail> _detail =
+      AsyncController<ChaoxingWorkDetail>(fallbackError: '作业详情加载失败');
+
   bool? _reminderOn;
-  bool _loading = true;
-  String? _error;
 
   @override
   void initState() {
     super.initState();
     _load();
     _loadReminder();
+  }
+
+  @override
+  void dispose() {
+    _detail.dispose();
+    super.dispose();
   }
 
   Future<void> _loadReminder() async {
@@ -82,42 +92,17 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   }
 
   Future<void> _load() async {
-    final auth = ChaoxingAuth.instance;
-    if (!auth.isLoggedIn && !await auth.ensureSession()) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = AuthGate.chaoxing.expiredMessage;
-        });
+    await _detail.run(() async {
+      final auth = ChaoxingAuth.instance;
+      if (!auth.isLoggedIn && !await auth.ensureSession()) {
+        throw AppException(AppFailure.auth, AuthGate.chaoxing.expiredMessage);
       }
-      return;
-    }
-    final client = auth.client;
-    if (client == null) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = AuthGate.chaoxing.expiredMessage;
-        });
+      final client = auth.client;
+      if (client == null) {
+        throw AppException(AppFailure.auth, AuthGate.chaoxing.expiredMessage);
       }
-      return;
-    }
-    try {
-      final detail = await client.fetchWorkDetail(widget.work);
-      if (mounted) {
-        setState(() {
-          _detail = detail;
-          _loading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = '作业详情加载失败';
-        });
-      }
-    }
+      return client.fetchWorkDetail(widget.work);
+    });
   }
 
   void _openWeb() {
@@ -136,7 +121,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   }
 
   Future<void> _submit() async {
-    final detail = _detail;
+    final detail = _detail.data;
     if (detail == null || detail.questions.isEmpty) {
       AppToast.show(context, '没有解析到题目，请用网页版提交');
       return;
@@ -186,23 +171,31 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('作业详情')),
-      body: _loading
-          ? const Center(child: AppSpinner())
-          : _error != null
-          ? Center(
+      body: ListenableBuilder(
+        listenable: _detail,
+        builder: (context, _) {
+          final detail = _detail.data;
+          if (_detail.loading) {
+            return const Center(child: AppSpinner());
+          }
+          if (_detail.error != null || detail == null) {
+            return Center(
               child: AuthAwareErrorState(
-                message: _error!,
+                message: _detail.error ?? '没取到作业详情，请点重试',
                 // 学习通作业详情失败时最实用的是直接去网页版
                 onRetry: _openWeb,
               ),
-            )
-          : _content(_detail!),
+            );
+          }
+          return _content(detail);
+        },
+      ),
     );
   }
 
   Widget _content(ChaoxingWorkDetail detail) {
     final p = context.palette;
-    return ListView(
+    return AppScrollList.children(
       padding: AppSpace.listInsets,
       children: <Widget>[
         AppCard(

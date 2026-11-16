@@ -11,6 +11,7 @@ import '../app_tokens.dart';
 import '../data/upload_file.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_progress.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 附件类型。
 enum SubmitKind { image, video, file }
@@ -243,7 +244,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
       child: Scaffold(
         backgroundColor: p.bg,
         appBar: AppBar(title: const Text('提交作业')),
-        body: ListView(
+        body: AppScrollList.children(
           padding: AppSpace.listInsets,
           children: <Widget>[
             AppCard(

@@ -17,6 +17,7 @@ import '../services/update_service.dart';
 import 'update_page.dart';
 import 'internal_mode_page.dart';
 import 'widget_settings_page.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 设置页：外观 / 存储 / 更新 / 内部，全部收在一处（iOS 风格分组列表）。
 ///
@@ -52,7 +53,7 @@ class _SettingsPageState extends State<SettingsPage> {
       backgroundColor: p.bg,
       // 栏底色/去 tint 由 appBarTheme 统一给（和「关于」「内部模式」一致）
       appBar: AppBar(title: const Text('设置')),
-      body: ListView(
+      body: AppScrollList.children(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: <Widget>[
           const AppGroupHeader('外观'),

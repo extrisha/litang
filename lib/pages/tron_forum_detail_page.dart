@@ -13,6 +13,7 @@ import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import 'tron_forum_post_page.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 一网畅学讨论详情：问题 + 发言列表（可排序、可只看自己）+ 右下角发言。
 class TronForumDetailPage extends StatefulWidget {
@@ -133,7 +134,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
             )
           : topics == null
           ? const Center(child: AppSpinner())
-          : ListView(
+          : AppScrollList.children(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: <Widget>[
                 _questionCard(),

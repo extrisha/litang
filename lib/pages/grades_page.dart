@@ -6,6 +6,8 @@ import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/cas_client.dart';
 import '../data/date_format.dart';
@@ -17,6 +19,7 @@ import '../widgets/app_surfaces.dart';
 import '../widgets/async_state.dart';
 import '../widgets/filter_panel.dart';
 import '../widgets/app_pressable.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 成绩总览：按学期筛选、绩点配色、平时/期末分项。
 class GradesPage extends StatefulWidget {
@@ -27,12 +30,10 @@ class GradesPage extends StatefulWidget {
 }
 
 class _GradesPageState extends State<GradesPage> {
-  GradeSnapshot? _snapshot;
-  bool _loading = false;
-  int _generation = 0;
-
-  /// 失败原因。之前没有这个字段，请求失败会和「还没有成绩数据」长得一模一样。
-  String? _error;
+  /// 数据 / loading / error + 去重 + 代次守卫；页面只管 `_term` 这种视图状态
+  final AsyncController<GradeSnapshot> _grades = AsyncController<GradeSnapshot>(
+    fallbackError: '成绩更新失败，请稍后重试',
+  );
 
   /// null = 全部学期。
   String? _term;
@@ -52,22 +53,18 @@ class _GradesPageState extends State<GradesPage> {
     final panel = _panelEntry;
     if (panel != null && panel.mounted) panel.remove();
     _panelEntry = null;
+    _grades.dispose();
     super.dispose();
   }
 
   Future<void> _bootstrap() async {
-    final cached = await GradeRepository.loadCache();
-    if (!mounted) {
-      return;
-    }
-    setState(() => _snapshot = cached);
+    _grades.seed(await GradeRepository.loadCache());
 
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
       await auth.restore();
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+      // 登录态决定空态文案（「登录后自动同步成绩」），不在 controller 里
       setState(() {});
     }
     if (auth.isLoggedIn) {
@@ -76,79 +73,46 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   Future<void> _refresh({bool silent = false}) async {
-    if (_loading) {
-      return;
-    }
     final auth = JwglAuth.instance;
-    final generation = ++_generation;
-    final username = auth.studentId;
-    bool current() =>
-        mounted && generation == _generation && auth.studentId == username;
     if (!auth.isLoggedIn) {
-      if (!silent) {
-        _toast(AuthGate.jwgl.message);
-      }
+      if (!silent) _toast(AuthGate.jwgl.message);
       return;
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final ok = await auth.ensureSession();
-      if (!current()) return;
-      if (!ok) {
-        if (mounted) {
-          const message = '登录已过期，请回「我的」重新登录';
-          setState(() => _error = message);
-          if (!silent) {
-            _toast(message);
-          }
+    final username = auth.studentId;
+    final ok = await _grades.run(
+      () async {
+        if (!await auth.ensureSession()) {
+          throw const AppException(AppFailure.auth, '登录已过期，请回「我的」重新登录');
         }
-        return;
-      }
-      final client = auth.client!;
-      final snapshot = await GradeRepository.refresh(client);
-      if (!current()) {
-        return;
-      }
-      setState(() {
-        _snapshot = snapshot;
-        _error = null;
-        if (_term != null && !snapshot.terms.contains(_term)) {
-          _term = null;
-        }
-      });
-      unawaited(_loadDetails(client, snapshot, generation));
-    } catch (_) {
-      if (current()) {
-        // 静默刷新失败也要留下错误状态，否则界面会显示成「还没有成绩数据」
-        const message = '成绩更新失败，请稍后重试';
-        setState(() => _error = message);
-        if (!silent) {
-          _toast(message);
-        }
-      }
-    } finally {
-      if (current()) {
-        setState(() => _loading = false);
-      }
+        return GradeRepository.refresh(auth.client!);
+      },
+      // 静默刷新失败只落 error（界面不会显示成「还没有成绩数据」），不打扰用户
+      onFailure: silent ? null : _toast,
+      // 中途换了账号：这一轮结果不能再落进当前页面
+      stillValid: () => auth.studentId == username,
+    );
+    if (!ok) return;
+
+    final snapshot = _grades.data!;
+    // 换了一批数据后，之前选中的学期可能不存在了
+    if (_term != null && !snapshot.terms.contains(_term)) {
+      setState(() => _term = null);
+    }
+    final client = JwglAuth.instance.client;
+    if (client != null) {
+      unawaited(_loadDetails(client, snapshot));
     }
   }
 
-  Future<void> _loadDetails(
-    CasClient client,
-    GradeSnapshot snapshot,
-    int generation,
-  ) async {
+  /// 总评先出来，分项（平时/期末）随后补上。
+  Future<void> _loadDetails(CasClient client, GradeSnapshot snapshot) async {
     try {
       final enriched = await GradeRepository.enrich(client, snapshot);
-      if (mounted &&
-          generation == _generation &&
-          identical(JwglAuth.instance.client, client) &&
-          identical(_snapshot, snapshot)) {
-        setState(() => _snapshot = enriched);
-      }
+      if (!mounted || !identical(JwglAuth.instance.client, client)) return;
+      // 只在这个 snapshot 还是当前数据时替换：中途可能已经刷新过一轮
+      _grades.update(
+        (current) => identical(current, snapshot) ? enriched : current,
+      );
     } catch (e) {
       debugPrint('[grades] 分项稍后加载，总评仍可用: $e');
     }
@@ -159,11 +123,16 @@ class _GradesPageState extends State<GradesPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final snapshot = _snapshot;
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('成绩总览')),
-      body: snapshot == null ? _empty() : _content(snapshot),
+      body: ListenableBuilder(
+        listenable: _grades,
+        builder: (context, _) {
+          final snapshot = _grades.data;
+          return snapshot == null ? _empty() : _content(snapshot);
+        },
+      ),
     );
   }
 
@@ -182,7 +151,7 @@ class _GradesPageState extends State<GradesPage> {
 
     return AppRefreshView(
       onRefresh: () => _refresh(),
-      child: ListView(
+      child: AppScrollList.children(
         physics: kAppListPhysics,
         padding: const EdgeInsets.fromLTRB(
           AppSpace.pageH,
@@ -489,13 +458,15 @@ class _GradesPageState extends State<GradesPage> {
 
   Widget _empty() => AppRefreshView(
     onRefresh: () => _refresh(),
-    child: ListView(
+    child: AppScrollList.children(
       physics: kAppListPhysics,
+      // 空态原来没有内边距（整页居中），套壳只为滑条，别给它加内缩
+      padding: EdgeInsets.zero,
       children: <Widget>[
         SizedBox(height: MediaQuery.sizeOf(context).height * 0.18),
         AsyncStateView(
-          loading: _loading,
-          error: _error,
+          loading: _grades.loading,
+          error: _grades.error,
           emptyText: JwglAuth.instance.isLoggedIn
               ? '还没有成绩数据，下拉刷新试试'
               : '登录后自动同步成绩',

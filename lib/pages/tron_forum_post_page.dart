@@ -8,6 +8,7 @@ import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 讨论发言页：发一条新话题。
 class TronForumPostPage extends StatefulWidget {
@@ -112,7 +113,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
           ),
         ],
       ),
-      body: ListView(
+      body: AppScrollList.children(
         padding: AppSpace.listInsets,
         children: <Widget>[
           Text(

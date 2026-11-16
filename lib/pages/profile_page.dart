@@ -34,6 +34,7 @@ import '../widgets/app_overlays.dart';
 import '../widgets/app_surfaces.dart';
 import 'profile/profile_edit_dialog.dart';
 import 'profile/widgets/profile_widgets.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 我的：个人信息 + 学业查询 + 网页入口（上理体育 / 学工 / 教务）。
 class ProfilePage extends StatefulWidget {
@@ -316,7 +317,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: ListView(
+        child: AppScrollList.children(
           padding: const EdgeInsets.fromLTRB(
             AppSpace.pageH,
             AppSpace.lg,

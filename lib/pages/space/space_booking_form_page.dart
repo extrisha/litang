@@ -8,6 +8,7 @@ import '../../data/jwc/space_booking_rules.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/app_surfaces.dart';
+import '../../widgets/app_scroll_list.dart';
 
 /// 一次预约过程中要保留的一切：跨「时段表 ↔ 表单页」来回都不丢。
 ///
@@ -289,7 +290,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
       body: Column(
         children: <Widget>[
           Expanded(
-            child: ListView(
+            child: AppScrollList.children(
               padding: AppSpace.listInsets,
               children: <Widget>[
                 _summaryCard(),

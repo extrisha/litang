@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../widgets/app_scroll_list.dart';
+
 import '../../widgets/app_toast.dart';
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -666,7 +668,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
 
     return AppRefreshView(
       onRefresh: () => _initAndLoad(),
-      child: CustomScrollView(
+      child: AppScrollView(
         // 内容不满一屏时也要能下拉刷新
         physics: kAppListPhysics,
         slivers: <Widget>[
@@ -963,11 +965,14 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
                     },
                     child: NotificationListener<ScrollNotification>(
                       onNotification: _handleReservationScroll,
-                      child: ListView.builder(
+                      child: AppScrollList(
                         key: const ValueKey('reservations-list'),
                         controller: _reservationsScroll,
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                         physics: kAppListPhysics,
+                        // 卡片之间有 12 的间距，列表别再插默认的 10——那会把
+                        // 整列拉长、翻页触发器也跟着改位置
+                        separator: const SizedBox.shrink(),
                         // 末尾多一项：翻页状态（加载中 / 已到底）
                         itemCount: filtered.length + 1,
                         itemBuilder: (ctx, i) {

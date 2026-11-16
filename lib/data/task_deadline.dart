@@ -108,4 +108,20 @@ class TaskDeadline {
     final minutes = int.tryParse(minute?.group(1) ?? '') ?? 0;
     return Duration(days: days, hours: hours, minutes: minutes);
   }
+
+  /// 「还有 3 天」「已逾期」这类相对时间文案。
+  ///
+  /// 待办卡、课程作业卡、课程考试卡都要这句话，之前是待办卡里一份私有实现
+  /// （`_humanRemaining`），第二处要用就得抄一份——抄出来必然和第一份走偏。
+  /// 没有截止时间返回空串（调用方据此不显示这一段）。
+  static String remainingLabel(DateTime? deadline, {DateTime? now}) {
+    if (deadline == null) return '';
+    final diff = deadline.difference(now ?? DateTime.now());
+    if (diff.isNegative) return '已逾期';
+    if (diff.inMinutes < 1) return '即将截止';
+    if (diff.inMinutes < 60) return '还有 ${diff.inMinutes} 分钟';
+    if (diff.inHours < 24) return '还有 ${diff.inHours} 小时';
+    if (diff.inDays > 0) return '还有 ${diff.inDays} 天';
+    return '还有不到 1 小时';
+  }
 }

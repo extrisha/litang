@@ -103,6 +103,19 @@ class AppMotion {
   /// 箭头翻转的曲线：两头都缓，中间快，翻过来不会"啪"地一下到位。
   static const Curve arrowFlipCurve = Curves.easeInOut;
 
+  /// 展开/收起面板（章节卡、待办卡）的节奏：**和箭头同一档**。
+  ///
+  /// 面板原来取 [quick] + [standard]（easeOut）：easeOut 前段就冲到九成，
+  /// 反向回放同一条曲线时前段几乎不动——同一次点击，展开看着"一下就开"，
+  /// 收回看着"慢半拍"。现在两个方向都用 [arrowFlipCurve]（对称曲线）、
+  /// 时长取收回那一档 [arrowFlip]，展开和收回才是一个速度。
+  static AnimationStyle disclosure(BuildContext context) => AnimationStyle(
+    duration: of(context, arrowFlip),
+    curve: arrowFlipCurve,
+    reverseDuration: of(context, arrowFlip),
+    reverseCurve: arrowFlipCurve,
+  );
+
   /// 弹窗（alert）的起始缩放：iOS 的 alert 是「略微缩小落位」，比浮层更明显。
   static const double dialogScale = 1.15;
 

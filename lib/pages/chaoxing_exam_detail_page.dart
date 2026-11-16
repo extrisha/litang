@@ -13,6 +13,7 @@ import '../data/chaoxing/chaoxing_course_detail.dart';
 import '../widgets/cookie_web_view.dart';
 import 'simple_web_page.dart';
 import '../widgets/async_state.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 学习通考试详情。
 ///
@@ -193,7 +194,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('考试详情')),
-      body: ListView(
+      body: AppScrollList.children(
         padding: AppSpace.listInsets,
         children: <Widget>[
           AppCard(

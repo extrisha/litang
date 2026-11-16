@@ -6,12 +6,13 @@ import '../../app_tokens.dart';
 import '../../widgets/auth_gate.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
+import '../../data/async_controller.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
-import '../../data/request_guard.dart';
 import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_pressable.dart';
 import '../../widgets/app_search_field.dart';
+import '../../widgets/app_scroll_list.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/app_surfaces.dart';
 import 'widgets/school_course_card.dart';
@@ -28,10 +29,20 @@ class SchoolCourseTab extends StatefulWidget {
 
 class _SchoolCourseTabState extends State<SchoolCourseTab> {
   final TextEditingController _searchController = TextEditingController();
-  bool _loading = false;
+
+  /// 排课结果：切筛选/重搜用 `preempt` 顶掉在途请求
+  final AsyncController<List<SchoolCourse>> _courses =
+      AsyncController<List<SchoolCourse>>(fallbackError: '全校排课查询失败');
+
+  List<SchoolCourse> get _schoolCourses =>
+      _courses.data ?? const <SchoolCourse>[];
+
+  bool get _loading => _courses.loading;
+
+  String? get _error => _courses.error;
+
+  /// 是否查过（切换 Tab 回来时自动重搜：`_searched` 是视图状态，不下沉）
   bool _searched = false;
-  String? _error;
-  final RequestGuard _guard = RequestGuard();
 
   /// 当前展开的下拉（箭头翻转用）
   String? _openMenu;
@@ -41,7 +52,6 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   final GlobalKey _levelPillKey = GlobalKey();
   final GlobalKey _dayPillKey = GlobalKey();
   final GlobalKey _weekPillKey = GlobalKey();
-  List<SchoolCourse> _schoolCourses = const <SchoolCourse>[];
   List<String> _colleges = ClassroomApi.defaultColleges;
 
   String _selectedCollege = '全部学院';
@@ -57,8 +67,8 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
 
   @override
   void dispose() {
-    _guard.invalidate();
     _searchController.dispose();
+    _courses.dispose();
     super.dispose();
   }
 
@@ -75,12 +85,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   }
 
   Future<void> _searchSchoolCourses({bool forceRefresh = false}) async {
-    final request = _guard.begin();
     final client = JwglAuth.instance.client;
-    bool current() =>
-        mounted &&
-        _guard.isCurrent(request) &&
-        identical(client, JwglAuth.instance.client);
     final keyword = _searchController.text.trim();
     if (keyword.isEmpty && _selectedCollege == '全部学院') {
       AppToast.show(context, '请输入课程名、老师姓名、课程代码，或选择一个开课学院');
@@ -88,53 +93,39 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
     }
 
     FocusScope.of(context).unfocus();
+    setState(() => _searched = true);
 
-    setState(() {
-      _loading = true;
-      _error = null;
-      _searched = true;
-    });
+    await _courses.run(
+      () async {
+        if (client == null && widget.api == null) {
+          throw AppException(
+            AppFailure.auth,
+            AuthGate.jwgl.messageFor('查询全校排课'),
+          );
+        }
+        final api = widget.api ?? ClassroomApi(client!);
+        final termId = CalendarService.instance.termId;
+        var xn = '';
+        var xq = '';
+        if (termId.contains('-')) {
+          final lastIdx = termId.lastIndexOf('-');
+          xn = termId.substring(0, lastIdx);
+          xq = termId.substring(lastIdx + 1);
+        }
+        final collegeArg = _selectedCollege == '全部学院' ? '' : _selectedCollege;
 
-    if (client == null && widget.api == null) {
-      setState(() {
-        _error = AuthGate.jwgl.messageFor('查询全校排课');
-        _loading = false;
-      });
-      return;
-    }
-
-    try {
-      final api = widget.api ?? ClassroomApi(client!);
-      final termId = CalendarService.instance.termId;
-      String xn = '';
-      String xq = '';
-      if (termId.contains('-')) {
-        final lastIdx = termId.lastIndexOf('-');
-        xn = termId.substring(0, lastIdx);
-        xq = termId.substring(lastIdx + 1);
-      }
-      final collegeArg = _selectedCollege == '全部学院' ? '' : _selectedCollege;
-
-      final courses = await api.queryCourses(
-        keyword: keyword,
-        college: collegeArg,
-        xn: xn,
-        xq: xq,
-        forceRefresh: forceRefresh,
-      );
-
-      if (!current()) return;
-      setState(() {
-        _schoolCourses = courses;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!current()) return;
-      setState(() {
-        _error = e is AppException ? e.message : '全校排课查询失败：$e';
-        _loading = false;
-      });
-    }
+        return api.queryCourses(
+          keyword: keyword,
+          college: collegeArg,
+          xn: xn,
+          xq: xq,
+          forceRefresh: forceRefresh,
+        );
+      },
+      // 改筛选/改星期后重搜：后来的请求要顶掉在途的那个
+      preempt: true,
+      stillValid: () => identical(client, JwglAuth.instance.client),
+    );
   }
 
   List<SchoolCourse> get _filteredCourses {
@@ -208,65 +199,76 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredCourses;
-    final currentWeek = CalendarService.instance.currentWeek ?? 1;
+    return ListenableBuilder(
+      listenable: _courses,
+      builder: (context, _) {
+        final filtered = _filteredCourses;
+        final currentWeek = CalendarService.instance.currentWeek ?? 1;
 
-    return CustomScrollView(
-      slivers: <Widget>[
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              _buildSearchBar(),
-              _buildFiltersRow(currentWeek),
-              if (_searched) _buildSearchSummary(filtered.length),
-            ],
-          ),
-        ),
-        if (_loading)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: AsyncStateView(loading: true, loadingText: '正在查询全校排课库…'),
-            ),
-          )
-        else if (_error != null)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: AsyncStateView(
-                error: _error,
-                onRetry: () => _searchSchoolCourses(forceRefresh: true),
+        return AppScrollView(
+          slivers: <Widget>[
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _buildSearchBar(),
+                  _buildFiltersRow(currentWeek),
+                  if (_searched) _buildSearchSummary(filtered.length),
+                ],
               ),
             ),
-          )
-        else if (!_searched)
-          SliverToBoxAdapter(child: _buildInitialGuide())
-        else if (filtered.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: AsyncStateView(
-                emptyText: '未找到符合条件的课程排课\n换个关键词，或放宽学院/星期/周次筛选',
-                emptyIcon: Icons.search_off_outlined,
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (ctx, i) => SchoolCourseCard(
-                  course: filtered[i],
-                  currentWeek: currentWeek,
+            if (_loading)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: AsyncStateView(
+                    loading: true,
+                    loadingText: '正在查询全校排课库…',
+                  ),
                 ),
-                childCount: filtered.length,
+              )
+            else if (_error != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: AsyncStateView(
+                    error: _error,
+                    onRetry: () => _searchSchoolCourses(forceRefresh: true),
+                  ),
+                ),
+              )
+            else if (!_searched)
+              SliverToBoxAdapter(child: _buildInitialGuide())
+            else if (filtered.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: AsyncStateView(
+                    emptyText: '未找到符合条件的课程排课\n换个关键词，或放宽学院/星期/周次筛选',
+                    emptyIcon: Icons.search_off_outlined,
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (ctx, i) => SchoolCourseCard(
+                      course: filtered[i],
+                      currentWeek: currentWeek,
+                    ),
+                    childCount: filtered.length,
+                  ),
+                ),
               ),
-            ),
-          ),
-        const SliverToBoxAdapter(child: SizedBox(height: 32)),
-      ],
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          ],
+        );
+      },
     );
   }
 

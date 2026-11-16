@@ -8,6 +8,7 @@ import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../build_info.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 关于：只有作者信息与开源协议，不再兼做设置入口。
 class AboutPage extends StatefulWidget {
@@ -38,7 +39,7 @@ class _AboutPageState extends State<AboutPage> {
       backgroundColor: p.bg,
       // 栏底色/去 tint 由 appBarTheme 统一给
       appBar: AppBar(title: const Text('关于')),
-      body: ListView(
+      body: AppScrollList.children(
         padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
         children: <Widget>[
           Center(

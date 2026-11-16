@@ -13,6 +13,7 @@ class TronCourseChapter {
     required this.typeLabel,
     required this.description,
     required this.publishTime,
+    this.uploadNames = const <String>[],
   });
 
   final String activityId;
@@ -21,6 +22,23 @@ class TronCourseChapter {
   final String typeLabel;
   final String description;
   final String publishTime;
+
+  /// 这条内容挂的附件名（`/activities` 的顶层 `uploads[].name`）。
+  ///
+  /// 学习通的章节只有一个"课件"，一网畅学的活动可以是"一个课件 + 两份参考"——
+  /// 章节名常常只有「第1章 电路分析的基本定律」这种，真正的文件在附件里。
+  final List<String> uploadNames;
+
+  /// 章节行的副标题：先描述、再附件名。
+  ///
+  /// 一条内容只有一个附件时直接用文件名（学生认的是"第1章 电路分析的基本定律.pdf"），
+  /// 多个附件时只报数量——把一串文件名塞进两行副标题反而看不清。
+  String get subtitle {
+    if (description.isNotEmpty) return description;
+    if (uploadNames.length == 1) return uploadNames.single;
+    if (uploadNames.length > 1) return '${uploadNames.length} 个附件';
+    return '';
+  }
 }
 
 class TronCourseHomework {
@@ -199,6 +217,7 @@ class TronCourseDetailApi {
           typeLabel: _typeLabel(type),
           description: _plain(_dataString(item, 'description')),
           publishTime: _date(_dataString(item, 'publish_time')),
+          uploadNames: _uploadNames(item),
         ),
       );
     }
@@ -275,6 +294,25 @@ class TronCourseDetailApi {
         })
         .where((e) => e.title.isNotEmpty)
         .toList();
+  }
+
+  /// 活动自带的附件名（章节行的副标题要用）。
+  ///
+  /// 只取 `name` / `file_name`：已删除的附件（`deleted: true`）跳过，否则列表里
+  /// 会显示一个点了打不开的文件名。
+  static List<String> _uploadNames(Map<String, dynamic> item) {
+    final raw = item['uploads'];
+    if (raw is! List) return const <String>[];
+    final out = <String>[];
+    for (final upload in raw) {
+      if (upload is! Map) continue;
+      if (upload['deleted'] == true) continue;
+      final name = (upload['name'] ?? upload['file_name'] ?? '')
+          .toString()
+          .trim();
+      if (name.isNotEmpty) out.add(name);
+    }
+    return out;
   }
 
   /// 解析活动 / 公告的 `uploads` 数组，保留 .rar 等普通文件。

@@ -9,6 +9,7 @@ import '../widgets/app_choice_chip.dart';
 import '../data/widget_appearance.dart';
 import '../services/widget_sync_service.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 桌面小组件外观设置：三种风格 + 不透明度。
 ///
@@ -205,7 +206,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       appBar: AppBar(title: const Text('桌面小组件')),
       body: _loading
           ? const Center(child: AppSpinner())
-          : ListView(
+          : AppScrollList.children(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: <Widget>[
                 _preview(),
@@ -270,6 +271,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                                     WidgetAppearance.maxAlpha -
                                     WidgetAppearance.minAlpha,
                                 label: '${_appearance.effectiveAlpha}%',
+                                // 读屏念「85%」而不是光秃秃的「85」（40~100 是个
+                                // 百分比，没单位会被念成一个莫名其妙的数）
+                                semanticFormatterCallback: (value) =>
+                                    '${value.round()}%',
                                 // 拖动中只改预览，松手才落盘 + 刷新小组件
                                 onChanged:
                                     _appearance.style == WidgetStyle.glass
@@ -285,11 +290,16 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                                     : null,
                               ),
                             ),
-                            SizedBox(
-                              width: 44,
+                            // 最小宽度而不是固定 44：2x 字号下「85%」有 ~60 宽，
+                            // 钉死 44 会把它折成三行（8 / 5 / %），整行被撑到 114 高。
+                            // 不换行、跟着字号长，右边那格才一直是"一行数字"。
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 44),
                               child: Text(
                                 '${_appearance.effectiveAlpha}%',
                                 textAlign: TextAlign.right,
+                                maxLines: 1,
+                                softWrap: false,
                                 style: TextStyle(
                                   fontSize: AppType.subhead,
                                   color: p.textSecondary,
@@ -590,8 +600,11 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
   Widget _preview() {
     final p = context.palette;
     final alpha = _appearance.effectiveAlpha / 100;
+    // 预览是个"假的小组件"：原生那边是固定尺寸，这里跟着字号放大才不会把
+    // 两行日程挤出去（2x 下内容要 203，132 的框直接溢出 117）。
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return Container(
-      height: 132,
+      height: 132 * scale,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.xxl),
         // 假的「花壁纸」，用来看透明度
@@ -652,12 +665,18 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Text(
-                  '11月14日 周五',
-                  style: TextStyle(
-                    fontSize: AppType.subhead,
-                    fontWeight: FontWeight.w600,
-                    color: _WidgetPreview.textPrimary,
+                // 大字号下这一行放不下「第 9 周 + 11月14日 周五」：给它可伸缩的
+                // 宽度并省略，而不是让 Row 溢出（2x / 320dp 下原来溢出 120px）
+                Expanded(
+                  child: Text(
+                    '11月14日 周五',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: AppType.subhead,
+                      fontWeight: FontWeight.w600,
+                      color: _WidgetPreview.textPrimary,
+                    ),
                   ),
                 ),
               ],

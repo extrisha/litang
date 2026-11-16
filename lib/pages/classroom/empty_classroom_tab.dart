@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
-import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
+import '../../data/async_controller.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/classroom_data.dart';
-import '../../data/request_guard.dart';
 import '../../widgets/app_choice_chip.dart';
 import '../../widgets/filter_panel.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/app_refresh.dart';
+import '../../widgets/app_scroll_list.dart';
 import 'widgets/classroom_card.dart';
 
 /// 空教室检索 Tab 页面
@@ -35,11 +35,17 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   String? _openMenu;
   String _classroomKeyword = '';
 
-  bool _loading = false;
-  String? _error;
-  List<ClassroomInfo> _allRooms = const <ClassroomInfo>[];
+  /// 教室数据（切筛选/切日期用 `preempt` 顶掉在途请求）
+  final AsyncController<List<ClassroomInfo>> _rooms =
+      AsyncController<List<ClassroomInfo>>(fallbackError: '教室数据加载失败');
+
+  List<ClassroomInfo> get _allRooms => _rooms.data ?? const <ClassroomInfo>[];
+
+  bool get _loading => _rooms.loading;
+
+  String? get _error => _rooms.error;
+
   final TextEditingController _searchController = TextEditingController();
-  final RequestGuard _guard = RequestGuard();
   var _authIdentity = JwglAuth.instance.client;
 
   /// 各筛选下拉的锚点（`showFilterPanel` 靠它算位置）
@@ -83,9 +89,9 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
 
   @override
   void dispose() {
-    _guard.invalidate();
     JwglAuth.instance.removeListener(_authChanged);
     _searchController.dispose();
+    _rooms.dispose();
     super.dispose();
   }
 
@@ -99,71 +105,53 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   Future<void> _loadClassrooms({bool forceRefresh = false}) async {
-    final request = _guard.begin();
     final client = JwglAuth.instance.client;
-    bool current() =>
-        mounted &&
-        _guard.isCurrent(request) &&
-        identical(client, JwglAuth.instance.client);
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    if (client == null && widget.api == null) {
-      final rooms = <ClassroomInfo>[];
-      final targetBuildings = _selectedBuilding == '全部教学楼'
-          ? knownClassroomsByBuilding.keys
-          : <String>[_selectedBuilding];
-      for (final b in targetBuildings) {
-        for (final r in knownClassroomsByBuilding[b] ?? const <String>[]) {
-          rooms.add(ClassroomInfo(name: r, building: b, isFree: null));
+    await _rooms.run(
+      () async {
+        if (client == null && widget.api == null) {
+          // 没登录、也没注入 api：用本地教室表占位（离线也能看楼层房号）
+          return _localRooms();
         }
+        final api = widget.api ?? ClassroomApi(client!);
+        final opt = defaultSectionOptions[_selectedSectionIndex];
+        final termId = CalendarService.instance.termId;
+        var xn = '';
+        var xq = '';
+        if (termId.contains('-')) {
+          final lastIdx = termId.lastIndexOf('-');
+          xn = termId.substring(0, lastIdx);
+          xq = termId.substring(lastIdx + 1);
+        }
+        return api.queryClassrooms(
+          building: _selectedBuilding,
+          week: _selectedWeek,
+          dayOfWeek: _selectedDay,
+          sectionRange: opt.range,
+          queryJc: opt.queryJc,
+          xn: xn,
+          xq: xq,
+          forceRefresh: forceRefresh,
+        );
+      },
+      // 切楼栋/节次/星期/周次都是"用户改了参数"：后来的请求必须顶掉在途的那个，
+      // 否则第二次点击会被 loading 吃掉、界面停在上一个筛选的结果上
+      preempt: true,
+      // 换了账号，旧账号的教室数据不能落进来
+      stillValid: () => identical(client, JwglAuth.instance.client),
+    );
+  }
+
+  List<ClassroomInfo> _localRooms() {
+    final rooms = <ClassroomInfo>[];
+    final targetBuildings = _selectedBuilding == '全部教学楼'
+        ? knownClassroomsByBuilding.keys
+        : <String>[_selectedBuilding];
+    for (final b in targetBuildings) {
+      for (final r in knownClassroomsByBuilding[b] ?? const <String>[]) {
+        rooms.add(ClassroomInfo(name: r, building: b, isFree: null));
       }
-      setState(() {
-        _allRooms = rooms;
-        _loading = false;
-      });
-      return;
     }
-
-    try {
-      final api = widget.api ?? ClassroomApi(client!);
-      final opt = defaultSectionOptions[_selectedSectionIndex];
-      final termId = CalendarService.instance.termId;
-      String xn = '';
-      String xq = '';
-      if (termId.contains('-')) {
-        final lastIdx = termId.lastIndexOf('-');
-        xn = termId.substring(0, lastIdx);
-        xq = termId.substring(lastIdx + 1);
-      }
-
-      final result = await api.queryClassrooms(
-        building: _selectedBuilding,
-        week: _selectedWeek,
-        dayOfWeek: _selectedDay,
-        sectionRange: opt.range,
-        queryJc: opt.queryJc,
-        xn: xn,
-        xq: xq,
-        forceRefresh: forceRefresh,
-      );
-
-      if (!current()) return;
-      setState(() {
-        _allRooms = result;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!current()) return;
-      setState(() {
-        _allRooms = const [];
-        // 数据层已经给出人话（登录失效 / 网络 / 解析），别再套一层前缀
-        _error = e is AppException ? e.message : '教室数据加载失败：$e';
-        _loading = false;
-      });
-    }
+    return rooms;
   }
 
   List<ClassroomInfo> get _filteredClassrooms {
@@ -226,62 +214,73 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredClassrooms;
-    final total = _allRooms.length;
-    final freeCount = _allRooms.where((r) => r.isFree).length;
+    return ListenableBuilder(
+      listenable: _rooms,
+      builder: (context, _) {
+        final filtered = _filteredClassrooms;
+        final total = _allRooms.length;
+        final freeCount = _allRooms.where((r) => r.isFree).length;
 
-    return AppRefreshView(
-      onRefresh: () => _loadClassrooms(forceRefresh: true),
-      child: CustomScrollView(
-        slivers: <Widget>[
-          SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                _buildFilterHeader(),
-                _buildSummary(total, freeCount),
-              ],
-            ),
+        return AppRefreshView(
+          onRefresh: () => _loadClassrooms(forceRefresh: true),
+          // 全站那一个滚动壳的 sliver 版：手机端也有滑条，皮肤走 AppScrollbar
+          child: AppScrollView(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _buildFilterHeader(),
+                    _buildSummary(total, freeCount),
+                  ],
+                ),
+              ),
+              if (_loading)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: AsyncStateView(loading: true)),
+                )
+              else if (_error != null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: AsyncStateView(
+                      error: _error,
+                      onRetry: () => _loadClassrooms(forceRefresh: true),
+                    ),
+                  ),
+                )
+              else if (filtered.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: AsyncStateView(
+                      emptyText: '没有找到匹配的教室',
+                      emptyIcon: Icons.inbox_outlined,
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (ctx, i) => ClassroomCard(
+                        room: filtered[i],
+                        slotLabel: _slotLabel,
+                      ),
+                      childCount: filtered.length,
+                    ),
+                  ),
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            ],
           ),
-          if (_loading)
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(child: AsyncStateView(loading: true)),
-            )
-          else if (_error != null)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: AsyncStateView(
-                  error: _error,
-                  onRetry: () => _loadClassrooms(forceRefresh: true),
-                ),
-              ),
-            )
-          else if (filtered.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: AsyncStateView(
-                  emptyText: '没有找到匹配的教室',
-                  emptyIcon: Icons.inbox_outlined,
-                ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (ctx, i) =>
-                      ClassroomCard(room: filtered[i], slotLabel: _slotLabel),
-                  childCount: filtered.length,
-                ),
-              ),
-            ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-        ],
-      ),
+        );
+      },
     );
   }
 

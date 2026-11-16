@@ -15,6 +15,7 @@ import 'internal/radar_baseline_sheet.dart';
 import 'internal/qr_diagnostic_page.dart';
 import 'internal/widgets/monitor_log_card.dart';
 import 'internal/widgets/section_card.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 内部模式：签到监控 + 自动雷达签到 + 选定基准点。
 ///
@@ -72,7 +73,7 @@ class _InternalModePageState extends State<InternalModePage> {
       body: ValueListenableBuilder<InternalSettings>(
         valueListenable: _mode.settings,
         builder: (context, settings, _) {
-          return ListView(
+          return AppScrollList.children(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: <Widget>[
               _statusCard(settings),

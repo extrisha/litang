@@ -10,6 +10,8 @@ import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
 import '../data/jwc/academic_api.dart';
@@ -19,6 +21,7 @@ import '../widgets/async_state.dart';
 import '../widgets/app_surfaces.dart';
 import 'training_plan_page.dart';
 import '../widgets/app_pressable.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 学业情况：专业培养计划与学分要求完成情况。
 class AcademicPage extends StatefulWidget {
@@ -29,11 +32,16 @@ class AcademicPage extends StatefulWidget {
 }
 
 class _AcademicPageState extends State<AcademicPage> {
-  AcademicProgress? _progress;
-  bool _loading = false;
+  /// 学业进度：缓存先显示，失败保留旧数据
+  final AsyncController<AcademicProgress> _academic =
+      AsyncController<AcademicProgress>(fallbackError: '学业情况更新失败，请稍后重试');
 
-  /// 失败原因。之前没有这个字段，请求失败会和「还没有数据」长得一模一样。
-  String? _error;
+  AcademicProgress? get _progress => _academic.data;
+
+  bool get _loading => _academic.loading;
+
+  String? get _error => _academic.error;
+
   final Map<String, List<AcademicCourse>> _courses =
       <String, List<AcademicCourse>>{};
   final Set<String> _expanded = <String>{};
@@ -46,19 +54,20 @@ class _AcademicPageState extends State<AcademicPage> {
     _bootstrap();
   }
 
+  @override
+  void dispose() {
+    _academic.dispose();
+    super.dispose();
+  }
+
   Future<void> _bootstrap() async {
-    final cached = await AcademicRepository.loadCache();
-    if (!mounted) {
-      return;
-    }
-    setState(() => _progress = cached);
+    _academic.seed(await AcademicRepository.loadCache());
 
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
       await auth.restore();
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+      // 登录态决定空态文案（「登录后自动同步学业情况」）
       setState(() {});
     }
     if (auth.isLoggedIn) {
@@ -67,54 +76,23 @@ class _AcademicPageState extends State<AcademicPage> {
   }
 
   Future<void> _refresh({bool silent = false}) async {
-    if (_loading) {
-      return;
-    }
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
-      if (!silent) {
-        _toast(AuthGate.jwgl.message);
-      }
+      if (!silent) _toast(AuthGate.jwgl.message);
       return;
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final ok = await auth.ensureSession();
-      if (!ok) {
-        if (mounted) {
-          const message = '登录已过期，请回「我的」重新登录';
-          setState(() => _error = message);
-          if (!silent) {
-            _toast(message);
-          }
+    final username = auth.studentId;
+    await _academic.run(
+      () async {
+        if (!await auth.ensureSession()) {
+          throw const AppException(AppFailure.auth, '登录已过期，请回「我的」重新登录');
         }
-        return;
-      }
-      final progress = await AcademicRepository.refresh(auth.client!);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _progress = progress;
-        _error = null;
-      });
-    } catch (_) {
-      if (mounted) {
-        // 静默刷新失败也要留下错误状态，否则界面会显示成「还没有数据」
-        const message = '学业情况更新失败，请稍后重试';
-        setState(() => _error = message);
-        if (!silent) {
-          _toast(message);
-        }
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
+        return AcademicRepository.refresh(auth.client!);
+      },
+      // 静默刷新失败只落 error，界面不会把「取不到」显示成「还没有数据」
+      onFailure: silent ? null : _toast,
+      stillValid: () => auth.studentId == username,
+    );
   }
 
   void _toast(String message) => AppToast.show(context, message);
@@ -122,55 +100,60 @@ class _AcademicPageState extends State<AcademicPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final progress = _progress;
     return Scaffold(
       backgroundColor: p.bg,
       // 刷新统一走页面下拉：AppBar 上不再挂刷新按钮和它旁边那个转圈
       appBar: AppBar(title: const Text('学业情况')),
-      body: AppRefreshView(
-        onRefresh: () => _refresh(),
-        child: ListView(
-          physics: kAppListPhysics,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.pageH,
-            AppSpace.md,
-            AppSpace.pageH,
-            AppSpace.xxl,
-          ),
-          children: <Widget>[
-            _planCard(),
-            const SizedBox(height: AppSpace.md),
-            if (progress == null)
-              _error != null || _loading
-                  ? AsyncStateView(
-                      loading: _loading,
-                      error: _error,
-                      onRetry: () => _refresh(),
-                      compact: true,
-                    )
-                  : _hintCard(
-                      JwglAuth.instance.isLoggedIn
-                          ? '还没有数据，下拉刷新试试'
-                          : '登录后自动同步学业情况',
-                    )
-            else ...<Widget>[
-              _overallCard(progress),
-              const SizedBox(height: AppSpace.md),
-              const AppSectionTitle('按培养方案分类'),
-              for (final category in progress.categories)
-                _categoryCard(category),
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                '更新于 ${_formatTime(progress.updatedAt)}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  color: p.textSecondary,
-                ),
+      body: ListenableBuilder(
+        listenable: _academic,
+        builder: (context, _) {
+          final progress = _progress;
+          return AppRefreshView(
+            onRefresh: () => _refresh(),
+            child: AppScrollList.children(
+              physics: kAppListPhysics,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.pageH,
+                AppSpace.md,
+                AppSpace.pageH,
+                AppSpace.xxl,
               ),
-            ],
-          ],
-        ),
+              children: <Widget>[
+                _planCard(),
+                const SizedBox(height: AppSpace.md),
+                if (progress == null)
+                  _error != null || _loading
+                      ? AsyncStateView(
+                          loading: _loading,
+                          error: _error,
+                          onRetry: () => _refresh(),
+                          compact: true,
+                        )
+                      : _hintCard(
+                          JwglAuth.instance.isLoggedIn
+                              ? '还没有数据，下拉刷新试试'
+                              : '登录后自动同步学业情况',
+                        )
+                else ...<Widget>[
+                  _overallCard(progress),
+                  const SizedBox(height: AppSpace.md),
+                  const AppSectionTitle('按培养方案分类'),
+                  for (final category in progress.categories)
+                    _categoryCard(category),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                    '更新于 ${_formatTime(progress.updatedAt)}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }

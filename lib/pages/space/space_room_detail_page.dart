@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/app_scroll_list.dart';
+
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_toast.dart';
 import '../../app_palette.dart';
@@ -598,57 +600,62 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
           Expanded(
             child: AppRefreshView(
               onRefresh: _loadDetail,
-              child: SingleChildScrollView(
+              child: AppScrollList.children(
                 physics: kAppListPhysics,
                 padding: AppSpace.listInsets,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SpaceRoomOverviewCard(
-                      room: currentRoom,
-                      status: _statusStyle(currentRoom),
-                      freeHourCount: _freeHourCount,
-                      loading: _loading,
-                      detailLoaded: _detail != null,
-                    ),
-                    const SizedBox(height: 12),
-                    // 时段选择是主操作，放在设施/规则之前，避免用户先滚一屏才看到。
-                    KeyedSubtree(
-                      key: _slotsKey,
-                      // 时段网格是这一页的主操作：它自己管 4 种格子状态和
-                      // 「已选区间」摘要，页面只负责选中规则与用途数据。
-                      child: SpaceSlotGridCard(
-                        allDayOpen: currentRoom.allTime == 1,
-                        slots: _hourSlots,
-                        date: _selectedDate,
-                        selection: _selection,
-                        bookedSegments:
-                            _detail?.bookedSegments ??
-                            const <SpaceBookedSegment>[],
+                // 用 `children` 而不是把 Column 拆成列表项：这页是"几张大卡往下排"，
+                // 摊平之后 ListView 会把每个子项拉成满宽，和原来的
+                // `Column(crossAxisAlignment: start)` 排布不一样。
+                children: <Widget>[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SpaceRoomOverviewCard(
+                        room: currentRoom,
+                        status: _statusStyle(currentRoom),
+                        freeHourCount: _freeHourCount,
                         loading: _loading,
-                        error: _error,
-                        onRetry: _loadDetail,
-                        onTapSlot: _onTapHourSlot,
-                        onResetSelection: () => _applySelection(null),
-                        purposeSelector: _purposes.isEmpty
-                            ? null
-                            : SpacePurposeSelector(
-                                anchorKey: _purposePillKey,
-                                label: _selectedPurpose?.label ?? '选择用途',
-                                selected: _selectedPurpose != null,
-                                maxHours: _purposeMaxHours,
-                                onTap: _pickPurpose,
-                              ),
+                        detailLoaded: _detail != null,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (currentRoom.deviceList.isNotEmpty) ...<Widget>[
-                      SpaceDevicesCard(room: currentRoom),
                       const SizedBox(height: 12),
+                      // 时段选择是主操作，放在设施/规则之前，避免用户先滚一屏才看到。
+                      KeyedSubtree(
+                        key: _slotsKey,
+                        // 时段网格是这一页的主操作：它自己管 4 种格子状态和
+                        // 「已选区间」摘要，页面只负责选中规则与用途数据。
+                        child: SpaceSlotGridCard(
+                          allDayOpen: currentRoom.allTime == 1,
+                          slots: _hourSlots,
+                          date: _selectedDate,
+                          selection: _selection,
+                          bookedSegments:
+                              _detail?.bookedSegments ??
+                              const <SpaceBookedSegment>[],
+                          loading: _loading,
+                          error: _error,
+                          onRetry: _loadDetail,
+                          onTapSlot: _onTapHourSlot,
+                          onResetSelection: () => _applySelection(null),
+                          purposeSelector: _purposes.isEmpty
+                              ? null
+                              : SpacePurposeSelector(
+                                  anchorKey: _purposePillKey,
+                                  label: _selectedPurpose?.label ?? '选择用途',
+                                  selected: _selectedPurpose != null,
+                                  maxHours: _purposeMaxHours,
+                                  onTap: _pickPurpose,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (currentRoom.deviceList.isNotEmpty) ...<Widget>[
+                        SpaceDevicesCard(room: currentRoom),
+                        const SizedBox(height: 12),
+                      ],
+                      SpaceRulesCard(room: currentRoom),
                     ],
-                    SpaceRulesCard(room: currentRoom),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../app_exception.dart';
+import '../http/api_client.dart';
 
 /// 登录失败，message 可直接展示给用户。
 ///
@@ -382,14 +383,14 @@ class CasClient {
   }
 
   static Dio _buildDio() {
-    return Dio(
-      BaseOptions(
-        followRedirects: false,
-        validateStatus: (status) => status != null && status < 500,
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 60),
-        responseType: ResponseType.plain,
-      ),
+    // 逐跳收 Set-Cookie、不自动跟随重定向；超时 30s/60s、纯文本响应。
+    // Cookie 由下面的 `headers['Cookie'] = …` 按跳设置（每跳的 host/路径不同），
+    // 所以这里不传 cookieFor——统一走 ApiClient 的重试/日志即可。
+    return ApiClient.scoped(
+      followRedirects: false,
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 60),
+      responseType: ResponseType.plain,
     );
   }
 

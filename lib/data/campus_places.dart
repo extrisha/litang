@@ -7,9 +7,6 @@ class CampusPlace {
   final Offset anchor;
 }
 
-const double kCampusMapWidth = 4500;
-const double kCampusMapHeight = 5350;
-
 const List<CampusPlace> kCampusPlaces = <CampusPlace>[
   CampusPlace(name: '继续教育学院·创新创业学院', anchor: Offset(0.1084, 0.5761)),
   CampusPlace(name: '分析测试中心', anchor: Offset(0.1362, 0.5480)),

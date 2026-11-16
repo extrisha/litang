@@ -8,10 +8,12 @@ import '../app_tokens.dart';
 import '../widgets/async_state.dart';
 import '../widgets/auth_gate.dart';
 import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import 'simple_web_page.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 一网畅学考试详情：时间、题数、总分、我的得分与提交记录。
 ///
@@ -33,9 +35,9 @@ class TronExamDetailPage extends StatefulWidget {
 }
 
 class _TronExamDetailPageState extends State<TronExamDetailPage> {
-  TronExamDetail? _detail;
-  String? _error;
-  bool _loading = true;
+  final AsyncController<TronExamDetail> _exam = AsyncController<TronExamDetail>(
+    fallbackError: '考试详情加载失败，请稍后重试',
+  );
 
   @override
   void initState() {
@@ -43,46 +45,30 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _exam.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
+    await _exam.run(() async {
       await TronclassAuth.instance.ensureLoggedIn();
       final client = JwglAuth.instance.client;
       if (client == null) {
-        setState(() {
-          _loading = false;
-          _error = AuthGate.jwgl.message;
-        });
-        return;
+        throw AppException(AppFailure.auth, AuthGate.jwgl.message);
       }
-      final detail = await TronExamForumApi(client).fetchExam(widget.examId);
-      if (mounted) {
-        setState(() {
-          _detail = detail;
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          // 数据层已经把原因写成人话了（登录失效 / 网络 / 解析失败），
-          // 统一 catch 成一句话等于把原因丢掉
-          _error = e is AppException ? e.message : '考试详情加载失败，请稍后重试';
-        });
-      }
-    }
+      return TronExamForumApi(client).fetchExam(widget.examId);
+    });
   }
 
   String get _effectiveCourseId {
     if (widget.courseId.isNotEmpty && widget.courseId != '0') {
       return widget.courseId;
     }
-    if (_detail != null && _detail!.courseId > 0) {
-      return _detail!.courseId.toString();
+    final detail = _exam.data;
+    if (detail != null && detail.courseId > 0) {
+      return detail.courseId.toString();
     }
     return widget.courseId;
   }
@@ -90,7 +76,6 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final detail = _detail;
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(
@@ -103,54 +88,65 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: AsyncStateView(loading: true))
-          : _error != null || detail == null
-          ? Center(
-              child: AuthAwareErrorState(
-                // detail 为 null 但没抛异常时，不能写成「暂无数据」——
-                // 这是「没取到」，用户看到「暂无」会以为这场考试没有资料
-                message: _error ?? '没取到考试详情，请点重试',
-                onRetry: _load,
-                secondaryLabel: '直接在网页中打开作答',
-                onSecondary: _openWeb,
+      body: ListenableBuilder(
+        listenable: _exam,
+        builder: (context, _) => _body(),
+      ),
+    );
+  }
+
+  Widget _body() {
+    final p = context.palette;
+    final detail = _exam.data;
+    if (_exam.loading) {
+      return const Center(child: AsyncStateView(loading: true));
+    }
+    if (_exam.error != null || detail == null) {
+      return Center(
+        child: AuthAwareErrorState(
+          // detail 为 null 但没抛异常时，不能写成「暂无数据」——
+          // 这是「没取到」，用户看到「暂无」会以为这场考试没有资料
+          message: _exam.error ?? '没取到考试详情，请点重试',
+          onRetry: _load,
+          secondaryLabel: '直接在网页中打开作答',
+          onSecondary: _openWeb,
+        ),
+      );
+    }
+    return AppScrollList.children(
+      padding: AppSpace.listInsets,
+      children: <Widget>[
+        _header(detail),
+        const SizedBox(height: 12),
+        _infoCard(detail),
+        if (detail.description.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12),
+          AppCard(
+            child: Text(
+              detail.description,
+              style: const TextStyle(
+                fontSize: AppType.subhead,
+                height: AppType.lineReading,
               ),
-            )
-          : ListView(
-              padding: AppSpace.listInsets,
-              children: <Widget>[
-                _header(detail),
-                const SizedBox(height: 12),
-                _infoCard(detail),
-                if (detail.description.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 12),
-                  AppCard(
-                    child: Text(
-                      detail.description,
-                      style: const TextStyle(
-                        fontSize: AppType.subhead,
-                        height: AppType.lineReading,
-                      ),
-                    ),
-                  ),
-                ],
-                if (detail.submissions.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 12),
-                  _submissionCard(detail),
-                ],
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: _openWeb,
-                  icon: const Icon(Icons.open_in_new, size: 18),
-                  label: Text(detail.closed ? '在网页中查看' : '去网页作答'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: p.usstRed,
-                    // 48 是主页面的按钮档位；46 是当年随手写的
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                ),
-              ],
             ),
+          ),
+        ],
+        if (detail.submissions.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12),
+          _submissionCard(detail),
+        ],
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: _openWeb,
+          icon: const Icon(Icons.open_in_new, size: 18),
+          label: Text(detail.closed ? '在网页中查看' : '去网页作答'),
+          style: FilledButton.styleFrom(
+            backgroundColor: p.usstRed,
+            // 48 是主页面的按钮档位；46 是当年随手写的
+            minimumSize: const Size.fromHeight(48),
+          ),
+        ),
+      ],
     );
   }
 

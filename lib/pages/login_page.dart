@@ -6,6 +6,7 @@ import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 教务系统登录页（统一身份认证 CAS）。
 class LoginPage extends StatefulWidget {
@@ -113,7 +114,7 @@ class _LoginPageState extends State<LoginPage> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('登录教务系统')),
-      body: ListView(
+      body: AppScrollList.children(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         children: <Widget>[
           Icon(Icons.school_outlined, size: 56, color: p.usstRedText),

@@ -4,6 +4,7 @@ import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/sign/sign_target.dart';
 import '../../../widgets/app_spinner.dart';
+import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
 
@@ -193,9 +194,22 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
   final ScrollController _controller = ScrollController();
   bool _overflowing = false;
 
+  /// 上次量溢出时的字号。字号一变，同一行就换个高度——2x 下"一条"可能就超过
+  /// 84 的视口，那时滑条必须出现，不能只认 `itemCount` 变化。
+  TextScaler? _measuredScale;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scale = MediaQuery.textScalerOf(context);
+    if (_measuredScale == scale) return;
+    _measuredScale = scale;
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
@@ -223,18 +237,15 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
   Widget build(BuildContext context) {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _maxHeight),
-      child: Scrollbar(
+      // 和待办模块同一套：高度上限 + 统一滚动壳。滑条**常显**（溢出时才显），
+      // 因为这块面板本来就只有一两行高，"还有一条"要一眼看得见。
+      child: AppScrollList(
         controller: _controller,
-        thumbVisibility: _overflowing,
-        radius: const Radius.circular(AppRadius.hairline),
-        child: SingleChildScrollView(
-          controller: _controller,
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < widget.itemCount; i++) widget.itemBuilder(i),
-            ],
-          ),
-        ),
+        padding: EdgeInsets.zero,
+        separator: const SizedBox.shrink(),
+        showBar: _overflowing,
+        itemCount: widget.itemCount,
+        itemBuilder: (context, i) => widget.itemBuilder(i),
       ),
     );
   }

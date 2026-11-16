@@ -19,6 +19,7 @@ import 'chaoxing_video_page.dart';
 import 'docx_text_page.dart';
 import 'pdf_preview_page.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 学习通章节内容：原生附件列表 + PDF/文档预览 + 右上角下载。
 class ChaoxingContentPage extends StatefulWidget {
@@ -211,10 +212,10 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                 style: TextStyle(color: p.textSecondary),
               ),
             )
-          : ListView.separated(
+          : AppScrollList(
               padding: const EdgeInsets.all(16),
               itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              separator: const SizedBox(height: 8),
               itemBuilder: (context, i) {
                 final item = items[i];
                 final opening = _openingObjectId == item.objectId;

@@ -17,6 +17,7 @@ import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/async_state.dart';
 import '../data/app_exception.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 通知搜索页。
 ///
@@ -357,8 +358,10 @@ class _SearchPageState extends State<SearchPage> {
     if (_hits.isEmpty) {
       return _emptyResult();
     }
-    return ListView.builder(
+    return AppScrollList(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      // 原来是 ListView.builder（无间隔），别吃进 AppScrollList 默认的 10px
+      separator: const SizedBox.shrink(),
       itemCount: _hits.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
@@ -382,7 +385,7 @@ class _SearchPageState extends State<SearchPage> {
     final p = context.palette;
     final at = _fetchedAt;
     final dataLabel = at == null ? '' : '（数据 ${at.month}-${at.day}）';
-    return ListView(
+    return AppScrollList.children(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: <Widget>[
         const AppSectionTitle(
@@ -425,7 +428,7 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _emptyResult() {
     final p = context.palette;
-    return ListView(
+    return AppScrollList.children(
       padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
       children: <Widget>[
         Icon(Icons.search_off, size: 48, color: p.textSecondary),

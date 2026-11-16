@@ -10,6 +10,8 @@ import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/attachment_cache.dart';
 import '../data/date_format.dart';
@@ -26,6 +28,7 @@ import 'simple_web_page.dart';
 import 'tron_exam_detail_page.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_pressable.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 作业详情（原生）：只保留标题、截止时间、状态、说明和附件。
 class HomeworkPage extends StatefulWidget {
@@ -38,17 +41,28 @@ class HomeworkPage extends StatefulWidget {
 }
 
 class _HomeworkPageState extends State<HomeworkPage> {
-  HomeworkDetail? _detail;
-  List<HomeworkSubmission> _submissions = const <HomeworkSubmission>[];
+  /// 详情 + 历史提交（提交记录查不到时为空列表，不影响主内容）
+  final AsyncController<
+    ({HomeworkDetail detail, List<HomeworkSubmission> submissions})
+  >
+  _loaded =
+      AsyncController<
+        ({HomeworkDetail detail, List<HomeworkSubmission> submissions})
+      >(fallbackError: '作业详情加载失败，请稍后重试');
+
+  HomeworkDetail? get _detail => _loaded.data?.detail;
+
+  List<HomeworkSubmission> get _submissions =>
+      _loaded.data?.submissions ?? const <HomeworkSubmission>[];
+
   bool? _reminderOn;
-  bool _loading = true;
-  String? _error;
   int? _openingId;
   String? _downloadKey;
 
   @override
   void dispose() {
     if (_downloadKey != null) AttachmentCache.cancel(_downloadKey!);
+    _loaded.dispose();
     super.dispose();
   }
 
@@ -138,27 +152,16 @@ class _HomeworkPageState extends State<HomeworkPage> {
   }
 
   Future<void> _load() async {
-    // 重新加载时必须清掉上一次的错误并进入加载态。
-    // 不清 `_error` 的话：失败 → 点重试 → 这次成功 → `_detail` 有值但 `_error`
-    // 仍是旧值，而 build 里错误分支优先，结果就是「重试永远无效」。
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-    }
-    final ok = await TronclassAuth.instance.ensureLoggedIn();
-    final client = JwglAuth.instance.client;
-    if (!ok || client == null) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = '一网畅学登录失败，请稍后重试';
-        });
+    // 失败 → 点重试 → 成功：错误由 controller 在每次 run 开始时清掉，
+    // 不会出现「detail 有值但 error 还留着」导致重试永远无效
+    final ok = await _loaded.run(() async {
+      if (!await TronclassAuth.instance.ensureLoggedIn()) {
+        throw const AppException(AppFailure.auth, '一网畅学登录失败，请稍后重试');
       }
-      return;
-    }
-    try {
+      final client = JwglAuth.instance.client;
+      if (client == null) {
+        throw const AppException(AppFailure.auth, '一网畅学登录失败，请稍后重试');
+      }
       final api = HomeworkApi(client);
       final detail = await api.fetch(widget.todo.id);
       // 历史提交要单独查：接口按课程返回，再按 activity_id 过滤。
@@ -170,41 +173,29 @@ class _HomeworkPageState extends State<HomeworkPage> {
       } catch (_) {
         submissions = const <HomeworkSubmission>[];
       }
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _detail = detail;
-        _submissions = submissions;
-        _loading = false;
-        _error = null;
-      });
-    } catch (e) {
-      // 容错：有些选择题/客观题测试在接口里可能被当作测试/考试处理，尝试查考试接口
-      try {
-        await TronExamForumApi(client).fetchExam(widget.todo.id);
-        if (mounted) {
-          // 如果确实是测验/考试，直接无缝跳转到测验详情页并替换当前页
-          Navigator.of(context).pushReplacement(
-            appRoute<void>(
-              (_) => TronExamDetailPage(
-                courseId: widget.todo.courseId.toString(),
-                examId: widget.todo.id,
-                courseName: widget.todo.courseName,
-              ),
-            ),
-          );
-          return;
-        }
-      } catch (_) {
-        // 说明既不是普通作业也不是考试接口，或者网络错误
-      }
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = '作业详情加载失败，请稍后重试';
-        });
-      }
+      return (detail: detail, submissions: submissions);
+    });
+
+    if (ok || !mounted || _loaded.failure == AppFailure.auth) return;
+
+    // 容错：有些选择题/客观题测试在作业接口里会查不到，试试考试接口；
+    // 能查到就无缝替换成测验详情页
+    final client = JwglAuth.instance.client;
+    if (client == null) return;
+    try {
+      await TronExamForumApi(client).fetchExam(widget.todo.id);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        appRoute<void>(
+          (_) => TronExamDetailPage(
+            courseId: widget.todo.courseId.toString(),
+            examId: widget.todo.id,
+            courseName: widget.todo.courseName,
+          ),
+        ),
+      );
+    } catch (_) {
+      // 说明既不是普通作业也不是考试接口，或者网络错误：错误态已经由 controller 画好
     }
   }
 
@@ -243,7 +234,6 @@ class _HomeworkPageState extends State<HomeworkPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final detail = _detail;
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(
@@ -256,95 +246,103 @@ class _HomeworkPageState extends State<HomeworkPage> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: AppSpinner())
-          : _error != null
-          ? Center(
+      body: ListenableBuilder(
+        listenable: _loaded,
+        builder: (context, _) {
+          final detail = _detail;
+          if (_loaded.loading) {
+            return const Center(child: AppSpinner());
+          }
+          if (_loaded.error != null || detail == null) {
+            return Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: AsyncStateView(
-                  error: _error,
+                  error: _loaded.error ?? '没取到作业详情，请点重试',
                   onRetry: _load,
                   secondaryLabel: '在网页中打开',
                   onSecondary: _openWeb,
                 ),
               ),
-            )
-          : ListView(
-              padding: AppSpace.listInsets,
-              children: <Widget>[
-                _header(detail!),
+            );
+          }
+          return AppScrollList.children(
+            padding: AppSpace.listInsets,
+            children: <Widget>[
+              _header(detail),
+              const SizedBox(height: 12),
+              AppCard(
+                padding: const EdgeInsets.all(AppSpace.md),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.schedule, size: 16, color: p.textSecondary),
+                    const SizedBox(width: 8),
+                    Text(
+                      detail.deadline == null
+                          ? '截止时间未公布'
+                          : '截止 ${_formatTime(detail.deadline!)}',
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_deadline != null && !detail.closed) ...<Widget>[
                 const SizedBox(height: 12),
+                _reminderCard(),
+              ],
+              if (detail.description.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 12),
+                _descriptionCard(detail.description),
+              ],
+              if (detail.attachments.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 12),
+                _attachmentCard(detail.attachments),
+              ],
+              if (_submissions.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 12),
+                _submissionCard(),
+              ],
+              const SizedBox(height: 20),
+              if (detail.closed)
                 AppCard(
                   padding: const EdgeInsets.all(AppSpace.md),
                   child: Row(
                     children: <Widget>[
-                      Icon(Icons.schedule, size: 16, color: p.textSecondary),
+                      Icon(
+                        Icons.lock_outline,
+                        size: 16,
+                        color: p.textSecondary,
+                      ),
                       const SizedBox(width: 8),
-                      Text(
-                        detail.deadline == null
-                            ? '截止时间未公布'
-                            : '截止 ${_formatTime(detail.deadline!)}',
-                        style: TextStyle(
-                          fontSize: AppType.footnote,
-                          color: p.textSecondary,
+                      Expanded(
+                        child: Text(
+                          '作业已截止，不能再提交了。',
+                          style: TextStyle(
+                            fontSize: AppType.footnote,
+                            color: p.textSecondary,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                if (_deadline != null && !detail.closed) ...<Widget>[
-                  const SizedBox(height: 12),
-                  _reminderCard(),
-                ],
-                if (detail.description.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 12),
-                  _descriptionCard(detail.description),
-                ],
-                if (detail.attachments.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 12),
-                  _attachmentCard(detail.attachments),
-                ],
-                if (_submissions.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 12),
-                  _submissionCard(),
-                ],
-                const SizedBox(height: 20),
-                if (detail.closed)
-                  AppCard(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.lock_outline,
-                          size: 16,
-                          color: p.textSecondary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '作业已截止，不能再提交了。',
-                            style: TextStyle(
-                              fontSize: AppType.footnote,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  FilledButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(Icons.upload_file, size: 18),
-                    label: const Text('提交作业'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: p.usstRed,
-                      minimumSize: const Size.fromHeight(46),
-                    ),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: _submit,
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('提交作业'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.usstRed,
+                    minimumSize: const Size.fromHeight(46),
                   ),
-              ],
-            ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 

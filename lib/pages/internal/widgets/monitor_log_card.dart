@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/app_scroll_list.dart';
+
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import 'section_card.dart';
@@ -36,9 +38,10 @@ class MonitorLogCard extends StatelessWidget {
             else
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: maxVisibleHeight),
-                child: ListView.builder(
+                child: AppScrollList(
                   shrinkWrap: true,
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  separator: const SizedBox.shrink(),
                   itemCount: items.length,
                   itemBuilder: (context, index) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),

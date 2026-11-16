@@ -42,6 +42,7 @@ import 'life/widgets/life_todo_card.dart';
 import 'life/widgets/quick_tools_row.dart';
 import 'life/life_actions.dart';
 import 'life/widgets/rollcall_card.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 校园服务：签到（一网畅学）+ 一网畅学入口 + 宿舍电费。
 /// 「校园服务」页里可以独立刷新的三块教务数据。
@@ -1256,7 +1257,7 @@ class _LifePageState extends State<LifePage> {
       body: SafeArea(
         child: AppRefreshView(
           onRefresh: _refreshAllServices,
-          child: ListView(
+          child: AppScrollList.children(
             physics: kAppListPhysics,
             padding: const EdgeInsets.fromLTRB(
               AppSpace.pageH,

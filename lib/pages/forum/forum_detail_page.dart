@@ -8,12 +8,15 @@ import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_detail_header.dart';
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
+import '../../data/app_exception.dart';
+import '../../data/async_controller.dart';
 import '../../data/forum/forum_models.dart';
 import '../../data/forum/forum_repository.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/async_state.dart';
 import 'widgets/forum_cards.dart';
 import '../../widgets/app_spinner.dart';
+import '../../widgets/app_scroll_list.dart';
 
 /// 理评帖子详情：正文 + 互动 + 评论。
 ///
@@ -37,9 +40,11 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   final FocusNode _commentFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
 
-  ForumPost? _post;
-  bool _loading = true;
-  String? _error;
+  /// 帖子 + loading + error；点赞/收藏/发评论后用 `seed` 就地换一份
+  final AsyncController<ForumPost> _detail = AsyncController<ForumPost>(
+    fallbackError: '读取失败，请重试',
+  );
+
   bool _sending = false;
   bool _changed = false;
 
@@ -54,40 +59,29 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
     _comment.dispose();
     _commentFocus.dispose();
     _scroll.dispose();
+    _detail.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
+    await _detail.run(() async {
+      try {
+        return await widget.repository.byId(widget.postId);
+      } on ForumValidationException catch (e) {
+        // 校验失败带的是给用户看的一句话，别丢成通用文案
+        throw AppException(AppFailure.unknown, e.firstMessage);
+      }
     });
-    try {
-      final post = await widget.repository.byId(widget.postId);
-      if (!mounted) return;
-      setState(() {
-        _post = post;
-        _loading = false;
-      });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e is ForumValidationException ? e.firstMessage : '读取失败，请重试';
-        _loading = false;
-      });
-    }
   }
 
   void _apply(ForumPost post) {
     if (!mounted) return;
-    setState(() {
-      _post = post;
-      _changed = true;
-    });
+    setState(() => _changed = true);
+    _detail.seed(post);
   }
 
   Future<void> _toggleLike() async {
-    final post = _post;
+    final post = _detail.data;
     if (post == null) return;
     HapticFeedback.selectionClick();
     try {
@@ -98,7 +92,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Future<void> _toggleFavorite() async {
-    final post = _post;
+    final post = _detail.data;
     if (post == null) return;
     HapticFeedback.selectionClick();
     try {
@@ -111,7 +105,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Future<void> _join() async {
-    final post = _post;
+    final post = _detail.data;
     if (post == null) return;
     try {
       final next = await widget.repository.joinPartner(post.id);
@@ -123,7 +117,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Future<void> _sendComment() async {
-    final post = _post;
+    final post = _detail.data;
     if (post == null || _sending) return;
     final text = _comment.text.trim();
     if (text.isEmpty) return;
@@ -152,7 +146,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Future<void> _confirmDelete() async {
-    final post = _post;
+    final post = _detail.data;
     if (post == null) return;
     final ok = await showAppDialog<bool>(
       context: context,
@@ -179,54 +173,61 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final post = _post;
-    return PopScope(
-      // 有互动就告诉列表页"要刷新"，避免返回后点赞数还是旧的
-      canPop: true,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop && _changed) {
-          // 列表页靠返回值判断，见 forum_page 的 await push
-        }
-      },
-      child: Scaffold(
-        backgroundColor: p.bg,
-        appBar: AppBar(
-          title: Text(post == null ? '理评' : (post.isReview ? '课程评价' : '找搭子')),
-          actions: <Widget>[
-            if (post != null && post.mine)
-              IconButton(
-                tooltip: '删除',
-                onPressed: _confirmDelete,
-                icon: const Icon(Icons.delete_outline, size: 20),
+    return ListenableBuilder(
+      listenable: _detail,
+      builder: (context, _) {
+        final p = context.palette;
+        final post = _detail.data;
+        return PopScope(
+          // 有互动就告诉列表页"要刷新"，避免返回后点赞数还是旧的
+          canPop: true,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop && _changed) {
+              // 列表页靠返回值判断，见 forum_page 的 await push
+            }
+          },
+          child: Scaffold(
+            backgroundColor: p.bg,
+            appBar: AppBar(
+              title: Text(
+                post == null ? '理评' : (post.isReview ? '课程评价' : '找搭子'),
               ),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Expanded(child: _body(post)),
-              if (post != null) _commentBar(),
-            ],
+              actions: <Widget>[
+                if (post != null && post.mine)
+                  IconButton(
+                    tooltip: '删除',
+                    onPressed: _confirmDelete,
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                  ),
+              ],
+            ),
+            body: SafeArea(
+              child: Column(
+                children: <Widget>[
+                  Expanded(child: _body(post)),
+                  if (post != null) _commentBar(),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   Widget _body(ForumPost? post) {
     final p = context.palette;
-    if (_loading) {
+    if (_detail.loading) {
       return const AsyncStateView(loading: true);
     }
-    if (_error != null) {
-      return AsyncStateView(error: _error, onRetry: _load);
+    if (_detail.error != null) {
+      return AsyncStateView(error: _detail.error, onRetry: _load);
     }
     if (post == null) {
       return const AsyncStateView(emptyText: '这条内容已经不在了');
     }
 
-    return ListView(
+    return AppScrollList.children(
       controller: _scroll,
       padding: const EdgeInsets.all(AppSpace.lg),
       children: <Widget>[

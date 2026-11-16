@@ -9,15 +9,20 @@ import '../../../data/lms/todo_api.dart';
 import '../../../data/task_deadline.dart';
 import '../../../widgets/app_chevron.dart';
 import '../../../widgets/app_motion.dart';
+import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
 
 /// 待办事项卡片（整合一网畅学待办与学习通作业）。
 ///
-/// 有的老师开学就把整学期作业一次布置完，卡片会铺十几二十行——所以默认只铺
-/// 前几条，右上角的小箭头负责展开/收起；「N 项」跟在标题后面（计数是标题的
-/// 注解，右上角留给动作）。
+/// 有的老师开学就把整学期作业一次布置完，卡片会铺十几二十行。折叠态是一个
+/// **封顶的滚动视口**（前 3 条 + 第 4 条露一截，和签到卡同一个套路），拖动就能
+/// 看完剩下的，滚动时右侧出滑条（不常显）；右上角小箭头把上限抬到内容全高，
+/// 一次看全。滑条的长度按 `视口 ÷ 内容` 算，所以展开后溢出归零、滑条自己就
+/// 没得画了——不需要"展开时把滑条关掉"这类额外状态。
+///
+/// 「N 项」跟在标题后面（计数是标题的注解，右上角留给动作）。
 class LifeTodoCard extends StatefulWidget {
   const LifeTodoCard({
     super.key,
@@ -66,22 +71,171 @@ class _LifeTodoCardState extends State<LifeTodoCard>
 
   /// 展开进度（0 = 收起，1 = 全展开）。
   ///
-  /// 和学习通课程详情的章节卡（`ExpansionTile` + `AppMotion.quick/standard`）
-  /// 同一档参数：点标题行 → 剩下的几行往下长出来，收起反向播。
+  /// 和课程详情的章节卡（`AppDisclosureSection`）同一档参数：时长
+  /// [AppMotion.arrowFlip]（收起那一档）、曲线 [AppMotion.arrowFlipCurve]
+  /// （easeInOut，两个方向对称）。
+  ///
+  /// 原来取的是 `quick` + `standard`（easeOut）：正向播前段就冲到九成，
+  /// 反向回放同一条曲线时前段几乎不动——同一次点击，展开看着"一下就开"、
+  /// 收回看着"慢半拍"。现在两个方向时长和曲线都一样。
+  ///
   /// 为什么不用 `ExpansionTile` 本身：它是"收起时子项整块不显示"，而这里
   /// 收起态还要留前 3 条预览，两者语义对不上；但节奏和曲线保持完全一致。
   late final AnimationController _expand = AnimationController(
     vsync: this,
-    duration: AppMotion.quick,
+    duration: AppMotion.arrowFlip,
+    reverseDuration: AppMotion.arrowFlip,
   );
 
   late final Animation<double> _expandCurve = CurvedAnimation(
     parent: _expand,
-    curve: AppMotion.standard,
+    curve: AppMotion.arrowFlipCurve,
+    reverseCurve: AppMotion.arrowFlipCurve,
   );
+
+  /// 折叠时第 4 条露出多少（和签到卡"露一小截"同一个意思）
+  static const double _peekFraction = 0.5;
+
+  /// 行间距（行与行之间那个 `SizedBox`）
+  static const double _rowGap = AppSpace.sm;
+
+  /// 滚动内容的左右留白（跟标题对齐）。
+  ///
+  /// 上下**不在这里**：那两道白底由卡片自己给（见 build / [_buildBody]），
+  /// 滑条因此只覆盖"中间那块滚动模块"，看起来才像在卡片里滑动，而不是滑到
+  /// 卡片边缘外面。
+  static const EdgeInsets _bodyPadding = EdgeInsets.symmetric(
+    horizontal: AppSpace.lg,
+  );
+
+  /// 空态 / 错误态的内边距（整段居中，不涉及滚动模块）
+  static const EdgeInsets _emptyInset = EdgeInsets.fromLTRB(
+    AppSpace.lg,
+    AppSpace.sm,
+    AppSpace.lg,
+    AppSpace.lg,
+  );
+
+  /// 行高兜底值：第一帧还没量到时先按它排，下一帧就换成实测值
+  static const double _fallbackRowHeight = 65;
+
+  /// 折叠态是个**封顶的滚动视口**，展开就是把这个上限抬到内容全高。
+  ///
+  /// 不用 `ExpansionTile` 那套"展开把多出来的行塞进来"的原因：滑条要能按
+  /// `视口 ÷ 内容` 算长度，就必须始终有一个真的滚动视口。封顶 → 溢出 → 滑条；
+  /// 抬到全高 → 溢出归零 → 滑条自己消失（不用另写"展开时隐藏滑条"）。
+  final ScrollController _scroll = ScrollController();
+
+  /// 量第一条的行高：折叠视口 = 3 条 + 第 4 条露一截，得知道一条多高
+  final GlobalKey _firstRowKey = GlobalKey();
+
+  double _rowHeight = _fallbackRowHeight;
+  double _contentHeight = 0;
+  bool _animating = false;
+
+  /// 卡片顶边 → 滚动模块顶边 的白边高度（实测，见 [_measureTopBand]）。
+  ///
+  /// 底部要凑出同样长的白：**一半**给卡片自己的下包边（滚动模块外面），
+  /// **一半**给滚动模块的内边距（跟着内容滚）。这样滑到底时，最后一条下面的
+  /// 白和第一条上面的白一样高——不然只有卡片包边那一道，上面永远显得更长。
+  double _bottomBand = AppSpace.sm * 2;
+
+  /// 卡面（`Stack`）与滚动模块：量白边高度用
+  final GlobalKey _rootKey = GlobalKey();
+  final GlobalKey _moduleKey = GlobalKey();
+
+  /// 上次量的时候的字号档。系统开大字/无障碍改字号 **不会** 触发
+  /// `didUpdateWidget`（widget 还是同一个），只能靠 build 里比对一下。
+  double _measuredTextScale = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _expand.addStatusListener(_onExpandStatus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didUpdateWidget(covariant LifeTodoCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.todos.length != widget.todos.length ||
+        oldWidget.cxWorks.length != widget.cxWorks.length ||
+        oldWidget.cxExams.length != widget.cxExams.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    }
+  }
+
+  /// 量三件事：第一条的行高、内容总高、模块上方的白边高度。
+  ///
+  /// 内容总高用 `maxScrollExtent + viewportDimension`——视口封顶、展开、滚动
+  /// 到中间都成立，不用去猜。
+  ///
+  /// "模块上方的白边" = 卡片顶边到滚动模块顶边的距离（标题行 + 上下内边距）。
+  /// 底部按它的一半给卡片包边、一半给模块内边距（见 [_bottomBand]），滑到底时
+  /// 上下才一样长。
+  void _measure() {
+    if (!mounted) return;
+    final rowBox = _firstRowKey.currentContext?.findRenderObject();
+    // 第一条被滚出视口时（懒构建会把它回收掉）**保留上一次的实测值**，别退回兜底值：
+    // 数据在滚动位置刷新时 cap 会突然按 65 算，卡片高度跟着塌一下。
+    final rowHeight = rowBox is RenderBox && rowBox.hasSize
+        ? rowBox.size.height
+        : _rowHeight;
+    var contentHeight = _contentHeight;
+    if (_scroll.hasClients) {
+      final position = _scroll.position;
+      contentHeight = position.maxScrollExtent + position.viewportDimension;
+    }
+    final band = _measureTopBand();
+    if ((rowHeight - _rowHeight).abs() > 0.5 ||
+        (contentHeight - _contentHeight).abs() > 0.5 ||
+        (band - _bottomBand).abs() > 0.5) {
+      setState(() {
+        _rowHeight = rowHeight;
+        _contentHeight = contentHeight;
+        _bottomBand = band;
+      });
+    }
+  }
+
+  /// 卡片顶边 → 滚动模块顶边 的距离（= 标题那块白边）。
+  ///
+  /// 实测而不是写死：标题可能是两行、字号也可能放大。
+  double _measureTopBand() {
+    final rootBox = _rootKey.currentContext?.findRenderObject();
+    final moduleBox = _moduleKey.currentContext?.findRenderObject();
+    if (rootBox is! RenderBox || moduleBox is! RenderBox) return _bottomBand;
+    final offset = moduleBox.localToGlobal(Offset.zero, ancestor: rootBox);
+    // 上限 56：标题两行 + 内边距也就这个量级，再多就不像"包边"了
+    return offset.dy.clamp(0.0, 56.0);
+  }
+
+  void _onExpandStatus(AnimationStatus status) {
+    final animating =
+        status == AnimationStatus.forward || status == AnimationStatus.reverse;
+    if (animating != _animating) setState(() => _animating = animating);
+    // 动画停稳后再量一次：展开态的视口就等于内容高，这时量出来的才是准数；
+    // 下一次收起从 null 切回 lerp 时不会因为陈旧值跳一帧（那就是"闪烁"）
+    if (!animating) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    }
+  }
+
+  /// 视口高度上限。null = 不限高（展开完成，视口等于内容，没有溢出了）。
+  double? _viewportCap() {
+    if (_expand.isCompleted) return null;
+    final peekRows = _collapsedCount * (_rowHeight + _rowGap);
+    final collapsed = peekRows + _rowHeight * _peekFraction;
+    final full = _contentHeight;
+    // 还没量到 / 本来就装得下：上限就是折叠高度，内容自然撑不满
+    if (full <= collapsed) return collapsed;
+    return collapsed + (full - collapsed) * _expandCurve.value;
+  }
 
   @override
   void dispose() {
+    _expand.removeStatusListener(_onExpandStatus);
+    _scroll.dispose();
     _expand.dispose();
     super.dispose();
   }
@@ -90,8 +244,12 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   void _toggle() {
     final next = !_expanded;
     setState(() => _expanded = next);
+    // 两个方向都复位滚动位置：展开后内容还停在半路的话，卡片一边长高一边
+    // 从第 4~5 条开始露，看着像跳了一下
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     if (AppMotion.reduce(context)) {
       _expand.value = next ? 1 : 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     } else if (next) {
       _expand.forward();
     } else {
@@ -99,18 +257,8 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     }
   }
 
-  static String _humanRemaining(Duration diff) {
-    if (diff.isNegative) return '已逾期';
-    if (diff.inMinutes < 1) return '即将截止';
-    if (diff.inMinutes < 60) return '还有 ${diff.inMinutes} 分钟';
-    if (diff.inHours < 24) return '还有 ${diff.inHours} 小时';
-    if (diff.inDays > 0) return '还有 ${diff.inDays} 天';
-    return '还有不到 1 小时';
-  }
-
-  static String _ddlCountdown(DateTime? deadline) => deadline == null
-      ? ''
-      : _humanRemaining(deadline.difference(DateTime.now()));
+  static String _ddlCountdown(DateTime? deadline) =>
+      TaskDeadline.remainingLabel(deadline);
 
   /// 把「剩余 3 天 / 剩余 12 小时」换成排序用的近似截止时间。
   ///
@@ -150,47 +298,79 @@ class _LifeTodoCardState extends State<LifeTodoCard>
         .length;
     final total = cxActive + widget.todos.length + widget.cxExams.length;
     final collapsible = total > _collapsedCount;
+    // 系统开了「移除动画」时两个方向都退化成 0ms（和箭头同一档门控）
+    final style = AppMotion.disclosure(context);
+    final duration = style.duration ?? AppMotion.arrowFlip;
+    final reverseDuration = style.reverseDuration ?? duration;
+    if (_expand.duration != duration ||
+        _expand.reverseDuration != reverseDuration) {
+      _expand.duration = duration;
+      _expand.reverseDuration = reverseDuration;
+    }
+
+    // 字号变了：行高和内容高的实测值都作废，下一帧重量一遍（折叠上限是按
+    // 实测行高算的，沿用旧值就会"少露/多露半条"）
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    if (textScale != _measuredTextScale) {
+      _measuredTextScale = textScale;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    }
 
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.sm,
-      ),
-      // 卡片本身**不再是按钮**：点和作业无关的空白不该有反应
-      // （之前整卡可点，点哪儿都能展开，等于到处是热区）。
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      // 内边距交给里面的 Padding：右上角那颗 44dp 的箭头要压在卡片的角上，
+      // 而且滚动视口要贴到卡片右边，滑条才能沿卡片边缘画
+      padding: EdgeInsets.zero,
+      // 圆角裁剪：滑条画到卡片边上，超出圆角的那一截被切掉（和章节面板一致）
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        // 量的基准：卡片内框（AppCard 的 padding 是 0，所以 Stack 顶边 == 卡片顶边）
+        key: _rootKey,
         children: <Widget>[
-          // 展开/收起的唯一入口 = 标题行（含右侧箭头），和学习通课程详情
-          // 里"点章节往下展开"是同一个交互。
-          AppPressable(
-            tooltip: collapsible
-                ? (_expanded ? '收起待办' : '展开全部 $total 项待办')
-                : null,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            onTap: collapsible ? _toggle : null,
-            builder: (context, pressed) => PressScaleContent(
-              pressed: pressed,
-              child: AppCardTitle(
-                '待办事项',
-                icon: Icons.assignment_outlined,
-                count: '$total 项',
-                trailing: collapsible
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: AppSpace.sm),
-                        child: AppChevronFlip(
-                          open: _expanded,
-                          size: 20,
-                          color: p.textSecondary,
-                        ),
-                      )
-                    : null,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                // 底部留 8：这是"滚动模块"上面那道白底（下面那道在 _buildBody 里），
+                // 上下两道把中间的滚动区裹住，滑条只在中间这一段走
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.lg,
+                  AppSpace.lg,
+                  AppSpace.sm,
+                ),
+                // 标题行**不再是按钮**：展开入口只剩右上角那颗箭头。
+                // 之前整行可点，标题看着像"点了会进待办列表"、实际只是展开，
+                // 两件事挤在同一个热区里。
+                child: Padding(
+                  // 给右上角的热区让位（按钮压在卡片上，比内容框多出 16）
+                  padding: EdgeInsets.only(
+                    right: collapsible
+                        ? AppChevronButton.hitSize - AppSpace.lg
+                        : 0,
+                  ),
+                  child: AppCardTitle(
+                    '待办事项',
+                    icon: Icons.assignment_outlined,
+                    count: '$total 项',
+                  ),
+                ),
+              ),
+              _buildBody(context),
+            ],
+          ),
+          if (collapsible)
+            Positioned(
+              top: 0,
+              right: 0,
+              // 没有按压柔光、没有缩放：点击反馈就是这颗箭头的翻转。
+              // 热区 44dp，所以"只能点右上角"也够手指点得到。
+              child: AppChevronButton(
+                open: _expanded,
+                onTap: _toggle,
+                tooltip: _expanded ? '收起待办' : '展开全部 $total 项待办',
+                color: p.textSecondary,
               ),
             ),
-          ),
-          _buildBody(context),
         ],
       ),
     );
@@ -267,66 +447,61 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     if (items.isEmpty) {
       final err = widget.todosError ?? widget.cxError;
       // 「取不到」和「没有」必须分开：错误态带重试，空态才是「暂无」
-      if (err != null) {
-        return Center(
-          child: AsyncStateView(
-            compact: true,
-            error: err,
-            onRetry: widget.onRetry,
-          ),
-        );
-      }
-      return const Center(
-        child: AsyncStateView(compact: true, emptyText: '暂无待办作业'),
+      return Padding(
+        padding: _emptyInset,
+        child: Center(
+          child: err != null
+              ? AsyncStateView(
+                  compact: true,
+                  error: err,
+                  onRetry: widget.onRetry,
+                )
+              : const AsyncStateView(compact: true, emptyText: '暂无待办作业'),
+        ),
       );
     }
 
-    // 收起时只铺前几条：右上角箭头负责展开
-    // 前 N 条常驻；多出来的那一截始终构建、由 [_expandCurve] 控制高度与透明度
-    // 一起进场（收起时 sizeFactor = 0，占位为 0）。
-    //
-    // 注意不能像以前那样"展开才把多出来的行塞进列表"：那样 SizeTransition
-    // 在收起态根本不存在，点展开时还是瞬间多出一截。
-    final head = items.take(_collapsedCount).toList(growable: false);
-    final tail = items.length > _collapsedCount
-        ? items.skip(_collapsedCount).toList(growable: false)
-        : const <
-            ({
-              String id,
-              String title,
-              String course,
-              String source,
-              String typeLabel,
-              DateTime? deadline,
-              String deadlineText,
-              VoidCallback onTap,
-            })
-          >[];
+    // 底部那一道白只放在**卡片**上（模块里面不再垫白）：模块自己留白会让人
+    // 以为"滚动区里还有内容"，滑到头才发现是空白。高度只取顶部白边的一半——
+    // 和顶部一样高会显得卡片底下拖着一大块空。
+    final bottomBand = _bottomBand / 2;
 
-    return Column(
-      children: <Widget>[
-        const SizedBox(height: AppSpace.sm),
-        for (var i = 0; i < head.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(height: AppSpace.sm),
-          _todoRow(context, head[i]),
-        ],
-        if (tail.isNotEmpty)
-          SizeTransition(
-            sizeFactor: _expandCurve,
-            alignment: Alignment.topCenter,
-            child: FadeTransition(
-              opacity: _expandCurve,
-              child: Column(
-                children: <Widget>[
-                  for (var i = 0; i < tail.length; i++) ...<Widget>[
-                    const SizedBox(height: AppSpace.sm),
-                    _todoRow(context, tail[i]),
-                  ],
-                ],
-              ),
-            ),
+    // 滚动壳直接用全站那一个（`AppScrollList`），这里只负责"上限"：
+    //   * `shrinkWrap: true`：先按内容量身高，再由外面那个 `ConstrainedBox` 封顶；
+    //   * `Clamping`：位移不许越界（到顶/到底的"压缩"由框架的拉伸指示器给）；
+    //   * 动画期间禁拖，避免视口一边长一边能滚。
+    //
+    // **滚动视图是 `AnimatedBuilder` 的 child**：每帧只换外面那个 `ConstrainedBox`，
+    // `AppScrollList` 一个实例都不重新构造——之前滚动子树写在 builder 里，
+    // 每帧都换一份，滚动位置和滑条跟着重算，看着就是"模块在闪"。
+    return Padding(
+      key: _moduleKey,
+      padding: EdgeInsets.only(bottom: bottomBand),
+      child: AnimatedBuilder(
+        animation: _expandCurve,
+        child: AppScrollList(
+          controller: _scroll,
+          padding: _bodyPadding,
+          shrinkWrap: true,
+          separator: const SizedBox(height: _rowGap),
+          physics: _animating
+              ? const NeverScrollableScrollPhysics()
+              : const ClampingScrollPhysics(),
+          itemCount: items.length,
+          itemBuilder: (context, i) => i == 0
+              ? KeyedSubtree(
+                  key: _firstRowKey,
+                  child: _todoRow(context, items[i]),
+                )
+              : _todoRow(context, items[i]),
+        ),
+        builder: (context, child) => ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: _viewportCap() ?? double.infinity,
           ),
-      ],
+          child: child,
+        ),
+      ),
     );
   }
 
@@ -349,8 +524,8 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     final isExam = item.typeLabel == '考试';
     // 整行（含内边距）都是"打开作业"的热区。行的视觉范围 = 可点范围。
     //
-    // 展开入口只留标题行（见 build）：卡片自身不再可点，所以行间空隙、
-    // 底部留白点了没有任何反应。
+    // 展开入口只留右上角那颗箭头（见 build）：标题行、行间空隙、底部留白
+    // 点了都没有反应。
     return Container(
       // 行级 key：测试要量"行"的实际矩形（文字矩形比行小一圈，用它算空隙会
       // 落回行内部，结论正好反过来）

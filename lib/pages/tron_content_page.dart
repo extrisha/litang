@@ -20,6 +20,7 @@ import 'docx_text_page.dart';
 import 'image_preview_page.dart';
 import 'pdf_preview_page.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 一网畅学单个资料/视频活动的原生详情页。
 class TronContentPage extends StatefulWidget {
@@ -162,7 +163,7 @@ class _TronContentPageState extends State<TronContentPage> {
             )
           : detail == null
           ? const Center(child: AppSpinner())
-          : ListView(
+          : AppScrollList.children(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
                 for (final text in _blocks)

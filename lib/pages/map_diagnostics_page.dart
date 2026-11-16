@@ -12,6 +12,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/map_calibration.dart';
 import '../data/map_trace.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 定位诊断页：同时显示「纯 GPS」与「系统融合定位」两路结果，
 /// 采样 30 秒后给出各自的均值、散布和两者中心距，用于判断漂移来自哪一路。
@@ -219,7 +220,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('定位诊断')),
-      body: ListView(
+      body: AppScrollList.children(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
           Text(

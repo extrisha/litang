@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../app_exception.dart';
 import '../auth/cas_client.dart';
 import '../attachment_cache.dart';
+import '../http/api_client.dart';
 import '../upload_file.dart';
 
 class HomeworkAttachment {
@@ -202,18 +203,15 @@ class HomeworkApi {
       final target = Uri.parse(uploadUrl).isAbsolute
           ? Uri.parse(uploadUrl)
           : Uri.parse('https://1906.usst.edu.cn$uploadUrl');
-      final dio = Dio(
-        BaseOptions(
-          validateStatus: (status) => status != null && status < 500,
-          receiveTimeout: const Duration(seconds: 120),
-          sendTimeout: const Duration(seconds: 120),
-        ),
+      // 上传走全局长耗时档（connect 15s / receive 120s），Cookie 由拦截器按
+      // host 注入——这里原本自己建了一个 Dio 再手动拼 Cookie 头
+      final dio = ApiClient.scoped(
+        cookieFor: (uri) => client.jar.headerFor(uri),
+        longRunning: true,
       );
-      final cookie = client.jar.headerFor(target);
       final response = await dio.putUri<dynamic>(
         target,
         data: FormData.fromMap(<String, dynamic>{'file': file.multipart()}),
-        options: Options(headers: <String, String>{'Cookie': ?cookie}),
         cancelToken: cancelToken,
         onSendProgress: (current, count) {
           if (count > 0 && total > 0) {

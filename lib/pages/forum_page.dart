@@ -6,6 +6,8 @@ import '../widgets/app_pressable.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/forum/forum_models.dart';
 import '../data/forum/forum_repository.dart';
 import '../widgets/app_overlays.dart';
@@ -18,6 +20,7 @@ import 'forum/forum_detail_page.dart';
 import 'forum/widgets/compose_sheet.dart';
 import 'forum/widgets/forum_cards.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 理评：校园课程评价、避坑指南与搭子广场。
 ///
@@ -42,12 +45,23 @@ class _ForumPageState extends State<ForumPage> {
   bool _highRatedOnly = false;
   bool _favoritesOnly = false;
 
-  List<ForumPost> _items = const <ForumPost>[];
+  /// 已加载的条目 + 是否还有下一页。分页元数据（`_page`）留在页面：
+  /// 它只和"下一次取第几页"有关，不是三态的一部分。
+  final AsyncController<({List<ForumPost> items, bool hasMore})> _list =
+      AsyncController<({List<ForumPost> items, bool hasMore})>(
+        fallbackError: '理评数据读取失败，请稍后重试',
+      );
+
+  List<ForumPost> get _items => _list.data?.items ?? const <ForumPost>[];
+
+  bool get _hasMore => _list.data?.hasMore ?? false;
+
+  bool get _loading => _list.loading;
+
+  String? get _error => _list.error;
+
   int _page = 0;
-  bool _hasMore = false;
-  bool _loading = true;
   bool _loadingMore = false;
-  String? _error;
 
   static const int _pageSize = 8;
 
@@ -81,39 +95,33 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final page = await _repo.load(
-        kind: _kind,
-        sort: _sort,
-        page: 0,
-        pageSize: _pageSize,
-        highRatedOnly: _highRatedOnly,
-        favoritesOnly: _favoritesOnly,
-      );
-      if (!mounted) return;
-      setState(() {
-        _items = page.items;
-        _page = 0;
-        _hasMore = page.hasMore;
-        _loading = false;
-      });
-    } on ForumValidationException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.firstMessage;
-        _loading = false;
-      });
-    } on Object {
-      if (!mounted) return;
-      setState(() {
-        _error = '理评数据读取失败，请稍后重试';
-        _loading = false;
-      });
-    }
+    // 把当前筛选条件快照进闭包：请求途中用户又切了类型，旧结果不能写回
+    final kind = _kind;
+    final sort = _sort;
+    final high = _highRatedOnly;
+    final fav = _favoritesOnly;
+    final ok = await _list.run(
+      () async {
+        try {
+          final page = await _repo.load(
+            kind: kind,
+            sort: sort,
+            page: 0,
+            pageSize: _pageSize,
+            highRatedOnly: high,
+            favoritesOnly: fav,
+          );
+          return (items: page.items, hasMore: page.hasMore);
+        } on ForumValidationException catch (e) {
+          // 校验失败带的是给用户看的一句话
+          throw AppException(AppFailure.unknown, e.firstMessage);
+        }
+      },
+      // 切类型/排序/筛选都是"用户改了条件"：后来的必须顶掉在途的
+      preempt: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _page = 0);
   }
 
   Future<void> _reloadLoadedPages() async {
@@ -127,17 +135,14 @@ class _ForumPageState extends State<ForumPage> {
         favoritesOnly: _favoritesOnly,
       );
       if (!mounted) return;
-      setState(() {
-        _items = page.items;
-        _hasMore = page.hasMore;
-      });
+      _list.seed((items: page.items, hasMore: page.hasMore));
     } on Object {
       // 后台重取失败就保持现状，不打断用户
     }
   }
 
   Future<void> _loadMore() async {
-    if (_loadingMore || _loading || !_hasMore) return;
+    if (_loadingMore || _list.loading || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
       final page = await _repo.load(
@@ -149,10 +154,15 @@ class _ForumPageState extends State<ForumPage> {
         favoritesOnly: _favoritesOnly,
       );
       if (!mounted) return;
+      // 追加而不是覆盖：`update` 只在已有数据时生效，正好是分页的语义
+      _list.update(
+        (current) => (
+          items: <ForumPost>[...current.items, ...page.items],
+          hasMore: page.hasMore,
+        ),
+      );
       setState(() {
-        _items = <ForumPost>[..._items, ...page.items];
         _page += 1;
-        _hasMore = page.hasMore;
         _loadingMore = false;
       });
     } on Object {
@@ -166,9 +176,10 @@ class _ForumPageState extends State<ForumPage> {
     if (_kind == kind) return;
     setState(() {
       _kind = kind;
-      _items = const <ForumPost>[];
-      _loading = true;
+      _page = 0;
     });
+    // 先清空再取：不能把上一种类型的条目留在新类型的页面上
+    _list.clear();
     _refresh();
   }
 
@@ -285,7 +296,13 @@ class _ForumPageState extends State<ForumPage> {
           children: <Widget>[
             _header(),
             _toolbar(filtering: filtering),
-            Expanded(child: _content()),
+            Expanded(
+              // 列表/分页/错误都在 controller 里，这一层只负责跟着重建
+              child: ListenableBuilder(
+                listenable: _list,
+                builder: (context, _) => _content(),
+              ),
+            ),
           ],
         ),
       ),
@@ -439,8 +456,11 @@ class _ForumPageState extends State<ForumPage> {
     if (_items.isEmpty) {
       return AppRefreshView(
         onRefresh: _refresh,
-        child: ListView(
+        child: AppScrollList.children(
           physics: kAppListPhysics,
+          // 空态原来是一整页 ListView（没有内边距），这里保持原样：
+          // 套上滚动壳是为了滑条，不该顺手给空态加 16 的内缩
+          padding: EdgeInsets.zero,
           children: <Widget>[
             SizedBox(height: MediaQuery.sizeOf(context).height * 0.12),
             AsyncStateView(
@@ -453,7 +473,7 @@ class _ForumPageState extends State<ForumPage> {
 
     return AppRefreshView(
       onRefresh: _refresh,
-      child: ListView.separated(
+      child: AppScrollList(
         controller: _scroll,
         physics: kAppListPhysics,
         padding: const EdgeInsets.fromLTRB(
@@ -463,7 +483,7 @@ class _ForumPageState extends State<ForumPage> {
           96,
         ),
         itemCount: _items.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: AppSpace.md),
+        separator: const SizedBox(height: AppSpace.md),
         itemBuilder: (context, index) {
           if (index == _items.length) {
             return _footer();

@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../auth/cas_client.dart';
+import '../http/api_client.dart';
 import 'chaoxing_course_detail.dart';
 import 'chaoxing_html.dart';
 
@@ -314,8 +315,9 @@ class ChaoxingClient {
   ChaoxingClient({
     Dio? dio,
     List<CasCookie> initialCookies = const <CasCookie>[],
-  }) : _dio = dio ?? _buildDio() {
+  }) {
     jar.cookies.addAll(initialCookies);
+    _dio = dio ?? _buildDio();
   }
 
   /// 登录走内嵌网页（见 `ChaoxingLoginPage`），这里只负责带着 cookie 干活。
@@ -323,19 +325,20 @@ class ChaoxingClient {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
-  final Dio _dio;
+  /// 构造体里才赋值：`_buildDio` 要用 [jar] 拼 cookie
+  late final Dio _dio;
   final CasCookieJar jar = CasCookieJar();
 
-  static Dio _buildDio() {
-    return Dio(
-      BaseOptions(
-        followRedirects: false,
-        validateStatus: (status) => status != null && status < 500,
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 60),
-        responseType: ResponseType.plain,
-        headers: <String, String>{'User-Agent': _ua},
-      ),
+  Dio _buildDio() {
+    // 关自动重定向（逐跳要自己收 Set-Cookie）、30s/60s 超时、纯文本响应；
+    // Cookie 由拦截器按 host 注入，`_send` 里不再手拼
+    return ApiClient.scoped(
+      cookieFor: jar.headerFor,
+      followRedirects: false,
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 60),
+      responseType: ResponseType.plain,
+      headers: <String, String>{'User-Agent': _ua},
     );
   }
 
@@ -357,10 +360,6 @@ class ChaoxingClient {
       // 注意：这里不能再用 headers 命名局部变量，否则会把同名参数遮住，
       // 导致传进来的 Referer 被静默丢弃（老 bug）。
       final requestHeaders = <String, String>{...?headers};
-      final cookie = jar.headerFor(current);
-      if (cookie != null && cookie.isNotEmpty) {
-        requestHeaders['Cookie'] = cookie;
-      }
       final body = currentForm?.entries
           .map(
             (e) =>
@@ -1340,7 +1339,6 @@ class ChaoxingClient {
                 'uploadtype': 'work',
               },
             );
-    final cookie = jar.headerFor(uri);
     final form = FormData();
     form.files.add(MapEntry('upfile', file.multipart()));
     final response = await _dio.postUri<dynamic>(
@@ -1350,7 +1348,7 @@ class ChaoxingClient {
       onSendProgress: onSendProgress,
       options: Options(
         contentType: 'multipart/form-data',
-        headers: <String, String>{'Referer': work.taskUrl, 'Cookie': ?cookie},
+        headers: <String, String>{'Referer': work.taskUrl},
       ),
     );
     final raw = (response.data as String?) ?? '';

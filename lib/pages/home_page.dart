@@ -12,7 +12,7 @@ import '../widgets/app_notice.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/filter_panel.dart';
-import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/models.dart';
 import '../data/notice_prefs.dart';
 import '../data/notice_rank.dart';
@@ -21,6 +21,7 @@ import 'home/widgets/notice_row.dart';
 import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/async_state.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 首页：AI 搜索框（搜索中心）+ 通知聚合流。数据来自可注入的 [NoticeSource]。
 ///
@@ -37,10 +38,14 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  NoticeFeed? _feed;
-  Object? _error;
-  bool _loading = true;
-  int _generation = 0;
+  /// 通知流：`NoticeUpdates` 会推多份，`runStream` 每份替换、首份即结束 loading
+  final AsyncController<NoticeFeed> _feedCtl = AsyncController<NoticeFeed>(
+    fallbackError: '通知加载失败，请检查网络后重试',
+  );
+
+  NoticeFeed? get _feed => _feedCtl.data;
+
+  bool get _loading => _feedCtl.loading;
 
   @override
   void dispose() {
@@ -49,7 +54,7 @@ class _HomePageState extends State<HomePage> {
     final panel = _panelEntry;
     if (panel != null && panel.mounted) panel.remove();
     _panelEntry = null;
-    _generation++;
+    _feedCtl.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -86,44 +91,41 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _load({bool force = false}) async {
-    final generation = ++_generation;
-    if (!force) setState(() => _loading = true);
-    try {
-      final source = widget.source;
-      final updates = source is NoticeUpdates
-          ? (source as NoticeUpdates).fetchUpdates(force: force)
-          : Stream.fromFuture(source.fetch(force: force));
-      await for (final feed in updates) {
-        if (!mounted || generation != _generation) return;
+    final source = widget.source;
+    final updates = source is NoticeUpdates
+        ? (source as NoticeUpdates).fetchUpdates(force: force)
+        : Stream<NoticeFeed>.fromFuture(source.fetch(force: force));
+
+    await _feedCtl.runStream(
+      () => updates,
+      // 派生状态（类型表、排序结果）跟着每一份 feed 重算；这是页面自己的逻辑，
+      // controller 不碰
+      onData: (feed) {
+        if (!mounted) return;
         setState(() {
-          _feed = feed;
-          _error = null;
           _kinds = NoticeRanker.kindsIn(feed.notices);
-          _loading = false;
           _recompute();
         });
-        unawaited(_loadPreferences(feed, generation));
-      }
-    } catch (e) {
-      if (!mounted || generation != _generation) return;
-      debugPrint('[home] 通知加载失败: $e');
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-      // 已经有数据时不要整页换成错误页：保留列表，只用一条提示说明这次刷新没成
-      if (_feed != null) {
-        AppToast.show(context, '刷新失败，当前显示的是上次加载的数据');
-      }
-    }
+        unawaited(_loadPreferences(feed));
+      },
+      onFailure: (_) {
+        if (!mounted) return;
+        // 已经有数据时不要整页换成错误页：保留列表，只用一条提示说明这次刷新没成
+        if (_feedCtl.hasData) {
+          AppToast.show(context, '刷新失败，当前显示的是上次加载的数据');
+        }
+      },
+      stillValid: () => identical(source, widget.source),
+    );
   }
 
-  Future<void> _loadPreferences(NoticeFeed feed, int generation) async {
+  Future<void> _loadPreferences(NoticeFeed feed) async {
     try {
       final depts = <String>{for (final n in feed.notices) n.dept};
       final detected = await NoticePrefs.detected(depts);
       final selected = await NoticePrefs.selected();
-      if (!mounted || generation != _generation || !identical(_feed, feed)) {
+      // 期间又收到了新的 feed：这份偏好已经过期，不要盖回去
+      if (!mounted || !identical(_feedCtl.data, feed)) {
         return;
       }
       if (detected == _detectedCollege && selected == _selectedCollege) return;
@@ -178,15 +180,18 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: Column(
-          children: [
-            _searchBar(context),
-            if (_feed?.isOffline ?? false) _offlineBanner(),
-            // 筛选条只要拿到数据就一直显示：之前它跟着列表一起消失，
-            // 筛出空结果就再也点不回来了
-            if (_feed != null) _filterBar(context),
-            Expanded(child: _body()),
-          ],
+        child: ListenableBuilder(
+          listenable: _feedCtl,
+          builder: (context, _) => Column(
+            children: [
+              _searchBar(context),
+              if (_feed?.isOffline ?? false) _offlineBanner(),
+              // 筛选条只要拿到数据就一直显示：之前它跟着列表一起消失，
+              // 筛出空结果就再也点不回来了
+              if (_feed != null) _filterBar(context),
+              Expanded(child: _body()),
+            ],
+          ),
         ),
       ),
     );
@@ -201,9 +206,8 @@ class _HomePageState extends State<HomePage> {
       // 三态统一走 AsyncStateView：原来是手拼「灰字 + TextButton.icon +
       // 一行小字提示」，同一个 App 里对"取不到"有两种脸。
       // 失败原因优先用数据层写好的那句（AppException），别一律说"检查网络"。
-      final error = _error;
       return AsyncStateView(
-        error: error is AppException ? error.message : '通知加载失败，请检查网络后重试',
+        error: _feedCtl.error ?? '通知加载失败，请检查网络后重试',
         onRetry: () => _load(force: true),
       );
     }
@@ -241,9 +245,12 @@ class _HomePageState extends State<HomePage> {
     }
     return AppRefreshView(
       onRefresh: () => _load(force: true),
-      child: ListView.builder(
+      child: AppScrollList(
         physics: kAppListPhysics,
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+        // 原来是 ListView.builder（行与行之间没有间隔，间距由通知卡自己的
+        // 外边距给），换成 AppScrollList 时不能吃进默认的 10px 空行
+        separator: const SizedBox.shrink(),
         itemCount: _ranked.length,
         itemBuilder: (context, i) => _noticeRow(_ranked[i]),
       ),

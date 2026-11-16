@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_pressable.dart';
+import 'app_scroll_list.dart';
 import '../app_palette.dart';
 
 /// 下拉面板里的一行。
@@ -87,13 +88,14 @@ Future<String?> showFilterPanel({
   final cappedHeight = maxRows * rowHeight + vPadding + searchHeight;
   final availableHeight =
       screenHeight - topLeft.dy - size.height - gap - margin;
-  // 内容比上限高才滚动：不滚动时右侧不该挂一条滑条（原来常显，
-  // 三五项的面板旁边竖一根没有意义的轨道）
-  final scrollable = contentHeight > cappedHeight + 0.5;
   final double height = math
       .min(contentHeight, cappedHeight)
       .clamp(88.0, math.max(88.0, availableHeight))
       .toDouble();
+  // 可滚判定必须看**最终高度**，不能只看 maxRows 那一档：
+  // 锚点靠屏幕底部时 height 会被 availableHeight 夹矮，内容照样溢出——
+  // 那时若按 cappedHeight 判，面板能滚却没有常显滑条（用户看不出"还有下面"）。
+  final scrollable = contentHeight > height + 0.5;
 
   // 宽度：先跟锚点按钮同宽（点哪个按钮，面板就和哪个按钮一样宽），
   // 但不超过 [minWidth]——「第3周」这种三四个字的锚点下面挂 20 行周次，
@@ -241,6 +243,78 @@ class _FilterPanelState extends State<FilterPanel> {
     });
   }
 
+  /// 一行选项：勾选标记 + 主文案 +（可选）副文案 +（可选）星标。
+  Widget _optionTile(BuildContext context, FilterOption option) {
+    return InkWell(
+      onTap: () => widget.onPick(option.value),
+      child: Container(
+        constraints: BoxConstraints(minHeight: widget.dense ? 38 : 44),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 20,
+              child: option.selected
+                  ? Icon(
+                      Icons.check,
+                      size: 16,
+                      color: context.palette.usstRedText,
+                    )
+                  : null,
+            ),
+            const SizedBox(width: AppRadius.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    option.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: widget.dense ? AppType.subhead : AppType.body,
+                      fontWeight: option.selected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                  if (option.secondary != null)
+                    Text(
+                      option.secondary!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: widget.dense
+                            ? AppType.caption2
+                            : AppType.caption1,
+                        color: context.palette.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (option.starred)
+              Icon(Icons.star, size: 13, color: context.palette.star),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 滑条上下各缩多少：行内文字是垂直居中的，缩进 =（行高 − 文字块高）/ 2。
+  ///
+  /// 44 的行缩 ~12、38 的紧凑行缩 ~9；大字号下行变高、缩进自己变小——不写死，
+  /// 否则滑条头会压在"第一行上方那道空白"里，看着像把第 2 项当成了第一项。
+  double _barInset(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final rowHeight = textScaler.scale(widget.dense ? 38 : 44);
+    final textHeight =
+        textScaler.scale(widget.dense ? AppType.subhead : AppType.body) *
+        AppType.lineSnug;
+    return ((rowHeight - textHeight) / 2).clamp(0.0, 16.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = _keyword.isEmpty
@@ -339,97 +413,23 @@ class _FilterPanelState extends State<FilterPanel> {
                       ),
                     )
                   : Padding(
-                      // 列表的上下内边距放在**滚动视图外面**：
-                      // 留在 `ListView.padding` 里的话，它也算进滚动视口，
-                      // Scrollbar 的轨道从视口最上沿起算，于是滚到顶时滑条头
-                      // 比第一行高出 4px——看着像"没贴住顶部、没和第一栏对齐"。
+                      // 列表的上下内边距放在**滚动视图外面**：留在列表的 padding
+                      // 里的话它也算进滚动视口，滑条轨道会比第一行高出 4px。
                       padding: const EdgeInsets.symmetric(
                         vertical: AppSpace.xs,
                       ),
-                      child: Scrollbar(
+                      // 滚动壳用全站那一个（`AppScrollList`）：
+                      //   * `showBar: scrollable`——内容装得下就不挂常显滑条；
+                      //   * `barInset` 按行高算，滑条上下极限贴着首尾行的**文字**。
+                      child: AppScrollList(
                         controller: _scroll,
-                        // 内容装得下就不挂常显滑条：三五项的面板旁边竖一根
-                        // 没有意义的轨道，看着像"这里永远有更多"
-                        thumbVisibility: widget.scrollable,
-                        radius: const Radius.circular(AppRadius.hairline),
-                        child: ListView.builder(
-                          controller: _scroll,
-                          padding: EdgeInsets.zero,
-                          itemCount: visible.length,
-                          itemBuilder: (context, index) {
-                            final option = visible[index];
-                            return InkWell(
-                              onTap: () => widget.onPick(option.value),
-                              child: Container(
-                                constraints: BoxConstraints(
-                                  minHeight: widget.dense ? 38 : 44,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpace.md,
-                                ),
-                                child: Row(
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 20,
-                                      child: option.selected
-                                          ? Icon(
-                                              Icons.check,
-                                              size: 16,
-                                              color:
-                                                  context.palette.usstRedText,
-                                            )
-                                          : null,
-                                    ),
-                                    const SizedBox(width: AppRadius.xs),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: <Widget>[
-                                          Text(
-                                            option.label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: widget.dense
-                                                  ? AppType.subhead
-                                                  : AppType.body,
-                                              fontWeight: option.selected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w400,
-                                            ),
-                                          ),
-                                          if (option.secondary != null)
-                                            Text(
-                                              option.secondary!,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: widget.dense
-                                                    ? AppType.caption2
-                                                    : AppType.caption1,
-                                                color: context
-                                                    .palette
-                                                    .textSecondary,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (option.starred)
-                                      Icon(
-                                        Icons.star,
-                                        size: 13,
-                                        color: context.palette.star,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                        padding: EdgeInsets.zero,
+                        barInset: _barInset(context),
+                        separator: const SizedBox.shrink(),
+                        showBar: widget.scrollable,
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) =>
+                            _optionTile(context, visible[index]),
                       ),
                     ),
             ),

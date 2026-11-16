@@ -7,6 +7,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/http/api_client.dart';
+
 /// 线上版本信息。
 class UpdateInfo {
   const UpdateInfo({
@@ -117,11 +119,9 @@ class UpdateService {
     }
   }
 
-  static final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
-    ),
+  static final Dio _dio = ApiClient.scoped(
+    connectTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 10),
   );
 
   static Future<UpdateInfo?> _fetchManifest(String url) async {
@@ -211,11 +211,11 @@ class UpdateService {
     void Function(double)? onProgress, {
     bool allowFallback = false,
   }) async {
-    final downloadDio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 300),
-      ),
+    // 下载单独一个客户端：30s 连接、300s 接收；APK 重下代价太大，
+    // 用 `skipRetry` 关掉 ApiClient 的幂等重试
+    final downloadDio = ApiClient.scoped(
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 300),
     );
     try {
       final response = await downloadDio.get<ResponseBody>(
@@ -223,6 +223,7 @@ class UpdateService {
         options: Options(
           headers: <String, String>{'User-Agent': 'Litang-Updater'},
           responseType: ResponseType.stream,
+          extra: <String, dynamic>{'skipRetry': true},
         ),
       );
       if ((response.statusCode ?? 0) != 200 || response.data == null) {

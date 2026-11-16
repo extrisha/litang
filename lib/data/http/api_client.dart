@@ -40,6 +40,51 @@ class ApiClient {
   /// 上传、导出、大文件等长耗时请求。
   static Dio get longRunning => _longRunning;
 
+  /// 带会话 cookie 的客户端：同一个 Dio 的超时/重试/日志，外加**按 host 自动注入
+  /// Cookie 头**。
+  ///
+  /// 之前每个 client 各自 `Dio(...)` + 在每处请求里手写 `'Cookie': jar.headerFor(uri)`：
+  /// 全库 6 处自建 Dio、几十处手拼 header，重试/日志行为还不一致。
+  /// 现在只要传一个「uri → cookie 头」的取法（通常就是 `jar.headerFor`），
+  /// 请求层不再关心 cookie 从哪来。
+  ///
+  /// ```dart
+  /// final dio = ApiClient.scoped(cookieFor: (uri) => jar.headerFor(uri));
+  /// await dio.getUri(uri);           // Cookie 自动带上
+  /// ```
+  ///
+  /// 调用方**显式**设了 `Cookie` 头时不覆盖——逐跳重定向、手工拼头的场景仍然有效。
+  /// [cookieFor] 之外的四个参数是给"有自己脾气"的会话客户端用的（学习通要关
+  /// 自动重定向、更新器要长超时），传了就覆盖默认值；不传就是全站那一套。
+  static Dio scoped({
+    String? Function(Uri uri)? cookieFor,
+    bool longRunning = false,
+    Duration? connectTimeout,
+    Duration? receiveTimeout,
+    bool? followRedirects,
+    ResponseType? responseType,
+    Map<String, String>? headers,
+  }) {
+    final dio = _build(
+      connectTimeout: connectTimeout ?? Duration(seconds: longRunning ? 15 : 8),
+      receiveTimeout:
+          receiveTimeout ?? Duration(seconds: longRunning ? 120 : 12),
+    );
+    if (followRedirects != null) {
+      dio.options.followRedirects = followRedirects;
+    }
+    if (responseType != null) {
+      dio.options.responseType = responseType;
+    }
+    if (headers != null && headers.isNotEmpty) {
+      dio.options.headers.addAll(headers);
+    }
+    if (cookieFor != null) {
+      dio.interceptors.insert(0, _CookieInterceptor(cookieFor));
+    }
+    return dio;
+  }
+
   static Dio _build({
     required Duration connectTimeout,
     required Duration receiveTimeout,
@@ -62,6 +107,24 @@ class ApiClient {
       dio.interceptors.add(_LogInterceptor());
     }
     return dio;
+  }
+}
+
+/// 按 host 注入 `Cookie` 头；调用方自己设过就不动。
+class _CookieInterceptor extends Interceptor {
+  _CookieInterceptor(this._cookieFor);
+
+  final String? Function(Uri uri) _cookieFor;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (!options.headers.containsKey('Cookie')) {
+      final header = _cookieFor(options.uri);
+      if (header != null && header.isNotEmpty) {
+        options.headers['Cookie'] = header;
+      }
+    }
+    handler.next(options);
   }
 }
 

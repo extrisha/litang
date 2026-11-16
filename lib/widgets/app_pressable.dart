@@ -30,7 +30,9 @@ class AppPressable extends StatefulWidget {
     this.borderRadius,
     this.enabled = true,
     this.pressedColor,
+    this.highlight = true,
     this.tooltip,
+    this.tooltipTriggerMode,
   }) : assert(child != null || builder != null, '需要 child 或 builder');
 
   final Widget? child;
@@ -52,12 +54,27 @@ class AppPressable extends StatefulWidget {
   /// 自定义按下色，默认当前主题的 `pressOverlay`
   final Color? pressedColor;
 
+  /// 是否叠按下柔光。默认开。
+  ///
+  /// 关掉它的是「点击反馈就是动作本身」的按钮——待办卡右上角的展开箭头：
+  /// 按下去会看到箭头翻转，再叠一层光影反而像"整块被按亮了"。
+  /// 关掉只是不画高亮，热区、`onTap`、无障碍语义都不变。
+  final bool highlight;
+
   /// 读屏文案 / 桌面悬停提示。
   ///
   /// **纯图标按钮必须传**（`test/ui_accessibility_test.dart` 会拦）：它的语义
   /// 只有 `Tooltip` 能补上，不然 TalkBack 只念"按钮"。图标 + 文字的按钮不用传，
   /// 文字本身就是语义。
   final String? tooltip;
+
+  /// `Tooltip` 的触发方式，默认跟随框架（`longPress`）。
+  ///
+  /// 开关型按钮必须显式传 `TooltipTriggerMode.manual`：长按识别器会先赢下手势
+  /// 竞技场，`onTap` 只能等到抬手才发生——同一个按钮"点一下"和"按住一会儿"，
+  /// 动作的时机就不一样了（展开箭头会表现为"长按的时候翻转得慢一截"）。
+  /// 传 `manual` 之后悬停提示照旧，长按不再抢点击。
+  final TooltipTriggerMode? tooltipTriggerMode;
 
   @override
   State<AppPressable> createState() => _AppPressableState();
@@ -112,14 +129,14 @@ class _AppPressableState extends State<AppPressable>
       setState(() => _pressed = true);
       // 已经在按下状态（多指、或上一帧还没抬手）时不要重启动画，
       // 否则光晕会闪回 0 再涨一次。
-      _tint.forward();
+      if (widget.highlight) _tint.forward();
     }
   }
 
   void _handleUp() {
     if (!_pressed) return;
     setState(() => _pressed = false);
-    _tint.reverse();
+    if (widget.highlight) _tint.reverse();
   }
 
   /// 记下触点（归一化 0..1）和当前尺寸。
@@ -151,7 +168,7 @@ class _AppPressableState extends State<AppPressable>
   ///
   /// `t` 是淡入进度（0..1），所有 stop 的 alpha 一起乘上它，抬手整体褪掉。
   BoxDecoration? _pressedDecoration(AppPalette p, double t) {
-    if (t <= 0) return null;
+    if (t <= 0 || !widget.highlight) return null;
     final geometry = _geometry.value;
     final base = widget.pressedColor ?? p.pressOverlay;
     final stops = <double>[];
@@ -267,7 +284,12 @@ class _AppPressableState extends State<AppPressable>
     if (tooltip == null) return pressable;
     // Tooltip 同时是"纯图标按钮"的无障碍标签来源：读屏会念 message，
     // 桌面端还顺带得到悬停提示。
-    return Tooltip(message: tooltip, child: pressable);
+    return Tooltip(
+      message: tooltip,
+      // 默认 longPress 会抢走点击（开关型按钮长按松手才翻转，节奏和点一下不同）
+      triggerMode: widget.tooltipTriggerMode,
+      child: pressable,
+    );
   }
 }
 

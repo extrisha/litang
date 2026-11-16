@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_scroll_list.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/async_controller.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_progress.dart';
@@ -24,16 +26,27 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
   late final TrainingPlanRepository _repository =
       widget.repository ?? TrainingPlanRepository();
   final _search = TextEditingController();
-  List<TrainingPlan> _plans = [];
-  bool _loading = true;
+
+  /// 目录加载：缓存先显示、失败保留旧目录、连点刷新只发一次
+  final AsyncController<List<TrainingPlan>> _catalog =
+      AsyncController<List<TrainingPlan>>(fallbackError: '培养计划目录加载失败，请检查网络后重试');
+
+  /// PDF 获取失败（和目录加载是两条独立的流，共用顶部那条提示位）
+  String? _documentError;
+
   late bool _onlyMajor = widget.major.trim().isNotEmpty;
   int? _cohort;
-  String? _error;
   String? _opening;
   double? _downloadProgress;
   CancelToken? _catalogCancel;
   CancelToken? _documentCancel;
   Uri _webUrl = TrainingPlanRepository.catalogUrl;
+
+  List<TrainingPlan> get _plans => _catalog.data ?? const <TrainingPlan>[];
+
+  bool get _loading => _catalog.loading;
+
+  String? get _error => _documentError ?? _catalog.error;
 
   @override
   void initState() {
@@ -42,32 +55,24 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
   }
 
   Future<void> _load() async {
+    // 真取消上一轮 HTTP（controller 只能丢弃结果，取消得靠 CancelToken）
     _catalogCancel?.cancel();
     final cancel = CancelToken();
     _catalogCancel = cancel;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+
     final cached = await _repository.loadCached();
     if (!mounted || cancel.isCancelled) return;
-    if (cached.isNotEmpty) setState(() => _plans = cached);
-    try {
-      final plans = await _repository.fetchCatalog(cancelToken: cancel);
-      if (!mounted || cancel.isCancelled) return;
-      setState(() {
-        _plans = plans;
-        if (!_plans.any((plan) => plan.cohort == _cohort)) _cohort = null;
-      });
-    } catch (e) {
-      if (!mounted || cancel.isCancelled) return;
-      setState(
-        () => _error = e is TrainingPlanException
-            ? e.message
-            : '培养计划目录加载失败，请检查网络后重试',
-      );
-    } finally {
-      if (mounted && !cancel.isCancelled) setState(() => _loading = false);
+    if (cached.isNotEmpty) _catalog.seed(cached);
+
+    final ok = await _catalog.run(
+      () => _repository.fetchCatalog(cancelToken: cancel),
+      // 页面已销毁 / 又点了一次刷新：这一轮结果不要了
+      stillValid: () => !cancel.isCancelled,
+    );
+    if (!ok || cancel.isCancelled) return;
+    final plans = _catalog.data!;
+    if (!plans.any((plan) => plan.cohort == _cohort)) {
+      setState(() => _cohort = null);
     }
   }
 
@@ -85,7 +90,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
       _opening = plan.url.toString();
       _webUrl = plan.url;
       _downloadProgress = null;
-      _error = null;
+      _documentError = null;
     });
     try {
       final documents = await _repository.documents(plan, cancelToken: cancel);
@@ -151,7 +156,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
       setState(
-        () => _error = e is TrainingPlanException
+        () => _documentError = e is TrainingPlanException
             ? e.message
             : 'PDF 获取失败，请检查网络后重试',
       );
@@ -170,25 +175,12 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
     _catalogCancel?.cancel();
     _documentCancel?.cancel();
     _search.dispose();
+    _catalog.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = _search.text.trim().toLowerCase();
-    final visible = _plans
-        .where(
-          (plan) =>
-              (!_onlyMajor ||
-                  plan.matchesMajor(widget.major) ||
-                  plan.isSummary) &&
-              (_cohort == null || plan.cohort == _cohort) &&
-              (query.isEmpty || plan.title.toLowerCase().contains(query)),
-        )
-        .toList();
-    final years =
-        _plans.map((plan) => plan.cohort).whereType<int>().toSet().toList()
-          ..sort((a, b) => b.compareTo(a));
     return Scaffold(
       appBar: AppBar(
         title: const Text('培养计划'),
@@ -205,113 +197,141 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
           ),
         ],
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Column(
-                    children: [
-                      Text(
-                        widget.major.isEmpty
-                            ? '未获取到专业，可搜索专业名称或浏览全部计划。'
-                            : '当前专业：${widget.major}。请核对计划中的入学年级与专业方向。',
-                      ),
-                      TextField(
-                        controller: _search,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: '搜索专业或计划名称',
-                          prefixIcon: Icon(Icons.search),
-                        ),
-                      ),
-                      if (widget.major.isNotEmpty)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('本专业及待核对汇总'),
-                          value: _onlyMajor,
-                          onChanged: (value) =>
-                              setState(() => _onlyMajor = value),
-                        ),
-                      DropdownButton<int>(
-                        isExpanded: true,
-                        value: _cohort,
-                        hint: const Text('全部年级'),
-                        items: [
-                          const DropdownMenuItem<int>(
-                            value: null,
-                            child: Text('全部年级'),
+      body: ListenableBuilder(
+        listenable: _catalog,
+        builder: (context, _) {
+          final plans = _plans;
+          final query = _search.text.trim().toLowerCase();
+          final visible = plans
+              .where(
+                (plan) =>
+                    (!_onlyMajor ||
+                        plan.matchesMajor(widget.major) ||
+                        plan.isSummary) &&
+                    (_cohort == null || plan.cohort == _cohort) &&
+                    (query.isEmpty || plan.title.toLowerCase().contains(query)),
+              )
+              .toList();
+          final years =
+              plans.map((plan) => plan.cohort).whereType<int>().toSet().toList()
+                ..sort((a, b) => b.compareTo(a));
+          return AppScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Column(
+                        children: [
+                          Text(
+                            widget.major.isEmpty
+                                ? '未获取到专业，可搜索专业名称或浏览全部计划。'
+                                : '当前专业：${widget.major}。请核对计划中的入学年级与专业方向。',
                           ),
-                          for (final year in years)
-                            DropdownMenuItem(
-                              value: year,
-                              child: Text('$year 级'),
+                          TextField(
+                            controller: _search,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              labelText: '搜索专业或计划名称',
+                              prefixIcon: Icon(Icons.search),
                             ),
+                          ),
+                          if (widget.major.isNotEmpty)
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('本专业及待核对汇总'),
+                              value: _onlyMajor,
+                              onChanged: (value) =>
+                                  setState(() => _onlyMajor = value),
+                            ),
+                          DropdownButton<int>(
+                            isExpanded: true,
+                            value: _cohort,
+                            hint: const Text('全部年级'),
+                            items: [
+                              const DropdownMenuItem<int>(
+                                value: null,
+                                child: Text('全部年级'),
+                              ),
+                              for (final year in years)
+                                DropdownMenuItem(
+                                  value: year,
+                                  child: Text('$year 级'),
+                                ),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => _cohort = value),
+                          ),
                         ],
-                        onChanged: (value) => setState(() => _cohort = value),
                       ),
-                    ],
-                  ),
-                ),
-                if (_loading) const AppProgressBar(),
-                if (_error != null)
-                  // 手拼的「两行文字 + 两个 TextButton」换成统一的提示块：
-                  // 失败原因用 warning 语气、动作放在 message 下面（右侧塞两个
-                  // 按钮会把文案挤成两三个字一行）。
-                  AppNoticeBlock(
-                    tone: AppNoticeTone.warning,
-                    margin: const EdgeInsets.all(AppSpace.md),
-                    message: _plans.isEmpty ? _error! : '$_error\n当前显示已缓存目录。',
-                    child: Wrap(
-                      spacing: AppSpace.md,
-                      children: <Widget>[
-                        TextButton(onPressed: _load, child: const Text('重试')),
-                        TextButton(
-                          onPressed: _openWeb,
-                          child: const Text('学校网页'),
-                        ),
-                      ],
                     ),
-                  ),
-              ],
-            ),
-          ),
-          if (visible.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: AsyncStateView(
-                loading: _loading && _plans.isEmpty,
-                emptyText: _plans.isEmpty
-                    ? '尚无可用的培养计划目录'
-                    : '没有匹配的计划，请调整专业、年级或搜索条件',
+                    if (_loading) const AppProgressBar(),
+                    if (_error != null)
+                      // 手拼的「两行文字 + 两个 TextButton」换成统一的提示块：
+                      // 失败原因用 warning 语气、动作放在 message 下面（右侧塞两个
+                      // 按钮会把文案挤成两三个字一行）。
+                      AppNoticeBlock(
+                        tone: AppNoticeTone.warning,
+                        margin: const EdgeInsets.all(AppSpace.md),
+                        message: _plans.isEmpty
+                            ? _error!
+                            : '$_error\n当前显示已缓存目录。',
+                        child: Wrap(
+                          spacing: AppSpace.md,
+                          children: <Widget>[
+                            TextButton(
+                              onPressed: _load,
+                              child: const Text('重试'),
+                            ),
+                            TextButton(
+                              onPressed: _openWeb,
+                              child: const Text('学校网页'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            )
-          else
-            SliverList.builder(
-              itemCount: visible.length,
-              itemBuilder: (_, index) {
-                final plan = visible[index];
-                return ListTile(
-                  leading: Icon(
-                    plan.isPdf
-                        ? Icons.picture_as_pdf_outlined
-                        : Icons.description_outlined,
+              if (visible.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: AsyncStateView(
+                    loading: _loading && _plans.isEmpty,
+                    emptyText: _plans.isEmpty
+                        ? '尚无可用的培养计划目录'
+                        : '没有匹配的计划，请调整专业、年级或搜索条件',
                   ),
-                  title: Text(plan.title),
-                  subtitle: Text(
-                    [
-                      plan.cohort == null ? '适用年级请以原文为准' : '${plan.cohort} 级',
-                      if (plan.isSummary) '专业待核对，展开查看 PDF',
-                    ].join(' · '),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _opening == null ? () => _open(plan) : null,
-                );
-              },
-            ),
-        ],
+                )
+              else
+                SliverList.builder(
+                  itemCount: visible.length,
+                  itemBuilder: (_, index) {
+                    final plan = visible[index];
+                    return ListTile(
+                      leading: Icon(
+                        plan.isPdf
+                            ? Icons.picture_as_pdf_outlined
+                            : Icons.description_outlined,
+                      ),
+                      title: Text(plan.title),
+                      subtitle: Text(
+                        [
+                          plan.cohort == null
+                              ? '适用年级请以原文为准'
+                              : '${plan.cohort} 级',
+                          if (plan.isSummary) '专业待核对，展开查看 PDF',
+                        ].join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _opening == null ? () => _open(plan) : null,
+                    );
+                  },
+                ),
+            ],
+          );
+        },
       ),
       bottomNavigationBar: _opening == null
           ? null

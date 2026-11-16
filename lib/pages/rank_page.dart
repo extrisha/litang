@@ -4,6 +4,8 @@ import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
+import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
 import '../data/jwc/rank_api.dart';
@@ -13,6 +15,7 @@ import '../widgets/app_progress.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
+import '../widgets/app_scroll_list.dart';
 
 /// 专业排名：从教务「专业排名证明」PDF 里解析出的名次。
 class RankPage extends StatefulWidget {
@@ -23,11 +26,8 @@ class RankPage extends StatefulWidget {
 }
 
 class _RankPageState extends State<RankPage> {
-  RankInfo? _info;
-  bool _loading = false;
-
-  /// 失败原因。之前没有这个字段，请求失败会和「还没有排名数据」长得一模一样。
-  String? _error;
+  /// 数据 / loading / error 三件套 + 去重 + 代次守卫都在这一层
+  final AsyncController<RankInfo> _rank = AsyncController<RankInfo>();
 
   @override
   void initState() {
@@ -35,19 +35,21 @@ class _RankPageState extends State<RankPage> {
     _bootstrap();
   }
 
+  @override
+  void dispose() {
+    _rank.dispose();
+    super.dispose();
+  }
+
   Future<void> _bootstrap() async {
-    final cached = await RankRepository.loadCache();
-    if (!mounted) {
-      return;
-    }
-    setState(() => _info = cached);
+    // 缓存先显示，再静默刷新
+    _rank.seed(await RankRepository.loadCache());
 
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
       await auth.restore();
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+      // 登录态不在 controller 里：它决定空态文案（「登录后自动同步排名」）
       setState(() {});
     }
     if (auth.isLoggedIn) {
@@ -56,61 +58,25 @@ class _RankPageState extends State<RankPage> {
   }
 
   Future<void> _refresh({bool silent = false}) async {
-    if (_loading) {
-      return;
-    }
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
-      if (!silent) {
-        _toast(AuthGate.jwgl.message);
-      }
+      if (!silent) _toast(AuthGate.jwgl.message);
       return;
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final ok = await auth.ensureSession();
-      if (!ok) {
-        if (mounted) {
-          const message = '登录已过期，请回「我的」重新登录';
-          setState(() => _error = message);
-          if (!silent) {
-            _toast(message);
-          }
+    final username = auth.studentId;
+    await _rank.run(
+      () async {
+        if (!await auth.ensureSession()) {
+          throw const AppException(AppFailure.auth, '登录已过期，请回「我的」重新登录');
         }
-        return;
-      }
-      final info = await RankRepository.refresh(auth.client!);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _info = info;
-        _error = null;
-      });
-    } on RankException catch (error) {
-      if (mounted) {
-        // 静默刷新失败也必须留下错误状态，否则界面会显示成「还没有排名数据」
-        setState(() => _error = error.message);
-        if (!silent) {
-          _toast(error.message);
-        }
-      }
-    } catch (_) {
-      if (mounted) {
-        const message = '获取排名失败，请稍后重试';
-        setState(() => _error = message);
-        if (!silent) {
-          _toast(message);
-        }
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
+        return RankRepository.refresh(auth.client!);
+      },
+      // 静默刷新失败不打扰用户；error 仍然留在 controller 里，
+      // 所以界面不会把「取不到」显示成「还没有排名数据」
+      onFailure: silent ? null : _toast,
+      // 中途换了账号：这一轮结果不能再落进当前页面
+      stillValid: () => auth.studentId == username,
+    );
   }
 
   void _toast(String message) => AppToast.show(context, message);
@@ -118,36 +84,41 @@ class _RankPageState extends State<RankPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final info = _info;
     return Scaffold(
       backgroundColor: p.bg,
       // 刷新统一走页面下拉：AppBar 上不再挂刷新按钮和它的转圈
       appBar: AppBar(title: const Text('专业排名')),
-      body: AppRefreshView(
-        onRefresh: () => _refresh(),
-        child: ListView(
-          physics: kAppListPhysics,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.pageH,
-            AppSpace.lg,
-            AppSpace.pageH,
-            AppSpace.xxl,
-          ),
-          children: <Widget>[
-            if (info == null) ...<Widget>[
-              // 空/错态也要可滚动，否则下拉拉不动、没法重试
-              SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
-              AsyncStateView(
-                loading: _loading,
-                error: _error,
-                emptyText: JwglAuth.instance.isLoggedIn
-                    ? '还没有排名数据，下拉刷新试试'
-                    : '登录后自动同步排名',
-                onRetry: () => _refresh(),
+      body: ListenableBuilder(
+        listenable: _rank,
+        builder: (context, _) {
+          final info = _rank.data;
+          return AppRefreshView(
+            onRefresh: () => _refresh(),
+            child: AppScrollList.children(
+              physics: kAppListPhysics,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.pageH,
+                AppSpace.lg,
+                AppSpace.pageH,
+                AppSpace.xxl,
               ),
-            ] else ...<Widget>[_rankCard(info)],
-          ],
-        ),
+              children: <Widget>[
+                if (info == null) ...<Widget>[
+                  // 空/错态也要可滚动，否则下拉拉不动、没法重试
+                  SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
+                  AsyncStateView(
+                    loading: _rank.loading,
+                    error: _rank.error,
+                    emptyText: JwglAuth.instance.isLoggedIn
+                        ? '还没有排名数据，下拉刷新试试'
+                        : '登录后自动同步排名',
+                    onRetry: () => _refresh(),
+                  ),
+                ] else ...<Widget>[_rankCard(info)],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
