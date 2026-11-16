@@ -21,6 +21,7 @@ import '../widgets/app_pressable.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_tabs.dart';
 import '../widgets/app_tabbed_page.dart';
+import '../widgets/async_state.dart';
 import '../widgets/app_course_item_card.dart';
 import '../widgets/app_disclosure.dart';
 import '../widgets/app_scroll_list.dart';
@@ -127,15 +128,9 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Widget _empty(String text) {
-    return Center(
-      child: Text(
-        text,
-        style: TextStyle(
-          color: context.palette.textSecondary,
-          fontSize: AppType.subhead,
-        ),
-      ),
-    );
+    // 空态统一走 AsyncStateView：图标、间距、居中一处定义。
+    // 之前这里是「Center + 灰字」，同一个 App 里对"没有"有两种脸。
+    return AsyncStateView(emptyText: text);
   }
 
   Widget _chapterList(

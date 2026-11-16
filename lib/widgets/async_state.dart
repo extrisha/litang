@@ -152,6 +152,16 @@ class AsyncStateView extends StatelessWidget {
                     ),
                 ],
               ),
+            ] else if (!isError &&
+                onSecondary != null &&
+                secondaryLabel != null) ...<Widget>[
+              // 空态也能带一个动作（「重置筛选条件」「清除搜索」）：
+              // 以前这种空态只能手写「图标 + 文案 + 按钮」，样式和这里对不齐
+              SizedBox(height: compact ? 10 : 16),
+              OutlinedButton(
+                onPressed: onSecondary,
+                child: Text(secondaryLabel!),
+              ),
             ],
           ],
         ),

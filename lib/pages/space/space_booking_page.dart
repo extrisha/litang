@@ -707,39 +707,22 @@ class _SpaceBookingPageState extends State<SpaceBookingPage> {
           if (filtered.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
+              // 空态走统一组件：图标、间距、"重置筛选"按钮一处定义
               child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      Icons.weekend_outlined,
-                      color: p.textSecondary,
-                      size: 48,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _selectedBuilding == '全部场馆'
-                          ? '当前筛选条件下暂无研讨空间'
-                          : '【$_selectedBuilding】暂无匹配研讨空间',
-                      style: TextStyle(
-                        color: p.textSecondary,
-                        fontSize: AppType.body,
-                      ),
-                    ),
-                    if (_selectedBuilding != '全部场馆' ||
-                        _selectedCapacityFilter != '全部') ...<Widget>[
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: () {
-                          setState(() {
-                            _selectedBuilding = '全部场馆';
-                            _selectedCapacityFilter = '全部';
-                          });
-                        },
-                        child: const Text('重置筛选条件'),
-                      ),
-                    ],
-                  ],
+                child: AsyncStateView(
+                  emptyIcon: Icons.weekend_outlined,
+                  emptyText: _selectedBuilding == '全部场馆'
+                      ? '当前筛选条件下暂无研讨空间'
+                      : '【$_selectedBuilding】暂无匹配研讨空间',
+                  secondaryLabel:
+                      _selectedBuilding != '全部场馆' ||
+                          _selectedCapacityFilter != '全部'
+                      ? '重置筛选条件'
+                      : null,
+                  onSecondary: () => setState(() {
+                    _selectedBuilding = '全部场馆';
+                    _selectedCapacityFilter = '全部';
+                  }),
                 ),
               ),
             )

@@ -108,4 +108,38 @@ void main() {
     expect(find.byType(OutlinedButton), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
   });
+
+  testWidgets('空态也能带一个动作（重置筛选 / 清除搜索）', (tester) async {
+    var reset = 0;
+    await pump(
+      tester,
+      AsyncStateView(
+        emptyText: '当前筛选条件下暂无研讨空间',
+        secondaryLabel: '重置筛选条件',
+        onSecondary: () => reset++,
+      ),
+    );
+
+    expect(find.text('当前筛选条件下暂无研讨空间'), findsOneWidget);
+    expect(find.text('重置筛选条件'), findsOneWidget);
+    expect(
+      find.byType(OutlinedButton),
+      findsOneWidget,
+      reason: '空态动作用描边按钮；错误态的兜底动作才是实心',
+    );
+
+    await tester.tap(find.text('重置筛选条件'));
+    expect(reset, 1);
+  });
+
+  testWidgets('空态不给 secondaryLabel 时不渲染按钮', (tester) async {
+    await pump(
+      tester,
+      const AsyncStateView(emptyText: '还没有数据', onSecondary: _noop),
+    );
+    expect(find.text('还没有数据'), findsOneWidget);
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
 }
+
+void _noop() {}
