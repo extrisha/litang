@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
+import '../widgets/app_tabbed_page.dart';
 import '../widgets/app_tabs.dart';
 import '../widgets/app_course_item_card.dart';
 import '../widgets/app_disclosure.dart';
@@ -131,24 +132,14 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.courseName, overflow: TextOverflow.ellipsis),
-          bottom: TabBar(
-            // 选中色/指示条来自 tabBarTheme
-            tabs: <Widget>[
-              AppTabLabel('章节', count: _chapterCount),
-              AppTabLabel('作业', count: _homeworks.length),
-              AppTabLabel('考试', count: _exams.length),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: <Widget>[_chapterList(), _homeworkList(), _examList()],
-        ),
-      ),
+    return AppTabbedPage(
+      title: widget.courseName,
+      tabs: <Widget>[
+        AppTabLabel('章节', count: _chapterCount),
+        AppTabLabel('作业', count: _homeworks.length),
+        AppTabLabel('考试', count: _exams.length),
+      ],
+      children: <Widget>[_chapterList(), _homeworkList(), _examList()],
     );
   }
 

@@ -20,6 +20,7 @@ import '../widgets/app_motion.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_tabs.dart';
+import '../widgets/app_tabbed_page.dart';
 import '../widgets/app_course_item_card.dart';
 import '../widgets/app_disclosure.dart';
 import '../widgets/app_scroll_list.dart';
@@ -102,34 +103,24 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           );
         }
 
-        return DefaultTabController(
-          length: 5,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(widget.courseName, overflow: TextOverflow.ellipsis),
-              bottom: TabBar(
-                // 选中色/指示条来自 tabBarTheme，页面不再各写一遍。
-                // 5 个 Tab 平分屏宽，标签必须能在空间不够时整体缩小而不是丢字，
-                // 所以统一用 AppTabLabel（FittedBox + 收窄的 labelPadding）。
-                tabs: <Widget>[
-                  AppTabLabel('章节', count: detail.chapters.length),
-                  AppTabLabel('公告', count: detail.announcements.length),
-                  AppTabLabel('作业', count: detail.homeworks.length),
-                  AppTabLabel('测试', count: detail.exams.length),
-                  AppTabLabel('讨论', count: detail.discussions.length),
-                ],
-              ),
-            ),
-            body: TabBarView(
-              children: <Widget>[
-                _chapterList(detail.chapters, detail.modules),
-                _announcementList(detail.announcements),
-                _homeworkList(detail.homeworks),
-                _examList(detail.exams),
-                _discussionList(detail.discussions),
-              ],
-            ),
-          ),
+        return AppTabbedPage(
+          title: widget.courseName,
+          // 5 个 Tab 平分屏宽，标签必须能在空间不够时整体缩小而不是丢字，
+          // 所以统一用 AppTabLabel（FittedBox + 收窄的 labelPadding）
+          tabs: <Widget>[
+            AppTabLabel('章节', count: detail.chapters.length),
+            AppTabLabel('公告', count: detail.announcements.length),
+            AppTabLabel('作业', count: detail.homeworks.length),
+            AppTabLabel('测试', count: detail.exams.length),
+            AppTabLabel('讨论', count: detail.discussions.length),
+          ],
+          children: <Widget>[
+            _chapterList(detail.chapters, detail.modules),
+            _announcementList(detail.announcements),
+            _homeworkList(detail.homeworks),
+            _examList(detail.exams),
+            _discussionList(detail.discussions),
+          ],
         );
       },
     );
