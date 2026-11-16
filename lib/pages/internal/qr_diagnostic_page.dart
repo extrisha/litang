@@ -216,7 +216,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpace.snug),
                     if (!_loaded)
                       const Text(
                         '正在读取历史…',

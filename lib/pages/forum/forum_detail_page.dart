@@ -5,6 +5,7 @@ import '../../widgets/app_alert.dart';
 import '../../widgets/app_motion.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_surfaces.dart';
+import '../../widgets/app_detail_header.dart';
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/forum/forum_models.dart';
@@ -197,7 +198,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
               IconButton(
                 tooltip: '删除',
                 onPressed: _confirmDelete,
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(Icons.delete_outline, size: 20),
               ),
           ],
         ),
@@ -279,40 +280,12 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  post.courseName,
-                  style: TextStyle(
-                    fontSize: AppType.title3,
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
-                    height: AppType.lineSnug,
-                  ),
-                ),
-              ),
-              if (post.isReview) RatingBadge(rating: post.rating),
-            ],
+          AppDetailHeader(
+            title: post.courseName,
+            subtitle: post.teacher.isEmpty ? null : post.teacher,
+            trailing: post.isReview ? RatingBadge(rating: post.rating) : null,
+            tags: <Widget>[for (final t in post.tags) TagPill(label: t)],
           ),
-          if (post.teacher.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.xs),
-            Text(
-              post.teacher,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: p.textSecondary,
-              ),
-            ),
-          ],
-          if (post.tags.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.sm),
-            Wrap(
-              spacing: AppRadius.xs,
-              runSpacing: AppRadius.xs,
-              children: <Widget>[for (final t in post.tags) TagPill(label: t)],
-            ),
-          ],
           const SizedBox(height: AppSpace.md),
           Text(
             post.body,
@@ -359,7 +332,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
               style: TextStyle(
                 fontSize: AppType.caption1,
                 fontWeight: FontWeight.w600,
-                color: full ? p.textMuted : p.usstRed,
+                color: full ? p.textMuted : p.usstRedText,
               ),
             ),
           ],
@@ -477,9 +450,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
                 minimumSize: const Size(0, 40),
                 shape: const StadiumBorder(),
               ),
-              child: _sending
-                  ? const AppSpinner(radius: 7, color: Colors.white)
-                  : const Text('发送'),
+              child: _sending ? const AppSpinner.onBrand() : const Text('发送'),
             ),
           ],
         ),

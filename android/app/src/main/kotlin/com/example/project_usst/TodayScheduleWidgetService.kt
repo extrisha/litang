@@ -84,7 +84,7 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
         itemList.clear()
         try {
             val prefs = HomeWidgetPlugin.getData(context)
-            val mode = prefs.getString("widget_view_mode", "schedule") ?: "schedule"
+            val mode = WidgetData.currentMode(prefs)
             upcomingMinutes = prefs.getInt("widget_upcoming_minutes", 45).coerceIn(0, 120)
             daysAhead = prefs.getInt("schedule_days_ahead", 0).coerceAtLeast(0)
             palette = WidgetThemeHelper.colors(context, WidgetThemeHelper.themeOf(context))
@@ -213,7 +213,13 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
             return views
         } catch (t: Throwable) {
             Log.e("TodayWidgetFactory", "getViewAt 渲染异常", t)
-            return null
+            // 返回 null 会让部分桌面（Launcher）在绑定列表项时直接崩，
+            // 这里给一张空白项，宁可少一行也不要桌面挂掉。
+            return try {
+                RemoteViews(context.packageName, R.layout.widget_course_item)
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_spinner.dart';
+import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
@@ -66,7 +67,8 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
       await TronclassAuth.instance.ensureLoggedIn();
       final client = JwglAuth.instance.client;
       if (client == null) {
-        throw Exception('登录已失效');
+        // 抛 AppException：下面的 catch 只认它的 message
+        throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后发言');
       }
       await TronExamForumApi(client).createTopic(
         courseId: widget.courseId,
@@ -77,11 +79,12 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
       if (mounted) {
         Navigator.of(context).pop(true);
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           _submitting = false;
-          _error = '发言失败，请稍后重试';
+          // 数据层已经写好人话（登录失效 / 网络 / 找不到分类），别再压成一句
+          _error = e is AppException ? e.message : '发言失败，请稍后重试';
         });
       }
     }
@@ -98,11 +101,11 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
           TextButton(
             onPressed: (_submitting || !_canSubmit) ? null : _submit,
             child: _submitting
-                ? const AppSpinner(radius: 7)
+                ? const AppSpinner.inline()
                 : Text(
                     '发布',
                     style: TextStyle(
-                      color: _canSubmit ? p.usstRed : p.textSecondary,
+                      color: _canSubmit ? p.usstRedText : p.textSecondary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -119,9 +122,9 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
               color: p.textSecondary,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           _field(controller: _title, hint: '标题（必填）', maxLines: 1),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           _field(
             controller: _content,
             hint: '说点什么…',
@@ -129,10 +132,13 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
             autofocus: true,
           ),
           if (_error != null) ...<Widget>[
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpace.snug),
             Text(
               _error!,
-              style: TextStyle(fontSize: AppType.footnote, color: p.usstRed),
+              style: TextStyle(
+                fontSize: AppType.footnote,
+                color: p.usstRedText,
+              ),
             ),
           ],
           const SizedBox(height: 16),
@@ -144,7 +150,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
             ),
             child: const Text('发布'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           Text(
             '发布后会出现在这门课的讨论里，所有选课同学可见。',
             style: TextStyle(
@@ -179,7 +185,10 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
         textInputAction: maxLines == 1
             ? TextInputAction.next
             : TextInputAction.newline,
-        style: const TextStyle(fontSize: AppType.body, height: 1.6),
+        style: const TextStyle(
+          fontSize: AppType.body,
+          height: AppType.lineLoose,
+        ),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TextStyle(fontSize: AppType.body, color: p.textSecondary),

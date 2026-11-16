@@ -117,7 +117,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '下载 / 用其他应用打开',
-            icon: const Icon(Icons.download_outlined),
+            icon: const Icon(Icons.download_outlined, size: 20),
             onPressed: _openExternal,
           ),
         ],
@@ -127,7 +127,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
               child: Text(_error!, style: TextStyle(color: p.textSecondary)),
             )
           : _text == null
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : _text!.isEmpty
           ? Center(
               child: Text(
@@ -139,7 +139,10 @@ class _DocxTextPageState extends State<DocxTextPage> {
               padding: const EdgeInsets.all(18),
               child: SelectableText(
                 _text!,
-                style: const TextStyle(fontSize: AppType.body, height: 1.8),
+                style: const TextStyle(
+                  fontSize: AppType.body,
+                  height: AppType.lineReading,
+                ),
               ),
             ),
     );

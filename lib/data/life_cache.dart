@@ -37,14 +37,27 @@ class LifeCache {
 
   // ------------------------------------------------------------------ 考试
 
-  static Future<List<LmsExam>?> readExams({String username = ''}) =>
-      _readList(_key(_examsKey, username), LmsExam.fromCacheJson);
+  /// 考试缓存按**学期**分开存：只查当前学期之后，换学期那天缓存里躺着的
+  /// 还是上一学期的排考，混着显示会让人以为考试还没考。
+  static String _examsKeyFor(String username, String termId) {
+    final term = termId.trim();
+    final base = term.isEmpty ? _examsKey : '${_examsKey}_$term';
+    return _key(base, username);
+  }
 
-  static Future<void> writeExams(List<LmsExam> items, {String username = ''}) =>
-      _writeList(
-        _key(_examsKey, username),
-        items.map((e) => e.toCacheJson()).toList(),
-      );
+  static Future<List<LmsExam>?> readExams({
+    String username = '',
+    String termId = '',
+  }) => _readList(_examsKeyFor(username, termId), LmsExam.fromCacheJson);
+
+  static Future<void> writeExams(
+    List<LmsExam> items, {
+    String username = '',
+    String termId = '',
+  }) => _writeList(
+    _examsKeyFor(username, termId),
+    items.map((e) => e.toCacheJson()).toList(),
+  );
 
   // ------------------------------------------------------------------ 签到
 

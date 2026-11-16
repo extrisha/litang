@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../auth/cas_client.dart';
+import 'chaoxing_course_detail.dart';
 import 'chaoxing_html.dart';
 
 /// 学习通课程。
@@ -956,6 +957,19 @@ class ChaoxingClient {
       }
       return works;
     },
+  );
+
+  /// 各课程考试列表。
+  ///
+  /// 学习通的考试和作业是同一种"待办"（都要在截止前完成），所以走同一套
+  /// 按课程并发的批量口径；解析复用课程详情页的 `parseExams`。
+  Future<CourseBatch<ChaoxingExam>> fetchExamsBatch(
+    List<ChaoxingCourse> courses,
+  ) => CourseBatch.fetch(
+    courses,
+    key: (c) => '${c.courseId}:${c.classId}',
+    name: (c) => c.name,
+    task: (course) => ChaoxingCourseDetailApi(this).fetchExams(course),
   );
 
   /// 解析作业列表页。

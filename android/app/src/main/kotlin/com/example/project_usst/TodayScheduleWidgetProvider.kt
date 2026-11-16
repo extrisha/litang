@@ -35,13 +35,20 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        // 两件事各用一个 try：天气抓取失败（网络、存储类型异常…）不能把跨天推演
+        // 一起带走。曾经因为排在同一个 try 里、而天气读时间戳抛了
+        // ClassCastException，「今日课表」在过了零点之后还挂着昨天那一份。
         try {
             val prefs = HomeWidgetPlugin.getData(context)
-            // 系统每 30 分钟叫一次 onUpdate：顺手把过期的天气换掉
-            WeatherFetcher.refreshIfStale(context)
             performNativeScheduleRollover(context, prefs)
         } catch (t: Throwable) {
             Log.e(TAG, "onUpdate 原生跨天推演异常", t)
+        }
+        try {
+            // 系统每 30 分钟叫一次 onUpdate：顺手把过期的天气换掉
+            WeatherFetcher.refreshIfStale(context)
+        } catch (t: Throwable) {
+            Log.e(TAG, "onUpdate 天气刷新异常", t)
         }
 
         for (appWidgetId in appWidgetIds) {
@@ -63,8 +70,9 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
             // 模式切换：课表 <-> 待办作业
             if (intent.action == ACTION_TOGGLE_VIEW_MODE) {
                 val prefs = HomeWidgetPlugin.getData(context)
-                val curMode = prefs.getString("widget_view_mode", "schedule") ?: "schedule"
+                val curMode = WidgetData.currentMode(prefs)
                 val newMode = if (curMode == "schedule") "todo" else "schedule"
+                // 只写「当前模式」，不动设置页那个默认值（`widget_view_mode_default`）
                 prefs.edit().putString("widget_view_mode", newMode).apply()
 
                 // 统一走 updateAll：它按最新 prefs 重绘，并把 4×1 一起刷
@@ -76,6 +84,9 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
             if (intent.action == ACTION_REFRESH_SCHEDULE ||
                 intent.action == ACTION_WEATHER_TICK
             ) {
+                // 这两个 action 挂在 exported 的 provider 上（系统要能发），
+                // 所以任意 App 都能发进来。限频一下：外部刷不出请求，用户连点也只算一次。
+                if (!WidgetRefreshGate.allow(context)) return
                 val showToast = intent.action == ACTION_REFRESH_SCHEDULE
                 if (showToast) {
                     try {
@@ -242,7 +253,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 val umbrellaAdvice = prefs.getString("weather_umbrella_advice", "") ?: ""
                 val tempRange = prefs.getString("weather_temp_range", "--° ~ --°C") ?: "--° ~ --°C"
 
-                val mode = prefs.getString("widget_view_mode", "schedule") ?: "schedule"
+                val mode = WidgetData.currentMode(prefs)
                 val daysAhead = prefs.getInt("schedule_days_ahead", 0)
 
                 val views = RemoteViews(context.packageName, R.layout.widget_today_schedule)
@@ -332,10 +343,12 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 )
                 views.setTextColor(R.id.widget_weather_text, colors.textSecondary)
 
-                // 2. 切换按钮只写当前模式（不带 emoji）：课表 / 待办
+                // 2. 切换按钮写**动作**而不是当前状态：点它是要切走，写「课表」
+                //    会让人以为点进去看课表（其实已经在课表里）。不带 emoji，
+                //    部分机型的组件字体没有彩色 emoji，会显示成方块。
                 views.setTextViewText(
                     R.id.widget_toggle_btn,
-                    if (mode == "todo") "待办" else "课表"
+                    if (mode == "todo") "查课表" else "查待办"
                 )
                 if (mode == "todo") {
                     views.setTextViewText(R.id.widget_empty_title, "🎉 暂无未完成待办")

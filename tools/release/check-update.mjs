@@ -100,6 +100,13 @@ try {
     { headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' } },
   );
   const list = await res.json();
+  // GitHub 未认证请求限流时回的是 `{ message: ... }` 而不是数组；
+  // 不挡住就会抛「list.forEach is not a function」，看着像脚本坏了
+  if (!res.ok || !Array.isArray(list)) {
+    const reason =
+      (list && (list.message || list.error)) || `HTTP ${res.status}`;
+    throw new Error(`${reason}（顺便一提：未认证请求 60 次/小时，等一会儿再跑）`);
+  }
   // 只要求「最新那个」有附件：latest 就是指向它，老版本空着无所谓
   list.forEach((rel, index) => {
     const assets = (rel.assets ?? []).map((a) => a.name).join(', ');

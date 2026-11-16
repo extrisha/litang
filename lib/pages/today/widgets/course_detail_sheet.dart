@@ -206,7 +206,7 @@ Widget _buildDetailTile(
                   subtitle,
                   style: TextStyle(
                     fontSize: AppType.caption1,
-                    color: p.usstRed,
+                    color: p.usstRedText,
                   ),
                 ),
               ],

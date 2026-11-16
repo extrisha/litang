@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/app_progress.dart';
 import '../data/auth/jwgl_auth.dart';
 
 /// 免密进入教务系统网页版：先注入当前会话 cookie，再打开 jwglxt 首页。
@@ -133,7 +134,7 @@ class _JwglWebPageState extends State<JwglWebPage> {
               children: <Widget>[
                 if (_controller != null)
                   WebViewWidget(controller: _controller!),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
+                if (_loading) const AppProgressBar(),
                 if (_error != null)
                   Positioned.fill(
                     child: ColoredBox(color: p.card, child: _message(_error!)),

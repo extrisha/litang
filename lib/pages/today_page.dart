@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
-import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
@@ -17,14 +18,14 @@ import '../data/jwc/jwgl_schedule.dart';
 import '../data/map_focus.dart';
 import '../data/models.dart';
 import '../widgets/app_motion.dart';
-import '../widgets/app_spinner.dart';
+import '../widgets/filter_panel.dart';
 import '../widgets/app_routes.dart';
-import 'login_page.dart';
 import 'map_page.dart';
 import 'today/models/course_theme.dart';
 import 'today/widgets/course_detail_sheet.dart';
 import 'today/widgets/schedule_grid.dart';
-import 'today/widgets/week_dropdown_panel.dart';
+import 'today/widgets/today_header_bar.dart';
+import 'today/widgets/today_placeholders.dart';
 
 /// 「今日」独立课表主页
 class TodayPage extends StatefulWidget {
@@ -57,7 +58,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
 
   CourseSnapshot? _snapshot;
   int _selectedWeek = 1;
-  bool _showWeekSelector = false;
+
+  /// 周次下拉面板是否打开（只用来转箭头；面板本身在 overlay 里）
+  bool _weekMenuOpen = false;
+
+  /// 面板锚点：标题那一条
+  final GlobalKey _weekAnchorKey = GlobalKey();
 
   static const double _periodWidth = 36.0;
   static const double _headerHeight = 36.0;
@@ -159,7 +165,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
         _snapshot = null;
         _syncing = false;
         _syncFailed = false;
-        _showWeekSelector = false;
+        _weekMenuOpen = false;
         _selectedWeek = CalendarService.instance.currentWeek ?? 1;
       });
       _syncPageToWeek(_selectedWeek);
@@ -261,7 +267,9 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       if (!auth.isLoggedIn) {
         setState(() => _syncing = false);
         if (!silent) {
-          _showToast(_snapshot == null ? '请先登录教务系统' : '暂时无法连接教务系统，已保留本地课表');
+          _showToast(
+            _snapshot == null ? AuthGate.jwgl.message : '暂时无法连接教务系统，已保留本地课表',
+          );
         }
         return;
       }
@@ -403,6 +411,21 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     );
   }
 
+  /// 打开校园地图。地图功能有总开关（维护中时只提示，不 push）。
+  void _openMap() {
+    if (!kMapFeatureEnabled) {
+      _showToast('校园地图升级维护中，暂未开放');
+      return;
+    }
+    Navigator.of(context).push(appRoute<void>((_) => const MapPage()));
+  }
+
+  /// 未登录占位上的「立即登录教务」：登录成功后重新读缓存并刷新。
+  Future<void> _loginThenReload() async {
+    final ok = await openAuthLogin(context, AuthGate.jwgl);
+    if (ok && mounted) await _loadCacheAndRefresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -414,255 +437,67 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
           children: <Widget>[
             Column(
               children: <Widget>[
-                _appBar(),
+                TodayHeaderBar(
+                  selectedWeek: _selectedWeek,
+                  currentWeek: _currentWeek,
+                  termLabel: CalendarService.instance.termLabel.isNotEmpty
+                      ? CalendarService.instance.termLabel
+                      : (_snapshot?.termLabel ?? '本学期'),
+                  weekMenuOpen: _weekMenuOpen,
+                  weekAnchorKey: _weekAnchorKey,
+                  onOpenWeekMenu: _openWeekMenu,
+                  onBackToCurrentWeek: () => _goWeek(_currentWeek),
+                  onOpenMap: _openMap,
+                ),
                 // 同步中不再另画一条红进度线：下拉刷新已经有圆环，
                 // 空态按钮自己会变成菊花，两处同时转反而像卡住
                 Expanded(
                   child: !auth.isLoggedIn && _snapshot == null
-                      ? _unloggedPlaceholder()
+                      ? TodayUnloggedPlaceholder(onLogin: _loginThenReload)
                       : _snapshot == null
-                      ? _emptyPlaceholder()
+                      ? TodayEmptyPlaceholder(
+                          failed: _syncFailed,
+                          syncing: _syncing,
+                          onRetry: () => _refresh(),
+                        )
                       : _scheduleGrid(),
                 ),
               ],
             ),
-            // 向下展开的周次选项栏。
-            //
-            // 面板和遮罩都用 MotionAppear 入场：之前是 `if (...)` 直接插进
-            // Stack，点一下"啪"地出现，和弹层那套 300ms 缩放落位不是一回事。
-            // 遮罩传 scale: false —— 整屏纯色缩放会在首帧露出四条边。
-            if (_showWeekSelector) ...<Widget>[
-              Positioned.fill(
-                top: 56,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _showWeekSelector = false),
-                  child: MotionAppear(
-                    scale: false,
-                    child: Container(color: p.scrim),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 56,
-                left: AppSpace.lg,
-                child: MotionAppear(child: _weekDropdownPanel()),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _appBar() {
-    final p = context.palette;
-    final term = CalendarService.instance.termLabel.isNotEmpty
-        ? CalendarService.instance.termLabel
-        : (_snapshot?.termLabel ?? '本学期');
-    final isCur = _selectedWeek == _currentWeek;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.pageH,
-        AppSpace.sm,
-        AppSpace.md,
-        AppSpace.sm,
-      ),
-      color: p.card,
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                InkWell(
-                  onTap: () =>
-                      setState(() => _showWeekSelector = !_showWeekSelector),
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 2,
-                      horizontal: 4,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            '第$_selectedWeek周${isCur ? ' (本周)' : ''}',
-                            style: TextStyle(
-                              fontSize: AppType.title3,
-                              fontWeight: FontWeight.w700,
-                              color: p.textPrimary,
-                              height: AppType.lineSnug,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpace.xs),
-                        Icon(
-                          _showWeekSelector
-                              ? Icons.keyboard_arrow_up
-                              : Icons.keyboard_arrow_down,
-                          size: 20,
-                          color: p.textSecondary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text(
-                    term,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+  /// 周次选择：走首页「学院筛选」那套下拉面板（锚在标题下方、同宽、常显滚动条），
+  /// 只是不带搜索框——就 20 周，搜起来反而慢。
+  ///
+  /// 面板高度只露 8 行，所以打开时按当前选中周把列表滚过去；否则第 12 周
+  /// 连 widget 都不会被创建，用户既看不到它、也看不到勾选标记。
+  Future<void> _openWeekMenu() async {
+    if (_weekMenuOpen) return;
+    setState(() => _weekMenuOpen = true);
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _weekAnchorKey,
+      items: <FilterOption>[
+        for (var week = 1; week <= _maxWeek; week++)
+          FilterOption(
+            value: '$week',
+            label: week == _currentWeek ? '第$week周（本周）' : '第$week周',
+            selected: week == _selectedWeek,
           ),
-          if (!isCur)
-            TextButton.icon(
-              onPressed: () => _goWeek(_currentWeek),
-              style: TextButton.styleFrom(
-                foregroundColor: p.usstRed,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: const Icon(Icons.today, size: 16),
-              label: const Text(
-                '回到本周',
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip: '校园地图',
-            icon: Icon(Icons.map_outlined, size: 21, color: p.textPrimary),
-            onPressed: () {
-              if (!kMapFeatureEnabled) {
-                _showToast('校园地图升级维护中，暂未开放');
-                return;
-              }
-              Navigator.of(context)
-                  .push(appRoute<void>((_) => const MapPage()));
-            },
-          ),
-        ],
-      ),
+      ],
+      // 「第3周」这种锚点只有一百来像素，面板再窄就放不下「（本周）」
+      minWidth: 172,
+      // 面板露 6 行（kFilterPanelRows）：打开时把选中周滚到第 3 行位置，上下都留一点上下文
+      initialScrollOffset: math.max(0.0, (_selectedWeek - 3) * 44.0),
     );
-  }
-
-  Widget _weekDropdownPanel() {
-    return WeekDropdownPanel(
-      selectedWeek: _selectedWeek,
-      currentWeek: _currentWeek,
-      maxWeek: _maxWeek,
-      onSelectWeek: (week) {
-        setState(() => _showWeekSelector = false);
-        _goWeek(week);
-      },
-    );
-  }
-
-  Widget _unloggedPlaceholder() {
-    final p = context.palette;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
-              child: Icon(
-                Icons.calendar_month_outlined,
-                size: 48,
-                color: p.usstRed,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '登录教务，一键同步课表',
-              style: TextStyle(
-                fontSize: AppType.headline,
-                fontWeight: FontWeight.w700,
-                color: p.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: p.usstRed,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-              ),
-              onPressed: () async {
-                final ok = await Navigator.of(context)
-                    .push<bool>(appRoute<bool>((_) => const LoginPage()));
-                if (ok == true && mounted) {
-                  _loadCacheAndRefresh();
-                }
-              },
-              icon: const Icon(Icons.login, size: 18),
-              label: const Text('立即登录教务'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _emptyPlaceholder() {
-    final p = context.palette;
-    // 没数据时要区分「真的没课」和「同步失败」——原来两者都显示「暂无课表数据」
-    final failed = _syncFailed;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(
-            failed ? Icons.cloud_off_rounded : Icons.event_busy_outlined,
-            size: 48,
-            color: p.textSecondary,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            failed ? '课表同步失败，请检查网络后重试' : '暂无课表数据',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.callout, color: p.textSecondary),
-          ),
-          const SizedBox(height: AppSpace.lg),
-          if (_syncing)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
-              child: AppSpinner(),
-            )
-          else
-            OutlinedButton.icon(
-              onPressed: () => _refresh(),
-              icon: const Icon(Icons.refresh, size: 16),
-              label: Text(failed ? '重新同步' : '重新获取'),
-            ),
-        ],
-      ),
-    );
+    if (!mounted) return;
+    setState(() => _weekMenuOpen = false);
+    final week = int.tryParse(picked ?? '');
+    if (week != null) _goWeek(week);
   }
 
   /// 课表：节次列与星期表头固定，只有右侧课程区左右翻页。

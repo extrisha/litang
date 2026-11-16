@@ -5,6 +5,7 @@ import '../data/cache_store.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_choice_chip.dart';
 import '../data/widget_appearance.dart';
 import '../services/widget_sync_service.dart';
 import '../widgets/app_spinner.dart';
@@ -87,9 +88,11 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     try {
       final rawStyle = await HomeWidget.getWidgetData<String>('widget_style');
       final rawAlpha = await HomeWidget.getWidgetData<int>('widget_alpha');
-      final rawMode = await HomeWidget.getWidgetData<String>(
-        'widget_view_mode',
-      );
+      // 默认值优先；老版本只有 `widget_view_mode`（默认值和当前值同一个 key），
+      // 读不到新 key 时退回它，不至于把用户的选择丢掉
+      final rawMode =
+          await HomeWidget.getWidgetData<String>('widget_view_mode_default') ??
+          await HomeWidget.getWidgetData<String>('widget_view_mode');
       final rawUpcoming = await HomeWidget.getWidgetData<int>(
         'widget_upcoming_minutes',
       );
@@ -154,16 +157,23 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
   }
 
   Future<void> _apply(WidgetAppearance next) async {
+    final previous = _appearance;
     setState(() => _appearance = next);
     // 先落本地缓存：即使下面写小组件失败，设置也不会丢
     await _saveLocal(next);
     try {
       await HomeWidget.saveWidgetData<String>('widget_style', next.style.name);
       await HomeWidget.saveWidgetData<int>('widget_alpha', next.effectiveAlpha);
-      await HomeWidget.saveWidgetData<String>(
-        'widget_view_mode',
-        next.viewMode == WidgetViewMode.todo ? 'todo' : 'schedule',
-      );
+      final mode = next.viewMode == WidgetViewMode.todo ? 'todo' : 'schedule';
+      // 「默认显示」和「当前显示」是两个 key：
+      //   * 设置页只改默认值；
+      //   * 桌面上的切换按钮改当前值（切完会记住）。
+      // 以前共用一个 key —— 在桌面点一下切换，这里选的默认值就被悄悄改掉了；
+      // 反过来，只调透明度也会把用户在桌面上切好的状态顶回去。
+      await HomeWidget.saveWidgetData<String>('widget_view_mode_default', mode);
+      if (next.viewMode != previous.viewMode) {
+        await HomeWidget.saveWidgetData<String>('widget_view_mode', mode);
+      }
       await HomeWidget.saveWidgetData<int>(
         'widget_upcoming_minutes',
         next.effectiveUpcoming,
@@ -191,13 +201,10 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(
-        title: const Text('桌面小组件'),
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-      ),
+      // 栏底色/去 tint 由 appBarTheme 统一给
+      appBar: AppBar(title: const Text('桌面小组件')),
       body: _loading
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: <Widget>[
@@ -348,17 +355,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                           children: <Widget>[
                             for (final minutes
                                 in WidgetAppearance.upcomingOptions)
-                              ChoiceChip(
-                                label: Text(
-                                  minutes == 0 ? '不提示' : '$minutes 分钟',
-                                  style: const TextStyle(
-                                    fontSize: AppType.footnote,
-                                  ),
-                                ),
+                              // 手选的 chip 也走全站那一套（浅红底 + 红字），
+                              // 不再吃 M3 ChoiceChip 的实心红皮肤。
+                              AppChoiceChip(
+                                label: minutes == 0 ? '不提示' : '$minutes 分钟',
                                 selected:
                                     _appearance.effectiveUpcoming == minutes,
-                                selectedColor: p.redTint,
-                                onSelected: (_) => _apply(
+                                dense: true,
+                                onTap: () => _apply(
                                   _appearance.copyWith(
                                     upcomingMinutes: minutes,
                                   ),
@@ -397,7 +401,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                           _weatherStatusText(),
                           style: TextStyle(
                             fontSize: AppType.footnote,
-                            height: 1.5,
+                            height: AppType.lineNormal,
                             color: p.textSecondary,
                           ),
                         ),
@@ -409,7 +413,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                           child: TextButton.icon(
                             onPressed: _refreshing ? null : _refreshWeatherNow,
                             icon: _refreshing
-                                ? const AppSpinner(radius: 7)
+                                ? const AppSpinner.inline()
                                 : const Icon(Icons.refresh, size: 18),
                             label: Text(_refreshing ? '正在抓取…' : '立即抓取天气'),
                           ),
@@ -464,14 +468,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
             ? Icons.checklist_rounded
             : Icons.calendar_today_rounded,
         size: 20,
-        color: selected ? p.usstRed : p.textSecondary,
+        color: selected ? p.usstRedText : p.textSecondary,
       ),
       title: Text(
         label,
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? p.usstRed : p.textPrimary,
+          color: selected ? p.usstRedText : p.textPrimary,
         ),
       ),
       subtitle: Text(
@@ -481,7 +485,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? p.usstRed : p.textMuted,
+        color: selected ? p.usstRedText : p.textMuted,
       ),
       onTap: () => _apply(_appearance.copyWith(viewMode: mode)),
     );
@@ -504,14 +508,14 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       leading: Icon(
         icon,
         size: 20,
-        color: selected ? p.usstRed : p.textSecondary,
+        color: selected ? p.usstRedText : p.textSecondary,
       ),
       title: Text(
         label,
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? p.usstRed : p.textPrimary,
+          color: selected ? p.usstRedText : p.textPrimary,
         ),
       ),
       subtitle: Text(
@@ -521,7 +525,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? p.usstRed : p.textMuted,
+        color: selected ? p.usstRedText : p.textMuted,
       ),
       onTap: () => _apply(_appearance.copyWith(theme: theme)),
     );
@@ -539,7 +543,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? p.usstRed : p.textPrimary,
+          color: selected ? p.usstRedText : p.textPrimary,
         ),
       ),
       subtitle: Text(
@@ -549,7 +553,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? p.usstRed : p.textMuted,
+        color: selected ? p.usstRedText : p.textMuted,
       ),
       onTap: () => _apply(_appearance.copyWith(style: style)),
     );
@@ -566,7 +570,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFF7FA8D9), Color(0xFF3C5A99)],
+          colors: _WidgetPreview.swatchGradient,
         ),
       ),
       child: Container(
@@ -594,11 +598,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[
-            Color(0xFFF6D365),
-            Color(0xFFFDA085),
-            Color(0xFF6A85B6),
-          ],
+          colors: _WidgetPreview.wallpaper,
         ),
       ),
       padding: const EdgeInsets.all(12),
@@ -647,7 +647,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                     style: TextStyle(
                       fontSize: AppType.caption2,
                       fontWeight: FontWeight.w600,
-                      color: p.usstRed,
+                      color: p.usstRedText,
                     ),
                   ),
                 ),
@@ -657,7 +657,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                   style: TextStyle(
                     fontSize: AppType.subhead,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A202C),
+                    color: _WidgetPreview.textPrimary,
                   ),
                 ),
               ],
@@ -668,7 +668,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
               style: TextStyle(
                 fontSize: AppType.footnote,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF1A202C),
+                color: _WidgetPreview.textPrimary,
               ),
             ),
             const SizedBox(height: 2),
@@ -676,7 +676,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
               '卓越楼 405 · 张老师',
               style: TextStyle(
                 fontSize: AppType.caption2,
-                color: Color(0xFF4A5568),
+                color: _WidgetPreview.textSecondary,
               ),
             ),
           ],
@@ -684,4 +684,31 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
       ),
     );
   }
+}
+
+/// 桌面小组件预览用的色板。
+///
+/// 这几档**不是 App 主题色**：小组件画在系统桌面上（白卡 + 固定深灰字），
+/// 不跟随 App 的深浅色，所以不能从 `context.palette` 取。它们对应原生侧
+/// `app_widget` 布局里的色值——改一处要记得两边同步，因此集中放在这里，
+/// 而不是散在 `_swatch()` / `_preview()` 里当字面量（那里原先是 7 处硬编码）。
+abstract final class _WidgetPreview {
+  /// 色块预览的底色渐变：模拟壁纸透出来的颜色
+  static const List<Color> swatchGradient = <Color>[
+    Color(0xFF7FA8D9),
+    Color(0xFF3C5A99),
+  ];
+
+  /// 假的「花壁纸」：让 glass / clear 的透明度看得见
+  static const List<Color> wallpaper = <Color>[
+    Color(0xFFF6D365),
+    Color(0xFFFDA085),
+    Color(0xFF6A85B6),
+  ];
+
+  /// 卡面主文字色（与原生小组件同一档）
+  static const Color textPrimary = Color(0xFF1A202C);
+
+  /// 卡面次要文字色
+  static const Color textSecondary = Color(0xFF4A5568);
 }

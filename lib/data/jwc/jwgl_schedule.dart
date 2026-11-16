@@ -48,6 +48,27 @@ class JwglSchedule {
     return p == null ? null : '${p.start}-${p.end}';
   }
 
+  /// 第 [start] 节（0 起，与 `Course.start` 一致）开始的「0 点起算分钟」。
+  ///
+  /// 桌面小组件用这个值做**渲染时现算状态**（进行中/距上课/已结课）与「还剩几节」，
+  /// 所以 `courses_json` 里必须带上它——只给 `time` 文本的话原生层只能当字符串看，
+  /// 跨天/跨节次就不会自己翻页了。
+  static int? startMinuteOf(int start) => _minutes(periodAt(start + 1)?.start);
+
+  /// 第 [start] 节起、连续 [span] 节结束的「0 点起算分钟」。
+  static int? endMinuteOf(int start, int span) =>
+      _minutes(periodAt(start + span.clamp(1, periodCount))?.end);
+
+  static int? _minutes(String? hhmm) {
+    if (hhmm == null) return null;
+    final parts = hhmm.split(':');
+    if (parts.length != 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return hour * 60 + minute;
+  }
+
   /// 第 start 节起、连续 span 节的时间区间文本（start 从 0 开始，与 Course 一致）。
   static String? rangeOf(int start, int span) {
     final from = periodAt(start + 1);

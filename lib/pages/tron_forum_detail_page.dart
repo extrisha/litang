@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_choice_chip.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
-import '../widgets/async_state.dart';
 import 'tron_forum_post_page.dart';
 import '../widgets/app_spinner.dart';
 
@@ -56,7 +58,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
       await TronclassAuth.instance.ensureLoggedIn();
       final client = JwglAuth.instance.client;
       if (client == null) {
-        setState(() => _error = '请先登录教务系统');
+        setState(() => _error = AuthGate.jwgl.message);
         return;
       }
       final api = TronExamForumApi(client);
@@ -67,8 +69,11 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
       if (mounted) {
         setState(() => _topics = topics);
       }
-    } catch (_) {
-      if (mounted) setState(() => _error = '讨论加载失败');
+    } catch (e) {
+      if (mounted) {
+        // 数据层给的是人话（登录失效 / 网络 / 解析），别在这里压成一句
+        setState(() => _error = e is AppException ? e.message : '讨论加载失败，请稍后重试');
+      }
     }
   }
 
@@ -124,10 +129,10 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
       ),
       body: _error != null
           ? Center(
-              child: AsyncStateView(error: _error, onRetry: _load),
+              child: AuthAwareErrorState(message: _error!, onRetry: _load),
             )
           : topics == null
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: <Widget>[
@@ -173,9 +178,12 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           ],
           Text(
             widget.description.isEmpty ? '（这个问题没有补充说明）' : widget.description,
-            style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
+            style: const TextStyle(
+              fontSize: AppType.subhead,
+              height: AppType.lineReading,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           Text(
             '共 ${_topics?.length ?? 0} 条发言 · 我 $_mineCount 条',
             style: TextStyle(
@@ -220,45 +228,26 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    final p = context.palette;
-    return GestureDetector(
+    // 和「教室与排课」「搜索页」同一套筛选胶囊几何（AppChoiceChip.filter）。
+    // 这里原来是手挑 dense + radius xl，和别处的 md 差一档。
+    return AppChoiceChip.filter(
+      label: label,
+      icon: icon,
+      selected: selected,
+      centered: false,
+      fitLabel: false,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? p.redTint : p.card,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: selected ? p.usstRed : p.divider),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 13, color: selected ? p.usstRed : p.textSecondary),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: selected ? p.usstRed : p.textSecondary,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
   Widget _topicCard(TronForumTopic topic) {
     final p = context.palette;
     final isMine = _uid.isNotEmpty && topic.authorId == _uid;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: isMine ? Border.all(color: p.redTint, width: 1.2) : null,
-      ),
+    // 卡片壳走 AppCard：这里原来手写 Container + BoxDecoration，只为了
+    // 「自己是作者」时换个描边色，而内边距还写了 14（AppCard 是 16），
+    // 于是这张卡和上下相邻的卡片内侧差 2px。
+    return AppCard(
+      borderColor: isMine ? p.redTint : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -273,15 +262,18 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                   ),
                 ),
               ),
-              if (isMine) AppTag('我的', color: p.usstRed),
+              if (isMine) AppTag('我的', color: p.usstRedText),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.tight),
           Text(
             topic.content,
-            style: const TextStyle(fontSize: AppType.subhead, height: 1.65),
+            style: const TextStyle(
+              fontSize: AppType.subhead,
+              height: AppType.lineLoose,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           Row(
             children: <Widget>[
               Icon(Icons.person_outline, size: 13, color: p.textSecondary),
@@ -312,7 +304,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
             ],
           ),
           if (topic.replies.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpace.snug),
             Container(
               padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
               decoration: BoxDecoration(
@@ -322,12 +314,12 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   for (final reply in topic.replies) ...<Widget>[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpace.tight),
                     Text(
                       reply.content,
                       style: const TextStyle(
                         fontSize: AppType.footnote,
-                        height: 1.6,
+                        height: AppType.lineLoose,
                       ),
                     ),
                     const SizedBox(height: 2),

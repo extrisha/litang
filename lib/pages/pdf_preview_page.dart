@@ -71,7 +71,7 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '下载 / 用其他应用打开',
-            icon: const Icon(Icons.download_outlined),
+            icon: const Icon(Icons.download_outlined, size: 20),
             onPressed: _openExternal,
           ),
         ],
@@ -81,7 +81,7 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
               child: Text(_error!, style: TextStyle(color: p.textSecondary)),
             )
           : _controller == null
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : PdfViewPinch(controller: _controller!),
     );
   }

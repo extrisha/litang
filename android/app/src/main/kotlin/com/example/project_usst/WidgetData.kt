@@ -1,6 +1,8 @@
 package com.example.project_usst
 
+import android.content.Context
 import android.content.SharedPreferences
+import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONArray
 import java.util.Calendar
 
@@ -38,6 +40,7 @@ object WidgetData {
         return try {
             val array = JSONArray(raw)
             val now = nowMinuteOfDay()
+            val future = daysAhead(prefs) > 0
             val all = ArrayList<NextCourse>(array.length())
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
@@ -50,7 +53,18 @@ object WidgetData {
                         time = obj.optString("time", ""),
                         room = obj.optString("room", ""),
                         teacher = obj.optString("teacher", ""),
-                        status = obj.optString("status", "upcoming"),
+                        // 状态按「现在」现算，不用快照里那个同步时刻的旧值：
+                        // 快照可能是几小时前写的，卡片上「现在 / 08:00」的前缀
+                        // 就是靠这个 state 决定的。
+                        status = if (future) {
+                            "upcoming"
+                        } else {
+                            when {
+                                now > end -> "past"
+                                now >= start -> "ongoing"
+                                else -> "upcoming"
+                            }
+                        },
                         startMin = start,
                         endMin = end
                     )
@@ -62,12 +76,28 @@ object WidgetData {
             val upcoming = all.firstOrNull { it.startMin > now }
             // 未来某天的列表整份都是「还没上」的，取第一节；
             // 今天的列表如果全上完了就返回 null，卡片显示「今日已无课」。
-            return if (daysAhead(prefs) > 0) upcoming ?: all.firstOrNull()
+            return if (future) upcoming ?: all.firstOrNull()
             else ongoing ?: upcoming
         } catch (_: Throwable) {
             null
         }
     }
+
+    /** 默认显示（设置页写的「打开时先显示哪一栏」）。 */
+    fun defaultMode(prefs: SharedPreferences): String =
+        prefs.getString("widget_view_mode_default", null)
+            ?: prefs.getString("widget_view_mode", "schedule")
+            ?: "schedule"
+
+    /**
+     * 当前生效的模式：小组件右上角切过就以切换结果为准，否则用设置页的默认值。
+     *
+     * 以前只有一个 `widget_view_mode`，设置页写它、切换按钮也写它，
+     * 于是「默认显示」和「当前显示」互相覆盖 —— 在桌面上点一下切换，
+     * 设置页里选的默认值就被悄悄改掉了。
+     */
+    fun currentMode(prefs: SharedPreferences): String =
+        prefs.getString("widget_view_mode", null) ?: defaultMode(prefs)
 
     /** 4×1 左上角的「第 N 周」。 */
     fun weekText(prefs: SharedPreferences): String =
@@ -144,5 +174,27 @@ object WidgetData {
             cal.get(Calendar.DAY_OF_WEEK) - 2
         }
         return arrayOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[index]
+    }
+}
+
+/**
+ * 「外部广播触发的刷新」限频闸。
+ *
+ * `ACTION_REFRESH_SCHEDULE` / `ACTION_WEATHER_TICK` 只能挂在 exported 的
+ * provider 上（系统要能发），但这也意味着**任意 App 都能发**——每发一次就是
+ * 一次网络请求 + 两套 RemoteViews 重绘。这里按时间戳挡一下，顺带也挡住用户
+ * 连点天气卡片。
+ */
+object WidgetRefreshGate {
+    private const val KEY = "widget_refresh_requested_at"
+
+    /** 默认 15 秒内只放行一次。 */
+    fun allow(context: Context, minIntervalMs: Long = 15_000L): Boolean {
+        val prefs = HomeWidgetPlugin.getData(context)
+        val now = System.currentTimeMillis()
+        val last = WeatherFetcher.readTimestamp(prefs, KEY)
+        if (now - last in 0 until minIntervalMs) return false
+        prefs.edit().putLong(KEY, now).apply()
+        return true
     }
 }

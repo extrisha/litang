@@ -1,6 +1,7 @@
 package com.example.project_usst
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONObject
@@ -49,7 +50,7 @@ object WeatherFetcher {
     /** 距离上次成功抓取超过 [minIntervalMs] 才抓一次，给 30 分钟的 onUpdate 用。 */
     fun refreshIfStale(context: Context, minIntervalMs: Long = 30 * 60 * 1000L) {
         val prefs = HomeWidgetPlugin.getData(context)
-        val last = prefs.getLong("weather_synced_at", 0L)
+        val last = readTimestamp(prefs, "weather_synced_at")
         if (System.currentTimeMillis() - last < minIntervalMs) return
         Thread {
             try {
@@ -60,6 +61,28 @@ object WeatherFetcher {
                 Log.w(TAG, "定期抓取异常", t)
             }
         }.start()
+    }
+
+    /**
+     * 读一个时间戳（毫秒）。
+     *
+     * **不能直接 `getLong`**：设置页「立即刷新天气」是从 Flutter 侧写这个 key 的
+     * （`saveWidgetData<int>(key, 0)` → 底层存成 **Integer**），而本侧写的是 **Long**。
+     * `SharedPreferences.getLong` 撞上 Integer 会抛 ClassCastException：
+     *   * 4×2 的 onUpdate 在同一个 try 里排在跨天推演之前 —— 推演被一起跳过；
+     *   * 4×1 的 onUpdate 没有 try —— 直接把进程崩掉。
+     * 所以统一按 Number 读，两种存储类型都能吃。
+     */
+    internal fun readTimestamp(prefs: SharedPreferences, key: String): Long {
+        val raw = prefs.all[key]
+        return when (raw) {
+            is Long -> raw
+            is Int -> raw.toLong()
+            is Float -> raw.toLong()
+            is Double -> raw.toLong()
+            is String -> raw.toLongOrNull() ?: 0L
+            else -> 0L
+        }
     }
 
     private data class Summary(

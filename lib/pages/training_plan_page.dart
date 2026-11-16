@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
+import '../app_palette.dart';
+import '../app_tokens.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
+import '../widgets/app_progress.dart';
+import '../widgets/app_notice.dart';
 import 'pdf_preview_page.dart';
 import 'simple_web_page.dart';
 
@@ -108,7 +112,13 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
                               item.matchesMajor(widget.major)
                                   ? '专业名称匹配，仍请核对年级与方向'
                                   : '适用专业待核对，请以 PDF 原文为准',
-                              style: Theme.of(ctx).textTheme.bodySmall,
+                              // 别用 `Theme.of(ctx).textTheme.bodySmall`：那是 M3 的
+                              // 12pt + colorScheme 派生色（紫灰），和全站 token/色板
+                              // 是两套真值。
+                              style: TextStyle(
+                                fontSize: AppType.footnote,
+                                color: ctx.palette.textSecondary,
+                              ),
                             ),
                           ],
                         ),
@@ -186,12 +196,12 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
           IconButton(
             tooltip: '刷新目录',
             onPressed: _load,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: 20),
           ),
           IconButton(
             tooltip: '学校网页',
             onPressed: _openWeb,
-            icon: const Icon(Icons.open_in_new),
+            icon: const Icon(Icons.open_in_new, size: 20),
           ),
         ],
       ),
@@ -245,25 +255,22 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
                     ],
                   ),
                 ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
+                if (_loading) const AppProgressBar(),
                 if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        Text(_plans.isEmpty ? _error! : '$_error\n当前显示已缓存目录。'),
-                        Wrap(
-                          spacing: 12,
-                          children: [
-                            TextButton(
-                              onPressed: _load,
-                              child: const Text('重试'),
-                            ),
-                            TextButton(
-                              onPressed: _openWeb,
-                              child: const Text('学校网页'),
-                            ),
-                          ],
+                  // 手拼的「两行文字 + 两个 TextButton」换成统一的提示块：
+                  // 失败原因用 warning 语气、动作放在 message 下面（右侧塞两个
+                  // 按钮会把文案挤成两三个字一行）。
+                  AppNoticeBlock(
+                    tone: AppNoticeTone.warning,
+                    margin: const EdgeInsets.all(AppSpace.md),
+                    message: _plans.isEmpty ? _error! : '$_error\n当前显示已缓存目录。',
+                    child: Wrap(
+                      spacing: AppSpace.md,
+                      children: <Widget>[
+                        TextButton(onPressed: _load, child: const Text('重试')),
+                        TextButton(
+                          onPressed: _openWeb,
+                          child: const Text('学校网页'),
                         ),
                       ],
                     ),
@@ -314,9 +321,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: LinearProgressIndicator(value: _downloadProgress),
-                    ),
+                    Expanded(child: AppProgressBar(value: _downloadProgress)),
                     TextButton(
                       onPressed: () => _documentCancel?.cancel(),
                       child: const Text('取消'),

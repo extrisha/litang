@@ -10,11 +10,11 @@ import '../data/auth/jwgl_auth.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/attachment_cache.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
-import '../widgets/async_state.dart';
 import 'chaoxing_video_page.dart';
 import 'docx_text_page.dart';
 import 'pdf_preview_page.dart';
@@ -61,7 +61,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
       final auth = ChaoxingAuth.instance;
       if (!auth.isLoggedIn) await auth.restore();
       if (!await auth.ensureSession()) {
-        setState(() => _error = '学习通登录已失效');
+        setState(() => _error = AuthGate.chaoxing.expiredMessage);
         return;
       }
       final client = auth.client;
@@ -200,10 +200,10 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
       ),
       body: _error != null
           ? Center(
-              child: AsyncStateView(error: _error, onRetry: _load),
+              child: AuthAwareErrorState(message: _error!, onRetry: _load),
             )
           : items == null
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : items.isEmpty
           ? Center(
               child: Text(
@@ -222,19 +222,8 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                   // ListTile 自带 16 的行内边距，卡片再给 16 会变成 32 的内缩
                   padding: EdgeInsets.zero,
                   child: ListTile(
-                    leading: Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: p.redTint,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Icon(
-                        Icons.insert_drive_file_outlined,
-                        size: 19,
-                        color: p.usstRed,
-                      ),
+                    leading: const AppIconBadge(
+                      icon: Icons.insert_drive_file_outlined,
                     ),
                     title: Text(
                       item.name,
@@ -248,7 +237,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                       ),
                     ),
                     trailing: opening
-                        ? const AppSpinner(radius: 7)
+                        ? const AppSpinner.inline()
                         : Icon(
                             Icons.chevron_right,
                             size: 20,

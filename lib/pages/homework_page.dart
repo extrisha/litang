@@ -5,9 +5,11 @@ import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_detail_header.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/attachment_cache.dart';
 import '../data/date_format.dart';
@@ -23,6 +25,7 @@ import 'pdf_preview_page.dart';
 import 'simple_web_page.dart';
 import 'tron_exam_detail_page.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_pressable.dart';
 
 /// 作业详情（原生）：只保留标题、截止时间、状态、说明和附件。
 class HomeworkPage extends StatefulWidget {
@@ -119,7 +122,6 @@ class _HomeworkPageState extends State<HomeworkPage> {
       child: SwitchListTile.adaptive(
         value: on ?? true,
         onChanged: on == null ? null : _toggleReminder,
-        activeThumbColor: p.usstRed,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
@@ -255,7 +257,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : _error != null
           ? Center(
               child: Padding(
@@ -349,39 +351,16 @@ class _HomeworkPageState extends State<HomeworkPage> {
   Widget _header(HomeworkDetail detail) {
     final p = context.palette;
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            detail.title,
-            style: const TextStyle(
-              fontSize: AppType.title3,
-              fontWeight: FontWeight.w700,
-            ),
+      child: AppDetailHeader(
+        title: detail.title,
+        subtitle: widget.todo.courseName,
+        tags: <Widget>[
+          AppTag(
+            detail.submitted ? '已提交' : '未提交',
+            color: detail.submitted ? p.success : p.usstRedText,
           ),
-          const SizedBox(height: 6),
-          Text(
-            widget.todo.courseName,
-            style: TextStyle(
-              fontSize: AppType.footnote,
-              color: p.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              AppTag(
-                detail.submitted ? '已提交' : '未提交',
-                color: detail.submitted ? p.success : p.usstRed,
-              ),
-              const SizedBox(width: 8),
-              AppTag(detail.typeLabel, color: p.textSecondary),
-              if (detail.closed) ...<Widget>[
-                const SizedBox(width: 8),
-                AppTag('已截止', color: p.danger),
-              ],
-            ],
-          ),
+          AppTag(detail.typeLabel, color: p.textSecondary),
+          if (detail.closed) AppTag('已截止', color: p.danger),
         ],
       ),
     );
@@ -403,7 +382,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
           const SizedBox(height: 8),
           Text(
             text,
-            style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
+            style: const TextStyle(
+              fontSize: AppType.subhead,
+              height: AppType.lineLoose,
+            ),
           ),
         ],
       ),
@@ -425,13 +407,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
             ),
           ),
           for (final file in attachments)
-            InkWell(
+            AppPressable(
               onTap: () => _openAttachment(file),
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: <Widget>[
-                    Icon(Icons.attach_file, size: 15, color: p.usstRed),
+                    Icon(Icons.attach_file, size: 15, color: p.usstRedText),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -476,7 +458,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
   Future<void> _submit() async {
     final client = JwglAuth.instance.client;
     if (client == null) {
-      AppToast.show(context, '请先登录教务系统');
+      AppToast.show(context, AuthGate.jwgl.message);
       return;
     }
     final ok = await Navigator.of(context).push<bool>(
@@ -513,7 +495,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.history, size: 16, color: p.usstRed),
+              Icon(Icons.history, size: 16, color: p.usstRedText),
               const SizedBox(width: 6),
               const Text(
                 '我的提交',
@@ -533,7 +515,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
             ],
           ),
           for (var i = 0; i < _submissions.length; i++) ...<Widget>[
-            if (i > 0) const Divider(height: 20),
+            if (i > 0) const AppInsetDivider(indent: 0, height: 20),
             const SizedBox(height: 8),
             Row(
               children: <Widget>[
@@ -559,10 +541,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
               ],
             ),
             if (_submissions[i].comment.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpace.tight),
               Text(
                 _submissions[i].comment,
-                style: const TextStyle(fontSize: AppType.footnote, height: 1.6),
+                style: const TextStyle(
+                  fontSize: AppType.footnote,
+                  height: AppType.lineLoose,
+                ),
               ),
             ],
             for (final file in _submissions[i].attachments)
@@ -572,7 +557,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 leading: Icon(
                   Icons.insert_drive_file_outlined,
                   size: 18,
-                  color: p.usstRed,
+                  color: p.usstRedText,
                 ),
                 title: Text(
                   file.name,

@@ -25,9 +25,19 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val prefs = HomeWidgetPlugin.getData(context)
-        WeatherFetcher.refreshIfStale(context)
-        TodayScheduleWidgetProvider.performNativeScheduleRollover(context, prefs)
+        // 这里以前没有 try：天气/存储任何一处抛异常都会让广播接收者崩掉，
+        // 4×1 卡片连带整个进程一起「屡次停止运行」。
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            TodayScheduleWidgetProvider.performNativeScheduleRollover(context, prefs)
+        } catch (t: Throwable) {
+            Log.e(TAG, "紧凑版 onUpdate 跨天推演异常", t)
+        }
+        try {
+            WeatherFetcher.refreshIfStale(context)
+        } catch (t: Throwable) {
+            Log.w(TAG, "紧凑版 onUpdate 天气刷新异常", t)
+        }
         for (id in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, id)
         }
@@ -42,6 +52,8 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == TodayScheduleWidgetProvider.ACTION_REFRESH_SCHEDULE) {
+            // 和 4×2 共用同一个限频闸：这条 action 是 exported 的，谁都发得进来
+            if (!WidgetRefreshGate.allow(context)) return
             updateAll(context)
             // 顺手触发一次后台同步（天气）
             try {

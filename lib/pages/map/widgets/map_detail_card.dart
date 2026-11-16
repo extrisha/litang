@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+
+import '../../../app_palette.dart';
+import '../../../app_tokens.dart';
+import '../../../data/campus_labels.dart';
+import '../../../widgets/app_surfaces.dart';
+import 'map_search_panel.dart';
+
+/// 地点详情卡：名称 / 分类（+ 距离）/ 路线摘要 / 两个主操作。
+///
+/// 从 `map_page._buildDetailCard` 抽出（约 145 行）。页面只负责算距离和路线、
+/// 提供四个回调；卡片的排版（图标块、关闭键的热区、两个等宽按钮）都在这里。
+class MapDetailCard extends StatelessWidget {
+  const MapDetailCard({
+    super.key,
+    required this.label,
+    required this.distanceText,
+    required this.routeText,
+    required this.onClose,
+    required this.onClearRoute,
+    required this.onWalkRoute,
+    required this.onNavigateExternal,
+  });
+
+  final CampusLabel label;
+
+  /// 「距您约 120 米」，没有定位时为 null
+  final String? distanceText;
+
+  /// 「步行 320 米 · 4 分钟」，没有路线时为 null
+  final String? routeText;
+
+  final VoidCallback onClose;
+  final VoidCallback onClearRoute;
+  final VoidCallback onWalkRoute;
+  final VoidCallback onNavigateExternal;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: p.shadow,
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppIconBadge(icon: Icons.place),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      label.name,
+                      style: const TextStyle(
+                        fontSize: AppType.headline,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      distanceText == null
+                          ? mapCategoryOf(label.name)
+                          : '${mapCategoryOf(label.name)} · $distanceText',
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '关闭',
+                icon: Icon(Icons.close, size: 18, color: p.textSecondary),
+                padding: EdgeInsets.zero,
+                // 原来的 BoxConstraints() 把热区压到图标本身（约 18dp），
+                // 远低于 44dp 的最小点击目标；视觉仍是小叉，热区给足。
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: onClose,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.snug),
+          if (routeText != null) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.directions_walk, size: 15, color: p.usstRedText),
+                const SizedBox(width: 6),
+                Text(
+                  routeText!,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    fontWeight: FontWeight.w600,
+                    color: p.usstRedText,
+                  ),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  onTap: onClearRoute,
+                  child: Text(
+                    '清除',
+                    style: TextStyle(
+                      fontSize: AppType.footnote,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onWalkRoute,
+                  icon: const Icon(Icons.directions_walk, size: 16),
+                  label: const Text(
+                    '走过去',
+                    style: TextStyle(fontSize: AppType.footnote),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.usstRed,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onNavigateExternal,
+                  icon: const Icon(Icons.directions_outlined, size: 16),
+                  label: const Text(
+                    '导航到此处',
+                    style: TextStyle(fontSize: AppType.footnote),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: p.usstRedText,
+                    side: BorderSide(color: p.usstRed, width: 1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

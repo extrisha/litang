@@ -3,15 +3,19 @@ import 'package:flutter/material.dart';
 import '../../widgets/app_toast.dart';
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
+import '../../widgets/auth_gate.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/request_guard.dart';
+import '../../widgets/app_choice_chip.dart';
+import '../../widgets/app_pressable.dart';
+import '../../widgets/app_search_field.dart';
+import '../../widgets/async_state.dart';
 import '../../widgets/app_surfaces.dart';
 import 'widgets/school_course_card.dart';
-import 'widgets/school_course_filter_sheet.dart';
-import '../../widgets/app_spinner.dart';
+import '../../widgets/filter_panel.dart';
 
 /// 全校课表检索 Tab 页面
 class SchoolCourseTab extends StatefulWidget {
@@ -28,6 +32,15 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
   bool _searched = false;
   String? _error;
   final RequestGuard _guard = RequestGuard();
+
+  /// 当前展开的下拉（箭头翻转用）
+  String? _openMenu;
+
+  /// 四个筛选下拉的锚点（showFilterPanel 靠它算位置）
+  final GlobalKey _collegePillKey = GlobalKey();
+  final GlobalKey _levelPillKey = GlobalKey();
+  final GlobalKey _dayPillKey = GlobalKey();
+  final GlobalKey _weekPillKey = GlobalKey();
   List<SchoolCourse> _schoolCourses = const <SchoolCourse>[];
   List<String> _colleges = ClassroomApi.defaultColleges;
 
@@ -84,7 +97,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
 
     if (client == null && widget.api == null) {
       setState(() {
-        _error = '请先登录统一身份认证后查询全校排课';
+        _error = AuthGate.jwgl.messageFor('查询全校排课');
         _loading = false;
       });
       return;
@@ -195,7 +208,6 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final filtered = _filteredCourses;
     final currentWeek = CalendarService.instance.currentWeek ?? 1;
 
@@ -212,55 +224,19 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
           ),
         ),
         if (_loading)
-          SliverFillRemaining(
+          const SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  const AppSpinner(radius: 9),
-                  const SizedBox(height: 16),
-                  Text(
-                    '正在查询全校排课库...',
-                    style: TextStyle(
-                      color: p.textSecondary,
-                      fontSize: AppType.subhead,
-                    ),
-                  ),
-                ],
-              ),
+              child: AsyncStateView(loading: true, loadingText: '正在查询全校排课库…'),
             ),
           )
         else if (_error != null)
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(Icons.error_outline, color: p.textSecondary, size: 48),
-                    const SizedBox(height: 12),
-                    Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: p.textSecondary,
-                        fontSize: AppType.body,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: p.usstRed,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => _searchSchoolCourses(forceRefresh: true),
-                      child: const Text('重试'),
-                    ),
-                  ],
-                ),
+              child: AsyncStateView(
+                error: _error,
+                onRetry: () => _searchSchoolCourses(forceRefresh: true),
               ),
             ),
           )
@@ -270,31 +246,9 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(
-                    Icons.search_off_outlined,
-                    color: p.textSecondary,
-                    size: 48,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '未找到符合条件的课程排课',
-                    style: TextStyle(
-                      color: p.textSecondary,
-                      fontSize: AppType.body,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '请尝试更换关键词、学院或放宽筛选条件',
-                    style: TextStyle(
-                      color: p.textMuted,
-                      fontSize: AppType.footnote,
-                    ),
-                  ),
-                ],
+              child: AsyncStateView(
+                emptyText: '未找到符合条件的课程排课\n换个关键词，或放宽学院/星期/周次筛选',
+                emptyIcon: Icons.search_off_outlined,
               ),
             ),
           )
@@ -318,77 +272,37 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
 
   Widget _buildSearchBar() {
     final p = context.palette;
-    return Container(
-      color: p.card,
+    return Padding(
+      // 和「空教室」一样铺在页面底色上，不再是一条通栏白带
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Container(
-              height: 42,
-              decoration: BoxDecoration(
-                color: p.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: p.border, width: 0.8),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.search, size: 18, color: p.textSecondary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      style: TextStyle(
-                        fontSize: AppType.body,
-                        color: p.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: '搜索课程名、教师或8位课程代码',
-                        hintStyle: TextStyle(
-                          color: p.textMuted,
-                          fontSize: AppType.subhead,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _searchSchoolCourses(),
-                    ),
-                  ),
-                  if (_searchController.text.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _searchController.clear();
-                        setState(() {});
-                      },
-                      child: Icon(Icons.cancel, size: 16, color: p.textMuted),
-                    ),
-                ],
-              ),
+            child: AppSearchField(
+              controller: _searchController,
+              hintText: '搜索课程名、教师或8位课程代码',
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _searchSchoolCourses(),
             ),
           ),
           const SizedBox(width: 10),
-          SizedBox(
-            height: 42,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: p.usstRed,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
+          // 高度交给按钮自己的内边距：固定 42 在大字号下会把「查询」裁掉
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: p.usstRed,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
-              onPressed: () => _searchSchoolCourses(),
-              child: const Text(
-                '查询',
-                style: TextStyle(
-                  fontSize: AppType.subhead,
-                  fontWeight: FontWeight.bold,
-                ),
+            ),
+            onPressed: () => _searchSchoolCourses(),
+            child: const Text(
+              '查询',
+              style: TextStyle(
+                fontSize: AppType.subhead,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),
@@ -397,243 +311,204 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
     );
   }
 
+  /// 筛选：**两行 × 两个下拉**，四个都走 `showFilterPanel`（和首页「学院/类型」、
+  /// 空教室、空间预约同一套锚点面板；不再自绘 `showAppSheet` 那种旧弹层）。
+  ///
+  /// 之前是四个等宽的 chip 挤在一行里：「全部学院」「本研不限」「全部星期」
+  /// 「本周(第9周)」每个只有 ~85dp，学院名一长就被截成「光电信…」，看不出选的是啥。
+  /// 现在一行两个，每个拿到半屏宽，长名字也放得下；已选条件不再另起一行标签
+  /// （下拉里就写着当前值），只留一个「重置」。
   Widget _buildFiltersRow(int currentWeek) {
-    final p = context.palette;
-    return Container(
-      color: p.card,
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              _buildFilterPill(
+              AppFilterPill(
+                key: _collegePillKey,
                 icon: Icons.apartment_outlined,
                 label: _selectedCollege == '全部学院' ? '全部学院' : _selectedCollege,
                 isFiltered: _selectedCollege != '全部学院',
-                onTap: () => showCollegePickerModal(
-                  context: context,
-                  colleges: _colleges,
-                  selectedCollege: _selectedCollege,
-                  onSelected: (col) {
-                    setState(() => _selectedCollege = col);
-                    if (_searched) _searchSchoolCourses();
-                  },
-                ),
+                open: _openMenu == 'college',
+                onTap: _openCollegeMenu,
               ),
-              const SizedBox(width: 6),
-              _buildFilterPill(
+              const SizedBox(width: AppSpace.sm),
+              AppFilterPill(
+                key: _levelPillKey,
                 icon: Icons.school_outlined,
                 label: _displayLevel,
                 isFiltered: _selectedLevel != 'ALL',
-                onTap: () => showLevelPickerModal(
-                  context: context,
-                  selectedLevel: _selectedLevel,
-                  onSelected: (lvl) {
-                    setState(() => _selectedLevel = lvl);
-                  },
-                ),
+                open: _openMenu == 'level',
+                onTap: _openLevelMenu,
               ),
-              const SizedBox(width: 6),
-              _buildFilterPill(
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Row(
+            children: <Widget>[
+              AppFilterPill(
+                key: _dayPillKey,
                 icon: Icons.calendar_today_outlined,
                 label: _selectedCourseDay == -1
                     ? '全部星期'
                     : kCourseDays[_selectedCourseDay - 1].name,
                 isFiltered: _selectedCourseDay != -1,
-                onTap: () => showCourseDayPickerModal(
-                  context: context,
-                  selectedCourseDay: _selectedCourseDay,
-                  onSelected: (d) {
-                    setState(() => _selectedCourseDay = d);
-                  },
-                ),
+                open: _openMenu == 'day',
+                onTap: _openDayMenu,
               ),
-              const SizedBox(width: 6),
-              _buildFilterPill(
+              const SizedBox(width: AppSpace.sm),
+              AppFilterPill(
+                key: _weekPillKey,
                 icon: Icons.date_range_outlined,
                 label: _displayCourseWeek(currentWeek),
                 isFiltered: _selectedCourseWeek != -1,
-                onTap: () => showCourseWeekPickerModal(
-                  context: context,
-                  currentWeek: currentWeek,
-                  selectedCourseWeek: _selectedCourseWeek,
-                  onSelected: (w) {
-                    setState(() => _selectedCourseWeek = w);
-                  },
-                ),
+                open: _openMenu == 'week',
+                onTap: () => _openWeekMenu(currentWeek),
               ),
-            ],
-          ),
-          if (_hasActiveFilters) ...<Widget>[
-            const SizedBox(height: 8),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: <Widget>[
-                      if (_selectedCollege != '全部学院')
-                        _buildActiveFilterChip('学院: $_selectedCollege', () {
-                          setState(() => _selectedCollege = '全部学院');
-                          if (_searched) _searchSchoolCourses();
-                        }),
-                      if (_selectedLevel != 'ALL')
-                        _buildActiveFilterChip(
-                          _displayLevel,
-                          () => setState(() => _selectedLevel = 'ALL'),
-                        ),
-                      if (_selectedCourseDay != -1)
-                        _buildActiveFilterChip(
-                          kCourseDays[_selectedCourseDay - 1].name,
-                          () => setState(() => _selectedCourseDay = -1),
-                        ),
-                      if (_selectedCourseWeek != -1)
-                        _buildActiveFilterChip(
-                          _displayCourseWeek(currentWeek),
-                          () => setState(() => _selectedCourseWeek = -1),
-                        ),
-                    ],
-                  ),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    foregroundColor: p.usstRed,
-                  ),
-                  onPressed: _resetFilters,
-                  child: const Text(
-                    '重置筛选',
-                    style: TextStyle(fontSize: AppType.footnote),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterPill({
-    required IconData icon,
-    required String label,
-    required bool isFiltered,
-    required VoidCallback onTap,
-  }) {
-    final p = context.palette;
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: onTap,
-          child: Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: isFiltered ? p.redTintBg : p.surfaceSubtle,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                color: isFiltered ? p.dangerBorder : p.border,
-                width: isFiltered ? 1 : 0.8,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  icon,
-                  size: 14,
-                  color: isFiltered ? p.usstRed : p.textSecondary,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      fontWeight: isFiltered
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: isFiltered ? p.usstRed : p.textPrimary,
+              if (_hasActiveFilters) ...<Widget>[
+                const SizedBox(width: AppSpace.xs),
+                AppPressable(
+                  tooltip: '重置筛选',
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  onTap: _resetFilters,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpace.xs),
+                    child: Icon(
+                      Icons.restart_alt_rounded,
+                      size: 20,
+                      color: context.palette.textSecondary,
                     ),
                   ),
                 ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: isFiltered ? p.usstRed : p.textSecondary,
-                ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActiveFilterChip(String label, VoidCallback onDeleted) {
-    final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: p.redTintBg,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: p.dangerBorder, width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.usstRed,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: onDeleted,
-            child: Icon(Icons.close, size: 13, color: p.usstRed),
+            ],
           ),
         ],
       ),
     );
   }
 
+  // ------------------------------------------------------------------ 下拉面板
+
+  Future<void> _openCollegeMenu() async {
+    setState(() => _openMenu = 'college');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _collegePillKey,
+      items: <FilterOption>[
+        for (final c in <String>['全部学院', ..._colleges])
+          FilterOption(value: c, label: c, selected: c == _selectedCollege),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedCollege = picked);
+    if (_searched) _searchSchoolCourses();
+  }
+
+  Future<void> _openLevelMenu() async {
+    setState(() => _openMenu = 'level');
+    const options = <({String value, String label})>[
+      (value: 'ALL', label: '本研不限'),
+      (value: 'UNDERGRADUATE', label: '仅本科'),
+      (value: 'GRADUATE', label: '仅研究生'),
+    ];
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _levelPillKey,
+      items: <FilterOption>[
+        for (final o in options)
+          FilterOption(
+            value: o.value,
+            label: o.label,
+            selected: o.value == _selectedLevel,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedLevel = picked);
+  }
+
+  Future<void> _openDayMenu() async {
+    setState(() => _openMenu = 'day');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _dayPillKey,
+      items: <FilterOption>[
+        FilterOption(
+          value: '-1',
+          label: '全部星期',
+          selected: _selectedCourseDay == -1,
+        ),
+        for (final d in kCourseDays)
+          FilterOption(
+            value: '${d.day}',
+            label: d.name,
+            selected: d.day == _selectedCourseDay,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedCourseDay = int.parse(picked));
+  }
+
+  Future<void> _openWeekMenu(int currentWeek) async {
+    setState(() => _openMenu = 'week');
+    const allWeeks = 20;
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _weekPillKey,
+      items: <FilterOption>[
+        FilterOption(
+          value: '-1',
+          label: '全部周次',
+          selected: _selectedCourseWeek == -1,
+        ),
+        FilterOption(
+          value: '0',
+          label: '本周（第$currentWeek周）',
+          selected: _selectedCourseWeek == 0,
+        ),
+        for (var w = 1; w <= allWeeks; w++)
+          FilterOption(
+            value: '$w',
+            label: '第$w周',
+            selected: _selectedCourseWeek == w,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedCourseWeek = int.parse(picked));
+  }
+
+  /// 检索结果一行：和「空教室」的检索统计同一个版式
   Widget _buildSearchSummary(int count) {
     final p = context.palette;
-    return Container(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Row(
-        children: <Widget>[
-          RichText(
-            text: TextSpan(
+      child: RichText(
+        text: TextSpan(
+          style: TextStyle(fontSize: AppType.footnote, color: p.textSecondary),
+          children: <TextSpan>[
+            const TextSpan(text: '检索结果：共找到 '),
+            TextSpan(
+              text: '$count ',
               style: TextStyle(
-                fontSize: AppType.subhead,
-                color: p.textSecondary,
+                color: p.usstRedText,
+                fontWeight: FontWeight.bold,
               ),
-              children: <TextSpan>[
-                const TextSpan(text: '检索结果：共找到 '),
-                TextSpan(
-                  text: '$count ',
-                  style: TextStyle(
-                    color: p.usstRed,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const TextSpan(text: '个教学班排课'),
-              ],
             ),
-          ),
-        ],
+            const TextSpan(text: '个教学班排课'),
+          ],
+        ),
       ),
     );
   }
@@ -667,7 +542,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   children: <Widget>[
                     Icon(
                       Icons.tips_and_updates_outlined,
-                      color: p.usstRed,
+                      color: p.usstRedText,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -681,14 +556,14 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpace.snug),
                 Text(
                   '• 支持按课程名称模糊检索（如“高等数学”）、任课老师姓名（如“张老师”）或 8 位教务课程代码。\n'
                   '• 支持按开课学院、本科生/研究生层级、星期几与教学周即时筛选。\n'
                   '• 数据实时同步自上海理工大学轻应用排课库。',
                   style: TextStyle(
                     fontSize: AppType.subhead,
-                    height: 1.6,
+                    height: AppType.lineLoose,
                     color: p.textSecondary,
                   ),
                 ),
@@ -704,22 +579,18 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
               color: p.textPrimary,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: tags.map((t) {
-              return ActionChip(
-                label: Text(
-                  t,
-                  style: const TextStyle(fontSize: AppType.footnote),
-                ),
-                backgroundColor: p.card,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  side: BorderSide(color: p.border, width: 0.8),
-                ),
-                onPressed: () {
+              // 快捷检索：外观走 AppChoiceChip（未选中态），和全站 chip 一致
+              return AppChoiceChip(
+                label: t,
+                selected: false,
+                dense: true,
+                pill: true,
+                onTap: () {
                   if (t.contains('学院') || t.contains('部')) {
                     setState(() => _selectedCollege = t);
                     _searchController.clear();

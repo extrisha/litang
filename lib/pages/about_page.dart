@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_toast.dart';
+import '../widgets/app_tile.dart';
 import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -35,11 +36,8 @@ class _AboutPageState extends State<AboutPage> {
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(
-        title: const Text('关于'),
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-      ),
+      // 栏底色/去 tint 由 appBarTheme 统一给
+      appBar: AppBar(title: const Text('关于')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
         children: <Widget>[
@@ -93,7 +91,7 @@ class _AboutPageState extends State<AboutPage> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.tight),
                 Text(
                   '上海理工大学校园助手 · 非官方个人项目',
                   style: TextStyle(
@@ -106,39 +104,47 @@ class _AboutPageState extends State<AboutPage> {
           ),
           const SizedBox(height: 28),
           const AppGroupHeader('作者', padding: _groupHeaderPadding),
-          _group(<Widget>[
-            _row(
-              icon: Icons.person_outline,
-              title: 'Xtris',
-              subtitle: '独立开发与维护',
-            ),
-            _row(
-              icon: Icons.code,
-              title: 'GitHub 仓库',
-              subtitle: _repoGithub,
-              onTap: () => _open(_repoGithub),
-            ),
-            _row(
-              icon: Icons.link,
-              title: 'Gitee 仓库',
-              subtitle: _repoGitee,
-              onTap: () => _open(_repoGitee),
-            ),
-          ]),
-          const AppGroupHeader('开源协议', padding: _groupHeaderPadding),
-          _group(<Widget>[
-            _row(
-              icon: Icons.gavel_outlined,
-              title: 'GNU General Public License v3.0',
-              subtitle: '点击查看第三方开源许可',
-              trailing: Icon(Icons.chevron_right, size: 18, color: p.textMuted),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: '理堂',
-                applicationLegalese: 'GPL-3.0 · 作者 Xtris',
+          AppListGroup(
+            children: <Widget>[
+              _row(
+                icon: Icons.person_outline,
+                title: 'Xtris',
+                subtitle: '独立开发与维护',
               ),
-            ),
-          ]),
+              _row(
+                icon: Icons.code,
+                title: 'GitHub 仓库',
+                subtitle: _repoGithub,
+                onTap: () => _open(_repoGithub),
+              ),
+              _row(
+                icon: Icons.link,
+                title: 'Gitee 仓库',
+                subtitle: _repoGitee,
+                onTap: () => _open(_repoGitee),
+              ),
+            ],
+          ),
+          const AppGroupHeader('开源协议', padding: _groupHeaderPadding),
+          AppListGroup(
+            children: <Widget>[
+              _row(
+                icon: Icons.gavel_outlined,
+                title: 'GNU General Public License v3.0',
+                subtitle: '点击查看第三方开源许可',
+                trailing: Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: p.textMuted,
+                ),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: '理堂',
+                  applicationLegalese: 'GPL-3.0 · 作者 Xtris',
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 28),
           Center(
             child: Text(
@@ -146,7 +152,7 @@ class _AboutPageState extends State<AboutPage> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppType.caption1,
-                height: 1.6,
+                height: AppType.lineLoose,
                 color: p.textMuted,
               ),
             ),
@@ -164,25 +170,8 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
-  Widget _group(List<Widget> children) {
-    final p = context.palette;
-    final rows = <Widget>[];
-    for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
-        rows.add(const AppInsetDivider());
-      }
-      rows.add(children[i]);
-    }
-    // 用 Material 而不是 Container：ListTile 的水波纹画在最近的 Material 上，
-    // 外面套一层带背景色的 DecoratedBox 会把它盖住（框架会直接 assert）。
-    return Material(
-      color: p.card,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: rows),
-    );
-  }
-
+  /// 分组里的可点行：走 [AppTile]，按下和「设置」「我的」一样是整行变暗 +
+  /// 内容内收（裸 `ListTile` 在全局关了水波之后按下去几乎没反应）。
   Widget _row({
     required IconData icon,
     required String title,
@@ -190,22 +179,13 @@ class _AboutPageState extends State<AboutPage> {
     Widget? trailing,
     VoidCallback? onTap,
   }) {
-    final p = context.palette;
-    return ListTile(
-      leading: Icon(icon, size: 20, color: p.usstRed),
-      title: Text(title, style: const TextStyle(fontSize: AppType.body)),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: p.textSecondary,
-              ),
-            ),
-      trailing: trailing,
+    return AppTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      trailing:
+          trailing ??
+          Icon(Icons.chevron_right, size: 18, color: context.palette.textMuted),
       onTap: onTap,
     );
   }

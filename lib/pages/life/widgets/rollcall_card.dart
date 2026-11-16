@@ -2,140 +2,97 @@ import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
-import '../../../data/chaoxing/chaoxing_client.dart';
-import '../../../data/lms/rollcall_api.dart';
+import '../../../data/sign/sign_target.dart';
 import '../../../widgets/app_spinner.dart';
 import '../../../widgets/app_surfaces.dart';
+import '../../../widgets/async_state.dart';
 
-/// 进行中的签到卡片（支持一网畅学 / 学习通签到展示与触发）
+/// 进行中的签到卡片（一网畅学 + 学习通，外观与入口统一）。
+///
+/// 卡片现在**不认识** `Rollcall` / `ChaoxingActivity`：页面把它们转成
+/// [SignTarget] 再传进来，所以来源、类型、文案、能不能签都只有一处定义
+/// （`data/sign/sign_target.dart`）。
+///
+/// 高度只留**一条**签到：同一时段通常只有一门课在签到，铺两条会把整页
+/// 往下顶一大截。真有多条时右侧出一根常显的滚动条（见 [_ScrollableSignList]），
+/// 滑一下就能看到剩下的。
 ///
 /// 没有自己的刷新按钮：刷新交给页面级下拉（签到本来就在整页刷新里），
 /// 只有失败态保留「重试」——那是最短的重试路径，不该被藏起来。
 class RollcallCard extends StatelessWidget {
   const RollcallCard({
     super.key,
-    required this.rollcalls,
-    required this.cxActivities,
+    required this.targets,
     required this.error,
     required this.refreshing,
     required this.onRetry,
-    required this.onSignRollcall,
-    required this.onSignChaoxing,
+    required this.onSign,
   });
 
-  final List<Rollcall> rollcalls;
-  final List<ChaoxingActivity> cxActivities;
+  final List<SignTarget> targets;
   final String? error;
   final bool refreshing;
   final VoidCallback onRetry;
-  final void Function(Rollcall rollcall) onSignRollcall;
-  final void Function(ChaoxingActivity activity) onSignChaoxing;
 
-  VoidCallback? _signAction(Rollcall rollcall) {
-    if (!rollcall.isSignable) {
-      return null;
-    }
-    return () => onSignRollcall(rollcall);
-  }
-
-  String _signLabel(Rollcall rollcall) {
-    if (rollcall.isSigned) {
-      return '已签到';
-    }
-    if (rollcall.isExpired) {
-      return '已结束';
-    }
-    if (rollcall.isNumberRollcall) {
-      return '输入口令';
-    }
-    if (rollcall.isRadarRollcall) {
-      return '雷达签到';
-    }
-    if (rollcall.isQrRollcall) {
-      return '扫码签到';
-    }
-    return '去签到';
-  }
+  /// 唯一的签到入口：点哪一条就交给页面按 [SignTarget.kind] 分发
+  final ValueChanged<SignTarget> onSign;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.how_to_reg_outlined, size: 18, color: p.usstRed),
-              const SizedBox(width: AppSpace.sm),
-              Text(
-                '进行中的签到',
-                style: TextStyle(
-                  fontSize: AppType.callout,
-                  fontWeight: FontWeight.w700,
-                  color: p.textPrimary,
-                  height: AppType.lineSnug,
-                ),
-              ),
-              const Spacer(),
-              if (rollcalls.isNotEmpty || cxActivities.isNotEmpty) ...<Widget>[
-                Text(
-                  '${rollcalls.length + cxActivities.length} 个',
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: p.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: AppSpace.xs),
-              ],
-              if (refreshing) const AppSpinner(),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (error != null && rollcalls.isEmpty && cxActivities.isEmpty)
-            Row(
+          AppCardTitle(
+            '进行中的签到',
+            icon: Icons.how_to_reg_outlined,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    error!,
+                if (targets.isNotEmpty) ...<Widget>[
+                  Text(
+                    '${targets.length} 个',
                     style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.textSecondary,
+                      fontSize: AppType.caption1,
+                      color: context.palette.textSecondary,
                     ),
                   ),
-                ),
-                TextButton(onPressed: onRetry, child: const Text('重试')),
+                  const SizedBox(width: AppSpace.xs),
+                ],
+                if (refreshing) const AppSpinner(),
               ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm + 2),
+          if (error != null && targets.isEmpty)
+            // 「取不到」不能和「没有」长得一样：错误态自带重试
+            Center(
+              child: AsyncStateView(
+                compact: true,
+                error: error,
+                onRetry: onRetry,
+              ),
             )
-          else if (rollcalls.isEmpty && cxActivities.isEmpty)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '暂无进行中的签到',
-                  style: TextStyle(
-                    fontSize: AppType.subhead,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ],
+          else if (targets.isEmpty)
+            const Center(
+              child: AsyncStateView(compact: true, emptyText: '暂无进行中的签到'),
             )
           else
-            Column(
-              children: <Widget>[
-                for (final rollcall in rollcalls)
-                  _buildRollcallTile(context, rollcall),
-                for (final activity in cxActivities)
-                  _buildCxActivityTile(context, activity),
-              ],
+            _ScrollableSignList(
+              itemCount: targets.length,
+              itemBuilder: (i) => _signTile(context, targets[i]),
             ),
         ],
       ),
     );
   }
 
-  Widget _buildRollcallTile(BuildContext context, Rollcall rollcall) {
+  /// 一条签到 = 来源徽标 + 课程 + 说明 + 签到按钮。
+  ///
+  /// 整行**不做**成可点：签到是不可撤销的动作，误触代价大，入口只留右侧按钮。
+  Widget _signTile(BuildContext context, SignTarget target) {
     final p = context.palette;
+    final fromChaoxing = target.source == SignSource.chaoxing;
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
@@ -143,24 +100,17 @@ class RollcallCard extends StatelessWidget {
         vertical: AppSpace.md,
       ),
       decoration: BoxDecoration(
-        color: p.infoBg,
+        // 行底色和「待办 / 考试」统一成浅灰，"来源"只由左边的标签表达
+        color: p.surfaceSubtle,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppRadius.xs,
-              vertical: AppSpace.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: p.infoBg,
-              borderRadius: BorderRadius.circular(AppRadius.micro),
-            ),
-            child: Text(
-              '一网畅学',
-              style: TextStyle(fontSize: AppType.caption2, color: p.info),
-            ),
+          AppTag(
+            target.sourceLabel,
+            dense: true,
+            color: fromChaoxing ? p.usstRedText : p.info,
+            background: fromChaoxing ? p.redTint : p.infoBg,
           ),
           const SizedBox(width: AppSpace.sm),
           Expanded(
@@ -168,7 +118,7 @@ class RollcallCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  rollcall.courseName,
+                  target.courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -180,8 +130,9 @@ class RollcallCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpace.xs),
                 Text(
-                  '${rollcall.typeLabel}'
-                  '${rollcall.timeText.isEmpty ? '' : ' · ${rollcall.timeText}'}',
+                  target.detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: AppType.caption1,
                     color: p.textSecondary,
@@ -190,102 +141,100 @@ class RollcallCard extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: AppSpace.sm),
           FilledButton(
-            onPressed: _signAction(rollcall),
+            // 已签到 / 已结束 → onPressed 为 null，按钮自己变灰
+            onPressed: target.canSign ? () => onSign(target) : null,
             style: FilledButton.styleFrom(
               backgroundColor: p.usstRed,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-              minimumSize: const Size(0, 32),
-            ),
-            child: Text(
-              _signLabel(rollcall),
-              style: const TextStyle(fontSize: AppType.footnote),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCxActivityTile(BuildContext context, ChaoxingActivity activity) {
-    final p = context.palette;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpace.sm),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.md,
-      ),
-      decoration: BoxDecoration(
-        color: p.redTintBg,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppRadius.xs,
-              vertical: AppSpace.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: p.redTint,
-              borderRadius: BorderRadius.circular(AppRadius.micro),
-            ),
-            child: Text(
-              '学习通',
-              style: TextStyle(fontSize: AppType.caption2, color: p.usstRed),
-            ),
-          ),
-          const SizedBox(width: AppSpace.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  activity.courseName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.body,
-                    fontWeight: FontWeight.w600,
-                    color: p.textPrimary,
-                    height: AppType.lineSnug,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xs),
-                Text(
-                  '${activity.typeLabel} · ${activity.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => onSignChaoxing(activity),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: p.usstRed,
               foregroundColor: Colors.white,
-              minimumSize: const Size(0, 28),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               elevation: 0,
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.xs),
               ),
             ),
-            child: const Text(
-              '去签到',
-              style: TextStyle(
+            child: Text(
+              target.actionLabel,
+              style: const TextStyle(
                 fontSize: AppType.footnote,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 只露一条的签到列表：超出的部分滚动看，右侧出常显滑条。
+///
+/// 高度上限 84 = 一行（66）+ 第二条露一小截，作为"还有一条"的提示；
+/// 只有真的能滚时才把滑条常显——一条签到挂根滑条是纯噪音。
+class _ScrollableSignList extends StatefulWidget {
+  const _ScrollableSignList({
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final Widget Function(int index) itemBuilder;
+
+  @override
+  State<_ScrollableSignList> createState() => _ScrollableSignListState();
+}
+
+class _ScrollableSignListState extends State<_ScrollableSignList> {
+  static const double _maxHeight = 84;
+
+  final ScrollController _controller = ScrollController();
+  bool _overflowing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScrollableSignList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemCount != widget.itemCount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    }
+  }
+
+  void _measure() {
+    if (!mounted || !_controller.hasClients) return;
+    final overflow = _controller.position.maxScrollExtent > 0.5;
+    if (overflow != _overflowing) setState(() => _overflowing = overflow);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: _maxHeight),
+      child: Scrollbar(
+        controller: _controller,
+        thumbVisibility: _overflowing,
+        radius: const Radius.circular(AppRadius.hairline),
+        child: SingleChildScrollView(
+          controller: _controller,
+          child: Column(
+            children: <Widget>[
+              for (var i = 0; i < widget.itemCount; i++) widget.itemBuilder(i),
+            ],
+          ),
+        ),
       ),
     );
   }

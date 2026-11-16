@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -14,17 +13,22 @@ import '../data/campus_labels.dart';
 import '../data/campus_shapes.dart';
 import '../data/campus_places.dart';
 import '../data/campus_tiles.dart';
+import '../data/geo/location_fix.dart';
 import '../data/map_calibration.dart';
 import '../data/map_focus.dart';
 import '../data/map_trace.dart';
+import '../data/map_trace_recorder.dart';
 import '../data/walk_graph.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_motion.dart';
+import '../widgets/app_pressable.dart';
 import '../widgets/app_routes.dart';
+import 'map/widgets/map_action_buttons.dart';
+import 'map/widgets/map_detail_card.dart';
+import 'map/widgets/map_search_panel.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/campus_tile_layer.dart';
 import 'map_diagnostics_page.dart';
-import '../widgets/app_spinner.dart';
 
 /// 是否启用地图功能（置 false 可在发版时整体下线）
 const bool kMapFeatureEnabled = true;
@@ -109,21 +113,12 @@ class _MapPageState extends State<MapPage>
   /// A* 算出的步行路线。
   WalkRoute? _route;
 
-  /// 正在采集的轨迹。
-  bool _recording = false;
-  TraceMode _traceMode = TraceMode.walk;
-  final List<LatLng> _trace = <LatLng>[];
-  final List<({DateTime at, double accuracy})?> _traceSamples = [];
-  bool _draftSaveFailed = false;
-  StreamSubscription<Position>? _traceSubscription;
-  DateTime? _traceStartedAt;
-  Timer? _traceUiTimer;
-  Timer? _traceSaveTimer;
-  bool _traceDirty = false;
-  bool _traceBusy = false;
-  bool _draftLoading = true;
-  int _traceGeneration = 0;
-  int _savedDraftPoints = 0;
+  /// 轨迹录制（采样 / 草稿 / 保存）。
+  ///
+  /// 原来这 14 个字段、两个定时器、一个定位流订阅全挂在 State 上，
+  /// 每一步回调都要 setState + 弹 toast。现在收进 [TraceRecorder]，
+  /// 页面订阅它的变化（等价于原来的 setState）。
+  late final TraceRecorder _traceRecorder;
 
   AnimationController? _flying;
 
@@ -143,68 +138,33 @@ class _MapPageState extends State<MapPage>
     MapTraces.load().then((_) {
       if (mounted) setState(() {});
     }, onError: (Object _) => _toast('路线历史暂未读取完成，请检查本地存储后重试'));
-    _restoreTraceDraft();
+    // 轨迹录制器：页面只订阅变化（等价于原来的每次 setState）
+    _traceRecorder = TraceRecorder(onNotice: _toast)
+      ..addListener(_onTraceChanged);
+    _traceRecorder.restoreDraft();
   }
 
-  Future<void> _restoreTraceDraft() async {
-    try {
-      final draft = await MapTraces.loadDraft();
-      if (!mounted || draft == null) return;
-      setState(() {
-        _trace.addAll(draft.points);
-        _traceSamples.addAll(draft.samples);
-        _traceMode = draft.mode;
-        _traceStartedAt = draft.startedAt;
-        _savedDraftPoints = _trace.length;
-      });
-    } catch (_) {
-      _toast('草稿暂未恢复，请检查本地存储后重试');
-    } finally {
-      if (mounted) setState(() => _draftLoading = false);
-    }
-  }
-
-  Future<void> _persistTraceDraft() async {
-    if (_trace.isEmpty || _trace.length == _savedDraftPoints) {
-      return;
-    }
-    final count = _trace.length;
-    try {
-      await MapTraces.saveDraft(
-        MapTrace(
-          fromName: '未标注',
-          toName: '未标注',
-          points: List.of(_trace),
-          samples: List.of(_traceSamples),
-          startedAt: _traceStartedAt ?? DateTime.now(),
-          mode: _traceMode,
-        ),
-      );
-      _savedDraftPoints = count;
-      _draftSaveFailed = false;
-    } catch (e) {
-      if (!_draftSaveFailed && mounted) _toast('草稿暂未写入本地，请检查存储空间，保留此页面后重试');
-      _draftSaveFailed = true;
-    }
+  /// 录制器有新状态（新点、开始/暂停、草稿读写完）时重画
+  void _onTraceChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      unawaited(_pauseTrace());
+      unawaited(_traceRecorder.pause());
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _traceGeneration++;
-    unawaited(_persistTraceDraft());
-    _traceUiTimer?.cancel();
-    _traceSaveTimer?.cancel();
+    // 录制器自己负责「先保草稿、再拆订阅」
+    _traceRecorder
+      ..removeListener(_onTraceChanged)
+      ..dispose();
     MapFocus.target.removeListener(_onMapFocus);
-    _traceSubscription?.cancel();
     _flying?.dispose();
     _mapController.dispose();
     _searchController.dispose();
@@ -382,29 +342,18 @@ class _MapPageState extends State<MapPage>
     if (_locating) return;
     setState(() => _locating = true);
     try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.deniedForever) {
-        _toast('定位权限已被永久禁用，请在系统设置中允许');
-        await Geolocator.openAppSettings();
-        return;
-      }
-      if (permission == LocationPermission.denied) {
-        _toast('未授予位置权限，无法获取实时定位');
-        return;
-      }
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        _toast('系统定位服务未开启');
-        await Geolocator.openLocationSettings();
+      // 权限 / 开关 / 取点都在 [MapLocationFixer] 里：页面只管提示、跳设置、
+      // 把结果画上去。以前这套逻辑（含加权平均与纯 GPS 兜底）在页面里占 130 行。
+      final blocker = await MapLocationFixer.check();
+      if (blocker != null) {
+        _toast(blocker.message);
+        await MapLocationFixer.openSettings(blocker);
         return;
       }
 
-      final last = await Geolocator.getLastKnownPosition();
+      final last = await MapLocationFixer.lastKnown();
       if (!mounted) return;
-      final hasLast = last != null && _isUsable(last);
-      if (hasLast) {
+      if (last != null) {
         // 先把上次的位置画出来，用户立刻能看到点，再等精定位刷新
         _applyFix(
           last.latitude,
@@ -412,14 +361,14 @@ class _MapPageState extends State<MapPage>
           last.accuracy,
           last.heading,
           fly: false,
-          measuredAt: last.timestamp,
+          measuredAt: last.measuredAt,
         );
       }
 
-      final fix = await _collectFix();
+      final fix = await MapLocationFixer.collect();
       if (!mounted) return;
       if (fix == null) {
-        if (hasLast) {
+        if (last != null) {
           _flyTo(LatLng(last.latitude, last.longitude), math.max(_zoom, 18.0));
           _toast('只拿到上次的定位记录，精度可能较差');
         } else {
@@ -427,39 +376,11 @@ class _MapPageState extends State<MapPage>
         }
         return;
       }
-      _applyFix(fix.$1, fix.$2, fix.$3, fix.$4);
+      _applyFix(fix.latitude, fix.longitude, fix.accuracy, fix.heading);
     } catch (_) {
       _toast('获取定位失败，请确认系统定位已开启');
     } finally {
       if (mounted) setState(() => _locating = false);
-    }
-  }
-
-  bool _isUsable(Position p) {
-    final age = DateTime.now().difference(p.timestamp);
-    return !age.isNegative &&
-        age <= const Duration(minutes: 5) &&
-        p.accuracy <= 100;
-  }
-
-  /// 取一次定位。融合定位优先，`forceGps` 时退回系统 LocationManager（纯 GPS），
-  /// 用作没有 GMS / 融合定位超时的兜底。
-  Future<Position?> _tryFix({bool forceGps = false, int seconds = 12}) async {
-    try {
-      return await Geolocator.getCurrentPosition(
-        locationSettings: forceGps
-            ? AndroidSettings(
-                accuracy: LocationAccuracy.high,
-                timeLimit: Duration(seconds: seconds),
-                forceLocationManager: true,
-              )
-            : LocationSettings(
-                accuracy: LocationAccuracy.best,
-                timeLimit: Duration(seconds: seconds),
-              ),
-      );
-    } catch (_) {
-      return null;
     }
   }
 
@@ -468,80 +389,6 @@ class _MapPageState extends State<MapPage>
   ///
   /// 超时不能压太短：室内首次定位经常要 10 s 以上，之前 6 s 硬超时会导致直接拿不到点。
   /// 定位预算：在这个时间内尽量拿点，够准就提前结束，避免用户干等。
-  static const Duration _fixBudget = Duration(milliseconds: 2500);
-  static const Duration _gpsFallbackBudget = Duration(seconds: 5);
-
-  /// 快速定位：订阅定位流（融合定位会先吐一个 Wi-Fi/基站粗定位），
-  /// 在 [_fixBudget] 内取精度最好的一批点做加权平均；够准（≤15 m）立刻收工。
-  /// 流里完全没点时才退回一次纯 GPS 请求（最多再等 5 s）。
-  Future<(double, double, double, double)?> _collectFix() async {
-    final samples = <Position>[];
-    final completer = Completer<(double, double, double, double)?>();
-    StreamSubscription<Position>? sub;
-    Timer? timer;
-
-    void finish() {
-      if (completer.isCompleted) return;
-      timer?.cancel();
-      sub?.cancel();
-      if (samples.isEmpty) {
-        completer.complete(null);
-        return;
-      }
-      var weightSum = 0.0;
-      var lat = 0.0;
-      var lng = 0.0;
-      for (final p in samples) {
-        final w = 1.0 / math.max(p.accuracy, 1.0);
-        weightSum += w;
-        lat += p.latitude * w;
-        lng += p.longitude * w;
-      }
-      final best = samples.map((p) => p.accuracy).reduce(math.min);
-      completer.complete((
-        lat / weightSum,
-        lng / weightSum,
-        best,
-        samples.last.heading,
-      ));
-    }
-
-    try {
-      sub =
-          Geolocator.getPositionStream(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: 0,
-            ),
-          ).listen(
-            (p) {
-              samples.add(p);
-              if (p.accuracy <= 15) finish();
-            },
-            onError: (_) => finish(),
-            cancelOnError: false,
-          );
-      timer = Timer(_fixBudget, finish);
-    } catch (_) {
-      return null;
-    }
-
-    final streamed = await completer.future;
-    if (streamed != null) return streamed;
-
-    // 流里一个点都没有：可能是融合定位不可用，退回纯 GPS 再试一次
-    final fallback = await _tryFix(
-      forceGps: true,
-      seconds: _gpsFallbackBudget.inSeconds,
-    );
-    if (fallback == null) return null;
-    return (
-      fallback.latitude,
-      fallback.longitude,
-      fallback.accuracy,
-      fallback.heading,
-    );
-  }
 
   void _applyFix(
     double latitude,
@@ -710,12 +557,12 @@ class _MapPageState extends State<MapPage>
 
   /// 开始记录前先选步行还是骑行。
   Future<void> _chooseTraceMode() async {
-    if (_traceBusy || _draftLoading) return;
-    if (_trace.isNotEmpty) {
+    if (_traceRecorder.busy || _traceRecorder.draftLoading) return;
+    if (_traceRecorder.points.isNotEmpty) {
       final action = await showAppDialog<String>(
         context: context,
         builder: (ctx) => SimpleDialog(
-          title: Text('恢复未完成记录（${_trace.length} 个点）'),
+          title: Text('恢复未完成记录（${_traceRecorder.points.length} 个点）'),
           children: [
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, 'resume'),
@@ -733,21 +580,18 @@ class _MapPageState extends State<MapPage>
         ),
       );
       if (!mounted || action == null) return;
-      if (action == 'resume') return _startTrace(_traceMode, resume: true);
+      if (action == 'resume') {
+        // 恢复：沿用草稿里的模式，不清空已有点
+        return _traceRecorder.start(_traceRecorder.mode, resume: true);
+      }
       if (action == 'save') return _stopTrace();
       try {
-        await MapTraces.clearDraft();
+        await _traceRecorder.discardDraft();
       } catch (_) {
         _toast('草稿清除失败，请检查存储空间后重试');
         return;
       }
       if (!mounted) return;
-      setState(() {
-        _trace.clear();
-        _traceSamples.clear();
-        _traceStartedAt = null;
-        _savedDraftPoints = 0;
-      });
     }
     final mode = await showAppDialog<TraceMode>(
       context: context,
@@ -781,131 +625,20 @@ class _MapPageState extends State<MapPage>
       ),
     );
     if (mode == null || !mounted) return;
-    await _startTrace(mode);
+    await _traceRecorder.start(mode);
   }
 
-  Future<void> _startTrace(TraceMode mode, {bool resume = false}) async {
-    if (_recording || _traceBusy) return;
-    setState(() => _traceBusy = true);
-    final generation = ++_traceGeneration;
-    try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (!mounted) return;
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        _toast('未授予定位权限，无法记录路线；已有草稿会保留');
-        return;
-      }
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        _toast('请先开启系统定位服务');
-        return;
-      }
-      if (!mounted) return;
-      if (generation != _traceGeneration) return;
-      final sampler = TraceSampler(mode);
-      var checkResumePoint = resume && _trace.isNotEmpty;
-      setState(() {
-        _recording = true;
-        _traceMode = mode;
-        if (!resume) {
-          _trace.clear();
-          _traceSamples.clear();
-          _savedDraftPoints = 0;
-          _traceStartedAt = DateTime.now();
-        }
-        _route = null;
-      });
-      _traceUiTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-        if (mounted && _recording && _traceDirty) {
-          setState(() => _traceDirty = false);
-        }
-      });
-      _traceSaveTimer = Timer.periodic(
-        const Duration(seconds: 5),
-        (_) => unawaited(_persistTraceDraft()),
-      );
-      _traceSubscription =
-          Geolocator.getPositionStream(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: 2,
-            ),
-          ).listen(
-            (p) {
-              if (!mounted || !_recording || generation != _traceGeneration) {
-                return;
-              }
-              final point = LatLng(p.latitude, p.longitude);
-              if (!sampler.accept(point, p.timestamp, p.accuracy)) return;
-              if (checkResumePoint) {
-                checkResumePoint = false;
-                if (_distance.as(LengthUnit.Meter, _trace.last, point) > 100) {
-                  unawaited(_pauseTrace());
-                  _toast('当前位置离草稿末点较远，请先保存这一段再开始新路线');
-                  return;
-                }
-              }
-              _trace.add(point);
-              _traceSamples.add((at: p.timestamp, accuracy: p.accuracy));
-              _traceDirty = true;
-              if (_trace.length >= 20000) {
-                unawaited(_pauseTrace());
-                _toast('本段已达到 20000 个点，已暂停，请先保存这一段');
-              }
-            },
-            onError: (Object _) {
-              if (!mounted || generation != _traceGeneration) return;
-              unawaited(_pauseTrace());
-              _toast('定位中断，已保留草稿；恢复定位后可继续记录');
-            },
-            onDone: () {
-              if (mounted && _recording && generation == _traceGeneration) {
-                unawaited(_pauseTrace());
-                _toast('定位已停止，已保留草稿');
-              }
-            },
-            cancelOnError: true,
-          );
-      _toast('开始记录路线，走完再点一次停止');
-    } catch (_) {
-      await _pauseTrace();
-      _toast('无法开始记录，请检查定位权限');
-    } finally {
-      if (mounted) setState(() => _traceBusy = false);
-    }
-  }
-
-  Future<void> _pauseTrace() async {
-    _traceGeneration++;
-    _recording = false;
-    _traceUiTimer?.cancel();
-    _traceSaveTimer?.cancel();
-    final subscription = _traceSubscription;
-    _traceSubscription = null;
-    if (mounted) setState(() {});
-    final cancelled = subscription?.cancel();
-    await _persistTraceDraft();
-    // 草稿先落盘，原生定位服务的资源回收不能无限阻塞保存界面。
-    if (cancelled != null) {
-      try {
-        await cancelled.timeout(const Duration(seconds: 2));
-      } catch (_) {
-        debugPrint('Location cleanup delayed; trace already paused and saved.');
-      }
-    }
-  }
-
+  /// 停止并保存这一段：暂停 → 选起终点 → 交给录制器落库。
+  ///
+  /// 「够不够 3 个点」「起终点是哪栋楼」是页面的事（要弹窗、要读用户选择），
+  /// 真正写 `MapTraces` 和清草稿在 [TraceRecorder.save] 里。
   Future<void> _stopTrace() async {
-    if (_traceBusy) return;
-    setState(() => _traceBusy = true);
+    if (_traceRecorder.busy) return;
+    setState(() => _traceRecorder.busy = true);
     try {
-      await _pauseTrace();
+      await _traceRecorder.pause();
       if (!mounted) return;
-      final points = List<LatLng>.from(_trace);
-      final startedAt = _traceStartedAt ?? DateTime.now();
+      final points = List<LatLng>.from(_traceRecorder.points);
       if (points.length < 3) {
         _toast('轨迹不足 3 个点，已保留草稿，可继续记录或丢弃');
         return;
@@ -916,29 +649,20 @@ class _MapPageState extends State<MapPage>
       final to = await _pickBuilding('走到哪栋楼？', points.last);
       if (to == null || !mounted) return;
 
-      await MapTraces.add(
-        MapTrace(
-          fromName: from.name,
-          toName: to.name,
-          points: points,
-          samples: List.of(_traceSamples),
-          startedAt: startedAt,
-          mode: _traceMode,
-        ),
+      final saved = await _traceRecorder.save(
+        fromName: from.name,
+        toName: to.name,
       );
-      await MapTraces.clearDraft();
       if (!mounted) return;
-      setState(() {
-        _trace.clear();
-        _traceSamples.clear();
-        _traceStartedAt = null;
-        _savedDraftPoints = 0;
-      });
-      _toast('已保存：${from.name} → ${to.name}（${points.length} 个点）');
+      if (saved == 0) {
+        _toast('轨迹不足 3 个点，已保留草稿，可继续记录或丢弃');
+        return;
+      }
+      _toast('已保存：${from.name} → ${to.name}（$saved 个点）');
     } catch (_) {
       _toast('保存失败，当前记录仍保留，请检查存储空间后重试');
     } finally {
-      if (mounted) setState(() => _traceBusy = false);
+      if (mounted) setState(() => _traceRecorder.busy = false);
     }
   }
 
@@ -1107,6 +831,23 @@ class _MapPageState extends State<MapPage>
       name.contains('图书馆') ||
       name.contains('图文');
 
+  /// 「距您约 120 米 / 1.2 km」；还没定位时为 null。
+  ///
+  /// 原先是 `_buildDetailCard` 内部的一段计算，卡片搬进 widgets 之后留在这里：
+  /// 它依赖页面的 `_userLocation` 与 GoogleMap 的距离计算器，属于"页面知道的事"。
+  String? _distanceTo(CampusLabel label) {
+    final user = _userLocation;
+    if (user == null) return null;
+    final meters = _distance.as(
+      LengthUnit.Meter,
+      user,
+      LatLng(label.lat, label.lng),
+    );
+    return meters >= 1000
+        ? '距您约 ${(meters / 1000).toStringAsFixed(1)} km'
+        : '距您约 ${meters.toStringAsFixed(0)} 米';
+  }
+
   int _priority(CampusLabel label) {
     if (_landmarks.contains(label.name)) return 0;
     if (_isMajor(label.name)) return 1;
@@ -1193,7 +934,7 @@ class _MapPageState extends State<MapPage>
     final p = context.palette;
     if (!kMapFeatureEnabled) {
       return Scaffold(
-        appBar: AppBar(title: const Text('校园地图'), centerTitle: true),
+        appBar: AppBar(title: const Text('校园地图')),
         body: const Center(child: Text('校园地图功能维护中')),
       );
     }
@@ -1211,9 +952,12 @@ class _MapPageState extends State<MapPage>
                 left: 14,
                 right: 14,
                 top: 108,
-                child: _buildSearchResults(),
+                child: MapSearchResultsPanel(
+                  results: _searchResults,
+                  onTapLabel: _focusLabel,
+                ),
               ),
-            if (_recording || _trace.isNotEmpty)
+            if (_traceRecorder.recording || _traceRecorder.points.isNotEmpty)
               Positioned(
                 left: 0,
                 right: 0,
@@ -1230,9 +974,9 @@ class _MapPageState extends State<MapPage>
                         borderRadius: BorderRadius.circular(AppRadius.xxl),
                       ),
                       child: Text(
-                        _recording
-                            ? '记录中（${_traceMode.label}）· ${_trace.length} 个点 · 再点一次停止'
-                            : '已暂停 · ${_trace.length} 个点 · 点录制按钮继续或保存',
+                        _traceRecorder.recording
+                            ? '记录中（${_traceRecorder.mode.label}）· ${_traceRecorder.points.length} 个点 · 再点一次停止'
+                            : '已暂停 · ${_traceRecorder.points.length} 个点 · 点录制按钮继续或保存',
                         style: const TextStyle(
                           fontSize: AppType.footnote,
                           fontWeight: FontWeight.w600,
@@ -1246,14 +990,43 @@ class _MapPageState extends State<MapPage>
             Positioned(
               right: 14,
               bottom: selected == null ? 24 : 172,
-              child: _buildActionButtons(),
+              child: MapActionButtons(
+                recording: _traceRecorder.recording,
+                traceBusy: _traceRecorder.busy,
+                draftLoading: _traceRecorder.draftLoading,
+                locating: _locating,
+                hasUserLocation: _userLocation != null,
+                onRecord: _traceRecorder.recording
+                    ? _stopTrace
+                    : _chooseTraceMode,
+                onLocate: _locateUser,
+                onLocateLongPress: () async {
+                  await Navigator.of(context)
+                      .push(appRoute<void>((_) => const MapDiagnosticsPage()));
+                  if (mounted && _rawFix != null) {
+                    setState(
+                      () => _userLocation = MapCalibration.apply(_rawFix!),
+                    );
+                  }
+                },
+              ),
             ),
             if (selected != null)
               Positioned(
                 left: 14,
                 right: 14,
                 bottom: 16,
-                child: _buildDetailCard(selected),
+                child: MapDetailCard(
+                  label: selected,
+                  distanceText: _distanceTo(selected),
+                  routeText: _route == null
+                      ? null
+                      : '步行 ${_route!.distanceText} · ${_route!.durationText}',
+                  onClose: () => setState(() => _selected = null),
+                  onClearRoute: () => setState(() => _route = null),
+                  onWalkRoute: () => _routeTo(selected),
+                  onNavigateExternal: () => _openExternalNavigation(selected),
+                ),
               ),
           ],
         ),
@@ -1293,8 +1066,8 @@ class _MapPageState extends State<MapPage>
                 point: _userLocation!,
                 radius: _accuracyMeters!,
                 useRadiusInMeter: true,
-                color: const Color(0x1A1976D2),
-                borderColor: const Color(0x661976D2),
+                color: p.mapAccent.withValues(alpha: 0.10),
+                borderColor: p.mapAccent.withValues(alpha: 0.40),
                 borderStrokeWidth: 1,
               ),
             ],
@@ -1312,13 +1085,15 @@ class _MapPageState extends State<MapPage>
               ),
             ],
           ),
-        if (_trace.length > 1)
+        if (_traceRecorder.points.length > 1)
           PolylineLayer(
             polylines: <Polyline>[
               Polyline(
-                points: _trace.map(MapCalibration.apply).toList(),
+                points: _traceRecorder.points
+                    .map(MapCalibration.apply)
+                    .toList(),
                 strokeWidth: 4,
-                color: const Color(0xFF1565C0),
+                color: p.mapAccent,
               ),
             ],
           ),
@@ -1342,8 +1117,8 @@ class _MapPageState extends State<MapPage>
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(
-              color: Color(0x332196F3),
+            decoration: BoxDecoration(
+              color: p.mapAccent.withValues(alpha: 0.20),
               shape: BoxShape.circle,
             ),
           ),
@@ -1379,6 +1154,7 @@ class _MapPageState extends State<MapPage>
               if (canPop) ...<Widget>[
                 _roundButton(
                   icon: Icons.arrow_back,
+                  tooltip: '返回',
                   onTap: () => Navigator.of(context).pop(),
                 ),
                 const SizedBox(width: 8),
@@ -1393,6 +1169,7 @@ class _MapPageState extends State<MapPage>
               const Spacer(),
               _roundButton(
                 icon: _showLabels ? Icons.label : Icons.label_off_outlined,
+                tooltip: _showLabels ? '隐藏地点标签' : '显示地点标签',
                 onTap: () {
                   setState(() => _showLabels = !_showLabels);
                   _toast(_showLabels ? '已显示地点标签' : '已隐藏地点标签');
@@ -1401,338 +1178,43 @@ class _MapPageState extends State<MapPage>
             ],
           ),
           const SizedBox(height: 8),
-          _buildSearchBar(),
-        ],
-      ),
-    );
-  }
-
-  Widget _roundButton({required IconData icon, required VoidCallback onTap}) {
-    final p = context.palette;
-    return Material(
-      color: p.card,
-      shape: const CircleBorder(),
-      elevation: 2,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Icon(icon, size: 18, color: p.textPrimary),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchBar() {
-    final p = context.palette;
-    return Container(
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: <BoxShadow>[
-          BoxShadow(color: p.shadow, blurRadius: 8, offset: Offset(0, 2)),
-        ],
-      ),
-      child: TextField(
-        controller: _searchController,
-        focusNode: _searchFocus,
-        style: const TextStyle(fontSize: AppType.subhead),
-        decoration: InputDecoration(
-          hintText: '搜索教学楼、食堂、宿舍、教室号…',
-          hintStyle: TextStyle(fontSize: AppType.subhead, color: p.textMuted),
-          prefixIcon: Icon(Icons.search, size: 18, color: p.textSecondary),
-          suffixIcon: _query.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close, size: 16),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _query = '');
-                  },
-                ),
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-        ),
-        onChanged: (value) => setState(() => _query = value.trim()),
-      ),
-    );
-  }
-
-  Widget _buildSearchResults() {
-    final p = context.palette;
-    final results = _searchResults;
-    if (results.isEmpty) {
-      return _panel(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Center(
-            child: Text(
-              '没有找到相关地点',
-              style: TextStyle(
-                fontSize: AppType.subhead,
-                color: p.textSecondary,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return _panel(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final label in results)
-            ListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              leading: Icon(Icons.place_outlined, size: 18, color: p.usstRed),
-              title: Text(
-                label.name,
-                style: const TextStyle(fontSize: AppType.subhead),
-              ),
-              subtitle: Text(
-                _categoryOf(label.name),
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  color: p.textSecondary,
-                ),
-              ),
-              onTap: () => _focusLabel(label),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _panel({required Widget child}) {
-    final p = context.palette;
-    return Material(
-      color: p.card,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      elevation: 4,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: child,
-      ),
-    );
-  }
-
-  Widget _buildActionButtons() {
-    final p = context.palette;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        FloatingActionButton.small(
-          heroTag: 'map-record',
-          backgroundColor: _recording ? p.usstRed : p.card,
-          foregroundColor: _recording ? Colors.white : p.textPrimary,
-          elevation: 3,
-          tooltip: _recording ? '停止并保存路线' : '记录或恢复路线',
-          onPressed: _traceBusy || _draftLoading
-              ? null
-              : (_recording ? _stopTrace : _chooseTraceMode),
-          child: Icon(
-            _recording ? Icons.stop : Icons.radio_button_checked,
-            size: 20,
-          ),
-        ),
-        const SizedBox(height: 10),
-        GestureDetector(
-          // 长按定位键进入定位诊断（隐藏入口，不打扰日常使用）
-          onLongPress: () async {
-            await Navigator.of(context)
-                .push(appRoute<void>((_) => const MapDiagnosticsPage()));
-            if (mounted && _rawFix != null) {
-              setState(() => _userLocation = MapCalibration.apply(_rawFix!));
-            }
-          },
-          child: FloatingActionButton.small(
-            heroTag: 'map-locate',
-            backgroundColor: p.card,
-            foregroundColor: _userLocation != null ? p.usstRed : p.textPrimary,
-            elevation: 3,
-            onPressed: _locateUser,
-            child: _locating
-                ? AppSpinner(radius: 7, color: p.usstRed)
-                : const Icon(Icons.my_location, size: 20),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDetailCard(CampusLabel label) {
-    final p = context.palette;
-    String? distanceText;
-    final user = _userLocation;
-    if (user != null) {
-      final meters = _distance.as(
-        LengthUnit.Meter,
-        user,
-        LatLng(label.lat, label.lng),
-      );
-      distanceText = meters >= 1000
-          ? '距您约 ${(meters / 1000).toStringAsFixed(1)} km'
-          : '距您约 ${meters.toStringAsFixed(0)} 米';
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x24000000),
-            blurRadius: 14,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: p.redTint,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(Icons.place, size: 20, color: p.usstRed),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      label.name,
-                      style: const TextStyle(
-                        fontSize: AppType.headline,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      distanceText == null
-                          ? _categoryOf(label.name)
-                          : '${_categoryOf(label.name)} · $distanceText',
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: Icon(Icons.close, size: 18, color: p.textSecondary),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => setState(() => _selected = null),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (_route != null) ...<Widget>[
-            Row(
-              children: <Widget>[
-                Icon(Icons.directions_walk, size: 15, color: p.usstRed),
-                const SizedBox(width: 6),
-                Text(
-                  '步行 ${_route!.distanceText} · ${_route!.durationText}',
-                  style: TextStyle(
-                    fontSize: AppType.footnote,
-                    fontWeight: FontWeight.w600,
-                    color: p.usstRed,
-                  ),
-                ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () => setState(() => _route = null),
-                  child: Text(
-                    '清除',
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _routeTo(label),
-                  icon: const Icon(Icons.directions_walk, size: 16),
-                  label: const Text(
-                    '走过去',
-                    style: TextStyle(fontSize: AppType.footnote),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: p.usstRed,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _openExternalNavigation(label),
-                  icon: const Icon(Icons.directions_outlined, size: 16),
-                  label: const Text(
-                    '导航到此处',
-                    style: TextStyle(fontSize: AppType.footnote),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: p.usstRed,
-                    side: BorderSide(color: p.usstRed, width: 1),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                ),
-              ),
-            ],
+          MapSearchBar(
+            controller: _searchController,
+            focusNode: _searchFocus,
+            query: _query,
+            onChanged: (value) => setState(() => _query = value.trim()),
+            onClear: () {
+              _searchController.clear();
+              setState(() => _query = '');
+            },
           ),
         ],
       ),
     );
   }
 
-  String _categoryOf(String name) {
-    if (name.contains('食堂') || name.contains('餐厅')) return '食堂餐饮';
-    if (name.contains('宿舍') || name.contains('公寓')) return '宿舍公寓';
-    if (name.contains('图文') || name.contains('图书') || name.contains('档案馆')) {
-      return '图书自习';
-    }
-    if (name.contains('运动场') || name.contains('体育') || name.contains('球场')) {
-      return '运动场馆';
-    }
-    if (name.contains('校门') || name.contains('门）') || name.contains('大门')) {
-      return '校门';
-    }
-    if (name.contains('教学楼') || name.contains('学院') || name.contains('实验')) {
-      return '教学楼';
-    }
-    return '校园地点';
+  Widget _roundButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    final p = context.palette;
+    // 用 IconButton 而不是 Material + InkWell：`tooltip` 顺便补齐读屏文案，
+    // `tapTargetSize: padded` 把热区补到 48（视觉仍是 34 的小圆）。
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        backgroundColor: p.card,
+        foregroundColor: p.textPrimary,
+        fixedSize: const Size(34, 34),
+        padding: EdgeInsets.zero,
+        elevation: 2,
+        shape: const CircleBorder(),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    );
   }
 }
 
@@ -1751,42 +1233,42 @@ class _LabelChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    // 地图上的地点标签也是按钮，走统一的按压反馈（裸 GestureDetector 按下去
+    // 什么都不会发生）；选中态同样是"局部状态切换"，底色/描边/文字都过渡。
+    // 高度用最小高度：9pt 的字在 2x 字号下就有 26pt，固定 20 会静默裁字。
+    return AppPressable(
+      tooltip: label.name,
+      borderRadius: BorderRadius.circular(AppRadius.micro),
       onTap: onTap,
-      child: SizedBox(
-        height: 20,
-        child: Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: selected ? p.usstRed : p.card.withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(AppRadius.micro),
-            border: Border.all(
-              color: selected
-                  ? Colors.white
-                  : p.usstRed.withValues(alpha: 0.45),
-              width: selected ? 1.2 : 0.8,
-            ),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x1A000000),
-                blurRadius: 3,
-                offset: Offset(0, 1),
-              ),
-            ],
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.standard,
+        constraints: const BoxConstraints(minHeight: 20),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+          color: selected ? p.usstRed : p.card.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(AppRadius.micro),
+          border: Border.all(
+            color: selected ? Colors.white : p.usstRed.withValues(alpha: 0.45),
+            width: selected ? 1.2 : 0.8,
+          ),
+          boxShadow: AppShadow.tile,
+        ),
+        child: AnimatedDefaultTextStyle(
+          duration: AppMotion.of(context, AppMotion.quick),
+          curve: AppMotion.standard,
+          style: TextStyle(
+            fontSize: AppType.micro,
+            height: AppType.lineTight,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? Colors.white : p.textPrimary,
           ),
           child: Text(
             label.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppType.micro,
-              height: 1.1,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              color: selected ? Colors.white : p.textPrimary,
-            ),
           ),
         ),
       ),

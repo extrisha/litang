@@ -94,7 +94,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
               ),
             )
           : controller == null
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : Column(
               children: <Widget>[
                 AspectRatio(
@@ -113,6 +113,8 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
                   children: <Widget>[
                     IconButton(
                       iconSize: 34,
+                      // 读屏要能听出这是播放还是暂停，不能只念「按钮」
+                      tooltip: controller.value.isPlaying ? '暂停' : '播放',
                       onPressed: () {
                         if (controller.value.isPlaying) {
                           controller.pause();
@@ -125,7 +127,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
                         controller.value.isPlaying
                             ? Icons.pause_circle
                             : Icons.play_circle,
-                        color: p.usstRed,
+                        color: p.usstRedText,
                       ),
                     ),
                   ],

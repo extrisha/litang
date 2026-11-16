@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/app_motion.dart';
+import '../widgets/app_chevron.dart';
+import '../widgets/app_progress.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
@@ -8,6 +9,7 @@ import '../widgets/app_spinner.dart';
 import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
 import '../data/jwc/academic_api.dart';
@@ -16,6 +18,7 @@ import '../data/jwc/course_repository.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_surfaces.dart';
 import 'training_plan_page.dart';
+import '../widgets/app_pressable.dart';
 
 /// 学业情况：专业培养计划与学分要求完成情况。
 class AcademicPage extends StatefulWidget {
@@ -70,7 +73,7 @@ class _AcademicPageState extends State<AcademicPage> {
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
       if (!silent) {
-        _toast('请先登录教务系统');
+        _toast(AuthGate.jwgl.message);
       }
       return;
     }
@@ -180,7 +183,7 @@ class _AcademicPageState extends State<AcademicPage> {
           CircleAvatar(
             radius: 22,
             backgroundColor: p.redTint,
-            child: Icon(Icons.description_outlined, color: p.usstRed),
+            child: Icon(Icons.description_outlined, color: p.usstRedText),
           ),
           const SizedBox(width: AppSpace.lg),
           Expanded(
@@ -249,22 +252,17 @@ class _AcademicPageState extends State<AcademicPage> {
                 style: TextStyle(
                   fontSize: AppType.subhead,
                   fontWeight: FontWeight.w700,
-                  color: p.usstRed,
+                  color: p.usstRedText,
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpace.md),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.micro),
-            child: LinearProgressIndicator(
-              value: progress.progress,
-              minHeight: 8,
-              backgroundColor: p.surfaceMuted,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                progress.allSatisfied ? p.success : p.usstRed,
-              ),
-            ),
+          AppProgressBar(
+            value: progress.progress,
+            minHeight: 8,
+            radius: AppRadius.micro,
+            color: progress.allSatisfied ? p.success : p.usstRed,
           ),
           const SizedBox(height: AppSpace.md),
           Row(
@@ -352,7 +350,7 @@ class _AcademicPageState extends State<AcademicPage> {
     final p = context.palette;
     final color = switch (course.status) {
       'passed' => p.success,
-      'inProgress' => p.usstRed,
+      'inProgress' => p.usstRedText,
       'failed' => p.danger,
       _ => p.textSecondary,
     };
@@ -471,13 +469,14 @@ class _AcademicPageState extends State<AcademicPage> {
     return items;
   }
 
-  /// 分隔线从文字起始处开始，和左侧缩进对齐（iOS 分组列表的惯例）
-  Widget _rowDivider(int depth) => Divider(
-    height: 1,
-    thickness: 1,
+  /// 分隔线从文字起始处开始，和左侧缩进对齐（iOS 分组列表的惯例）。
+  ///
+  /// 学习档案是树形缩进，缩进量按层级算，所以这里仍要自己给 `indent`／
+  /// `endIndent`；线本身（0.6px + `divider` 色）走 [AppInsetDivider] 的规格。
+  Widget _rowDivider(int depth) => AppInsetDivider(
     indent: _textIndent(depth),
+    height: 1,
     endIndent: AppSpace.md,
-    color: context.palette.divider,
   );
 
   double _textIndent(int depth) => AppSpace.md + depth * AppSpace.lg;
@@ -511,7 +510,7 @@ class _AcademicPageState extends State<AcademicPage> {
     final p = context.palette;
     final expanded = _isExpanded(node, depth);
     final top = depth == 0 ? AppSpace.md : AppSpace.sm;
-    return InkWell(
+    return AppPressable(
       onTap: node.isLeaf
           ? () => _toggleCategory(node)
           : () => _toggleNode(node, depth),
@@ -553,17 +552,11 @@ class _AcademicPageState extends State<AcademicPage> {
                     Icon(Icons.check_circle, size: 14, color: p.success),
                   const SizedBox(width: AppSpace.xs),
                 ],
-                // 展开箭头转 180°，比直接换 icon 顺
-                AnimatedRotation(
-                  turns: expanded ? 0.5 : 0,
-                  duration: AppMotion.of(context, AppMotion.quick),
-                  curve: AppMotion.standard,
-                  child: Icon(
-                    Icons.keyboard_arrow_down,
-                    size: 18,
-                    color: p.textMuted,
-                  ),
-                ),
+                // 展开箭头：全站只有一颗（AppChevronFlip），时长取 240ms 的
+                // 收起档、曲线 arrowFlipCurve。这里原来是手写 AnimatedRotation
+                // （200ms + easeOut），同一颗箭头比别处"快一档"，正是
+                // app_chevron.dart 注释里说要消灭的那种写法。
+                AppChevronFlip(open: expanded, size: 18, color: p.textMuted),
               ],
             ),
             // 一级显示进度条与完整学分；子级只给一行紧凑数值，避免一堆进度条
@@ -574,16 +567,11 @@ class _AcademicPageState extends State<AcademicPage> {
               // 但培养方案没完成。所以父节点画分段条：一段一个子分类，
               // 每段自己填自己的进度，只有每段都绿了父节点才算绿。
               if (node.isLeaf)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.micro),
-                  child: LinearProgressIndicator(
-                    value: node.progress,
-                    minHeight: 5,
-                    backgroundColor: p.surfaceMuted,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      node.satisfied ? p.success : p.usstRed,
-                    ),
-                  ),
+                AppProgressBar(
+                  value: node.progress,
+                  minHeight: 5,
+                  radius: AppRadius.micro,
+                  color: node.satisfied ? p.success : p.usstRed,
                 )
               else
                 _childSegments(node),
@@ -641,18 +629,11 @@ class _AcademicPageState extends State<AcademicPage> {
     final p = context.palette;
     final children = node.children;
     if (children.length > 10) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.micro),
-        child: LinearProgressIndicator(
-          value: children.isEmpty
-              ? 0
-              : node.satisfiedChildren / children.length,
-          minHeight: 5,
-          backgroundColor: p.surfaceMuted,
-          valueColor: AlwaysStoppedAnimation<Color>(
-            node.satisfied ? p.success : p.usstRed,
-          ),
-        ),
+      return AppProgressBar(
+        value: children.isEmpty ? 0 : node.satisfiedChildren / children.length,
+        minHeight: 5,
+        radius: AppRadius.micro,
+        color: node.satisfied ? p.success : p.usstRed,
       );
     }
     return SizedBox(

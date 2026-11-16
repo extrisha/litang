@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_notice.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_detail_header.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
@@ -10,7 +12,7 @@ import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
 import '../widgets/cookie_web_view.dart';
 import 'simple_web_page.dart';
-import '../widgets/app_spinner.dart';
+import '../widgets/async_state.dart';
 
 /// 学习通考试详情。
 ///
@@ -102,69 +104,73 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
       appBar: AppBar(title: const Text('答卷与得分分析')),
       body: Column(
         children: <Widget>[
-          Container(
-            width: double.infinity,
-            color: p.card,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        exam.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        <String>[
-                          widget.course.name,
-                          if (exam.score.isNotEmpty) '${exam.score} 分',
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AppTag(exam.status, color: p.success),
-              ],
+          // 原来是通栏白底块：栏（现在是页面底色）下面突然贴一条白边，
+          // 和「考试详情」那一页的 AppCard 不是一种语言。改成卡片。
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.md,
+              AppSpace.lg,
+              AppSpace.sm,
             ),
-          ),
-          if (_loginRequired)
-            Container(
-              width: double.infinity,
-              color: p.warningBg,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: AppCard(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.md,
+              ),
               child: Row(
                 children: <Widget>[
-                  Icon(Icons.info_outline, size: 15, color: p.warning),
-                  const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
-                      '学习通登录状态可能已失效。若下方要求登录，请回到「我的」重新登录学习通。',
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.warningText,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          exam.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: AppType.body,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          <String>[
+                            widget.course.name,
+                            if (exam.score.isNotEmpty) '${exam.score} 分',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.caption1,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  AppTag(exam.status, color: p.success),
                 ],
               ),
             ),
+          ),
+          if (_loginRequired)
+            AppNoticeBlock(
+              margin: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.sm,
+                AppSpace.lg,
+                AppSpace.sm,
+              ),
+              tone: AppNoticeTone.warning,
+              dense: true,
+              message: '学习通登录状态可能已失效。若下方要求登录，请回到「我的」重新登录学习通。',
+            ),
           Expanded(
             child: _loading
-                ? const Center(child: AppSpinner(radius: 8))
+                ? const Center(child: AsyncStateView(loading: true))
                 : CookieWebView(
                     url: exam.analysisUrl,
                     cookies: cookies,
@@ -183,7 +189,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
         ? p.textSecondary
         : exam.status.contains('已完成')
         ? p.success
-        : p.usstRed;
+        : p.usstRedText;
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('考试详情')),
@@ -191,37 +197,13 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
         padding: AppSpace.listInsets,
         children: <Widget>[
           AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  exam.title,
-                  style: const TextStyle(
-                    fontSize: AppType.title3,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.course.name,
-                  style: TextStyle(
-                    fontSize: AppType.footnote,
-                    color: p.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: <Widget>[
-                    AppTag(
-                      exam.status.isEmpty ? '—' : exam.status,
-                      color: color,
-                    ),
-                    if (exam.score.isNotEmpty) ...<Widget>[
-                      const SizedBox(width: 8),
-                      AppTag('${exam.score} 分', color: p.success),
-                    ],
-                  ],
-                ),
+            child: AppDetailHeader(
+              title: exam.title,
+              subtitle: widget.course.name,
+              tags: <Widget>[
+                AppTag(exam.status.isEmpty ? '—' : exam.status, color: color),
+                if (exam.score.isNotEmpty)
+                  AppTag('${exam.score} 分', color: p.success),
               ],
             ),
           ),
@@ -270,7 +252,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             label: const Text('去网页查看 / 参加考试'),
             style: FilledButton.styleFrom(
               backgroundColor: p.usstRed,
-              minimumSize: const Size.fromHeight(46),
+              minimumSize: const Size.fromHeight(48),
             ),
           ),
         ],

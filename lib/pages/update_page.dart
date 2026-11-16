@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_alert.dart';
+import '../widgets/app_progress.dart';
 import '../widgets/app_overlays.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -35,7 +36,10 @@ Future<void> showUpdateDialog(
             children: <Widget>[
               Text(
                 info.notes.isEmpty ? '建议更新到最新版本。' : info.notes,
-                style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
+                style: const TextStyle(
+                  fontSize: AppType.subhead,
+                  height: AppType.lineLoose,
+                ),
               ),
               const SizedBox(height: 12),
               Text(
@@ -139,16 +143,12 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.micro),
-                  child: LinearProgressIndicator(
-                    value: _progress <= 0 ? null : _progress,
-                    minHeight: 4,
-                    backgroundColor: p.surfaceMuted,
-                    valueColor: AlwaysStoppedAnimation<Color>(p.usstRed),
-                  ),
+                AppProgressBar(
+                  value: _progress <= 0 ? null : _progress,
+                  minHeight: 4,
+                  radius: AppRadius.micro,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpace.snug),
                 Text(
                   '${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%',
                   style: TextStyle(

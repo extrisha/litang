@@ -10,12 +10,12 @@ import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/course_detail_api.dart';
 import '../data/lms/homework_api.dart';
 import '../data/lms/tronclass_auth.dart';
-import '../widgets/async_state.dart';
 import 'docx_text_page.dart';
 import 'image_preview_page.dart';
 import 'pdf_preview_page.dart';
@@ -62,7 +62,7 @@ class _TronContentPageState extends State<TronContentPage> {
       await TronclassAuth.instance.ensureLoggedIn();
       final client = JwglAuth.instance.client;
       if (client == null) {
-        setState(() => _error = '请先登录教务系统');
+        setState(() => _error = AuthGate.jwgl.message);
         return;
       }
       final detail = await TronCourseDetailApi(client)
@@ -158,10 +158,10 @@ class _TronContentPageState extends State<TronContentPage> {
       ),
       body: _error != null
           ? Center(
-              child: AsyncStateView(error: _error, onRetry: _load),
+              child: AuthAwareErrorState(message: _error!, onRetry: _load),
             )
           : detail == null
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AppSpinner())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
@@ -173,7 +173,7 @@ class _TronContentPageState extends State<TronContentPage> {
                       text,
                       style: const TextStyle(
                         fontSize: AppType.subhead,
-                        height: 1.7,
+                        height: AppType.lineReading,
                       ),
                     ),
                   ),
@@ -192,22 +192,9 @@ class _TronContentPageState extends State<TronContentPage> {
                       // ListTile 自带行内边距，卡片再给 16 会双重内缩
                       padding: EdgeInsets.zero,
                       child: ListTile(
-                        leading: Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: p.infoBg,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Text(
-                            attachment.typeLabel,
-                            style: TextStyle(
-                              fontSize: AppType.micro,
-                              color: p.info,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                        leading: AppIconBadge(
+                          label: attachment.typeLabel,
+                          tone: AppIconTone.info,
                         ),
                         title: Text(
                           attachment.name,

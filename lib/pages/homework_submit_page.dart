@@ -10,6 +10,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/upload_file.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_progress.dart';
 
 /// 附件类型。
 enum SubmitKind { image, video, file }
@@ -281,7 +282,10 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                   hintText: '输入文字说明或答案（可选）',
                   border: InputBorder.none,
                 ),
-                style: const TextStyle(fontSize: AppType.subhead, height: 1.6),
+                style: const TextStyle(
+                  fontSize: AppType.subhead,
+                  height: AppType.lineLoose,
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -337,7 +341,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
               ],
             ),
             if (_attachments.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpace.snug),
               for (var i = 0; i < _attachments.length; i++)
                 AppCard(
                   margin: const EdgeInsets.only(bottom: 6),
@@ -373,7 +377,13 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                         ),
                       ),
                       IconButton(
+                        tooltip: '移除这个附件',
                         visualDensity: VisualDensity.compact,
+                        // compact 会把热区压到 28dp 左右，这里补回 44dp 最小目标
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
                         icon: const Icon(Icons.close, size: 16),
                         onPressed: _submitting
                             ? null
@@ -385,7 +395,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
             ],
             const SizedBox(height: 18),
             if (_submitting) ...[
-              LinearProgressIndicator(value: _committing ? null : _progress),
+              AppProgressBar(value: _committing ? null : _progress),
               Text(
                 _committing
                     ? '正在确认提交结果…'
@@ -404,7 +414,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                 minimumSize: const Size.fromHeight(46),
               ),
               child: _submitting
-                  ? const AppSpinner(radius: 8, color: Colors.white)
+                  ? const AppSpinner.onBrand()
                   : const Text('提交'),
             ),
           ],

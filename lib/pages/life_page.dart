@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../widgets/app_overlays.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/auth/cas_client.dart';
 import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -16,14 +16,14 @@ import '../data/calendar/calendar_service.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_cache.dart';
 import '../data/chaoxing/chaoxing_client.dart';
+import '../data/chaoxing/chaoxing_course_detail.dart';
+import '../data/bounded_requests.dart';
 import '../data/chaoxing/chaoxing_sso.dart';
 import '../data/course_name.dart';
-import '../data/geo/radar_location.dart';
-import '../data/internal/internal_settings.dart';
 import '../data/jwc/course_repository.dart';
 import '../data/life_cache.dart';
-import '../data/lms/radar_target.dart';
 import '../data/lms/rollcall_api.dart';
+import '../data/sign/sign_target.dart';
 import '../data/lms/course_info_cache.dart';
 import '../data/lms/course_visit_history.dart';
 import '../data/lms/todo_api.dart';
@@ -31,24 +31,22 @@ import '../data/lms/tronclass_auth.dart';
 import '../data/request_guard.dart';
 import '../services/dorm_electricity_service.dart';
 import '../services/reminder_service.dart';
-import 'chaoxing_homework_page.dart';
 import 'chaoxing_course_detail_page.dart';
+import 'chaoxing_exam_detail_page.dart';
 import 'chaoxing_login_page.dart';
 import 'course_detail_page.dart';
-import 'homework_page.dart';
-import 'tron_exam_detail_page.dart';
 import 'life/widgets/dorm_electricity_card.dart';
 import 'life/widgets/life_course_card.dart';
 import 'life/widgets/life_exam_card.dart';
 import 'life/widgets/life_todo_card.dart';
 import 'life/widgets/quick_tools_row.dart';
+import 'life/life_actions.dart';
 import 'life/widgets/rollcall_card.dart';
-import 'life/widgets/sign_number_dialog.dart';
-import 'login_page.dart';
-import 'qr_scan_page.dart';
-import 'simple_web.dart';
 
 /// 校园服务：签到（一网畅学）+ 一网畅学入口 + 宿舍电费。
+/// 「校园服务」页里可以独立刷新的三块教务数据。
+enum _LifeSlice { rollcalls, todos, exams }
+
 class LifePage extends StatefulWidget {
   const LifePage({super.key});
 
@@ -62,6 +60,9 @@ class _LifePageState extends State<LifePage> {
   List<Rollcall> _rollcalls = const <Rollcall>[];
   List<LmsTodo> _todos = const <LmsTodo>[];
   List<LmsExam> _exams = const <LmsExam>[];
+
+  /// 考试安排最近一次拉取失败的原因（有旧数据时也会传，卡片会注明「下面是上次的结果」）
+  String? _examsError;
   String _currentTerm = '';
   String? _todosError;
 
@@ -74,7 +75,13 @@ class _LifePageState extends State<LifePage> {
   List<LmsCourseInfo> _courseInfos = const <LmsCourseInfo>[];
   List<String> _recentCourseIds = const <String>[];
   final RequestGuard _coursesGuard = RequestGuard();
+
+  /// 整页级代次（登录态 / bootstrap）。
   final RequestGuard _lifeGuard = RequestGuard();
+
+  /// 三块教务数据各自的代次：卡片各自重试时互不影响。
+  final RequestGuard _todosGuard = RequestGuard();
+  final RequestGuard _examsGuard = RequestGuard();
   final RequestGuard _rollcallsGuard = RequestGuard();
   String? _courseRequestKey;
 
@@ -85,6 +92,10 @@ class _LifePageState extends State<LifePage> {
   String? _cxRequestUser;
   String? _cxError;
   List<ChaoxingCourse> _cxCourses = const <ChaoxingCourse>[];
+
+  /// 学习通的考试（和作业一样算"待办"，不是教务处的期中/期末考）
+  List<({ChaoxingCourse course, ChaoxingExam exam})> _cxExams =
+      const <({ChaoxingCourse course, ChaoxingExam exam})>[];
   List<ChaoxingActivity> _cxActivities = const <ChaoxingActivity>[];
   List<ChaoxingWork> _cxWorks = const <ChaoxingWork>[];
 
@@ -145,8 +156,10 @@ class _LifePageState extends State<LifePage> {
       _cxCourses = const <ChaoxingCourse>[];
       _cxActivities = const <ChaoxingActivity>[];
       _cxWorks = const <ChaoxingWork>[];
+      _cxExams = const <({ChaoxingCourse course, ChaoxingExam exam})>[];
       _todos = const <LmsTodo>[];
       _exams = const <LmsExam>[];
+      _examsError = null;
       _rollcalls = const <Rollcall>[];
       _dormElect = null;
       _dormFetchedAt = null;
@@ -359,7 +372,7 @@ class _LifePageState extends State<LifePage> {
   Future<void> _restoreCachedLifeData(String username) async {
     final results = await Future.wait<Object?>(<Future<Object?>>[
       LifeCache.readTodos(username: username),
-      LifeCache.readExams(username: username),
+      LifeCache.readExams(username: username, termId: _lifeTermId),
       LifeCache.readRollcalls(username: username),
     ]);
     if (!mounted) {
@@ -376,7 +389,7 @@ class _LifePageState extends State<LifePage> {
         _todos = todos;
       }
       if (exams != null && _exams.isEmpty) {
-        _exams = _filterExams(exams);
+        _exams = exams;
       }
       if (rollcalls != null && _rollcalls.isEmpty) {
         _rollcalls = rollcalls;
@@ -384,7 +397,48 @@ class _LifePageState extends State<LifePage> {
     });
   }
 
-  /// 拉取宿舍电费。ssgl 走独立 CAS 登录，用保存的学号密码。
+  /// 拉考试用的学期：优先用当前学期 id（`2025-2026-1`），拿不到再退回推算值。
+  String get _lifeTermId {
+    final id = CalendarService.instance.termId;
+    if (id.isNotEmpty) return id;
+    if (_currentTerm.isNotEmpty) return _currentTerm;
+    return CalendarService.fallbackTermId();
+  }
+
+  /// 合并学习通考试：成功的课程用新结果，失败的课程保留旧数据。
+  List<({ChaoxingCourse course, ChaoxingExam exam})> _mergeCxExams(
+    CourseBatch<ChaoxingExam>? batch,
+    List<ChaoxingCourse> courses,
+  ) {
+    if (batch == null) return _cxExams;
+    final byKey = <String, ChaoxingCourse>{
+      for (final c in courses) '${c.courseId}:${c.classId}': c,
+    };
+    final out = <({ChaoxingCourse course, ChaoxingExam exam})>[];
+    for (final entry in batch.successful.entries) {
+      final course = byKey[entry.key];
+      if (course == null) continue;
+      for (final exam in entry.value) {
+        out.add((course: course, exam: exam));
+      }
+    }
+    // 拉取失败的课程：保留上一次的考试，避免"刷新一下考试就消失了"
+    for (final old in _cxExams) {
+      final key = '${old.course.courseId}:${old.course.classId}';
+      if (!batch.failed.containsKey(key)) continue;
+      out.add(old);
+    }
+    return out;
+  }
+
+  /// 打开学习通考试详情（和作业一样，属于待办）。
+  Future<void> _openCxExam(ChaoxingCourse course, ChaoxingExam exam) async {
+    await Navigator.of(context).push(
+      appRoute<void>((_) => ChaoxingExamDetailPage(exam: exam, course: course)),
+    );
+    if (mounted) unawaited(_refreshChaoxing(withWorks: true));
+  }
+
   ///
   /// [force] 为 true 时跳过缓存（页面下拉刷新走的就是这条）。
   Future<void> _loadDormElectricity({bool force = false}) async {
@@ -461,9 +515,8 @@ class _LifePageState extends State<LifePage> {
   }
 
   Future<void> _loginThenLoadDorm() async {
-    final ok = await Navigator.of(context)
-        .push<bool>(appRoute<bool>((_) => const LoginPage()));
-    if (ok == true && mounted) {
+    final ok = await openAuthLogin(context, AuthGate.jwgl);
+    if (ok && mounted) {
       _dormService = null;
       _dormServiceClient = null;
       await _loadDormElectricity(force: true);
@@ -586,7 +639,7 @@ class _LifePageState extends State<LifePage> {
           setState(() {
             // 别只是清空：清空后待办卡片会显示「暂无待办作业」，
             // 让"没登录上"看起来像"确实没有作业"。
-            _cxError = '学习通未登录或登录已过期，点上方按钮重新登录';
+            _cxError = AuthGate.chaoxing.expiredMessage;
           });
         }
         return;
@@ -617,8 +670,14 @@ class _LifePageState extends State<LifePage> {
       final worksFuture = needWorks
           ? client.fetchWorksBatch(currentCourses)
           : null;
+      // 学习通的「考试」也是待办：和作业一起按课程并发拉，失败只提示不抛。
+      // 它们**不是**「考试安排」卡里那种教务处的期中/期末考。
+      final examsFuture = needWorks
+          ? client.fetchExamsBatch(currentCourses)
+          : null;
       final activityBatch = await activitiesFuture;
       final workBatch = await worksFuture;
+      final examBatch = await examsFuture;
       if (!current()) {
         return;
       }
@@ -627,9 +686,11 @@ class _LifePageState extends State<LifePage> {
         (a) => '${a.courseId}:${a.classId}',
       );
       final works = workBatch?.merge(_cxWorks, (w) => w.courseKey) ?? _cxWorks;
+      final exams = _mergeCxExams(examBatch, currentCourses);
       final failures = {
         ...activityBatch.failed.values,
         ...?workBatch?.failed.values,
+        ...?examBatch?.failed.values,
       };
       setState(() {
         // 这里必须存**全部**课程：作业过滤只作用于 `currentCourses`，
@@ -638,6 +699,7 @@ class _LifePageState extends State<LifePage> {
         _cxCourses = rawCourses;
         _cxActivities = activities;
         _cxWorks = works;
+        _cxExams = exams;
         _cxError = failures.isEmpty
             ? null
             : '部分课程未更新：${failures.join('、')}（保留旧数据）';
@@ -681,8 +743,26 @@ class _LifePageState extends State<LifePage> {
     }
   }
 
+  /// 隐藏式登录的在飞 future：同一时刻只允许一个。
+  ///
+  /// 以前每次刷新（下拉、页面重建、静默重试）都会 push 一个新的隐藏登录页，
+  /// 叠两层之后，先到点的那一层的定时器会把**上面那一层** pop 掉，
+  /// 剩下那层就再也没人关——表现就是「页面消失，只剩正在登录学习通…」。
+  Future<bool>? _hiddenChaoxingLogin;
+
   /// 打开学习通登录页；优先走 CAS SSO，失败时页面会自动填充教务账号。
-  Future<bool> _promptChaoxingLogin({bool hidden = false}) async {
+  Future<bool> _promptChaoxingLogin({bool hidden = false}) {
+    if (!hidden) return _pushChaoxingLogin(hidden: false);
+    // 已经有一个隐藏登录在跑：复用它的结果，别再叠一层
+    final inFlight = _hiddenChaoxingLogin;
+    if (inFlight != null) return inFlight;
+    final future = _pushChaoxingLogin(hidden: true)
+        .whenComplete(() => _hiddenChaoxingLogin = null);
+    _hiddenChaoxingLogin = future;
+    return future;
+  }
+
+  Future<bool> _pushChaoxingLogin({required bool hidden}) async {
     final jwgl = JwglAuth.instance;
     final canAuto = jwgl.hasSavedPassword;
     final page = ChaoxingLoginPage(
@@ -699,6 +779,7 @@ class _LifePageState extends State<LifePage> {
             pageBuilder: (_, _, _) => page,
           )
         : appRoute<bool>((_) => page);
+    if (!mounted) return false;
     final ok = await Navigator.of(context).push<bool>(route);
     return ok == true;
   }
@@ -712,6 +793,14 @@ class _LifePageState extends State<LifePage> {
     }
   }
 
+  /// 刷新三块教务数据：**并发 + 各自独立**。
+  ///
+  /// 原来这三件事挤在一个 `_refresh()` 里串行做（签到 → 待办 → 考试，3 次往返
+  /// 排队），而且任何一张卡的重试都调 `_refreshAllServices()`——点"考试"的重试
+  /// 会把整页 4 个数据源全刷一遍。现在：
+  ///   * 三块互不依赖，并发拉（首屏耗时从"三者之和"变成"最慢的那个"）；
+  ///   * 每块有自己的 [RequestGuard]：切账号 / 连点时先发的慢响应不会覆盖后发的；
+  ///   * 卡片的重试只刷自己那一块（见 [build] 里的 onRetry）。
   Future<void> _refresh({bool force = false}) async {
     if (_loading && !force) {
       return;
@@ -719,94 +808,119 @@ class _LifePageState extends State<LifePage> {
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
       if (mounted) {
-        setState(() => _error = '未登录教务系统');
+        setState(() => _error = AuthGate.jwgl.message);
       }
       return;
     }
     setState(() => _loading = true);
-    final requestId = _lifeGuard.begin();
-    final requestUser = JwglAuth.instance.savedUsername;
-    bool isCurrent() =>
-        mounted &&
-        _lifeGuard.isCurrent(requestId) &&
-        JwglAuth.instance.savedUsername == requestUser;
     try {
       // 每次刷新前确认一网畅学会话；半失效时内部会自动重登
       await TronclassAuth.instance.ensureLoggedIn();
-      if (!isCurrent()) return;
+      if (!mounted) return;
+
+      final results = await Future.wait<bool>(<Future<bool>>[
+        _refreshSlice(_LifeSlice.rollcalls),
+        _refreshSlice(_LifeSlice.todos),
+        _refreshSlice(_LifeSlice.exams),
+      ]);
+      if (!mounted) return;
+
+      if (results.every((ok) => ok)) {
+        // 三块都拿到：整页级错误（登录失效之类）可以清掉了
+        setState(() => _error = null);
+      } else if (_todosError != null &&
+          _examsError != null &&
+          _todos.isEmpty &&
+          _exams.isEmpty) {
+        // 待办和考试同时失败、又都没有旧数据：分不清是哪边的锅，给一句总的
+        setState(() => _todosError = '学习数据拉取失败，请稍后重试');
+      }
+
+      // 作业提醒同步是「锦上添花」：内部逐课程查「我的提交」，会多一次往返。
+      // 放后台跑，别拖住 loading，失败也不该把整页标成错误。
       final client = auth.client;
-      if (client == null) {
-        return;
+      if (client != null) {
+        unawaited(_syncHomeworkReminders(client, _todos));
       }
-      var rollcalls = _rollcalls;
-      var todos = _todos;
-      var exams = _exams;
-      var todosFetched = false;
-      var examsFetched = false;
-      var rollcallsFetched = false;
-      try {
-        rollcalls = await RollcallApi(client).fetchOngoing();
-        rollcallsFetched = true;
-      } catch (_) {
-        // 签到失败保留旧数据
-      }
-      String? todosError;
-      try {
-        final fetched = await LmsApi(client).fetchTodos();
-        todos = fetched;
-        todosFetched = true;
-      } catch (e) {
-        todosError = '待办拉取失败：${e.toString().split("\n").first}';
-      }
-      try {
-        final fetched = await LmsApi(client).fetchExams();
-        exams = fetched;
-        examsFetched = true;
-      } catch (_) {
-        // 考试安排失败保留旧数据
-      }
-      if (!isCurrent()) {
-        return;
-      }
-      // 两个都失败且无数据时给个提示。注意要写进 `_todosError`：
-      // 下面这次 setState 会把 `_error` 置空，写 `_error` 会被同一个同步片段
-      // 立刻覆盖掉，用户永远看不到（这是原来的 bug）。
-      final bothFailed = !todosFetched && !examsFetched;
-      setState(() {
-        _rollcalls = rollcalls;
-        _todos = todos;
-        _exams = _filterExams(exams);
-        _todosError = bothFailed && _todos.isEmpty && _exams.isEmpty
-            ? '学习数据拉取失败，请稍后重试'
-            : todosError;
-        _error = null;
-      });
-      // 只写成功拉到的部分，避免把「保留的旧数据」当成新数据盖上时间戳
-      final cacheUser = requestUser;
-      if (rollcallsFetched) {
-        unawaited(LifeCache.writeRollcalls(rollcalls, username: cacheUser));
-      }
-      if (todosFetched) {
-        unawaited(LifeCache.writeTodos(todos, username: cacheUser));
-      }
-      if (examsFetched) {
-        unawaited(LifeCache.writeExams(_exams, username: cacheUser));
-      }
-      // 作业提醒同步是「锦上添花」：它内部要逐课程查一遍「我的提交」，
-      // 会多花一次网络往返。放在后台跑，别拖住 loading 转圈，
-      // 失败了也不该把整页标成错误。
-      unawaited(_syncHomeworkReminders(client, _todos));
     } catch (e) {
-      if (isCurrent()) {
+      if (mounted) {
         setState(() {
           // 接口层已区分「登录失效 / 网络失败 / 解析失败」，直接用它的文案
           _error = e is AppException ? e.message : '签到信息拉取失败，请稍后重试';
         });
       }
     } finally {
-      if (isCurrent()) {
+      if (mounted) {
         setState(() => _loading = false);
       }
+    }
+  }
+
+  /// 刷一块教务数据，返回是否成功。
+  ///
+  /// 失败时**保留旧数据**（这是各卡片的 stale-while-revalidate 约定），
+  /// 并把原因写进该块自己的错误字段——只有它是空的时候卡片才显示错误，
+  /// 否则显示「下面是上次的结果」。
+  Future<bool> _refreshSlice(_LifeSlice slice) async {
+    final client = JwglAuth.instance.client;
+    if (client == null) return false;
+
+    final user = JwglAuth.instance.savedUsername;
+    final guard = switch (slice) {
+      _LifeSlice.rollcalls => _rollcallsGuard,
+      _LifeSlice.todos => _todosGuard,
+      _LifeSlice.exams => _examsGuard,
+    };
+    final requestId = guard.begin();
+    bool isCurrent() =>
+        mounted &&
+        guard.isCurrent(requestId) &&
+        JwglAuth.instance.savedUsername == user;
+
+    try {
+      switch (slice) {
+        case _LifeSlice.rollcalls:
+          final list = await RollcallApi(client).fetchOngoing();
+          if (!isCurrent()) return false;
+          setState(() => _rollcalls = list);
+          unawaited(LifeCache.writeRollcalls(list, username: user));
+        case _LifeSlice.todos:
+          final list = await LmsApi(client).fetchTodos();
+          if (!isCurrent()) return false;
+          setState(() {
+            _todos = list;
+            _todosError = null;
+          });
+          unawaited(LifeCache.writeTodos(list, username: user));
+        case _LifeSlice.exams:
+          final list = await LmsApi(client).fetchExams(termId: _lifeTermId);
+          if (!isCurrent()) return false;
+          setState(() {
+            _exams = list;
+            _examsError = null;
+          });
+          // 缓存写**未过滤**的全量：学期一换，过滤后的缓存里就没有可用数据了
+          unawaited(
+            LifeCache.writeExams(list, username: user, termId: _lifeTermId),
+          );
+      }
+      return true;
+    } catch (e) {
+      // 签到失败保持静默：卡片只表达"有没有正在进行的签到"，
+      // 网络抖动时保留旧列表即可，不必弹错误。
+      if (isCurrent() && slice != _LifeSlice.rollcalls) {
+        final reason = e is AppException
+            ? e.message
+            : e.toString().split('\n').first;
+        setState(() {
+          if (slice == _LifeSlice.todos) {
+            _todosError = '待办拉取失败：$reason';
+          } else {
+            _examsError = '考试安排拉取失败：$reason';
+          }
+        });
+      }
+      return false;
     }
   }
 
@@ -944,7 +1058,7 @@ class _LifePageState extends State<LifePage> {
         final client = auth.client;
         if (client == null) {
           if (!silent && mounted) {
-            setState(() => _coursesError = '请先登录教务系统');
+            setState(() => _coursesError = AuthGate.jwgl.message);
           }
           return;
         }
@@ -987,7 +1101,9 @@ class _LifePageState extends State<LifePage> {
           if (isCurrent() && !silent) {
             setState(() {
               _courseInfos = const <LmsCourseInfo>[];
-              _coursesError = hadSession ? '学习通登录已失效' : '学习通未登录';
+              _coursesError = hadSession
+                  ? AuthGate.chaoxing.expiredMessage
+                  : AuthGate.chaoxing.message;
             });
           }
           return;
@@ -1116,477 +1232,21 @@ class _LifePageState extends State<LifePage> {
     }
   }
 
-  VoidCallback? _signAction(Rollcall rollcall) {
-    // 已经签过 / 已结束的签到不再给按钮，避免点了没反应或者重复提交
-    if (!rollcall.isSignable) {
-      return null;
-    }
-    if (rollcall.isSelfRollcall) {
-      return () => _signBySelfRegistration(rollcall);
-    }
-    if (rollcall.isNumberRollcall) {
-      return () => _signByNumber(rollcall);
-    }
-    if (rollcall.isRadarRollcall) {
-      return () => _signByRadar(rollcall);
-    }
-    if (rollcall.isQrRollcall) {
-      return () => _signByQr(rollcall);
-    }
-    // 类型识别不出来时不再直接跳网页，给用户自己选一次
-    return () => _chooseSignMethod(rollcall);
-  }
-
-  /// 服务端没给出签到类型时的兜底：让用户选口令还是扫码。
-  Future<void> _chooseSignMethod(Rollcall rollcall) async {
-    final picked = await showAppSheet<String>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ListTile(
-              leading: const Icon(Icons.pin_outlined),
-              title: const Text('输入数字口令'),
-              onTap: () => Navigator.pop(sheetContext, 'number'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner),
-              title: const Text('扫二维码'),
-              onTap: () => Navigator.pop(sheetContext, 'qr'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('打开一网畅学网页'),
-              onTap: () => Navigator.pop(sheetContext, 'web'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || picked == null) {
-      return;
-    }
-    if (picked == 'number') {
-      await _signByNumber(rollcall);
-    } else if (picked == 'qr') {
-      await _signByQr(rollcall);
-    } else if (picked == 'web') {
-      await _openLms();
-    }
-  }
-
-  /// 自主签到：官方接口发空 `{}` 就行，不需要口令/坐标/二维码。
-  Future<void> _signBySelfRegistration(Rollcall rollcall) async {
-    final client = JwglAuth.instance.client;
-    if (client == null) {
-      _toast('请先登录教务系统');
-      return;
-    }
-    setState(() => _loading = true);
-    var success = false;
-    try {
-      final SignResult result;
-      try {
-        result = await RollcallApi(client).answerSelfRegistration(rollcall);
-      } catch (_) {
-        if (mounted) {
-          _toast('签到请求失败，请稍后重试');
-        }
-        return;
-      }
-      success = result.success;
-      if (mounted) {
-        _toast(result.success ? '已自主签到' : (result.message ?? '自主签到失败'));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
-    if (success) {
-      await _refresh();
-    }
-  }
-
-  /// 数字口令签到：输入老师给的口令后直接提交。
-  Future<void> _signByNumber(Rollcall rollcall) async {
-    final client = JwglAuth.instance.client;
-    if (client == null) {
-      _toast('请先登录教务系统');
-      return;
-    }
-    // controller 由 dialog 组件自己持有并释放：在这里 `showDialog` 返回后
-    // 立刻 dispose，会和 dialog 的退场动画抢 TextField，偶发
-    // 「TextEditingController used after being disposed」。
-    final input = await showAppDialog<String>(
-      context: context,
-      builder: (_) => SignNumberDialog(courseName: rollcall.courseName),
-    );
-    if (input == null || input.isEmpty || !mounted) {
-      return;
-    }
-    setState(() => _loading = true);
-    var success = false;
-    try {
-      final result = await RollcallApi(client).answerNumber(rollcall, input);
-      success = result.success;
-      if (mounted) {
-        _toast(result.success ? '签到成功' : (result.message ?? '签到失败'));
-      }
-    } catch (_) {
-      if (mounted) {
-        _toast('签到请求失败，请稍后重试');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
-    if (success) {
-      await _refresh();
-    }
-  }
-
-  /// 扫码签到：把扫到的二维码内容提交给一网畅学。
-  Future<void> _signByQr(Rollcall rollcall) async {
-    final client = JwglAuth.instance.client;
-    if (client == null) {
-      _toast('请先登录教务系统');
-      return;
-    }
-    final raw = await Navigator.of(context)
-        .push<String>(appRoute<String>((_) => const QrScanPage()));
-    if (raw == null || raw.isEmpty || !mounted) {
-      return;
-    }
-    setState(() => _loading = true);
-    var success = false;
-    try {
-      final result = await RollcallApi(client).answerQr(rollcall, raw);
-      success = result.success;
-      if (mounted) {
-        _toast(result.success ? '签到成功' : (result.message ?? '签到失败'));
-      }
-    } catch (_) {
-      if (mounted) {
-        _toast('签到请求失败，请稍后重试');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
-    if (success) {
-      await _refresh();
-    }
-  }
-
-  /// 学习通扫码签到：扫老师屏幕上的二维码，用它自带的 id/enc 直接完成签到。
+  /// 用户动作（签到 / 打开网页端 / 跳作业）：实现见 [LifeActions]。
   ///
-  /// 和一网畅学的签到是两套系统：一网畅学要 POST 到 RollcallApi，
-  /// 学习通则是「GET 那个二维码地址」本身就算签到（详见 ChaoxingClient.signByQr）。
-  /// 学习通签到入口：支持「拍照/直接签到」与「扫码签到」双通道
-  Future<void> _handleChaoxingSign(ChaoxingActivity activity) async {
-    final client = ChaoxingAuth.instance.client;
-    if (client == null) {
-      _toast('请先登录学习通');
-      return;
-    }
-    final p = context.palette;
-
-    final choice = await showAppSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.how_to_reg_outlined, color: p.usstRed, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${activity.courseName} · 签到',
-                        style: const TextStyle(
-                          fontSize: AppType.callout,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: p.redWash,
-                  child: Icon(Icons.camera_alt_outlined, color: p.usstRed),
-                ),
-                title: const Text(
-                  '拍照 / 直接签到',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () => Navigator.of(ctx).pop('web'),
-              ),
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: p.infoBg,
-                  child: Icon(Icons.qr_code_scanner, color: p.info),
-                ),
-                title: const Text(
-                  '扫描二维码签到',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () => Navigator.of(ctx).pop('qr'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (!mounted || choice == null) return;
-
-    if (choice == 'web') {
-      final signUrl = _chaoxingSignPageUrl(activity, client);
-      await Navigator.of(context).push(
-        appRoute<void>(
-          (_) => SimpleWebPage(
-            title: '${activity.courseName} · 签到',
-            url: signUrl,
-            cookies: client.jar.cookies,
-          ),
-        ),
-      );
-      if (mounted) {
-        await _refreshChaoxing();
-      }
-    } else if (choice == 'qr') {
-      await _signChaoxingByQr(activity);
-    }
-  }
-
-  /// 学习通签到页地址。
-  ///
-  /// 优先用活动列表返回的 `url`——官方客户端就是把这个地址交给 WebView。
-  /// 之前自己拼 `widget/sign/e?id=..&c=<活动ID>` 是错的：二维码里的 `c` 是
-  /// 每 10 秒轮换的校验值，不是活动 id，拼出来必然打不开或提示已失效。
-  String _chaoxingSignPageUrl(
-    ChaoxingActivity activity,
-    ChaoxingClient client,
-  ) {
-    final raw = activity.url.trim();
-    if (raw.isNotEmpty) {
-      final uri = Uri.tryParse(raw);
-      if (uri != null) {
-        if (uri.hasScheme) {
-          return raw;
-        }
-        return Uri.parse('https://mobilelearn.chaoxing.com/')
-            .resolve(raw)
-            .toString();
-      }
-    }
-
-    String cookie(String name) {
-      for (final item in client.jar.cookies) {
-        if (item.name == name && item.value.isNotEmpty) {
-          return item.value;
-        }
-      }
-      return '';
-    }
-
-    final uid = cookie('_uid').isNotEmpty ? cookie('_uid') : cookie('UID');
-    final fid = cookie('fid');
-    return Uri.parse('https://mobilelearn.chaoxing.com/newsign/preSign')
-        .replace(
-          queryParameters: <String, String>{
-            'general': '1',
-            'sys': '1',
-            'ls': '1',
-            'appType': '15',
-            'tid': '',
-            'ut': 's',
-            'activePrimaryId': activity.id,
-            'courseId': activity.courseId,
-            'classId': activity.classId,
-            if (uid.isNotEmpty) 'uid': uid,
-            if (fid.isNotEmpty) 'fid': fid,
-          },
-        )
-        .toString();
-  }
-
-  Future<void> _signChaoxingByQr(ChaoxingActivity activity) async {
-    final client = ChaoxingAuth.instance.client;
-    if (client == null) {
-      _toast('请先登录学习通');
-      return;
-    }
-    final raw = await Navigator.of(context)
-        .push<String>(appRoute<String>((_) => const QrScanPage()));
-    if (raw == null || raw.isEmpty || !mounted) {
-      return;
-    }
-    _cxLoading = true;
-    var signed = false;
-    try {
-      final result = await client.signByQr(raw);
-      signed = result.success;
-      if (mounted) {
-        _toast(result.message);
-      }
-    } catch (e) {
-      if (mounted) {
-        _toast('签到请求失败：$e');
-      }
-    } finally {
-      if (mounted) {
-        _cxLoading = false;
-      }
-    }
-    if (signed) {
-      await _refreshChaoxing();
-    }
-  }
-
-  /// 雷达签到。
-  ///
-  /// 正常模式固定用本机室内 GPS（WGS-84 转 GCJ-02）上报；只有内部模式打开后
-  /// 才按「选定基准点」换成教师基准点/教学楼。坐标解析见 [resolveRadarTarget]。
-  Future<void> _signByRadar(Rollcall rollcall) async {
-    final client = JwglAuth.instance.client;
-    if (client == null) {
-      _toast('请先登录教务系统');
-      return;
-    }
-    setState(() => _loading = true);
-    var success = false;
-    try {
-      await InternalMode.instance.ensureLoaded();
-      final settings = InternalMode.instance.settings.value;
-      final internal = settings.enabled;
-      final mode = internal ? settings.radarMode : RadarLocationMode.device;
-      final buildingId = internal ? settings.buildingId : null;
-
-      // 教师基准点 / 教学楼基准点不需要定位权限，先不申请。
-      var target = resolveRadarTarget(
-        rollcall: rollcall,
-        mode: mode,
-        preferredBuildingId: buildingId,
-      );
-      if (target == null &&
-          (mode == RadarLocationMode.device ||
-              mode == RadarLocationMode.auto)) {
-        final device = await _deviceRadarLocation();
-        if (device == null) {
-          return;
-        }
-        target = resolveRadarTarget(
-          rollcall: rollcall,
-          mode: mode,
-          preferredBuildingId: buildingId,
-          devicePosition: device,
-        );
-      }
-      if (target == null) {
-        _toast(
-          mode == RadarLocationMode.teacher
-              ? '这次点名平台没有下发教师基准点，请在内部模式改成「自动」或「本机定位」'
-              : '定位失败：没能确定签到基准点，请到教室后重试',
-        );
-        return;
-      }
-      final SignResult result;
-      try {
-        result = await RollcallApi(client).reportRadarPosition(
-          rollcall,
-          target.latitude,
-          target.longitude,
-          accuracy: target.accuracy,
-        );
-      } catch (_) {
-        if (mounted) {
-          _toast('签到请求失败，请稍后重试');
-        }
-        return;
-      }
-      success = result.success;
-      if (mounted) {
-        // 正常模式只说「已上报」，内部模式才显示用的是哪个基准点
-        final basis = target.source == RadarTargetSource.device || !internal
-            ? ''
-            : '（${target.label}）';
-        _toast(result.success ? '雷达签到已上报$basis' : (result.message ?? '雷达签到失败'));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
-    if (success) {
-      await _refresh();
-    }
-  }
-
-  /// 取本机定位（WGS-84）；失败时提示（必要时跳系统设置）并返回 null。
-  Future<DeviceLocation?> _deviceRadarLocation() async {
-    final result = await RadarLocationService.instance.locate();
-    if (result.ok) {
-      return result.location;
-    }
-    if (mounted && result.message != null) {
-      _toast(result.message!);
-    }
-    return null;
-  }
-
-  Future<void> _openTodo(LmsTodo todo) async {
-    if (todo.type == 'exam' || todo.type == 'quiz') {
-      await Navigator.of(context).push(
-        appRoute<void>(
-          (_) => TronExamDetailPage(
-            courseId: todo.courseId.toString(),
-            examId: todo.id,
-            courseName: todo.courseName,
-          ),
-        ),
-      );
-      return;
-    }
-    await Navigator.of(context)
-        .push(appRoute<void>((_) => HomeworkPage(todo: todo)));
-  }
-
-  Future<List<CasCookie>> _lmsCookies() async {
-    return TronclassAuth.instance.getMergedCookies();
-  }
-
-  Future<void> _openLms() async {
-    final cookies = await _lmsCookies();
-    if (!mounted) {
-      return;
-    }
-    await Navigator.of(context).push(
-      appRoute<void>(
-        (_) => SimpleWebPage(
-          title: '一网畅学',
-          url: 'https://1906.usst.edu.cn/user/index',
-          cookies: cookies,
-        ),
-      ),
-    );
-  }
-
-  void _toast(String message) => AppToast.show(context, message);
+  /// 每次取用新建一个轻量对象——它不持有状态，只是把「页面能做什么」和
+  /// 「页面当前多忙」拼在一起。忙状态与重新拉取通过回调回到页面，页面仍是
+  /// 唯一的状态持有者。
+  LifeActions get _actions => LifeActions(
+    context: context,
+    setBusy: (busy) {
+      if (!mounted) return;
+      setState(() => _loading = busy);
+    },
+    refresh: _refresh,
+    refreshChaoxing: _refreshChaoxing,
+    setChaoxingBusy: (busy) => _cxLoading = busy,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1618,27 +1278,50 @@ class _LifePageState extends State<LifePage> {
                 ),
               ),
               const SizedBox(height: AppSpace.md),
+              // 快捷工具放最上面：它是这一页唯一"自己主动发起"的入口，
+              // 其余四张卡都是"看状态"。放底部要滚到底才能用，反而最费劲。
+              const QuickToolsRow(),
+              const SizedBox(height: 12),
               RollcallCard(
-                rollcalls: _rollcalls,
-                cxActivities: _cxActivities,
+                targets: <SignTarget>[
+                  for (final rollcall in _rollcalls)
+                    SignTarget.fromRollcall(rollcall),
+                  for (final activity in _cxActivities)
+                    SignTarget.fromActivity(activity),
+                ],
                 error: _error,
                 refreshing: _loading,
                 onRetry: _retryTronclass,
-                onSignRollcall: (rollcall) => _signAction(rollcall)?.call(),
-                onSignChaoxing: _handleChaoxingSign,
+                onSign: _actions.dispatchSign,
               ),
-              if (_exams.isNotEmpty) ...<Widget>[
+              // 有考试才占位；拉取失败且没有旧数据时也要出现（带重试），
+              // 否则「取不到」会被读成「这学期不考试」
+              if (_exams.isNotEmpty || _examsError != null) ...<Widget>[
                 const SizedBox(height: 12),
-                LifeExamCard(exams: _exams),
+                LifeExamCard(
+                  exams: _exams,
+                  error: _examsError,
+                  // 只刷考试这一块：整页重刷会把别的卡也转一遍
+                  onRetry: () => _refreshSlice(_LifeSlice.exams),
+                ),
               ],
               const SizedBox(height: 12),
               LifeTodoCard(
                 todos: _todos,
                 cxWorks: _cxWorks,
+                cxExams: _cxExams,
                 todosError: _todosError,
                 cxError: _cxError,
-                onOpenTodo: _openTodo,
-                onOpenCxWork: _openCxWork,
+                onOpenTodo: _actions.openTodo,
+                onOpenCxWork: _actions.openCxWork,
+                onOpenCxExam: _openCxExam,
+                // 待办卡的数据来自两处：一网畅学的待办 + 学习通的作业/考试
+                onRetry: () async {
+                  await Future.wait<void>(<Future<void>>[
+                    _refreshSlice(_LifeSlice.todos).then((_) {}),
+                    _refreshChaoxing(withWorks: true),
+                  ]);
+                },
               ),
               const SizedBox(height: 12),
               LifeCourseCard(
@@ -1662,8 +1345,6 @@ class _LifePageState extends State<LifePage> {
                     JwglAuth.instance.hasSavedPassword,
                 onLogin: _loginThenLoadDorm,
               ),
-              const SizedBox(height: 12),
-              const QuickToolsRow(),
             ],
           ),
         ),
@@ -1671,21 +1352,9 @@ class _LifePageState extends State<LifePage> {
     );
   }
 
-  void _openCxWork(ChaoxingWork work) {
-    Navigator.of(context)
-        .push(appRoute<void>((_) => ChaoxingHomeworkPage(work: work)));
-  }
-
-  List<LmsExam> _filterExams(List<LmsExam> exams) {
-    if (exams.isEmpty) {
-      return exams;
-    }
-    final target = _normalizeTerm(
-      _currentTerm.isNotEmpty ? _currentTerm : CalendarService.fallbackTermId(),
-    );
-    // 只显示目标学期；没有该学期考试时宁可隐藏，也不退回去显示旧学期。
-    return exams.where((e) => _normalizeTerm(e.termLabel) == target).toList();
-  }
+  // 之前这里有个 `_filterExams`：拉全学期再按 termLabel 前端过滤。
+  // 现在请求就带上了学期限定（`fetchExams(termId:)`），过滤这一步没有意义了——
+  // 而且它还要把 termLabel 猜成学年代码，猜不出来就把考试丢掉。
 
   static String _normalizeTerm(String raw) {
     var s = raw.replaceAll(' ', '').replaceAll('学年', '');

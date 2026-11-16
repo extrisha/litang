@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../widgets/app_motion.dart';
+import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_routes.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../classroom_query_page.dart';
-import '../../space_booking_page.dart';
+import '../../space/space_booking_page.dart';
 
 /// 校园生活服务快捷入口行（空间预约 + 教室与排课）
 class QuickToolsRow extends StatelessWidget {
@@ -60,60 +60,55 @@ class QuickToolsRow extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final p = context.palette;
-    return PressableScale(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.lg,
-            vertical: AppSpace.md,
+    // 底色/描边留在外层（按下时不缩），只缩内容：缩整块会把页面底色从
+    // 两侧露出来，看着像卡片忽然变窄了。
+    return PressableCard(
+      borderRadius: AppRadius.card,
+      color: p.card,
+      borderColor: p.divider,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.md,
+      ),
+      onTap: onTap,
+      child: Row(
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.all(AppSpace.sm),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Icon(icon, color: color, size: 20),
           ),
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: p.divider, width: 0.8),
-          ),
-          child: Row(
-            children: <Widget>[
-              Container(
-                padding: const EdgeInsets.all(AppSpace.sm),
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: AppType.subhead,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                  ),
                 ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: AppType.subhead,
-                        fontWeight: FontWeight.w700,
-                        color: p.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      desc,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.caption2,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  desc,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.caption2,
+                    color: p.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

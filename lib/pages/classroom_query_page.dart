@@ -10,9 +10,7 @@ import 'simple_web_page.dart';
 export 'classroom/empty_classroom_tab.dart';
 export 'classroom/school_course_tab.dart';
 export 'classroom/widgets/classroom_card.dart';
-export 'classroom/widgets/classroom_filter_sheet.dart';
 export 'classroom/widgets/school_course_card.dart';
-export 'classroom/widgets/school_course_filter_sheet.dart';
 
 /// 教室查询与全校排课一览页（双 Tab：空教室检索 + 全校课表检索）
 class ClassroomQueryPage extends StatelessWidget {
@@ -46,10 +44,8 @@ class ClassroomQueryPage extends StatelessWidget {
               },
             ),
           ],
+          // 颜色/分隔线来自 tabBarTheme；这里只保留「带图标 Tab」自己的字号与条宽
           bottom: TabBar(
-            labelColor: p.usstRed,
-            unselectedLabelColor: p.textSecondary,
-            indicatorColor: p.usstRed,
             indicatorWeight: 3,
             labelStyle: const TextStyle(
               fontWeight: FontWeight.bold,

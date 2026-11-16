@@ -115,7 +115,7 @@ class TronExamForumApi {
       // 拿到的是 HTML（登录页）或空响应，不能当成「考试不存在」
       throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
     }
-    // 分数接口失败不影响基本信息展示
+    // 分数接口失败不影响基本信息展示（有意的局部降级）
     var scoreMap = <String, dynamic>{};
     try {
       final resp = await client.getApi(
@@ -123,17 +123,57 @@ class TronExamForumApi {
       );
       scoreMap = _json(resp.data);
     } catch (e) {
-      // 这里是有意的局部降级：只丢分数，不丢考试信息
       debugPrint('[exam] 分数拉取失败（不影响详情）: $e');
       scoreMap = <String, dynamic>{};
     }
+    final detail = parseExam(exam, scores: scoreMap);
+    if (detail == null) {
+      // 连标题都没有：不是"这场考试没有信息"，而是解析不出来
+      throw const AppException(AppFailure.parse, '考试详情解析失败，请稍后重试');
+    }
+    return detail;
+  }
 
-    final submissions = <TronExamSubmission>[];
-    for (final item in (scoreMap['submissions'] as List?) ?? const []) {
+  /// 纯解析（不抛、不碰网络）：空/畸形输入返回 null 或退化值。
+  ///
+  /// 抽出来是为了能单独测：以前解析写在 `fetchExam` 里，只能整条请求一起测，
+  /// 于是"字段缺一半会不会崩"从来没人验过。
+  static TronExamDetail? parseExam(
+    Map<String, dynamic> exam, {
+    Map<String, dynamic> scores = const <String, dynamic>{},
+  }) {
+    final title = (exam['title'] ?? '').toString().trim();
+    final courseId = _int(exam['course_id']);
+    if (title.isEmpty && courseId == 0) return null;
+    return TronExamDetail(
+      title: title,
+      description: _plain((exam['description'] ?? '').toString()),
+      startAt: _date((exam['start_time'] ?? '').toString()),
+      endAt: _date((exam['end_time'] ?? '').toString()),
+      closed: _flag(exam['is_closed']),
+      started: _flag(exam['is_started']),
+      subjectsCount: _int(exam['subjects_count']),
+      totalPoints: _double(exam['total_points']),
+      submitTimes: _int(exam['submit_times']),
+      submittedTimes: _int(exam['submitted_times']),
+      score: _double(scores['exam_score']),
+      submissions: parseSubmissions(scores),
+      courseId: courseId,
+    );
+  }
+
+  /// 提交记录解析：非列表 / 元素不是 Map / 内容为空都跳过，不抛。
+  static List<TronExamSubmission> parseSubmissions(
+    Map<String, dynamic> scores,
+  ) {
+    final raw = scores['submissions'];
+    if (raw is! List) return const <TronExamSubmission>[];
+    final out = <TronExamSubmission>[];
+    for (final item in raw) {
       if (item is! Map) continue;
       final m = item.cast<String, dynamic>();
       final submitted = (m['submitted_at'] ?? m['created_at'] ?? '').toString();
-      submissions.add(
+      out.add(
         TronExamSubmission(
           score: _double(m['score']),
           submittedAt: _date(submitted),
@@ -141,31 +181,24 @@ class TronExamForumApi {
         ),
       );
     }
-
-    final cId = (exam['course_id'] as num?)?.toInt() ?? 0;
-    return TronExamDetail(
-      title: (exam['title'] ?? '').toString().trim(),
-      description: _plain((exam['description'] ?? '').toString()),
-      startAt: _date((exam['start_time'] ?? '').toString()),
-      endAt: _date((exam['end_time'] ?? '').toString()),
-      closed: exam['is_closed'] == true,
-      started: exam['is_started'] == true,
-      subjectsCount: (exam['subjects_count'] as num?)?.toInt() ?? 0,
-      totalPoints: (exam['total_points'] as num?)?.toDouble(),
-      submitTimes: (exam['submit_times'] as num?)?.toInt() ?? 0,
-      submittedTimes: (exam['submitted_times'] as num?)?.toInt() ?? 0,
-      score: _double(scoreMap['exam_score']),
-      submissions: submissions,
-      courseId: cId,
-    );
+    return out;
   }
 
   /// 讨论区的全部话题（含回复）。
   Future<List<TronForumTopic>> fetchForumTopics(String activityId) async {
-    final resp = await client.getApi(
-      Uri.parse('$_base/api/activities/$activityId/topics'),
-    );
+    final Response<dynamic> resp;
+    try {
+      resp = await client.getApi(
+        Uri.parse('$_base/api/activities/$activityId/topics'),
+      );
+    } catch (e) {
+      throw AppException(AppFailure.network, '讨论区加载失败，请检查网络', e);
+    }
     final map = _json(resp.data);
+    if (map.isEmpty) {
+      // 空响应/HTML 登录页：不是"还没有人发帖"
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
     final list = (map['topics'] as List?) ?? const [];
     final out = <TronForumTopic>[];
     for (final item in list) {
@@ -226,19 +259,29 @@ class TronExamForumApi {
   }) async {
     final categoryId = await _categoryIdFor(courseId, activityId);
     if (categoryId == null) {
-      throw Exception('没有找到这个讨论的分类');
+      // 抛 AppException 而不是裸 Exception：页面只认它的 message，
+      // 裸 Exception 到了 UI 只能显示一句"操作失败"。
+      throw const AppException(AppFailure.parse, '没有找到这个讨论的分类，请到网页端发言');
     }
-    final resp = await client.sendJson(
-      Uri.parse('$_base/api/topics'),
-      data: <String, dynamic>{
-        'category_id': categoryId,
-        'title': title,
-        'content': content,
-      },
-    );
+    final Response<dynamic> resp;
+    try {
+      resp = await client.sendJson(
+        Uri.parse('$_base/api/topics'),
+        data: <String, dynamic>{
+          'category_id': categoryId,
+          'title': title,
+          'content': content,
+        },
+      );
+    } catch (e) {
+      throw AppException(AppFailure.network, '发言失败，请检查网络后重试', e);
+    }
     final code = resp.statusCode ?? 0;
+    if (code == 401 || code == 403) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后发言');
+    }
     if (code < 200 || code >= 300) {
-      throw Exception('发言失败（HTTP $code）');
+      throw AppException(AppFailure.server, '发言失败（HTTP $code）');
     }
   }
 
@@ -291,6 +334,21 @@ class TronExamForumApi {
     if (value is num) return value.toDouble();
     return double.tryParse('${value ?? ''}');
   }
+
+  /// 整数：接受 num、数字字符串，其余退化到 0。
+  ///
+  /// 必须自己转：服务端偶尔把 `subjects_count` / `course_id` 给成字符串，
+  /// 直接 `as num?` 会抛 `type 'String' is not a subtype of type 'num?'`，
+  /// 整个考试详情页白屏。
+  static int _int(Object? value, {int fallback = 0}) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? fallback;
+    return fallback;
+  }
+
+  /// 布尔：接受 true / "true" / 1 / "1"。
+  static bool _flag(Object? value) =>
+      value == true || value == 1 || value == 'true' || value == '1';
 
   static String _plain(String html) {
     if (html.isEmpty) return '';

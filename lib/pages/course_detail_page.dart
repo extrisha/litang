@@ -6,14 +6,17 @@ import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/course_detail_api.dart';
 import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
 import '../data/lms/tronclass_auth.dart';
-import '../widgets/async_state.dart';
+import '../widgets/app_motion.dart';
+import '../widgets/app_pressable.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_tabs.dart';
 import 'homework_page.dart';
 import 'tron_content_page.dart';
 import 'tron_exam_detail_page.dart';
@@ -63,7 +66,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       await TronclassAuth.instance.ensureLoggedIn();
       final client = JwglAuth.instance.client;
       if (client == null) {
-        setState(() => _error = '请先登录教务系统');
+        setState(() => _error = AuthGate.jwgl.message);
         return;
       }
       final detail = await TronCourseDetailApi(client).fetch(widget.courseId);
@@ -77,22 +80,21 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final detail = _detail;
     if (_loading) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.courseName)),
-        body: const Center(child: AppSpinner(radius: 8)),
+        body: const Center(child: AppSpinner()),
       );
     }
     if (_error != null || detail == null) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.courseName)),
         body: Center(
-          child: AsyncStateView(
+          child: AuthAwareErrorState(
             // detail 为 null 但没抛异常时，不能写成「暂无数据」——
             // 这是「没取到」，用户看到「暂无」会以为这门课没有资料
-            error: _error ?? '没取到课程详情，请点重试',
+            message: _error ?? '没取到课程详情，请点重试',
             onRetry: _load,
           ),
         ),
@@ -105,15 +107,15 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
         appBar: AppBar(
           title: Text(widget.courseName, overflow: TextOverflow.ellipsis),
           bottom: TabBar(
-            labelColor: p.usstRed,
-            unselectedLabelColor: p.textSecondary,
-            indicatorColor: p.usstRed,
+            // 选中色/指示条来自 tabBarTheme，页面不再各写一遍。
+            // 5 个 Tab 平分屏宽，标签必须能在空间不够时整体缩小而不是丢字，
+            // 所以统一用 AppTabLabel（FittedBox + 收窄的 labelPadding）。
             tabs: <Widget>[
-              Tab(text: '章节 ${detail.chapters.length}'),
-              Tab(text: '公告 ${detail.announcements.length}'),
-              Tab(text: '作业 ${detail.homeworks.length}'),
-              Tab(text: '测试 ${detail.exams.length}'),
-              Tab(text: '讨论 ${detail.discussions.length}'),
+              AppTabLabel('章节', count: detail.chapters.length),
+              AppTabLabel('公告', count: detail.announcements.length),
+              AppTabLabel('作业', count: detail.homeworks.length),
+              AppTabLabel('测试', count: detail.exams.length),
+              AppTabLabel('讨论', count: detail.discussions.length),
             ],
           ),
         ),
@@ -171,8 +173,17 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           margin: const EdgeInsets.only(bottom: AppSpace.sm),
           // ExpansionTile 自带行内边距，卡片再给 16 会双重内缩
           padding: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
           child: ExpansionTile(
             initiallyExpanded: i == 0,
+            // 展开动画与学习通课程详情、AppMotion 同一档
+            expansionAnimationStyle: AnimationStyle(
+              duration: AppMotion.of(context, AppMotion.quick),
+              curve: AppMotion.standard,
+            ),
+            // 箭头用次要色（M3 默认给 primary，红箭头和别处的 chevron 不一类）
+            iconColor: p.textSecondary,
+            collapsedIconColor: p.textSecondary,
             shape: const Border(),
             collapsedShape: const Border(),
             title: Text(
@@ -227,54 +238,53 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
 
   Widget _chapterItem(TronCourseChapter item) {
     final p = context.palette;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.lg),
+    // AppCard(onTap:) 自己就是可点卡片（柔光 + 内容内收），
+    // 不用再套一层 InkWell——那层水波会被卡片底色挡住
+    return AppCard(
       onTap: () => _openContent(context, item),
-      child: AppCard(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                AppTag(item.typeLabel, color: p.info),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    item.title,
-                    style: const TextStyle(
-                      fontSize: AppType.body,
-                      fontWeight: FontWeight.w600,
-                    ),
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              AppTag(item.typeLabel, color: p.info),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  item.title,
+                  style: const TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
+              ),
+            ],
+          ),
+          if (item.description.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.tight),
+            Text(
+              item.description,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppType.footnote,
+                height: AppType.lineNormal,
+                color: p.textSecondary,
+              ),
             ),
-            if (item.description.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
-              Text(
-                item.description,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  height: 1.5,
-                  color: p.textSecondary,
-                ),
-              ),
-            ],
-            if (item.publishTime.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                item.publishTime,
-                style: TextStyle(
-                  fontSize: AppType.caption2,
-                  color: p.textSecondary,
-                ),
-              ),
-            ],
           ],
-        ),
+          if (item.publishTime.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              item.publishTime,
+              style: TextStyle(
+                fontSize: AppType.caption2,
+                color: p.textSecondary,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -285,52 +295,49 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, i) {
         final item = items[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+        return AppCard(
           onTap: () => _showContent(item.title, item.content),
-          child: AppCard(
-            padding: const EdgeInsets.all(AppSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: AppType.body,
-                    fontWeight: FontWeight.w600,
-                  ),
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                item.title,
+                style: const TextStyle(
+                  fontSize: AppType.body,
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(height: 6),
+              ),
+              const SizedBox(height: AppSpace.tight),
+              Text(
+                item.content,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  height: AppType.lineNormal,
+                  color: p.textSecondary,
+                ),
+              ),
+              if (item.attachments.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                for (final attachment in item.attachments)
+                  _attachmentRow(attachment),
+              ],
+              if (item.createdAt.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
                 Text(
-                  item.content,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
+                  item.createdAt,
                   style: TextStyle(
-                    fontSize: AppType.footnote,
-                    height: 1.5,
+                    fontSize: AppType.caption2,
                     color: p.textSecondary,
                   ),
                 ),
-                if (item.attachments.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
-                  for (final attachment in item.attachments)
-                    _attachmentRow(attachment),
-                ],
-                if (item.createdAt.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Text(
-                    item.createdAt,
-                    style: TextStyle(
-                      fontSize: AppType.caption2,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         );
       },
@@ -340,44 +347,50 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _attachmentRow(TronAttachment attachment) {
     final p = context.palette;
     final opening = _openingAttachmentId == attachment.id;
-    return InkWell(
+    return AppPressable(
       onTap: opening ? null : () => _openAttachment(attachment),
-      child: Padding(
+      builder: (context, pressed) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: <Widget>[
-            Icon(Icons.attach_file, size: 16, color: p.textSecondary),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                attachment.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: AppType.footnote, color: p.usstRed),
+        child: PressScaleContent(
+          pressed: pressed,
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.attach_file, size: 16, color: p.textSecondary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  attachment.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    color: p.usstRedText,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${attachment.typeLabel} · ${_sizeLabel(attachment.size)}',
-              style: TextStyle(
-                fontSize: AppType.caption2,
-                color: p.textSecondary,
+              const SizedBox(width: 8),
+              Text(
+                '${attachment.typeLabel} · ${_sizeLabel(attachment.size)}',
+                style: TextStyle(
+                  fontSize: AppType.caption2,
+                  color: p.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            if (opening)
-              IconButton(
-                tooltip: '取消下载',
-                icon: const Icon(Icons.close, size: 16),
-                onPressed: () {
-                  if (_downloadKey != null) {
-                    AttachmentCache.cancel(_downloadKey!);
-                  }
-                },
-              )
-            else
-              Icon(Icons.download_outlined, size: 16, color: p.textSecondary),
-          ],
+              const SizedBox(width: 6),
+              if (opening)
+                IconButton(
+                  tooltip: '取消下载',
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () {
+                    if (_downloadKey != null) {
+                      AttachmentCache.cancel(_downloadKey!);
+                    }
+                  },
+                )
+              else
+                Icon(Icons.download_outlined, size: 16, color: p.textSecondary),
+            ],
+          ),
         ),
       ),
     );
@@ -433,11 +446,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, i) {
         final item = items[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+        return AppCard(
           onTap: () {
             final id = int.tryParse(widget.courseId) ?? 0;
             Navigator.of(context).push(
@@ -455,51 +467,49 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
             );
           },
-          child: AppCard(
-            padding: const EdgeInsets.all(AppSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(Icons.assignment_outlined, size: 18, color: p.info),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        style: const TextStyle(
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.w600,
-                        ),
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.assignment_outlined, size: 18, color: p.info),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: AppType.body,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              if (item.description.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpace.tight),
+                Text(
+                  item.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    height: AppType.lineNormal,
+                    color: p.textSecondary,
+                  ),
                 ),
-                if (item.description.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Text(
-                    item.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      height: 1.5,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ],
-                if (item.deadline.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Text(
-                    '截止 ${item.deadline}',
-                    style: TextStyle(
-                      fontSize: AppType.caption2,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ],
               ],
-            ),
+              if (item.deadline.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  '截止 ${item.deadline}',
+                  style: TextStyle(
+                    fontSize: AppType.caption2,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ],
+            ],
           ),
         );
       },
@@ -512,11 +522,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, i) {
         final item = items[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+        return AppCard(
           onTap: () => Navigator.of(context).push(
             appRoute<void>(
               (_) => TronExamDetailPage(
@@ -526,56 +535,29 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
             ),
           ),
-          child: AppCard(
-            padding: const EdgeInsets.all(AppSpace.md),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: p.infoBg,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Icon(
-                    Icons.assignment_outlined,
-                    size: 20,
-                    color: p.info,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        item.title,
-                        style: const TextStyle(
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (item.startAt.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Text(
-                          '${item.startAt} ~ ${item.endAt}',
-                          style: TextStyle(
-                            fontSize: AppType.caption2,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Row(
+            children: <Widget>[
+              AppIconBadge(
+                icon: Icons.assignment_outlined,
+                tone: AppIconTone.info,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    AppTag(item.status, color: p.usstRed),
-                    if (item.score != null) ...<Widget>[
+                    Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: AppType.body,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (item.startAt.isNotEmpty) ...<Widget>[
                       const SizedBox(height: 4),
                       Text(
-                        '${item.score!.toStringAsFixed(0)} 分',
+                        '${item.startAt} ~ ${item.endAt}',
                         style: TextStyle(
                           fontSize: AppType.caption2,
                           color: p.textSecondary,
@@ -584,9 +566,25 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                     ],
                   ],
                 ),
-                Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
-              ],
-            ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  AppTag(item.status, color: p.usstRedText),
+                  if (item.score != null) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${item.score!.toStringAsFixed(0)} 分',
+                      style: TextStyle(
+                        fontSize: AppType.caption2,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
+            ],
           ),
         );
       },
@@ -599,11 +597,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, i) {
         final item = items[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+        return AppCard(
           onTap: () => Navigator.of(context).push(
             appRoute<void>(
               (_) => TronForumDetailPage(
@@ -615,40 +612,38 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
             ),
           ),
-          child: AppCard(
-            padding: const EdgeInsets.all(AppSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        style: const TextStyle(
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.w600,
-                        ),
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: AppType.body,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
-                  ],
-                ),
-                if (item.description.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Text(
-                    item.description,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      height: 1.5,
-                      color: p.textSecondary,
-                    ),
                   ),
+                  Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
                 ],
+              ),
+              if (item.description.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpace.tight),
+                Text(
+                  item.description,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    height: AppType.lineNormal,
+                    color: p.textSecondary,
+                  ),
+                ),
               ],
-            ),
+            ],
           ),
         );
       },
@@ -682,7 +677,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
             const SizedBox(height: 12),
             Text(
               content,
-              style: const TextStyle(fontSize: AppType.subhead, height: 1.7),
+              style: const TextStyle(
+                fontSize: AppType.subhead,
+                height: AppType.lineReading,
+              ),
             ),
           ],
         ),

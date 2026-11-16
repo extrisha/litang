@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_overlays.dart';
+import '../../widgets/app_surfaces.dart';
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/geo/campus_buildings.dart';
@@ -79,6 +80,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: '关闭',
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close, size: 20),
                 ),
@@ -98,7 +100,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                 children: <Widget>[
                   for (final mode in RadarLocationMode.values) _modeRow(mode),
                   if (_mode == RadarLocationMode.building) ...<Widget>[
-                    const Divider(height: 24),
+                    const AppInsetDivider(indent: 0, height: 24),
                     Text(
                       '教学楼基准点',
                       style: TextStyle(
@@ -124,7 +126,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                         trailing: _buildingId == building.id
                             ? Icon(
                                 Icons.check_circle,
-                                color: p.usstRed,
+                                color: p.usstRedText,
                                 size: 20,
                               )
                             : null,
@@ -166,7 +168,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? p.usstRed : p.textPrimary,
+          color: selected ? p.usstRedText : p.textPrimary,
         ),
       ),
       subtitle: Text(
@@ -176,7 +178,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
       trailing: Icon(
         selected ? Icons.radio_button_checked : Icons.radio_button_off,
         size: 20,
-        color: selected ? p.usstRed : p.textMuted,
+        color: selected ? p.usstRedText : p.textMuted,
       ),
       onTap: () => setState(() => _mode = mode),
     );

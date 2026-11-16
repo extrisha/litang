@@ -50,29 +50,27 @@ class _SettingsPageState extends State<SettingsPage> {
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(
-        title: const Text('设置'),
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-      ),
+      // 栏底色/去 tint 由 appBarTheme 统一给（和「关于」「内部模式」一致）
+      appBar: AppBar(title: const Text('设置')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: <Widget>[
           const AppGroupHeader('外观'),
-          _group(<Widget>[
-            _appearanceTile(),
-            _tile(
-              icon: Icons.widgets_outlined,
-              title: '桌面小组件',
-              onTap: () =>
-                  Navigator.of(context)
-                      .push(appRoute<void>((_) => const WidgetSettingsPage())),
-            ),
-          ]),
+          AppListGroup(
+            children: <Widget>[
+              _appearanceTile(),
+              _tile(
+                icon: Icons.widgets_outlined,
+                title: '桌面小组件',
+                onTap: () => Navigator.of(context)
+                    .push(appRoute<void>((_) => const WidgetSettingsPage())),
+              ),
+            ],
+          ),
           const AppGroupHeader('存储'),
-          _group(<Widget>[_cacheTile()]),
+          AppListGroup(children: <Widget>[_cacheTile()]),
           const AppGroupHeader('更新'),
-          _group(<Widget>[_updateTile()]),
+          AppListGroup(children: <Widget>[_updateTile()]),
           ValueListenableBuilder<InternalSettings>(
             valueListenable: InternalMode.instance.settings,
             builder: (context, settings, _) {
@@ -81,15 +79,17 @@ class _SettingsPageState extends State<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const AppGroupHeader('内部'),
-                  _group(<Widget>[
-                    _tile(
-                      icon: Icons.monitor_heart_outlined,
-                      title: '签到监控',
-                      onTap: () => Navigator.of(
-                        context,
-                      ).push(appRoute<void>((_) => const InternalModePage())),
-                    ),
-                  ]),
+                  AppListGroup(
+                    children: <Widget>[
+                      _tile(
+                        icon: Icons.monitor_heart_outlined,
+                        title: '签到监控',
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(appRoute<void>((_) => const InternalModePage())),
+                      ),
+                    ],
+                  ),
                 ],
               );
             },
@@ -100,23 +100,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// iOS 风格：一张白底圆角卡片包住若干行，行间用内缩细线分隔。
-  Widget _group(List<Widget> children) {
-    final rows = <Widget>[];
-    for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
-        rows.add(const AppInsetDivider());
-      }
-      rows.add(children[i]);
-    }
-    // 用 Material 而不是 Container：ListTile 的水波纹画在最近的 Material 上，
-    // 外面套一层带背景色的 DecoratedBox 会把它盖住（框架会直接 assert）。
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: rows),
-    );
-  }
 
   Widget _tile({
     required IconData icon,
@@ -189,7 +172,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ? Icon(
                           Icons.check,
                           size: 18,
-                          color: context.palette.usstRed,
+                          color: context.palette.usstRedText,
                         )
                       : null,
                   onTap: () => Navigator.of(sheetContext).pop(mode),
@@ -227,7 +210,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 fontSize: AppType.footnote,
                 color: bytes <= 0
                     ? context.palette.textMuted
-                    : context.palette.usstRed,
+                    : context.palette.usstRedText,
               ),
             ),
           ),
@@ -260,7 +243,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 fontSize: AppType.footnote,
                 color: _checkingUpdate
                     ? context.palette.textMuted
-                    : context.palette.usstRed,
+                    : context.palette.usstRedText,
               ),
             ),
           ),

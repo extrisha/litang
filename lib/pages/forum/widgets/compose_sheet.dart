@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/app_choice_chip.dart';
 import '../../../widgets/app_pressable.dart';
-import '../../../widgets/app_motion.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/forum/forum_models.dart';
@@ -243,7 +243,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
                     onPressed: _submitting ? null : _submit,
                     style: FilledButton.styleFrom(backgroundColor: p.usstRed),
                     child: _submitting
-                        ? const AppSpinner(radius: 8, color: Colors.white)
+                        ? const AppSpinner.onBrand()
                         : Text(_isReview ? '发布点评' : '发布'),
                   ),
                 ),
@@ -338,7 +338,8 @@ class _ComposeSheetState extends State<ComposeSheet> {
     return Row(
       children: <Widget>[
         for (var i = 1; i <= 5; i++)
-          InkWell(
+          AppPressable(
+            tooltip: '$i 分',
             borderRadius: BorderRadius.circular(AppRadius.sm),
             onTap: () => setState(() {
               _rating = i.toDouble();
@@ -375,8 +376,9 @@ class _ComposeSheetState extends State<ComposeSheet> {
       runSpacing: AppRadius.xs,
       children: <Widget>[
         for (final tag in kReviewTags)
-          AppPressable(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+          TagChoice(
+            label: tag,
+            selected: _tags.contains(tag),
             onTap: () => setState(() {
               if (_tags.contains(tag)) {
                 _tags.remove(tag);
@@ -384,7 +386,6 @@ class _ComposeSheetState extends State<ComposeSheet> {
                 _tags.add(tag);
               }
             }),
-            child: TagChoice(label: tag, selected: _tags.contains(tag)),
           ),
       ],
     );
@@ -395,45 +396,40 @@ class _ComposeSheetState extends State<ComposeSheet> {
       spacing: AppRadius.xs,
       children: <Widget>[
         for (var n = 2; n <= 6; n++)
-          AppPressable(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+          TagChoice(
+            label: '$n 人',
+            selected: _slots == n,
             onTap: () => setState(() => _slots = n),
-            child: TagChoice(label: '$n 人', selected: _slots == n),
           ),
       ],
     );
   }
 }
 
-/// 可点选的 pill（表单里的标签 / 人数）
+/// 可点选的 pill（表单里的标签 / 人数）：外观和点击都来自 [AppChoiceChip]
 class TagChoice extends StatelessWidget {
-  const TagChoice({super.key, required this.label, required this.selected});
+  const TagChoice({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
 
   final String label;
   final bool selected;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return AnimatedContainer(
-      duration: AppMotion.of(context, AppMotion.quick),
-      curve: AppMotion.standard,
+    return AppChoiceChip(
+      label: label,
+      selected: selected,
+      dense: true,
+      pill: true,
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.md,
         vertical: AppSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: selected ? p.redTint : p.surfaceMuted,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: selected ? p.usstRed : p.border),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: AppType.caption1,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected ? p.usstRed : p.textSecondary,
-        ),
       ),
     );
   }

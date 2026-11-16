@@ -5,6 +5,7 @@ import 'dart:async';
 import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/cas_client.dart';
 import '../data/date_format.dart';
@@ -15,6 +16,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/async_state.dart';
 import '../widgets/filter_panel.dart';
+import '../widgets/app_pressable.dart';
 
 /// 成绩总览：按学期筛选、绩点配色、平时/期末分项。
 class GradesPage extends StatefulWidget {
@@ -84,7 +86,7 @@ class _GradesPageState extends State<GradesPage> {
         mounted && generation == _generation && auth.studentId == username;
     if (!auth.isLoggedIn) {
       if (!silent) {
-        _toast('请先登录教务系统');
+        _toast(AuthGate.jwgl.message);
       }
       return;
     }
@@ -223,7 +225,7 @@ class _GradesPageState extends State<GradesPage> {
       color: p.card,
       borderRadius: BorderRadius.circular(AppRadius.lg),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: AppPressable(
         key: _termPillKey,
         onTap: () => _openTermMenu(snapshot),
         child: Padding(
@@ -271,7 +273,6 @@ class _GradesPageState extends State<GradesPage> {
       context: context,
       anchorKey: _termPillKey,
       // 一屏只看四行：全部学期 + 最近三个学期，再多就滚动（右侧常显滑条）
-      maxRows: 4,
       items: <FilterOption>[
         FilterOption(value: '', label: '全部学期（总绩点）', selected: _term == null),
         for (final term in snapshot.terms)

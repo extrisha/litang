@@ -211,12 +211,21 @@ class WidgetSyncService {
 
         final linkUri = Uri(scheme: 'litang', host: 'schedule').toString();
 
+        final startMin = JwglSchedule.startMinuteOf(c.start);
+        final endMin = JwglSchedule.endMinuteOf(c.start, c.span);
+
         courseListJson.add(<String, dynamic>{
           'name': c.name,
           'period': periodText,
           'time': timeRange,
           'room': c.room.isEmpty ? '待定教室' : c.room,
           'teacher': c.teacher ?? '',
+          // 原生层（WidgetData / TodayScheduleWidgetService）靠这两个值渲染时现算
+          // 状态、隐藏已上完的课、算「今日还剩几节」。只写 `time` 文本的话，
+          // 这里就成了「两种 schema」：Dart 写的不带分钟，原生推演写的带，
+          // 于是没跑过推演时 4×1 卡片会把有课的一天显示成「今日已无课」。
+          'startMin': ?startMin,
+          'endMin': ?endMin,
           'accentColor':
               '#${theme.accent.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
           'bgColor':
@@ -374,7 +383,7 @@ class WidgetSyncService {
       await _save<bool>('schedule_is_tomorrow', daysAhead == 1);
       await _save<int>('schedule_days_ahead', daysAhead);
       await _save<String>('schedule_title_text', scheduleTitle);
-      await _save<int>('schedule_count', displayCourses.length);
+      // 条数以 `courses_json` 的长度为准（原生层自己数），不再单独写一份
       await _save<String>('courses_json', jsonEncode(courseListJson));
 
       // 作息时间让原生层直接用这里的，别再各自维护一份（曾经因为原生表
@@ -396,7 +405,6 @@ class WidgetSyncService {
       }
 
       // 待办作业
-      await _save<int>('todo_count', todoListJson.length);
       await _save<String>('todos_json', jsonEncode(todoListJson));
 
       // 9. 通知原生组件更新

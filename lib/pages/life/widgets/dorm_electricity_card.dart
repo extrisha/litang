@@ -5,7 +5,9 @@ import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../services/dorm_electricity_service.dart';
 import '../../../widgets/app_spinner.dart';
+import '../../../widgets/app_notice.dart';
 import '../../../widgets/app_surfaces.dart';
+import '../../../widgets/app_pressable.dart';
 
 /// 宿舍电费状态与余量卡片
 ///
@@ -43,7 +45,7 @@ class DormElectricityCard extends StatelessWidget {
         ? '下拉可刷新余量'
         : '登录后可查询照明 / 空调余量';
 
-    return GestureDetector(
+    return AppPressable(
       // 未登录时整卡可点去登录；已登录的刷新统一走页面下拉
       onTap: canFetch ? null : onLogin,
       child: AppCard(
@@ -56,7 +58,7 @@ class DormElectricityCard extends StatelessWidget {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: p.redTint,
-                  child: Icon(Icons.bolt, color: p.usstRed),
+                  child: Icon(Icons.bolt, color: p.usstRedText),
                 ),
                 const SizedBox(width: AppSpace.lg),
                 Expanded(
@@ -98,7 +100,7 @@ class DormElectricityCard extends StatelessWidget {
                   TextButton(
                     onPressed: onLogin,
                     style: TextButton.styleFrom(
-                      foregroundColor: p.usstRed,
+                      foregroundColor: p.usstRedText,
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpace.sm,
@@ -120,7 +122,7 @@ class DormElectricityCard extends StatelessWidget {
                 info!.zmMoneyValue,
               ),
               if (info!.hasAirConditioner) ...<Widget>[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.tight),
                 _electricityRow(
                   context,
                   '空调',
@@ -131,27 +133,14 @@ class DormElectricityCard extends StatelessWidget {
               ],
             ],
             if (error != null) ...<Widget>[
-              const SizedBox(height: AppSpace.sm),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.xxs),
-                    child: Icon(Icons.info_outline, size: 13, color: p.usstRed),
-                  ),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(
-                    child: Text(
-                      error!.contains('校园网') || error!.contains('登录')
-                          ? error!
-                          : '$error（请使用校园网访问）',
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.usstRed,
-                      ),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: AppSpace.sm + 2),
+              // 和全站提示块同一套（浅底 + 图标 + 文案），不再是裸的红字
+              AppNoticeBlock(
+                tone: AppNoticeTone.danger,
+                dense: true,
+                message: error!.contains('校园网') || error!.contains('登录')
+                    ? error!
+                    : '$error（请使用校园网访问）',
               ),
             ],
           ],
@@ -169,7 +158,7 @@ class DormElectricityCard extends StatelessWidget {
   ) {
     final p = context.palette;
     final arrears = moneyValue != null && moneyValue < 0;
-    final color = arrears ? p.usstRed : p.textPrimary;
+    final color = arrears ? p.usstRedText : p.textPrimary;
     return Row(
       children: <Widget>[
         SizedBox(
@@ -205,7 +194,10 @@ class DormElectricityCard extends StatelessWidget {
             padding: const EdgeInsets.only(left: AppRadius.xs),
             child: Text(
               '欠费',
-              style: TextStyle(fontSize: AppType.caption2, color: p.usstRed),
+              style: TextStyle(
+                fontSize: AppType.caption2,
+                color: p.usstRedText,
+              ),
             ),
           ),
       ],

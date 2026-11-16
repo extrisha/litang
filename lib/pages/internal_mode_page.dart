@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_motion.dart';
+import '../widgets/app_tile.dart';
+import '../widgets/app_choice_chip.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
@@ -64,11 +67,8 @@ class _InternalModePageState extends State<InternalModePage> {
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(
-        title: const Text('内部模式'),
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
-      ),
+      // 栏底色/去 tint 由 appBarTheme 统一给
+      appBar: AppBar(title: const Text('内部模式')),
       body: ValueListenableBuilder<InternalSettings>(
         valueListenable: _mode.settings,
         builder: (context, settings, _) {
@@ -109,37 +109,45 @@ class _InternalModePageState extends State<InternalModePage> {
         return SectionCard(
           title: '状态',
           children: <Widget>[
-            ListTile(
-              dense: true,
-              leading: Icon(
-                running ? Icons.sensors : Icons.sensors_off,
-                color: color,
-                size: 20,
-              ),
-              title: Text(
-                state.checking
-                    ? '正在检查…'
-                    : running
-                    ? '监控中${settings.dryRun ? '（演练）' : ''}'
-                    : '未在监控',
-                style: TextStyle(fontSize: AppType.body, color: color),
-              ),
-              subtitle: Text(
-                '上次检查：${_timeText(state.lastCheckAt)}'
-                '${state.lastMessage == null ? '' : ' · ${state.lastMessage}'}'
-                '${state.lastError == null ? '' : '\n${state.lastError}'}',
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  color: p.textSecondary,
+            // 状态文案随监控状态变（未在监控 / 监控中 / 正在检查…），
+            // 用 MotionSwitcher 交叉淡化而不是"啪"地换字——这页是内部调试页，
+            // 但也别和全站动效两套语言
+            MotionSwitcher(
+              child: ListTile(
+                key: ValueKey<String>(
+                  '${state.checking}|$running|${state.lastError}',
                 ),
-              ),
-              trailing: TextButton(
-                onPressed: settings.monitor && !state.checking
-                    ? () => RollcallMonitor.instance.checkNow()
-                    : null,
-                child: const Text(
-                  '立即检查',
-                  style: TextStyle(fontSize: AppType.footnote),
+                dense: true,
+                leading: Icon(
+                  running ? Icons.sensors : Icons.sensors_off,
+                  color: color,
+                  size: 20,
+                ),
+                title: Text(
+                  state.checking
+                      ? '正在检查…'
+                      : running
+                      ? '监控中${settings.dryRun ? '（演练）' : ''}'
+                      : '未在监控',
+                  style: TextStyle(fontSize: AppType.body, color: color),
+                ),
+                subtitle: Text(
+                  '上次检查：${_timeText(state.lastCheckAt)}'
+                  '${state.lastMessage == null ? '' : ' · ${state.lastMessage}'}'
+                  '${state.lastError == null ? '' : '\n${state.lastError}'}',
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: p.textSecondary,
+                  ),
+                ),
+                trailing: TextButton(
+                  onPressed: settings.monitor && !state.checking
+                      ? () => RollcallMonitor.instance.checkNow()
+                      : null,
+                  child: const Text(
+                    '立即检查',
+                    style: TextStyle(fontSize: AppType.footnote),
+                  ),
                 ),
               ),
             ),
@@ -157,7 +165,6 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.monitor,
-          activeThumbColor: p.usstRed,
           title: const Text('开启监控', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
             '只在 App 前台时轮询；锁屏或切后台会停。',
@@ -174,14 +181,13 @@ class _InternalModePageState extends State<InternalModePage> {
             spacing: 8,
             children: <Widget>[
               for (final seconds in InternalSettings.allowedIntervals)
-                ChoiceChip(
-                  label: Text(
-                    '$seconds 秒',
-                    style: const TextStyle(fontSize: AppType.footnote),
-                  ),
+                // 和全站一致：选中态是「浅红底 + 红字」（AppChoiceChip.brand），
+                // 不是 M3 ChoiceChip 的「实心红 + 白字」。
+                AppChoiceChip(
+                  label: '$seconds 秒',
                   selected: settings.intervalSeconds == seconds,
-                  selectedColor: p.redTint,
-                  onSelected: (_) =>
+                  dense: true,
+                  onTap: () =>
                       _save(settings.copyWith(intervalSeconds: seconds)),
                 ),
             ],
@@ -190,7 +196,6 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.notify,
-          activeThumbColor: p.usstRed,
           title: const Text('本地通知', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
             '发现新签到时弹通知（需要通知权限）。',
@@ -213,7 +218,6 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.autoSign,
-          activeThumbColor: p.usstRed,
           title: const Text('自动提交签到', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
             '总开关。雷达/数字口令各自再单独打开；自主签到直接提交；二维码走下面的扫码器。',
@@ -227,7 +231,6 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.autoNumber,
-          activeThumbColor: p.usstRed,
           title: const Text('自动数字口令', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
             '从点名花名册里读口令（一次请求），读不到就退回通知手动输入。',
@@ -243,7 +246,6 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.dryRun,
-          activeThumbColor: p.usstRed,
           title: const Text(
             '演练模式（只通知不提交）',
             style: TextStyle(fontSize: AppType.body),
@@ -262,7 +264,6 @@ class _InternalModePageState extends State<InternalModePage> {
         SwitchListTile(
           dense: true,
           value: settings.waitForMajority,
-          activeThumbColor: p.usstRed,
           title: const Text(
             '等签到人数过半再提交',
             style: TextStyle(fontSize: AppType.body),
@@ -298,17 +299,11 @@ class _InternalModePageState extends State<InternalModePage> {
     return SectionCard(
       title: '二维码诊断',
       children: <Widget>[
-        ListTile(
-          dense: true,
-          leading: Icon(Icons.qr_code_scanner, size: 20, color: p.usstRed),
-          title: const Text('打开诊断', style: TextStyle(fontSize: AppType.body)),
-          subtitle: Text(
-            '只解剖二维码载荷，不发任何请求。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
+        AppTile(
+          icon: Icons.qr_code_scanner,
+          iconColor: p.usstRedText,
+          title: '打开诊断',
+          subtitle: '只解剖二维码载荷，不发任何请求。',
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: () =>
               Navigator.of(context)
@@ -336,17 +331,11 @@ class _InternalModePageState extends State<InternalModePage> {
     return SectionCard(
       title: '雷达基准点',
       children: <Widget>[
-        ListTile(
-          dense: true,
-          leading: Icon(Icons.my_location, size: 20, color: p.usstRed),
-          title: const Text('选定基准点', style: TextStyle(fontSize: AppType.body)),
-          subtitle: Text(
-            _modeLabel(settings),
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
+        AppTile(
+          icon: Icons.my_location,
+          iconColor: p.usstRedText,
+          title: '选定基准点',
+          subtitle: _modeLabel(settings),
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: () async {
             final choice = await showRadarBaselineSheet(
@@ -379,42 +368,22 @@ class _InternalModePageState extends State<InternalModePage> {
   }
 
   Widget _dangerZone() {
-    final p = context.palette;
     return SectionCard(
       title: '维护',
       children: <Widget>[
-        ListTile(
-          dense: true,
-          title: const Text(
-            '清空已处理记录',
-            style: TextStyle(fontSize: AppType.body),
-          ),
-          subtitle: Text(
-            '清空后，进行中的点名会被当成新的再处理一次。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
+        AppTile(
+          title: '清空已处理记录',
+          subtitle: '清空后，进行中的点名会被当成新的再处理一次。',
           onTap: () async {
             await RollcallWatchStore.instance.clear();
             if (!mounted) return;
             AppToast.show(context, '已清空处理记录');
           },
         ),
-        ListTile(
-          dense: true,
-          title: Text(
-            '关闭内部模式',
-            style: TextStyle(fontSize: AppType.body, color: p.danger),
-          ),
-          subtitle: Text(
-            '同时停止监控、关掉自动签到，入口会隐藏。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
+        AppTile(
+          destructive: true,
+          title: '关闭内部模式',
+          subtitle: '同时停止监控、关掉自动签到，入口会隐藏。',
           onTap: () async {
             await _mode.setEnabled(false);
             await RollcallMonitor.instance.stop();

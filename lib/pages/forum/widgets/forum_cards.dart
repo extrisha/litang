@@ -5,6 +5,7 @@ import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../data/forum/forum_models.dart';
 import '../../../widgets/app_surfaces.dart';
+import '../../../widgets/app_pressable.dart';
 
 /// 相对时间：列表里「3 小时前」比「11-14 09:12」更好扫读。
 String formatForumTime(DateTime at) {
@@ -27,31 +28,14 @@ class RatingBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.xs,
-        vertical: AppSpace.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: p.warningBg,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: p.warningBorder),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(Icons.star_rounded, size: 13, color: p.warning),
-          const SizedBox(width: AppSpace.xxs),
-          Text(
-            rating.toStringAsFixed(1),
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              fontWeight: FontWeight.w700,
-              color: p.warningText,
-            ),
-          ),
-        ],
-      ),
+    return AppTag(
+      rating.toStringAsFixed(1),
+      leading: Icons.star_rounded,
+      color: p.warningText,
+      background: p.warningBg,
+      borderColor: p.warningBorder,
+      dense: true,
+      emphasis: true,
     );
   }
 }
@@ -68,7 +52,7 @@ class TagPill extends StatelessWidget {
     final p = context.palette;
     return AppTag(
       label,
-      color: highlighted ? p.usstRed : p.textSecondary,
+      color: highlighted ? p.usstRedText : p.textSecondary,
       dense: true,
     );
   }
@@ -142,8 +126,8 @@ class PostActionBar extends StatelessWidget {
     VoidCallback? onTap,
   }) {
     final p = context.palette;
-    final color = active ? p.usstRed : p.textMuted;
-    return InkWell(
+    final color = active ? p.usstRedText : p.textMuted;
+    return AppPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.xs),
       child: Padding(
@@ -316,7 +300,7 @@ class PartnerCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppType.caption1,
                       fontWeight: FontWeight.w600,
-                      color: full ? p.textSecondary : p.usstRed,
+                      color: full ? p.textSecondary : p.usstRedText,
                     ),
                   ),
                 ),

@@ -124,6 +124,77 @@ class AttachmentCache {
     await size();
   }
 
+  /// 按时间 + 容量清理附件缓存，返回删掉的文件个数。
+  ///
+  /// 和 [CacheStore.enforceRetention] 是同一个问题：下载过的附件没人用之后
+  /// 就再也不会被访问，也就永远没人删——只在「设置」里手动清才腾得出来。
+  /// 这里在启动时兜一次：超过 [maxAge] 的直接删（再打开会重新下载）；
+  /// 总量超过 [maxBytes] 时按最久未用的顺序删到限额以内。
+  static Future<int> trim({
+    Duration maxAge = const Duration(days: 14),
+    int maxBytes = 200 * 1024 * 1024,
+  }) async {
+    await _clearing;
+    Directory dir;
+    try {
+      dir = await _dir();
+    } catch (_) {
+      return 0;
+    }
+    if (!await dir.exists()) return 0;
+    final now = DateTime.now();
+    final files = <({File file, DateTime modified, int size})>[];
+    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      if (entity is! File) continue;
+      final FileStat stat;
+      try {
+        stat = await entity.stat();
+      } catch (_) {
+        continue;
+      }
+      if (entity.path.endsWith('.part')) {
+        // 下载中断留下的半截文件
+        if (now.difference(stat.modified) > const Duration(hours: 1)) {
+          try {
+            await entity.delete();
+          } catch (_) {}
+        }
+        continue;
+      }
+      files.add((file: entity, modified: stat.modified, size: stat.size));
+    }
+
+    var deleted = 0;
+    var total = files.fold<int>(0, (sum, f) => sum + f.size);
+    for (final entry in files) {
+      if (now.difference(entry.modified) <= maxAge) continue;
+      try {
+        await entry.file.delete();
+        total -= entry.size;
+        deleted++;
+      } catch (_) {}
+    }
+    if (total > maxBytes) {
+      final alive = <({File file, DateTime modified, int size})>[
+        for (final f in files)
+          if (f.file.existsSync()) f,
+      ]..sort((a, b) => a.modified.compareTo(b.modified));
+      for (final entry in alive) {
+        if (total <= maxBytes) break;
+        try {
+          await entry.file.delete();
+          total -= entry.size;
+          deleted++;
+        } catch (_) {}
+      }
+    }
+    if (deleted > 0) {
+      debugPrint('[attachment] 清理了 $deleted 个过期附件');
+      await refreshSize();
+    }
+    return deleted;
+  }
+
   static Future<void> clear() {
     if (_clearing != null) return _clearing!;
     _generation++;

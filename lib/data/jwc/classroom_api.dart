@@ -294,6 +294,17 @@ const List<SectionOption> defaultSectionOptions = <SectionOption>[
   SectionOption(label: '全部节次', queryJc: '-1', range: null),
 ];
 
+/// 一周七天（1 = 周一）。全校课表的星期筛选用它。
+const List<({String name, int day})> kCourseDays = <({String name, int day})>[
+  (name: '周一', day: 1),
+  (name: '周二', day: 2),
+  (name: '周三', day: 3),
+  (name: '周四', day: 4),
+  (name: '周五', day: 5),
+  (name: '周六', day: 6),
+  (name: '周日', day: 7),
+];
+
 int _parseInt(dynamic val, int fallback) {
   if (val == null) return fallback;
   if (val is num) return val.toInt();

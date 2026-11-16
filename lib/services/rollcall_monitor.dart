@@ -11,6 +11,7 @@ import '../data/internal/rollcall_watch_store.dart';
 import '../data/lms/radar_target.dart';
 import '../data/lms/rollcall_api.dart';
 import '../data/lms/tronclass_auth.dart';
+import '../data/sign/sign_target.dart';
 import 'rollcall_notifications.dart';
 import 'rollcall_signer.dart';
 
@@ -162,14 +163,29 @@ class RollcallMonitor {
       for (final rollcall in pending) {
         if (await store.isHandled(rollcall.id)) continue;
         acted++;
-        if (rollcall.isSelfRollcall && settings.submitsInsteadOfNotify) {
-          await _signer.submitSelfRegistration(client, rollcall, settings);
-        } else if (rollcall.isNumberRollcall &&
-            settings.submitsNumberInsteadOfNotify) {
-          await _signer.submitNumber(client, rollcall, settings);
-        } else if (rollcall.isRadarRollcall &&
-            settings.submitsInsteadOfNotify) {
-          await _signer.submitRadar(client, rollcall, settings);
+        // 类型判定只认 `SignKind`（data/sign/sign_target.dart）：后台自动签到
+        // 曾经在这里又写了一份 if 链，页面里还有一份 `_signAction`，
+        // 两边一旦对不上，就会出现"页面能签、后台只通知"这种诡异行为。
+        final kind = SignTarget.fromRollcall(rollcall).kind;
+        final autoSign = switch (kind) {
+          SignKind.selfRegistration => settings.submitsInsteadOfNotify,
+          SignKind.number => settings.submitsNumberInsteadOfNotify,
+          SignKind.radar => settings.submitsInsteadOfNotify,
+          _ => false,
+        };
+        if (autoSign) {
+          switch (kind) {
+            case SignKind.selfRegistration:
+              await _signer.submitSelfRegistration(client, rollcall, settings);
+            case SignKind.number:
+              await _signer.submitNumber(client, rollcall, settings);
+            case SignKind.radar:
+              await _signer.submitRadar(client, rollcall, settings);
+            case SignKind.qr:
+            case SignKind.photo:
+            case SignKind.unknown:
+              break;
+          }
         } else {
           await store.record(rollcall.id, RollcallWatchState.notified);
           await _notify(

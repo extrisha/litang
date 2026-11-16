@@ -11,7 +11,9 @@ import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
+import '../widgets/app_notice.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_progress.dart';
 
 /// 学习通登录：开内嵌网页，登完把 cookie 读回来。
 ///
@@ -153,12 +155,34 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       );
     _start();
     if (widget.hidden) {
-      _hiddenTimeout = Timer(const Duration(seconds: 25), () {
-        if (mounted && !_finishing) {
-          Navigator.of(context).pop(false);
-        }
-      });
+      _hiddenTimeout = Timer(const Duration(seconds: 25), _closeHidden);
     }
+  }
+
+  /// 关闭隐藏模式这一页。
+  ///
+  /// **只有自己还是栈顶时才 pop**：25 秒的定时器可能在用户已经打开别的页面之后
+  /// 才到点，`Navigator.pop()` 弹掉的是"栈顶"而不是"自己"——那就把用户正在看的
+  /// 页面弹掉了（曾经表现为「刷新后页面消失、只剩正在登录提示」）。
+  /// 不是栈顶就等一会儿再试，最多 [_maxCloseRetries] 次。
+  int _closeRetries = 0;
+
+  static const int _maxCloseRetries = 60;
+
+  void _closeHidden() {
+    if (!mounted || _finishing) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      if (_closeRetries++ >= _maxCloseRetries) {
+        debugPrint('[chaoxing] 隐藏登录页一直不在栈顶，放弃自动关闭');
+        return;
+      }
+      _hiddenTimeout?.cancel();
+      _hiddenTimeout = Timer(const Duration(milliseconds: 800), _closeHidden);
+      return;
+    }
+    _finishing = true;
+    Navigator.of(context).pop(false);
   }
 
   @override
@@ -322,9 +346,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
           if (_controller != null)
             TextButton(
               onPressed: _finishing ? null : _finish,
-              child: _finishing
-                  ? const AppSpinner(radius: 7)
-                  : const Text('完成'),
+              child: _finishing ? const AppSpinner.inline() : const Text('完成'),
             ),
         ],
       ),
@@ -333,32 +355,29 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
           : Column(
               children: <Widget>[
                 if (_error != null)
-                  Container(
-                    width: double.infinity,
-                    color: p.warningFaint,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
+                  AppNoticeBlock(
+                    margin: const EdgeInsets.fromLTRB(
+                      AppSpace.md,
+                      AppSpace.sm,
+                      AppSpace.md,
+                      0,
                     ),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        fontSize: AppType.footnote,
-                        color: p.warningText,
-                      ),
-                    ),
+                    tone: AppNoticeTone.warning,
+                    dense: true,
+                    message: _error!,
                   ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
+                if (_loading) const AppProgressBar(),
                 Expanded(
                   child: Stack(
                     children: <Widget>[
                       if (_controller != null)
                         WebViewWidget(controller: _controller!),
                       if (_finishing)
-                        const Positioned.fill(
+                        Positioned.fill(
                           child: ColoredBox(
-                            color: Color(0x66FFFFFF),
-                            child: Center(child: AppSpinner(radius: 8)),
+                            // 品牌图上的白色蒙层：40% 白，和全站其它半透明白同源
+                            color: Colors.white.withValues(alpha: 0.4),
+                            child: Center(child: AppSpinner()),
                           ),
                         ),
                     ],
@@ -374,7 +393,11 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       return const SizedBox.shrink();
     }
     final p = context.palette;
+    // 背景必须**透明**：这层是不透明 Scaffold 的话，SSO 期间（最长 25 秒）
+    // 整页会被盖成一块底色 + 中间一个小提示，看起来像「页面消失了」。
+    // 透明之后下面那一页照常可见，只有中间的小胶囊浮在上面。
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: Stack(
         children: <Widget>[
           if (_controller != null)
@@ -395,7 +418,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    AppSpinner(radius: 8),
+                    AppSpinner(),
                     SizedBox(width: 10),
                     Text(
                       '正在登录学习通…',

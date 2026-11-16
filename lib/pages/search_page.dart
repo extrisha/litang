@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../widgets/app_pressable.dart';
+import '../widgets/app_choice_chip.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_search_field.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
@@ -14,6 +15,8 @@ import '../data/notice_search.dart';
 import '../data/notice_source.dart';
 import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/async_state.dart';
+import '../data/app_exception.dart';
 
 /// 通知搜索页。
 ///
@@ -123,7 +126,9 @@ class _SearchPageState extends State<SearchPage> {
       }
       setState(() {
         _loading = false;
-        _error = '$e';
+        // 不把 `$e` 直接抛给用户：以前这里落下去的是 `DioException …` 原文。
+        // 数据层已经写好可读原因（AppException），有就用它。
+        _error = e is AppException ? e.message : '通知加载失败，请检查网络后重试';
       });
     }
   }
@@ -249,9 +254,13 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _searchBar() {
-    final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 10, 16, 10),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.sm,
+        AppSpace.snug,
+        AppSpace.lg,
+        AppSpace.snug,
+      ),
       child: Row(
         children: <Widget>[
           IconButton(
@@ -260,56 +269,19 @@ class _SearchPageState extends State<SearchPage> {
             icon: const Icon(Icons.arrow_back, size: 22),
           ),
           Expanded(
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(AppRadius.xxl),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: p.shadow,
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.search, size: 19, color: p.textSecondary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      onChanged: _onChanged,
-                      onSubmitted: _submit,
-                      style: const TextStyle(fontSize: AppType.body),
-                      decoration: InputDecoration(
-                        hintStyle: TextStyle(
-                          fontSize: AppType.body,
-                          color: p.textSecondary,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  if (_query.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _controller.clear();
-                        _onChanged('');
-                      },
-                      child: Icon(
-                        Icons.cancel,
-                        size: 18,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
+            // 搜索框走 AppSearchField（和「教室与排课」两个 tab 同一份实现）。
+            // 这里原本是一段手写复制：白底 + 投影 + 胶囊圆角(xxl) + 图标 19 +
+            // 字号 body，而组件是白底 + 0.8 细边 + AppRadius.md + 图标 17，
+            // 于是"搜索框"在三个页面是三种脸。手写版还有个副作用：清空键靠
+            // `if (_query.isNotEmpty)` 判断，每敲一个字都要重建整行（含
+            // TextField）；组件里用 ValueListenableBuilder 只重建那颗按钮。
+            child: AppSearchField(
+              controller: _controller,
+              hintText: '搜索通知、讲座、竞赛',
+              minHeight: 44,
+              autofocus: true,
+              onChanged: _onChanged,
+              onSubmitted: _submit,
             ),
           ),
         ],
@@ -326,7 +298,9 @@ class _SearchPageState extends State<SearchPage> {
         if (!_kindOrder.contains(kind)) kind,
     ];
     return SizedBox(
-      height: 38,
+      // 横向 ListView 的视口高度必须是有界值，不能换成 minHeight 约束；
+      // 跟着系统字号等比放大，chip 才不会在大字号下被视口切掉
+      height: MediaQuery.textScalerOf(context).scale(38),
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -342,10 +316,12 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _kindChip(String label) {
-    final p = context.palette;
-    final selected = _kind == label;
-    return AppPressable(
-      borderRadius: BorderRadius.circular(AppRadius.xl),
+    // 横向滚动的类型条：不做等分、不缩放，其余几何跟全站筛选胶囊一致
+    return AppChoiceChip.filter(
+      label: label,
+      selected: _kind == label,
+      centered: false,
+      fitLabel: false,
       onTap: () {
         if (_kind == label) {
           return;
@@ -353,51 +329,26 @@ class _SearchPageState extends State<SearchPage> {
         setState(() => _kind = label);
         _runSearch(_query);
       },
-      child: Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 13),
-        decoration: BoxDecoration(
-          color: selected ? p.usstRed : p.card,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: selected ? p.usstRed : p.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: AppType.footnote,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? Colors.white : p.textSecondary,
-          ),
-        ),
-      ),
     );
   }
 
   Widget _body() {
     final p = context.palette;
     if (_loading) {
-      return const Center(child: AppSpinner(radius: 8));
+      return const Center(child: AppSpinner());
     }
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text('通知还没加载出来', style: TextStyle(color: p.textSecondary)),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _loading = true;
-                  _error = null;
-                });
-                _load();
-              },
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('重试'),
-            ),
-          ],
-        ),
+      // 三态统一走 AsyncStateView：原来这里是手拼「一行灰字 + TextButton.icon」，
+      // 和别处的「图标 + 文案 + 描边按钮」不是一张脸。
+      return AsyncStateView(
+        error: _error,
+        onRetry: () {
+          setState(() {
+            _loading = true;
+            _error = null;
+          });
+          _load();
+        },
       );
     }
     if (_query.trim().isEmpty) {
@@ -438,7 +389,7 @@ class _SearchPageState extends State<SearchPage> {
           '热门搜索',
           padding: EdgeInsets.only(bottom: AppSpace.sm),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.snug),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -450,7 +401,7 @@ class _SearchPageState extends State<SearchPage> {
             '最近搜索',
             padding: EdgeInsets.only(bottom: AppSpace.sm),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpace.snug),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -465,7 +416,7 @@ class _SearchPageState extends State<SearchPage> {
           style: TextStyle(
             fontSize: AppType.footnote,
             color: p.textSecondary,
-            height: 1.6,
+            height: AppType.lineLoose,
           ),
         ),
       ],
@@ -487,7 +438,7 @@ class _SearchPageState extends State<SearchPage> {
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.tight),
         Text(
           '换个关键词试试',
           textAlign: TextAlign.center,
@@ -507,22 +458,19 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _wordChip(String text) {
-    final p = context.palette;
-    return AppPressable(
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      onTap: () => _searchFor(text),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: p.card,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: p.border),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(fontSize: AppType.footnote, color: p.textPrimary),
-        ),
+    // 热门搜索词也是"可点选的胶囊"：原来手拼 AppPressable + Container +
+    // 白底 + 描边 + 圆角 xl，和 AppChoiceChip 的未选中态是同一个东西。
+    return AppChoiceChip(
+      label: text,
+      selected: false,
+      dense: true,
+      radius: AppRadius.xl,
+      minHeight: 32,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.tight,
       ),
+      onTap: () => _searchFor(text),
     );
   }
 
@@ -531,7 +479,7 @@ class _SearchPageState extends State<SearchPage> {
     final notice = hit.notice;
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      padding: const EdgeInsets.all(AppSpace.md),
       onTap: () => _openNotice(notice),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -576,7 +524,7 @@ class _SearchPageState extends State<SearchPage> {
         style: const TextStyle(
           fontSize: AppType.body,
           fontWeight: FontWeight.w600,
-          height: 1.4,
+          height: AppType.lineNormal,
         ),
       );
     }
@@ -594,7 +542,7 @@ class _SearchPageState extends State<SearchPage> {
       spans.add(
         TextSpan(
           text: title.substring(match.start, match.end),
-          style: TextStyle(color: p.usstRed, fontWeight: FontWeight.w700),
+          style: TextStyle(color: p.usstRedText, fontWeight: FontWeight.w700),
         ),
       );
       cursor = match.end;
@@ -610,7 +558,7 @@ class _SearchPageState extends State<SearchPage> {
         style: const TextStyle(
           fontSize: AppType.body,
           fontWeight: FontWeight.w600,
-          height: 1.4,
+          height: AppType.lineNormal,
         ),
       );
     }
@@ -620,7 +568,7 @@ class _SearchPageState extends State<SearchPage> {
         style: TextStyle(
           fontSize: AppType.body,
           fontWeight: FontWeight.w600,
-          height: 1.4,
+          height: AppType.lineNormal,
           color: p.textPrimary,
         ),
         children: spans,

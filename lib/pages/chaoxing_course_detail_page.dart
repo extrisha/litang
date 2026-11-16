@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
+import '../widgets/app_motion.dart';
+import '../widgets/app_tabs.dart';
 import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
@@ -11,6 +14,8 @@ import 'chaoxing_content_page.dart';
 import 'chaoxing_exam_detail_page.dart';
 import 'chaoxing_homework_page.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/async_state.dart';
+import '../widgets/app_pressable.dart';
 
 /// 学习通课程详情（原生页面，先接章节）。
 class ChaoxingCourseDetailPage extends StatefulWidget {
@@ -61,12 +66,12 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       final auth = ChaoxingAuth.instance;
       if (!auth.isLoggedIn) await auth.restore();
       if (!await auth.ensureSession()) {
-        setState(() => _error = '学习通登录已失效');
+        setState(() => _error = AuthGate.chaoxing.expiredMessage);
         return;
       }
       final client = auth.client;
       if (client == null) {
-        setState(() => _error = '学习通登录已失效');
+        setState(() => _error = AuthGate.chaoxing.expiredMessage);
         return;
       }
       final api = ChaoxingCourseDetailApi(client);
@@ -117,26 +122,26 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
     }
   }
 
+  /// 章节总数（还没拉到时为 null，Tab 上就不显示数字）
+  int? get _chapterCount {
+    final units = _units;
+    if (units == null) return null;
+    return units.fold<int>(0, (sum, unit) => sum + unit.chapters.length);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.courseName, overflow: TextOverflow.ellipsis),
           bottom: TabBar(
-            labelColor: p.usstRed,
-            unselectedLabelColor: p.textSecondary,
-            indicatorColor: p.usstRed,
+            // 选中色/指示条来自 tabBarTheme
             tabs: <Widget>[
-              Tab(
-                text:
-                    '章节 ${_units?.fold<int>(0, (sum, unit) => sum + unit.chapters.length) ?? ''}'
-                        .trim(),
-              ),
-              Tab(text: '作业 ${_homeworks.length}'),
-              Tab(text: '考试 ${_exams.length}'),
+              AppTabLabel('章节', count: _chapterCount),
+              AppTabLabel('作业', count: _homeworks.length),
+              AppTabLabel('考试', count: _exams.length),
             ],
           ),
         ),
@@ -148,46 +153,25 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   }
 
   /// 空状态 vs 拉取失败：两者绝不能长一样。
+  //
+  // 走统一的三态组件：失败态用 AuthAwareErrorState（学习通的"未登录/失效"
+  // 会被识别成"去登录"，而不是让人对着「重试」点一万次）。
   Widget _emptyOrFailed({
     required bool failed,
     required String emptyText,
     required String failedText,
   }) {
-    final p = context.palette;
-    if (!failed) {
-      return Center(
-        child: Text(emptyText, style: TextStyle(color: p.textSecondary)),
-      );
-    }
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(failedText, style: TextStyle(color: p.textSecondary)),
-          const SizedBox(height: 8),
-          TextButton(onPressed: _load, child: const Text('重试')),
-        ],
-      ),
-    );
+    if (!failed) return AsyncStateView(emptyText: emptyText);
+    return AuthAwareErrorState(message: failedText, onRetry: _load);
   }
 
   Widget _chapterList() {
-    final p = context.palette;
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(_error!, style: TextStyle(color: p.textSecondary)),
-            const SizedBox(height: 8),
-            TextButton(onPressed: _load, child: const Text('重试')),
-          ],
-        ),
-      );
+      return AuthAwareErrorState(message: _error!, onRetry: _load);
     }
     final units = _units;
     if (units == null) {
-      return const Center(child: AppSpinner(radius: 8));
+      return const Center(child: AppSpinner());
     }
     if (units.isEmpty) {
       return _emptyOrFailed(
@@ -201,90 +185,155 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       itemCount: units.length,
       itemBuilder: (context, i) {
         final unit = units[i];
-        return AppCard(
-          margin: const EdgeInsets.only(bottom: 8),
-          // ExpansionTile 自带行内边距，卡片再给 16 会双重内缩
-          padding: EdgeInsets.zero,
-          child: ExpansionTile(
-            initiallyExpanded: i == 0,
-            shape: const Border(),
-            collapsedShape: const Border(),
-            leading: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: p.surfaceMuted,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text(
-                '${i + 1}',
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  fontWeight: FontWeight.w600,
-                  color: p.textSecondary,
-                ),
-              ),
+        return _chapterUnitCard(context, i, unit);
+      },
+    );
+  }
+
+  /// 一个「单元」卡片：序号 + 标题 + 章节数，展开后是要点进去的章节行。
+  ///
+  /// 这里踩过一个坑：序号方块原来写的是
+  /// `Container(constraints: BoxConstraints(minWidth: 28, minHeight: 28),
+  /// alignment: Alignment.center)`。`ListTile` 给 leading 的是**松约束**
+  /// （最大宽度 = 整行宽），而 `Container` 一旦设了 `alignment` 就会尽量铺满
+  /// 可用空间 —— 于是序号块吃掉整行，框架直接断言
+  /// 「Leading widget consumes the entire tile width」，展开栏被撑成一整块空白。
+  /// 现在把宽高都按字号缩放成正方形（有界、不会被撑开），序号仍然居中。
+  Widget _chapterUnitCard(
+    BuildContext context,
+    int i,
+    ChaoxingChapterUnit unit,
+  ) {
+    final p = context.palette;
+    final side = MediaQuery.textScalerOf(context).scale(28);
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 8),
+      // ExpansionTile 自带行内边距，卡片再给 16 会双重内缩
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        initiallyExpanded: i == 0,
+        // 展开动画跟全站同一个档位（原来吃的是框架默认的 200ms + easeIn，
+        // 和 AppMotion.quick/standard 不是一套）
+        expansionAnimationStyle: AnimationStyle(
+          duration: AppMotion.of(context, AppMotion.quick),
+          curve: AppMotion.standard,
+        ),
+        // AppCard 的底色已经由 Material 铺好，ExpansionTile 不要再自己画一层
+        backgroundColor: Colors.transparent,
+        collapsedBackgroundColor: Colors.transparent,
+        // 展开箭头是"次要操作"，和 AppTile 的 chevron 一样用次要色；M3 默认
+        // 会给它 primary（品牌红），一屏里两三种红的观感很杂
+        iconColor: p.textSecondary,
+        collapsedIconColor: p.textSecondary,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.xxs,
+        ),
+        childrenPadding: EdgeInsets.zero,
+        leading: Container(
+          width: side,
+          height: side,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: p.surfaceMuted,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Text(
+            '${i + 1}',
+            style: TextStyle(
+              fontSize: AppType.caption1,
+              fontWeight: FontWeight.w600,
+              color: p.textSecondary,
             ),
-            title: Text(
-              unit.title,
-              style: const TextStyle(
-                fontSize: AppType.body,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            subtitle: Text(
-              '${unit.chapters.length} 个章节',
+          ),
+        ),
+        title: Text(
+          unit.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: AppType.body,
+            fontWeight: FontWeight.w600,
+            height: AppType.lineSnug,
+          ),
+        ),
+        subtitle: Text(
+          '${unit.chapters.length} 个章节',
+          style: TextStyle(fontSize: AppType.caption2, color: p.textSecondary),
+        ),
+        children: <Widget>[
+          for (final chapter in unit.chapters)
+            _chapterRow(context, unit, chapter),
+        ],
+      ),
+    );
+  }
+
+  /// 章节行：左侧对到单元标题的位置（60 = 卡片 16 + 序号 28 + 间距 16），
+  /// 右侧只留一个箭头 —— 之前每行都挂着 check/圆圈图标，和左侧序号抢视线。
+  Widget _chapterRow(
+    BuildContext context,
+    ChaoxingChapterUnit unit,
+    ChaoxingChapter chapter,
+  ) {
+    final p = context.palette;
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.only(
+        left: AppSpace.lg + 28 + AppSpace.lg,
+        right: AppSpace.md,
+      ),
+      horizontalTitleGap: AppSpace.md,
+      title: Row(
+        children: <Widget>[
+          if (chapter.number.isNotEmpty) ...<Widget>[
+            Text(
+              chapter.number,
               style: TextStyle(
-                fontSize: AppType.caption2,
+                fontSize: AppType.caption1,
                 color: p.textSecondary,
               ),
             ),
-            children: <Widget>[
-              for (final chapter in unit.chapters)
-                ListTile(
-                  dense: true,
-                  leading: Icon(
-                    chapter.completed
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    size: 18,
-                    color: chapter.completed ? p.success : p.warning,
-                  ),
-                  onTap: () => Navigator.of(context).push(
-                    appRoute<void>(
-                      (_) => ChaoxingContentPage(
-                        course: widget.course,
-                        chapterId: chapter.id,
-                        title: chapter.title,
-                      ),
-                    ),
-                  ),
-                  title: Row(
-                    children: <Widget>[
-                      if (chapter.number.isNotEmpty) ...<Widget>[
-                        Text(
-                          chapter.number,
-                          style: TextStyle(
-                            fontSize: AppType.caption1,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: Text(
-                          chapter.title,
-                          style: const TextStyle(fontSize: AppType.subhead),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+            const SizedBox(width: AppSpace.sm),
+          ],
+          Expanded(
+            child: Text(
+              chapter.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: AppType.subhead),
+            ),
           ),
-        );
-      },
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          // 学完的章节给一个绿色勾，没学完给灰色空心圆——比原来用琥珀色
+          // 「未完成」更安静，一排下去不会满屏黄点。
+          Icon(
+            chapter.completed
+                ? Icons.check_circle
+                : Icons.radio_button_unchecked,
+            size: 16,
+            color: chapter.completed ? p.success : p.borderStrong,
+          ),
+          const SizedBox(width: AppSpace.xs),
+          Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+        ],
+      ),
+      onTap: () => Navigator.of(context).push(
+        appRoute<void>(
+          (_) => ChaoxingContentPage(
+            course: widget.course,
+            chapterId: chapter.id,
+            title: chapter.title,
+          ),
+        ),
+      ),
     );
   }
 
@@ -300,10 +349,10 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _homeworks.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, i) {
         final work = _homeworks[i];
-        return InkWell(
+        return AppPressable(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context)
               .push(appRoute<void>((_) => ChaoxingHomeworkPage(work: work))),
@@ -319,7 +368,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.tight),
                 Row(
                   children: <Widget>[
                     Text(
@@ -328,7 +377,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                           : '${work.statusText} · ${work.score} 分',
                       style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: work.score.isEmpty ? p.usstRed : p.success,
+                        color: work.score.isEmpty ? p.usstRedText : p.success,
                       ),
                     ),
                     const Spacer(),
@@ -361,10 +410,10 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _exams.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, i) {
         final exam = _exams[i];
-        return InkWell(
+        return AppPressable(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: () => Navigator.of(context).push(
             appRoute<void>(
@@ -385,7 +434,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                   child: Icon(
                     Icons.assignment_outlined,
                     size: 19,
-                    color: p.usstRed,
+                    color: p.usstRedText,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -420,7 +469,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
                       exam.status,
                       style: TextStyle(
                         fontSize: AppType.caption2,
-                        color: p.usstRed,
+                        color: p.usstRedText,
                       ),
                     ),
                     if (exam.score.isNotEmpty) ...<Widget>[

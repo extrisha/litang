@@ -138,7 +138,23 @@ class LmsExam {
   final String location;
   final String teacher;
 
+  /// 是否还没公布考试时间（教务会给「未放开不可查」这种文案）
   bool get timePending => timeText.isEmpty || timeText.contains('未放开');
+
+  /// 考场（`jxdd` 可能给「申图205;申图205」，只留第一个）
+  String get room => location;
+
+  /// 考试开始时间；没公布/格式不认识时为 null。
+  ///
+  /// 教务给的 `kssj` 形如 `2026-01-10 09:00~11:00`，也有纯文本的
+  /// 「未放开不可查」。这里只取前半段的日期时间，用来排序。
+  DateTime? get startAt {
+    if (timePending) return null;
+    final match = RegExp(r'(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2})?)')
+        .firstMatch(timeText);
+    if (match == null) return null;
+    return DateTime.tryParse(match.group(1)!.replaceFirst(' ', 'T'));
+  }
 
   static LmsExam? fromJson(Map<String, dynamic> json) {
     final course = (json['kcmc'] ?? '').toString().trim();
@@ -149,12 +165,16 @@ class LmsExam {
     final xqmmc = (json['xqmmc'] ?? '').toString().trim();
     var location = (json['jxdd'] ?? '').toString().trim();
     if (location.contains(';')) {
-      location = location.split(';').first;
+      location = location.split(';').first.trim();
     }
     return LmsExam(
       courseName: course,
       examName: (json['ksmc'] ?? '').toString().trim(),
-      termLabel: '$xnmc 第$xqmmc学期'.trim(),
+      // 学期只拼有的部分：以前两个字段都空时会拼出「第学期」这种垃圾
+      termLabel: <String>[
+        if (xnmc.isNotEmpty) xnmc,
+        if (xqmmc.isNotEmpty) '第$xqmmc学期',
+      ].join(' '),
       timeText: (json['kssj'] ?? '').toString().trim(),
       location: location,
       teacher: (json['jsxx'] ?? '').toString().trim(),
@@ -306,14 +326,18 @@ class LmsApi {
   }
 
   /// 考试安排（教务）。
-  Future<List<LmsExam>> fetchExams() async {
+  ///
+  /// [termId] 形如 `2025-2026-1`：给了就**只查这一学期**（排考记录动辄几学期
+  /// 混在一起，拉回来再前端过滤纯属浪费）。拆不出来时退化成不限学期。
+  Future<List<LmsExam>> fetchExams({String termId = ''}) async {
+    final (:xn, :xq) = splitTerm(termId);
     final Response<dynamic> resp;
     try {
       resp = await client.getJson(
         Uri.parse(_examsUrl),
         data: <String, String>{
-          'xnm': '',
-          'xqm': '',
+          'xnm': xn,
+          'xqm': xq,
           '_search': 'false',
           'queryModel.showCount': '200',
           'queryModel.currentPage': '1',
@@ -325,6 +349,20 @@ class LmsApi {
       throw AppException(AppFailure.network, '考试安排拉取失败，请检查网络', e);
     }
     return _parseExamItems(_responseList(resp, 'items', '考试安排'));
+  }
+
+  /// `2025-2026-1` → `(xn: '2025-2026', xq: '1')`。
+  ///
+  /// 拆不出来（空串、格式不对）时返回空串，表示"不限学期"——宁可多查，
+  /// 也不要因为学期格式变了就一场考试都查不到。
+  static ({String xn, String xq}) splitTerm(String termId) {
+    final id = termId.trim();
+    final idx = id.lastIndexOf('-');
+    if (idx <= 0 || idx == id.length - 1) return (xn: '', xq: '');
+    final xn = id.substring(0, idx);
+    final xq = id.substring(idx + 1);
+    if (!RegExp(r'^\d{4}-\d{4}$').hasMatch(xn)) return (xn: '', xq: '');
+    return (xn: xn, xq: xq);
   }
 
   static void _checkStatus(Response<dynamic> response, String label) {
@@ -383,13 +421,23 @@ class LmsApi {
     return out;
   }
 
+  /// 解析考试安排 JSON。
+  ///
+  /// 不抛：畸形输入一律当空列表。真正的错误信息由 `fetchExams` 走
+  /// `_responseList` 给出（auth / parse 分得很清楚），这里只是纯解析。
   static List<LmsExam> parseExams(String raw) {
     final trimmed = raw.trim();
     if (!trimmed.startsWith('{')) {
       return const <LmsExam>[];
     }
-    final map = jsonDecode(trimmed) as Map<String, dynamic>;
-    final items = (map['items'] as List<dynamic>? ?? <dynamic>[]);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } on FormatException {
+      return const <LmsExam>[];
+    }
+    if (decoded is! Map) return const <LmsExam>[];
+    final items = (decoded['items'] as List<dynamic>? ?? <dynamic>[]);
     return _parseExamItems(items);
   }
 

@@ -237,6 +237,96 @@ class CacheStore {
   @visibleForTesting
   static void clearMemory() => _memory.clear();
 
+  /// 这些缓存**不能**按时间删：它们不是"重新拉一次就有"的东西。
+  /// 文件名是 key 的净化版（只保留字母数字和 `_ . -`），所以按前缀比。
+  static const List<String> _durablePrefixes = <String>[
+    'usst_appearance',
+    'usst_user_profile',
+    'widget_appearance',
+    'notice_prefs',
+    'map.', // 地图校准 / 轨迹 / 草稿
+  ];
+
+  static bool _durable(String fileName) {
+    final name = fileName.endsWith('.json')
+        ? fileName.substring(0, fileName.length - 5)
+        : fileName;
+    return _durablePrefixes.any(name.startsWith);
+  }
+
+  /// 清理磁盘上的过期缓存。
+  ///
+  /// 为什么需要：缓存是"写过就没人删"的。key 里带学期 / 学号的那些
+  /// （`life_exams_v1_<学期>`、`course_info_<学期>_<来源>`、`chaoxing_*_<学号>`）
+  /// 会随学期和账号一直累加：**不读了、也不显示了，但文件还躺在
+  /// `<文档目录>/cache/` 里**。旧学期的考试/课程信息就这么被"备着"，
+  /// 既占空间，也让"过期数据"永远留在设备上。
+  ///
+  /// 规则：
+  ///   * 超过 [maxAge] 没被写过 → 删（缓存本身都能重新拉）；
+  ///   * 长驻项（外观 / 偏好 / 地图校准与轨迹）不动；
+  ///   * 崩溃残留的 `.tmp` 一并清掉；
+  ///   * 文件数超过 [maxFiles] 时按修改时间从旧到新删到限额。
+  ///
+  /// 返回删掉的文件数（日志和测试用）。
+  static Future<int> enforceRetention({
+    Duration maxAge = const Duration(days: 30),
+    int maxFiles = 200,
+  }) async {
+    Directory dir;
+    try {
+      dir = await _dir();
+    } catch (_) {
+      return 0;
+    }
+    final now = DateTime.now();
+    final kept = <({File file, DateTime modified})>[];
+    var deleted = 0;
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      final FileStat stat;
+      try {
+        stat = await entity.stat();
+      } catch (_) {
+        continue;
+      }
+      // 半途崩溃留下的临时文件
+      if (name.endsWith('.tmp')) {
+        if (now.difference(stat.modified) > const Duration(hours: 1)) {
+          try {
+            await entity.delete();
+            deleted++;
+          } catch (_) {}
+        }
+        continue;
+      }
+      if (!name.endsWith('.json')) continue;
+      if (_durable(name)) continue;
+      if (now.difference(stat.modified) > maxAge) {
+        try {
+          await entity.delete();
+          deleted++;
+        } catch (_) {}
+        continue;
+      }
+      kept.add((file: entity, modified: stat.modified));
+    }
+    if (kept.length > maxFiles) {
+      kept.sort((a, b) => a.modified.compareTo(b.modified));
+      for (final entry in kept.take(kept.length - maxFiles)) {
+        try {
+          await entry.file.delete();
+          deleted++;
+        } catch (_) {}
+      }
+    }
+    if (deleted > 0) {
+      debugPrint('[cache] 清理了 $deleted 个过期缓存文件');
+    }
+    return deleted;
+  }
+
   static Future<String?> _readFile(String key) async {
     final file = await _file(key);
     if (!await file.exists()) return null;

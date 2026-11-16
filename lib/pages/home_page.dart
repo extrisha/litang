@@ -7,16 +7,20 @@ import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
-import '../widgets/app_motion.dart';
+import '../widgets/app_choice_chip.dart';
+import '../widgets/app_notice.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/filter_panel.dart';
+import '../data/app_exception.dart';
 import '../data/models.dart';
 import '../data/notice_prefs.dart';
 import '../data/notice_rank.dart';
 import '../data/notice_source.dart';
+import 'home/widgets/notice_row.dart';
 import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/async_state.dart';
 
 /// 首页：AI 搜索框（搜索中心）+ 通知聚合流。数据来自可注入的 [NoticeSource]。
 ///
@@ -52,6 +56,16 @@ class _HomePageState extends State<HomePage> {
 
   List<Notice> _ranked = const <Notice>[];
   List<String> _kinds = const <String>[];
+
+  /// `NoticeRanker.rank` 的结果缓存。
+  ///
+  /// 排序只跟「识别到的学院 / 选中的学院 / 类型」有关，跟搜索词无关。而搜索框
+  /// 是**边打边筛**的（每敲一个字都 `_recompute`），7000+ 条重排一次约 1.6ms
+  /// （`notice_parse_bench_test` 实测），逐字符输入就是每键排一遍。
+  /// 这里按「feed 实例 + 三个筛选条件」缓存，打字时只剩一次线性过滤。
+  List<Notice>? _rankedSource;
+  NoticeFeed? _rankedFeed;
+  String _rankedKey = '';
 
   /// 用户选的筛选学院（null = 全部学院）
   String? _selectedCollege;
@@ -129,21 +143,31 @@ class _HomePageState extends State<HomePage> {
   void _recompute() {
     final feed = _feed;
     if (feed == null) return;
-    final ranked = NoticeRanker.rank(
-      feed.notices,
-      college: _detectedCollege,
-      filterCollege: _selectedCollege,
-      kind: _kind,
-    );
-    // 关键词和「学院 / 类型」筛选叠加生效
-    _ranked = _query.isEmpty
+    final key = '${_detectedCollege ?? ''}|${_selectedCollege ?? ''}|$_kind';
+    if (_rankedSource == null ||
+        !identical(feed, _rankedFeed) ||
+        key != _rankedKey) {
+      _rankedSource = NoticeRanker.rank(
+        feed.notices,
+        college: _detectedCollege,
+        filterCollege: _selectedCollege,
+        kind: _kind,
+      );
+      _rankedFeed = feed;
+      _rankedKey = key;
+    }
+    final ranked = _rankedSource!;
+    // 关键词和「学院 / 类型」筛选叠加生效。查询词先转小写一次——之前是在
+    // `where` 里对每条通知各转一遍（7000 条 = 7000 次 toLowerCase）。
+    final query = _query.toLowerCase();
+    _ranked = query.isEmpty
         ? ranked
         : ranked
               .where(
                 (n) =>
-                    n.title.toLowerCase().contains(_query.toLowerCase()) ||
-                    n.dept.toLowerCase().contains(_query.toLowerCase()) ||
-                    n.kind.toLowerCase().contains(_query.toLowerCase()),
+                    n.title.toLowerCase().contains(query) ||
+                    n.dept.toLowerCase().contains(query) ||
+                    n.kind.toLowerCase().contains(query),
               )
               .toList(growable: false);
   }
@@ -171,35 +195,16 @@ class _HomePageState extends State<HomePage> {
   Widget _body() {
     final p = context.palette;
     if (_loading) {
-      return const Center(child: AppSpinner(radius: 8));
+      return const Center(child: AppSpinner());
     }
     if (_feed == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('通知加载失败', style: TextStyle(color: p.textSecondary)),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: () => _load(force: true),
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('重试'),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Text(
-                  '请检查网络后重试',
-                  maxLines: 3,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ),
-          ],
-        ),
+      // 三态统一走 AsyncStateView：原来是手拼「灰字 + TextButton.icon +
+      // 一行小字提示」，同一个 App 里对"取不到"有两种脸。
+      // 失败原因优先用数据层写好的那句（AppException），别一律说"检查网络"。
+      final error = _error;
+      return AsyncStateView(
+        error: error is AppException ? error.message : '通知加载失败，请检查网络后重试',
+        onRetry: () => _load(force: true),
       );
     }
     if (_ranked.isEmpty) {
@@ -258,7 +263,9 @@ class _HomePageState extends State<HomePage> {
         AppSpace.sm,
       ),
       child: Container(
-        height: 38,
+        // 最小高度而不是固定 38：固定高度在 2x 字号下会把输入框里的字裁掉
+        // （见规范 §11.4；搜索页那一份早就改成 minHeight 了）。
+        constraints: const BoxConstraints(minHeight: 38),
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
         decoration: BoxDecoration(
           color: p.fill.withValues(alpha: 0.12),
@@ -272,7 +279,7 @@ class _HomePageState extends State<HomePage> {
               child: TextField(
                 controller: _searchController,
                 style: const TextStyle(fontSize: AppType.callout),
-                cursorColor: p.usstRed,
+                cursorColor: p.usstRedText,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   isDense: true,
@@ -296,7 +303,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             if (_query.isNotEmpty)
-              GestureDetector(
+              AppPressable(
+                tooltip: '清空搜索词',
                 onTap: () {
                   _searchController.clear();
                   setState(() {
@@ -313,31 +321,20 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _offlineBanner() {
-    final p = context.palette;
     final feed = _feed!;
     final at = feed.fetchedAt;
     final when = at == null ? '' : '（数据 ${at.month}-${at.day}）';
-    return Container(
-      width: double.infinity,
+    return AppNoticeBlock(
       margin: const EdgeInsets.fromLTRB(
         AppSpace.pageH,
         0,
         AppSpace.pageH,
         AppSpace.sm,
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        // 离线提示走警告色家族，不再自带一套琥珀
-        color: p.warningFaint,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Text(
-        '离线数据$when',
-        style: TextStyle(fontSize: AppType.caption1, color: p.warningText),
-      ),
+      tone: AppNoticeTone.warning,
+      icon: Icons.cloud_off_outlined,
+      dense: true,
+      message: '离线数据$when',
     );
   }
 
@@ -400,55 +397,18 @@ class _HomePageState extends State<HomePage> {
     required bool active,
     required VoidCallback onTap,
   }) {
-    final p = context.palette;
-    final color = active ? p.usstRed : p.label;
-    return AppPressable(
+    // 锚点 key 必须挂在控件本身上：`showFilterPanel` 靠它的 context 算位置
+    return AppChoiceChip(
       key: anchorKey,
+      label: label,
+      selected: active,
+      dense: false,
+      muted: true,
+      centered: true,
+      minHeight: 34,
+      trailingIcon: Icons.keyboard_arrow_down,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: AnimatedContainer(
-        duration: AppMotion.of(context, AppMotion.quick),
-        curve: AppMotion.standard,
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-        decoration: BoxDecoration(
-          // 未选也是白底 + 细边，不再是"灰底无框"那种半透明感
-          color: active ? p.redTint : p.card,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(
-            color: active ? p.usstRed.withValues(alpha: 0.24) : p.border,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Flexible(
-              child: AnimatedDefaultTextStyle(
-                duration: AppMotion.of(context, AppMotion.quick),
-                curve: AppMotion.standard,
-                style: TextStyle(
-                  fontSize: AppType.subhead,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: color,
-                ),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpace.xs),
-            // 有下箭头才看得出"点一下会弹面板"；
-            // 「本院」这类标记放在面板的选项里（星标），不在按钮上打点
-            Icon(
-              Icons.keyboard_arrow_down,
-              size: 16,
-              color: active ? p.usstRed : p.textMuted,
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -549,106 +509,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _noticeRow(Notice n) {
-    final p = context.palette;
-    final color = AppColors.noticeKind[n.kind] ?? p.textMuted;
-    // 用 Material 承载白底：原来白底画在 Container 上，会把 InkWell 的水波纹
-    // 盖住，点击毫无反馈
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.sm),
-      child: Material(
-        color: p.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _openNotice(n),
-          // 左侧色条改成卡片自身的左边框：跟着内容长高，
-          // 标题占两行时也不会缺一截（以前写死 height: 32）。
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: color, width: 3)),
-            ),
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.sm,
-              AppSpace.md,
-              AppSpace.sm,
-              AppSpace.md,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.xs,
-                              vertical: AppSpace.xxs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.micro,
-                              ),
-                            ),
-                            child: Text(
-                              n.kind,
-                              style: TextStyle(
-                                fontSize: AppType.caption2,
-                                color: color,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppRadius.xs),
-                          Flexible(
-                            child: Text(
-                              n.dept,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: AppType.caption2,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(
-                        n.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: AppType.subhead,
-                          height: AppType.lineSnug,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Column(
-                  children: <Widget>[
-                    Text(
-                      n.timeLabel,
-                      style: TextStyle(
-                        fontSize: AppType.caption2,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.xs),
-                    Icon(Icons.chevron_right, size: 16, color: p.textSecondary),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _noticeRow(Notice n) =>
+      NoticeRow(notice: n, onTap: () => _openNotice(n));
 }

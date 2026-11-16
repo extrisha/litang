@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'app_palette.dart';
+import 'widgets/app_navigator_observer.dart';
 import 'widgets/app_routes.dart';
 import 'data/auth/jwgl_auth.dart';
 import 'data/app_appearance.dart';
+import 'data/attachment_cache.dart';
+import 'data/cache_store.dart';
 import 'data/calendar/calendar_service.dart';
 import 'data/chaoxing/chaoxing_client.dart';
 import 'data/internal/internal_settings.dart';
@@ -59,6 +63,10 @@ Future<void> main() async {
   unawaited(WidgetSyncService.instance.syncTodayWidget());
   // 内部模式开了签到监控才会真正起定时器，否则直接返回
   unawaited(RollcallMonitor.instance.syncWithSettings());
+  // 磁盘缓存没人删就会一直占着：按学期/账号累加的旧 JSON、下载过的附件。
+  // 启动后后台清一次（过期 30 天的 JSON、14 天的附件），不阻塞首屏。
+  unawaited(CacheStore.enforceRetention());
+  unawaited(AttachmentCache.trim());
 }
 
 class CampusApp extends StatelessWidget {
@@ -79,6 +87,9 @@ class CampusApp extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           themeMode: mode.themeMode,
           scrollBehavior: AppTheme.scrollBehavior(),
+          // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、
+          // 键盘又弹出来（详见 DismissKeyboardObserver 的注释）
+          navigatorObservers: <NavigatorObserver>[DismissKeyboardObserver()],
           home: const RootScaffold(),
         );
       },
@@ -283,33 +294,64 @@ class _RootScaffoldState extends State<RootScaffold>
   Widget build(BuildContext context) {
     return Scaffold(
       body: LazyIndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          const NavigationDestination(
+      bottomNavigationBar: AppBottomNav(
+        index: _index,
+        onSelected: (i) => setState(() => _index = i),
+      ),
+    );
+  }
+}
+
+/// 底部五个 tab。
+///
+/// 皮肤（选中色、字号、高度、有没有药丸指示器）全在 `aNavigationBarTheme` 里，
+/// 这里只描述「有哪几个 tab」。
+class AppBottomNav extends StatelessWidget {
+  const AppBottomNav({
+    super.key,
+    required this.index,
+    required this.onSelected,
+  });
+
+  final int index;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DecoratedBox(
+      // 顶部 0.6px 细线：白栏压在浅灰页面上，只靠颜色差会显得"浮着"，
+      // iOS 的 tab bar 同样是一条 hairline 收边。
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.border, width: 0.6)),
+      ),
+      child: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: onSelected,
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
             icon: Icon(Icons.feed_outlined),
             selectedIcon: Icon(Icons.feed),
             label: '信息',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
             // 换回 Material 的柱廊建筑，和「信息 / 理评 / 我的」同一套线框风格。
             icon: Icon(Icons.account_balance_outlined),
             selectedIcon: Icon(Icons.account_balance),
             label: '校园',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: UsstTodayNavIcon(selected: false),
             selectedIcon: UsstTodayNavIcon(selected: true),
             label: '今日',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.rate_review_outlined),
             selectedIcon: Icon(Icons.rate_review),
             label: '理评',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: '我的',

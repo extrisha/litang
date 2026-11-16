@@ -162,17 +162,24 @@
                     android:textColor="@color/widget_text_secondary"
                     android:textSize="9sp" />
 
+                <!-- 模式切换（动作语义：写「查待办」，不是写当前状态）。
+                     热区给到 24dp 起：9sp 的文字本身只有 ~14dp 高，紧挨着的
+                     天气文本是「点一下就刷新天气」的热区，点偏就变成刷新 +
+                     弹 toast，看起来像「切换按钮坏了」。 -->
                 <TextView
                     android:id="@+id/widget_toggle_btn"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="8dp"
                     android:background="@drawable/widget_switch_btn_bg"
-                    android:paddingStart="7dp"
+                    android:gravity="center"
+                    android:minHeight="24dp"
+                    android:minWidth="52dp"
+                    android:paddingStart="8dp"
                     android:paddingTop="2dp"
-                    android:paddingEnd="7dp"
+                    android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
-                    android:text="📝 查待办"
+                    android:text="查待办"
                     android:textColor="@color/widget_text_secondary"
                     android:textSize="9sp"
                     android:textStyle="bold" />

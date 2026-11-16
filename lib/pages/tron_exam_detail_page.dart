@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_detail_header.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/async_state.dart';
+import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
-import '../widgets/async_state.dart';
 import 'simple_web_page.dart';
-import '../widgets/app_spinner.dart';
 
 /// 一网畅学考试详情：时间、题数、总分、我的得分与提交记录。
 ///
@@ -52,7 +54,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       if (client == null) {
         setState(() {
           _loading = false;
-          _error = '请先登录教务系统';
+          _error = AuthGate.jwgl.message;
         });
         return;
       }
@@ -63,11 +65,13 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
           _loading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '考试详情加载失败';
+          // 数据层已经把原因写成人话了（登录失效 / 网络 / 解析失败），
+          // 统一 catch 成一句话等于把原因丢掉
+          _error = e is AppException ? e.message : '考试详情加载失败，请稍后重试';
         });
       }
     }
@@ -100,19 +104,16 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: AppSpinner(radius: 8))
+          ? const Center(child: AsyncStateView(loading: true))
           : _error != null || detail == null
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: AsyncStateView(
-                  // detail 为 null 但没抛异常时，不能写成「暂无数据」——
-                  // 这是「没取到」，用户看到「暂无」会以为这场考试没有资料
-                  error: _error ?? '没取到考试详情，请点重试',
-                  onRetry: _load,
-                  secondaryLabel: '直接在网页中打开作答',
-                  onSecondary: _openWeb,
-                ),
+              child: AuthAwareErrorState(
+                // detail 为 null 但没抛异常时，不能写成「暂无数据」——
+                // 这是「没取到」，用户看到「暂无」会以为这场考试没有资料
+                message: _error ?? '没取到考试详情，请点重试',
+                onRetry: _load,
+                secondaryLabel: '直接在网页中打开作答',
+                onSecondary: _openWeb,
               ),
             )
           : ListView(
@@ -128,7 +129,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                       detail.description,
                       style: const TextStyle(
                         fontSize: AppType.subhead,
-                        height: 1.7,
+                        height: AppType.lineReading,
                       ),
                     ),
                   ),
@@ -144,7 +145,8 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                   label: Text(detail.closed ? '在网页中查看' : '去网页作答'),
                   style: FilledButton.styleFrom(
                     backgroundColor: p.usstRed,
-                    minimumSize: const Size.fromHeight(46),
+                    // 48 是主页面的按钮档位；46 是当年随手写的
+                    minimumSize: const Size.fromHeight(48),
                   ),
                 ),
               ],
@@ -177,36 +179,15 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
     final p = context.palette;
     final color = detail.closed
         ? p.textSecondary
-        : (detail.started ? p.usstRed : p.info);
+        : (detail.started ? p.usstRedText : p.info);
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            detail.title,
-            style: const TextStyle(
-              fontSize: AppType.title3,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            widget.courseName,
-            style: TextStyle(
-              fontSize: AppType.footnote,
-              color: p.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              AppTag(detail.status, color: color),
-              if (detail.score != null) ...<Widget>[
-                const SizedBox(width: 8),
-                AppTag('得分 ${_num(detail.score)}', color: p.success),
-              ],
-            ],
-          ),
+      child: AppDetailHeader(
+        title: detail.title,
+        subtitle: widget.courseName,
+        tags: <Widget>[
+          AppTag(detail.status, color: color),
+          if (detail.score != null)
+            AppTag('得分 ${_num(detail.score)}', color: p.success),
         ],
       ),
     );
@@ -217,15 +198,15 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       child: Column(
         children: <Widget>[
           _row('开始时间', detail.startAt.isEmpty ? '未公布' : detail.startAt),
-          _divider(),
+          const AppInsetDivider(indent: 0),
           _row('结束时间', detail.endAt.isEmpty ? '未公布' : detail.endAt),
-          _divider(),
+          const AppInsetDivider(indent: 0),
           _row(
             '题目 / 总分',
             '${detail.subjectsCount} 题'
                 '${detail.totalPoints == null ? '' : ' · ${_num(detail.totalPoints)} 分'}',
           ),
-          _divider(),
+          const AppInsetDivider(indent: 0),
           _row(
             '作答次数',
             detail.submitTimes > 0
@@ -243,16 +224,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text(
-            '提交记录',
-            style: TextStyle(
-              fontSize: AppType.body,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
+          AppCardTitle('提交记录', count: '${detail.submissions.length} 次'),
+          const SizedBox(height: AppSpace.sm + 2),
           for (var i = 0; i < detail.submissions.length; i++) ...<Widget>[
-            if (i > 0) const Divider(height: 18),
+            if (i > 0) const AppInsetDivider(indent: 0, height: 18),
             Row(
               children: <Widget>[
                 Text(
@@ -328,8 +303,6 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       ),
     );
   }
-
-  Widget _divider() => Divider(height: 1, color: context.palette.surfaceMuted);
 
   static String _num(double? value) {
     if (value == null) return '—';

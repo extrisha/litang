@@ -218,7 +218,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(title: const Text('定位诊断'), centerTitle: true),
+      appBar: AppBar(title: const Text('定位诊断')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
@@ -228,7 +228,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             '才说明是地图本身的问题。',
             style: TextStyle(
               fontSize: AppType.subhead,
-              height: 1.6,
+              height: AppType.lineLoose,
               color: p.textSecondary,
             ),
           ),
@@ -262,7 +262,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpace.snug),
                 if (_gps == null)
                   Text(
                     '等待定位…',
@@ -321,7 +321,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpace.snug),
                 if (_fused == null)
                   Text(
                     '等待定位…',
@@ -377,12 +377,12 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.tight),
                 Text(
                   MapCalibration.describe(),
                   style: TextStyle(
                     fontSize: AppType.footnote,
-                    height: 1.5,
+                    height: AppType.lineNormal,
                     color: p.textSecondary,
                   ),
                 ),
@@ -450,14 +450,14 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.tight),
                 Text(
                   MapTraces.count == 0
                       ? '还没有记录。在地图页点「录制」按钮开始走，走完再点一次停止。'
                       : '已记录 ${MapTraces.count} 条路线，可导出后发给开发方用于优化推荐。',
                   style: TextStyle(
                     fontSize: AppType.footnote,
-                    height: 1.5,
+                    height: AppType.lineNormal,
                     color: p.textSecondary,
                   ),
                 ),
@@ -494,7 +494,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               bordered: true,
               child: SelectableText(
                 _report,
-                style: const TextStyle(fontSize: AppType.footnote, height: 1.7),
+                style: const TextStyle(
+                  fontSize: AppType.footnote,
+                  height: AppType.lineReading,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -527,7 +530,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             '偏移 东${east.toStringAsFixed(0)} 北${north.toStringAsFixed(0)} m',
             style: TextStyle(
               fontSize: AppType.caption1,
-              height: 1.4,
+              height: AppType.lineNormal,
               color: context.palette.textSecondary,
             ),
           ),
@@ -536,7 +539,8 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           icon: const Icon(Icons.delete_outline, size: 18),
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
+          // 空 BoxConstraints 会把热区压到 18dp；删除是危险操作，热区要够大
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           tooltip: '删除这个标定点',
           onPressed: () async {
             try {

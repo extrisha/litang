@@ -4,6 +4,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../widgets/app_notice.dart';
 import '../widgets/app_spinner.dart';
 
 /// 教务系统登录页（统一身份认证 CAS）。
@@ -115,7 +116,7 @@ class _LoginPageState extends State<LoginPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         children: <Widget>[
-          Icon(Icons.school_outlined, size: 56, color: p.usstRed),
+          Icon(Icons.school_outlined, size: 56, color: p.usstRedText),
           const SizedBox(height: 12),
           const Text(
             '使用统一身份认证登录',
@@ -149,24 +150,14 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
           if (_captcha != null) ...<Widget>[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.warningFaint,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
+            const SizedBox(height: AppSpace.tight),
+            AppNoticeBlock(
+              tone: AppNoticeTone.warning,
+              message: '密码错误次数过多，需要输入验证码',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    '密码错误次数过多，需要输入验证码',
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.warningText,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpace.snug),
                   Row(
                     children: <Widget>[
                       // 验证码图片是跟这次会话绑定的，直接用内存里的字节渲染
@@ -224,18 +215,17 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(height: 14),
             Text(
               _error!,
-              style: TextStyle(color: p.usstRed, fontSize: AppType.subhead),
+              style: TextStyle(color: p.usstRedText, fontSize: AppType.subhead),
             ),
           ],
           const SizedBox(height: 24),
-          SizedBox(
-            height: 48,
+          // 最小高度 48（iOS 的主按钮档位），大字号下跟着文案长高
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: FilledButton(
               onPressed: _busy ? null : _submit,
               style: FilledButton.styleFrom(backgroundColor: p.usstRed),
-              child: _busy
-                  ? const AppSpinner(radius: 8, color: Colors.white)
-                  : const Text('登录'),
+              child: _busy ? const AppSpinner.onBrand() : const Text('登录'),
             ),
           ),
           const SizedBox(height: 20),
@@ -246,7 +236,7 @@ class _LoginPageState extends State<LoginPage> {
             style: TextStyle(
               fontSize: AppType.footnote,
               color: p.textSecondary,
-              height: 1.6,
+              height: AppType.lineLoose,
             ),
           ),
         ],

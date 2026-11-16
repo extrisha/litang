@@ -8,11 +8,12 @@ import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/classroom_data.dart';
 import '../../data/request_guard.dart';
-import '../../widgets/app_motion.dart';
+import '../../widgets/app_choice_chip.dart';
+import '../../widgets/filter_panel.dart';
+import '../../widgets/app_search_field.dart';
+import '../../widgets/async_state.dart';
 import '../../widgets/app_refresh.dart';
 import 'widgets/classroom_card.dart';
-import 'widgets/classroom_filter_sheet.dart';
-import '../../widgets/app_spinner.dart';
 
 /// 空教室检索 Tab 页面
 class EmptyClassroomTab extends StatefulWidget {
@@ -27,8 +28,11 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   String _selectedBuilding = '全部教学楼';
   int _selectedWeek = 1;
   int _selectedDay = 1; // 1-7
-  int _selectedSectionIndex = 0;
+  int _selectedSectionIndex = defaultSectionOptions.length - 1; // 默认「全部节次」
   bool _onlyFree = true;
+
+  /// 当前展开的下拉（'building' / 'section' / 'day' / 'week'）：箭头翻转用
+  String? _openMenu;
   String _classroomKeyword = '';
 
   bool _loading = false;
@@ -37,6 +41,19 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   final TextEditingController _searchController = TextEditingController();
   final RequestGuard _guard = RequestGuard();
   var _authIdentity = JwglAuth.instance.client;
+
+  /// 各筛选下拉的锚点（`showFilterPanel` 靠它算位置）
+  final GlobalKey _buildingPillKey = GlobalKey();
+  final GlobalKey _sectionPillKey = GlobalKey();
+  final GlobalKey _dayPillKey = GlobalKey();
+  final GlobalKey _weekPillKey = GlobalKey();
+
+  /// 「全部节次」在 `defaultSectionOptions` 里的下标（默认就是它）
+  static final int _allSectionsIndex = defaultSectionOptions.length - 1;
+
+  /// 当前教学周（筛选是不是"偏离默认值"要拿它比）
+  int get _currentWeek =>
+      (CalendarService.instance.currentWeek ?? 1).clamp(1, 20);
 
   void _authChanged() {
     final client = JwglAuth.instance.client;
@@ -61,11 +78,6 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     super.initState();
     JwglAuth.instance.addListener(_authChanged);
     _initDefaults();
-    _searchController.addListener(() {
-      setState(() {
-        _classroomKeyword = _searchController.text.trim();
-      });
-    });
     _loadClassrooms();
   }
 
@@ -79,22 +91,11 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
 
   void _initDefaults() {
     final now = DateTime.now();
-    final currentWeek = CalendarService.instance.currentWeek ?? 1;
-    _selectedWeek = currentWeek.clamp(1, 20);
+    _selectedWeek = _currentWeek;
     _selectedDay = now.weekday;
-
-    final hour = now.hour;
-    if (hour < 10) {
-      _selectedSectionIndex = 0;
-    } else if (hour < 12) {
-      _selectedSectionIndex = 1;
-    } else if (hour < 15) {
-      _selectedSectionIndex = 2;
-    } else if (hour < 17) {
-      _selectedSectionIndex = 3;
-    } else {
-      _selectedSectionIndex = 4;
-    }
+    // 默认「全部节次」：按当前钟点猜一个节次看着聪明，实际经常猜错——
+    // 用户要的是"现在/今天哪间教室空着"，先给全部再让他自己收窄。
+    _selectedSectionIndex = _allSectionsIndex;
   }
 
   Future<void> _loadClassrooms({bool forceRefresh = false}) async {
@@ -192,15 +193,39 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     return opt.label;
   }
 
+  /// 卡片上「{时段}空闲」里的那个时段名：
+  /// 全部节次 → 「全天」，其余 → 「第1-2节」（取选项标签的第一段）。
+  String get _slotLabel {
+    final opt = defaultSectionOptions[_selectedSectionIndex];
+    if (_selectedSectionIndex == _allSectionsIndex) return '全天';
+    return '第${opt.label.split(' ').first}';
+  }
+
   bool get _isDateFiltered {
     final now = DateTime.now();
     final currentWeek = CalendarService.instance.currentWeek ?? 1;
     return _selectedWeek != currentWeek || _selectedDay != now.weekday;
   }
 
+  /// 是否有任意一个筛选偏离默认值（决定要不要显示"已选条件 + 重置"）
+  bool get _hasActiveFilters =>
+      _selectedBuilding != '全部教学楼' ||
+      _selectedSectionIndex != _allSectionsIndex ||
+      _isDateFiltered;
+
+  void _resetFilters() {
+    final now = DateTime.now();
+    setState(() {
+      _selectedBuilding = '全部教学楼';
+      _selectedSectionIndex = _allSectionsIndex;
+      _selectedWeek = (CalendarService.instance.currentWeek ?? 1).clamp(1, 20);
+      _selectedDay = now.weekday;
+    });
+    _loadClassrooms();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final filtered = _filteredClassrooms;
     final total = _allRooms.length;
     final freeCount = _allRooms.where((r) => r.isFree).length;
@@ -221,42 +246,15 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
           if (_loading)
             const SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: AppSpinner(radius: 9)),
+              child: Center(child: AsyncStateView(loading: true)),
             )
           else if (_error != null)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        Icons.error_outline,
-                        color: p.textSecondary,
-                        size: 48,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: p.textSecondary,
-                          fontSize: AppType.body,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: p.usstRed,
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: () => _loadClassrooms(forceRefresh: true),
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
+                child: AsyncStateView(
+                  error: _error,
+                  onRetry: () => _loadClassrooms(forceRefresh: true),
                 ),
               ),
             )
@@ -264,23 +262,9 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      Icons.inbox_outlined,
-                      color: p.textSecondary,
-                      size: 48,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '没有找到匹配的教室',
-                      style: TextStyle(
-                        color: p.textSecondary,
-                        fontSize: AppType.body,
-                      ),
-                    ),
-                  ],
+                child: AsyncStateView(
+                  emptyText: '没有找到匹配的教室',
+                  emptyIcon: Icons.inbox_outlined,
                 ),
               ),
             )
@@ -289,7 +273,8 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
-                  (ctx, i) => ClassroomCard(room: filtered[i]),
+                  (ctx, i) =>
+                      ClassroomCard(room: filtered[i], slotLabel: _slotLabel),
                   childCount: filtered.length,
                 ),
               ),
@@ -300,154 +285,85 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     );
   }
 
+  /// 筛选头：搜索 + 隐藏占用 + **2×2 下拉**（楼栋 / 节次 / 星期 / 周次）。
+  ///
+  /// 和「全校课表」同构：一行两个，每个半屏宽，长楼栋名也放得下。
+  /// 这里不再有"已选条件 + 重置"那一整行——下拉里就写着当前值，重置放在
+  /// 下面「检索统计」那一行的右端，有筛选时才出现。
   Widget _buildFilterHeader() {
-    final p = context.palette;
-    return Container(
-      color: p.card,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    return Padding(
+      // 不再用通栏白底：和空间预约页一样铺在页面底色上，
+      // 搜索框/筛选 chip 自己带白底 + 细边。
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Column(
         children: <Widget>[
-          // Top Row: 搜索框 + "仅看空闲"
           Row(
             children: <Widget>[
               Expanded(
-                child: Container(
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: p.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: p.border, width: 0.8),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(Icons.search, size: 17, color: p.textSecondary),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          style: TextStyle(
-                            fontSize: AppType.subhead,
-                            color: p.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '搜索教室名或占用课程',
-                            hintStyle: TextStyle(
-                              color: p.textMuted,
-                              fontSize: AppType.footnote,
-                            ),
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ),
-                      if (_classroomKeyword.isNotEmpty)
-                        GestureDetector(
-                          onTap: () => _searchController.clear(),
-                          child: Icon(
-                            Icons.cancel,
-                            size: 16,
-                            color: p.textMuted,
-                          ),
-                        ),
-                    ],
-                  ),
+                child: AppSearchField(
+                  controller: _searchController,
+                  hintText: '搜索教室名或占用课程',
+                  onChanged: (value) =>
+                      setState(() => _classroomKeyword = value.trim()),
                 ),
               ),
               const SizedBox(width: 10),
-              InkWell(
-                borderRadius: BorderRadius.circular(AppRadius.md),
+              // 开关型 chip：打开就是"绿灯"，所以走 success 语气
+              AppChoiceChip(
+                label: '隐藏占用',
+                icon: _onlyFree
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked,
+                selected: _onlyFree,
+                tone: AppChoiceTone.success,
+                radius: AppRadius.md,
+                minHeight: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 onTap: () => setState(() => _onlyFree = !_onlyFree),
-                child: AnimatedContainer(
-                  duration: AppMotion.of(context, AppMotion.base),
-                  curve: AppMotion.standard,
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: _onlyFree ? p.successFaint : p.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(
-                      color: _onlyFree ? p.successBorderSoft : p.border,
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        _onlyFree
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked,
-                        size: 15,
-                        color: _onlyFree ? p.successText : p.textSecondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '隐藏占用',
-                        style: TextStyle(
-                          fontSize: AppType.footnote,
-                          fontWeight: _onlyFree
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                          color: _onlyFree ? p.successText : p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          // 3 个并排筛选胶囊 (楼栋 / 节次 / 周次星期)
+          const SizedBox(height: AppSpace.snug),
           Row(
             children: <Widget>[
-              _buildFilterPill(
+              AppFilterPill(
+                key: _buildingPillKey,
                 icon: Icons.apartment_outlined,
                 label: _displayBuilding,
                 isFiltered: _selectedBuilding != '全部教学楼',
-                onTap: () => showBuildingPickerModal(
-                  context: context,
-                  selectedBuilding: _selectedBuilding,
-                  onSelected: (b) {
-                    setState(() => _selectedBuilding = b);
-                    _loadClassrooms();
-                  },
-                ),
+                open: _openMenu == 'building',
+                onTap: _openBuildingMenu,
               ),
               const SizedBox(width: 8),
-              _buildFilterPill(
+              AppFilterPill(
+                key: _sectionPillKey,
                 icon: Icons.access_time_outlined,
                 label: _displaySection,
-                isFiltered: _selectedSectionIndex != 0,
-                onTap: () => showSectionPickerModal(
-                  context: context,
-                  selectedIndex: _selectedSectionIndex,
-                  onSelected: (i) {
-                    setState(() => _selectedSectionIndex = i);
-                    _loadClassrooms();
-                  },
-                ),
+                isFiltered: _selectedSectionIndex != _allSectionsIndex,
+                open: _openMenu == 'section',
+                onTap: _openSectionMenu,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              AppFilterPill(
+                key: _dayPillKey,
+                icon: Icons.calendar_today_outlined,
+                label: _days[_selectedDay - 1].name,
+                isFiltered: _selectedDay != DateTime.now().weekday,
+                open: _openMenu == 'day',
+                onTap: _openDayMenu,
               ),
               const SizedBox(width: 8),
-              _buildFilterPill(
-                icon: Icons.calendar_today_outlined,
-                label: '第$_selectedWeek周·${_days[_selectedDay - 1].name}',
-                isFiltered: _isDateFiltered,
-                onTap: () => showDatePickerModal(
-                  context: context,
-                  selectedWeek: _selectedWeek,
-                  selectedDay: _selectedDay,
-                  onConfirmed: (w, d) {
-                    setState(() {
-                      _selectedWeek = w;
-                      _selectedDay = d;
-                    });
-                    _loadClassrooms();
-                  },
-                ),
+              AppFilterPill(
+                key: _weekPillKey,
+                icon: Icons.date_range_outlined,
+                label: '第$_selectedWeek周',
+                isFiltered: _selectedWeek != _currentWeek,
+                open: _openMenu == 'week',
+                onTap: _openWeekMenu,
               ),
             ],
           ),
@@ -456,100 +372,172 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     );
   }
 
-  Widget _buildFilterPill({
-    required IconData icon,
-    required String label,
-    required bool isFiltered,
-    required VoidCallback onTap,
-  }) {
-    final p = context.palette;
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: onTap,
-          child: Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: isFiltered ? p.redTintBg : p.surfaceSubtle,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                color: isFiltered ? p.dangerBorder : p.border,
-                width: isFiltered ? 1 : 0.8,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  icon,
-                  size: 14,
-                  color: isFiltered ? p.usstRed : p.textSecondary,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      fontWeight: isFiltered
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: isFiltered ? p.usstRed : p.textPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: isFiltered ? p.usstRed : p.textSecondary,
-                ),
-              ],
-            ),
+  // ------------------------------------------------------------------ 下拉面板
+  //
+  // 全部走 `showFilterPanel`（首页「学院/类型」、空间预约同一套锚点面板），
+  // 不再自绘 `showAppSheet` + 标题 + 关闭按钮那种旧弹层。
+
+  Future<void> _openBuildingMenu() async {
+    setState(() => _openMenu = 'building');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _buildingPillKey,
+      items: <FilterOption>[
+        for (final b in <String>['全部教学楼', ...knownClassroomsByBuilding.keys])
+          FilterOption(
+            value: b,
+            // 只写楼名：间数挂在后面会让「第一教学楼」这类名字被截掉，
+            // 而选楼这一步本来也不靠间数做决定
+            label: b,
+            selected: b == _selectedBuilding,
           ),
-        ),
-      ),
+      ],
     );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedBuilding = picked);
+    _loadClassrooms();
   }
 
+  Future<void> _openSectionMenu() async {
+    setState(() => _openMenu = 'section');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _sectionPillKey,
+      minWidth: 200,
+      items: <FilterOption>[
+        for (var i = 0; i < defaultSectionOptions.length; i++)
+          FilterOption(
+            value: '$i',
+            // 「1-2节 (08:00-09:25)」一行塞不下，末尾会被省略号吃掉；
+            // 拆成主标题 + 小字副标题，时间单独缩小显示
+            label: _sectionTitle(i),
+            secondary: _sectionTime(i),
+            selected: i == _selectedSectionIndex,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedSectionIndex = int.parse(picked));
+    _loadClassrooms();
+  }
+
+  /// 节次主标题：「第1-2节」/「全部节次」
+  static String _sectionTitle(int index) {
+    if (index == _allSectionsIndex) return '全部节次';
+    final label = defaultSectionOptions[index].label; // 1-2节 (08:00-09:25)
+    return '第${label.split(' ').first}';
+  }
+
+  /// 节次时间副标题：「08:00-09:25」；全部节次没有
+  static String? _sectionTime(int index) {
+    if (index == _allSectionsIndex) return null;
+    final label = defaultSectionOptions[index].label;
+    final start = label.indexOf('(');
+    final end = label.indexOf(')');
+    if (start < 0 || end <= start) return null;
+    return label.substring(start + 1, end);
+  }
+
+  Future<void> _openDayMenu() async {
+    setState(() => _openMenu = 'day');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _dayPillKey,
+      items: <FilterOption>[
+        for (final d in _days)
+          FilterOption(
+            value: '${d.day}',
+            label: d.name,
+            selected: d.day == _selectedDay,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedDay = int.parse(picked));
+    _loadClassrooms();
+  }
+
+  Future<void> _openWeekMenu() async {
+    setState(() => _openMenu = 'week');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _weekPillKey,
+      items: <FilterOption>[
+        for (var w = 1; w <= 20; w++)
+          FilterOption(
+            value: '$w',
+            label: w == _currentWeek ? '第$w周（本周）' : '第$w周',
+            selected: w == _selectedWeek,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    setState(() => _selectedWeek = int.parse(picked));
+    _loadClassrooms();
+  }
+
+  /// 检索统计 + （有筛选时）行尾的「重置筛选」。
+  ///
+  /// 重置原来自己占一整行（左边一排可删标签、右边按钮），把列表往下顶；
+  /// 现在挂在统计行右端，只在真的有筛选时出现。
   Widget _buildSummary(int total, int freeCount) {
     final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
       child: Row(
         children: <Widget>[
-          RichText(
-            text: TextSpan(
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                color: p.textSecondary,
+          Expanded(
+            child: RichText(
+              text: TextSpan(
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  color: p.textSecondary,
+                ),
+                children: <TextSpan>[
+                  const TextSpan(text: '检索统计：'),
+                  TextSpan(
+                    text: '$freeCount ',
+                    style: TextStyle(
+                      color: p.successText,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const TextSpan(text: '间空闲 / 共 '),
+                  TextSpan(
+                    text: '$total ',
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const TextSpan(text: '间教室'),
+                ],
               ),
-              children: <TextSpan>[
-                const TextSpan(text: '检索统计：'),
-                TextSpan(
-                  text: '$freeCount ',
-                  style: TextStyle(
-                    color: p.successText,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const TextSpan(text: '间空闲 / 共 '),
-                TextSpan(
-                  text: '$total ',
-                  style: TextStyle(
-                    color: p.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const TextSpan(text: '间教室'),
-              ],
             ),
           ),
+          if (_hasActiveFilters)
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: p.usstRedText,
+              ),
+              onPressed: _resetFilters,
+              child: const Text(
+                '重置筛选',
+                style: TextStyle(fontSize: AppType.footnote),
+              ),
+            ),
         ],
       ),
     );

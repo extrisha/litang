@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/auth_gate.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/date_format.dart';
 import '../data/jwc/rank_api.dart';
 import '../data/jwc/rank_repository.dart';
 import '../widgets/app_refresh.dart';
+import '../widgets/app_progress.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
@@ -60,7 +62,7 @@ class _RankPageState extends State<RankPage> {
     final auth = JwglAuth.instance;
     if (!auth.isLoggedIn) {
       if (!silent) {
-        _toast('请先登录教务系统');
+        _toast(AuthGate.jwgl.message);
       }
       return;
     }
@@ -179,7 +181,7 @@ class _RankPageState extends State<RankPage> {
                   fontSize: AppType.hero,
                   height: 1,
                   fontWeight: FontWeight.w700,
-                  color: p.usstRed,
+                  color: p.usstRedText,
                 ),
               ),
               const SizedBox(width: AppSpace.xs),
@@ -209,14 +211,10 @@ class _RankPageState extends State<RankPage> {
             ],
           ),
           const SizedBox(height: AppSpace.sm),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.micro),
-            child: LinearProgressIndicator(
-              value: percent / 100,
-              minHeight: 6,
-              backgroundColor: p.surfaceMuted,
-              valueColor: AlwaysStoppedAnimation<Color>(p.usstRed),
-            ),
+          AppProgressBar(
+            value: percent / 100,
+            minHeight: 6,
+            radius: AppRadius.micro,
           ),
           const SizedBox(height: AppSpace.lg),
           Text(

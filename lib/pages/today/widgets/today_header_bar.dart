@@ -1,0 +1,194 @@
+import 'package:flutter/material.dart';
+
+import '../../../app_palette.dart';
+import '../../../app_tokens.dart';
+import '../../../widgets/app_chevron.dart';
+import '../../../widgets/app_motion.dart';
+import '../../../widgets/app_pressable.dart';
+
+/// 「今日」页头：周次标题（可下拉选周）+ 学期说明 + 右侧两个动作。
+///
+/// 从 `today_page._appBar` 抽出。它只是一块"有底色的页头"（不是真的
+/// `AppBar`）：页面用 `Column` 排它 + 内容，好让课表自己处理滚动。
+class TodayHeaderBar extends StatelessWidget {
+  const TodayHeaderBar({
+    super.key,
+    required this.selectedWeek,
+    required this.currentWeek,
+    required this.termLabel,
+    required this.weekMenuOpen,
+    required this.weekAnchorKey,
+    required this.onOpenWeekMenu,
+    required this.onBackToCurrentWeek,
+    required this.onOpenMap,
+  });
+
+  final int selectedWeek;
+  final int currentWeek;
+
+  /// 「2025-2026 第1学期」这类；空串时页面会兜底成「本学期」
+  final String termLabel;
+
+  /// 周次面板是否展开（尾部箭头跟着翻）
+  final bool weekMenuOpen;
+
+  /// 周次标题的锚点：`showFilterPanel` 靠它算面板位置
+  final GlobalKey weekAnchorKey;
+
+  final VoidCallback onOpenWeekMenu;
+  final VoidCallback onBackToCurrentWeek;
+  final VoidCallback onOpenMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final isCur = selectedWeek == currentWeek;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.pageH,
+        AppSpace.sm,
+        AppSpace.md,
+        AppSpace.sm,
+      ),
+      color: p.card,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                AppPressable(
+                  // 面板要锚在这个控件下面，所以必须是它拿 key——
+                  // `showFilterPanel` 靠 `anchorKey.currentContext` 算位置，
+                  // key 没挂上会直接返回 null（点了什么都不发生）。
+                  key: weekAnchorKey,
+                  tooltip: '选择周次',
+                  // 高亮条只包住文字和箭头（Row 用 min 宽度），
+                  // 不然整块 Expanded 的宽度都会亮起来，像一根长条
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  onTap: onOpenWeekMenu,
+                  builder: (context, pressed) => Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 2,
+                      horizontal: 4,
+                    ),
+                    child: PressScaleContent(
+                      pressed: pressed,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              '第$selectedWeek周${isCur ? ' (本周)' : ''}',
+                              style: TextStyle(
+                                fontSize: AppType.title3,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                                height: AppType.lineSnug,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpace.xs),
+                          // 箭头跟着面板开合翻 180°。和待办卡、各下拉 chip
+                          // 用同一颗 AppChevronFlip（同一时长/曲线）。
+                          AppChevronFlip(
+                            open: weekMenuOpen,
+                            size: 20,
+                            color: p.textSecondary,
+                            icon: Icons.keyboard_arrow_down,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    termLabel,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!isCur)
+            TodayHeaderAction(
+              icon: Icons.today,
+              label: '回到本周',
+              tooltip: '回到本周（第$currentWeek周）',
+              onTap: onBackToCurrentWeek,
+            ),
+          const SizedBox(width: AppSpace.sm),
+          TodayHeaderAction(
+            icon: Icons.map_outlined,
+            tooltip: '校园地图',
+            onTap: onOpenMap,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 页头右上角的动作：**同一个组件**渲染「回到本周」和「地图」。
+///
+/// 之前一个是 `TextButton.icon`（红字、无底）、一个是裸 `IconButton`（48 热区、
+/// 主文字色），并排放着高度、颜色、形状三处都不一样。现在统一成小胶囊：
+/// 浅灰底、胶囊圆角、最小高度 32、图标 16/19，带文字时多 4 的间距。
+class TodayHeaderAction extends StatelessWidget {
+  const TodayHeaderAction({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.label,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  /// 带文字时是「回到本周」那种宽胶囊；不带文字就是图标键
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AppPressable(
+      tooltip: tooltip,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+        padding: EdgeInsets.symmetric(horizontal: label == null ? 6 : 10),
+        decoration: BoxDecoration(
+          color: p.surfaceSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, size: label == null ? 19 : 15, color: p.textPrimary),
+            if (label != null) ...<Widget>[
+              const SizedBox(width: AppSpace.xs + 1),
+              Text(
+                label!,
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  fontWeight: FontWeight.w600,
+                  color: p.textPrimary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -9,6 +9,7 @@ import '../../../app_palette.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/models.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_refresh.dart';
 import '../../../data/jwc/jwgl_schedule.dart';
 import '../models/course_theme.dart';
@@ -353,6 +354,7 @@ class ScheduleGrid extends StatelessWidget {
                                             course.name,
                                             brightness: brightness,
                                           ),
+                                      brightness,
                                     ),
                               ],
                             );
@@ -422,7 +424,7 @@ class ScheduleGrid extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppType.micro,
                 fontWeight: isT ? FontWeight.w600 : FontWeight.w400,
-                color: isT ? p.usstRed : p.textSecondary,
+                color: isT ? p.usstRedText : p.textSecondary,
               ),
             ),
           ],
@@ -467,7 +469,12 @@ class ScheduleGrid extends StatelessWidget {
   ) {
     final p = context.palette;
     final timeStr = JwglSchedule.periodAt(period);
-    return Container(
+    final quick = AppMotion.of(context, AppMotion.quick);
+    // "当前节次"是随时间自己跳的，不是用户点出来的；原来底色/序号块/文字
+    // 三处一起硬切，像闪了一下。现在底色和序号块都跟着 quick 过渡。
+    return AnimatedContainer(
+      duration: quick,
+      curve: AppMotion.standard,
       width: columnWidth,
       height: rowHeight,
       alignment: Alignment.center,
@@ -481,38 +488,44 @@ class ScheduleGrid extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Container(
+          AnimatedContainer(
+            duration: quick,
+            curve: AppMotion.standard,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
-            decoration: isActive
-                ? BoxDecoration(
-                    color: p.usstRed,
-                    borderRadius: BorderRadius.circular(AppRadius.micro),
-                  )
-                : null,
-            child: Text(
-              '$period',
+            decoration: BoxDecoration(
+              color: isActive ? p.usstRed : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.micro),
+            ),
+            child: AnimatedDefaultTextStyle(
+              duration: quick,
+              curve: AppMotion.standard,
               style: TextStyle(
                 fontSize: AppType.caption2,
                 fontWeight: FontWeight.w700,
                 color: isActive ? Colors.white : p.textPrimary,
               ),
+              child: Text('$period'),
             ),
           ),
           if (timeStr != null) ...<Widget>[
             const SizedBox(height: 1),
-            Text(
-              timeStr.start,
+            AnimatedDefaultTextStyle(
+              duration: quick,
+              curve: AppMotion.standard,
               style: TextStyle(
                 fontSize: AppType.micro,
-                color: isActive ? p.usstRed : p.textSecondary,
+                color: isActive ? p.usstRedText : p.textSecondary,
               ),
+              child: Text(timeStr.start),
             ),
-            Text(
-              timeStr.end,
+            AnimatedDefaultTextStyle(
+              duration: quick,
+              curve: AppMotion.standard,
               style: TextStyle(
                 fontSize: AppType.micro,
-                color: isActive ? p.usstRed : p.textSecondary,
+                color: isActive ? p.usstRedText : p.textSecondary,
               ),
+              child: Text(timeStr.end),
             ),
           ],
         ],
@@ -526,10 +539,14 @@ class ScheduleGrid extends StatelessWidget {
     double rowHeight,
     int colIndex,
     CourseTheme theme,
+    Brightness brightness,
   ) {
     final cardHeight = rowHeight * course.span - 3.5;
     final compact = course.span <= 1;
     final teacher = formatTeacher(course.teacher);
+    // 深底 + 亮描边本来就像"发光"，这里用课程自己的 accent 色做成真的外发光
+    // （浅色下同样加一层，只是更淡），两种模式观感一致。
+    final dark = brightness == Brightness.dark;
 
     return Positioned(
       left: colIndex * dayWidth + 1.5,
@@ -551,7 +568,7 @@ class ScheduleGrid extends StatelessWidget {
             color: theme.bg,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             border: Border.all(color: theme.border, width: 0.7),
-            boxShadow: AppShadow.tile,
+            boxShadow: AppShadow.tileGlow(theme.accent, dark: dark),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,7 +603,7 @@ class ScheduleGrid extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppType.micro,
-                            height: 1.1,
+                            height: AppType.lineTight,
                             color: theme.subText,
                           ),
                         ),
@@ -612,7 +629,7 @@ class ScheduleGrid extends StatelessWidget {
                           softWrap: true,
                           style: TextStyle(
                             fontSize: AppType.micro,
-                            height: 1.1,
+                            height: AppType.lineTight,
                             fontWeight: FontWeight.w600,
                             color: theme.subText,
                           ),
@@ -636,7 +653,7 @@ class ScheduleGrid extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppType.micro,
-                            height: 1.1,
+                            height: AppType.lineTight,
                             color: theme.subText,
                           ),
                         ),

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../widgets/app_choice_chip.dart';
 import '../widgets/app_pressable.dart';
-import '../widgets/app_motion.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
@@ -350,7 +350,7 @@ class _ForumPageState extends State<ForumPage> {
             icon: Icon(
               filtering ? Icons.filter_alt : Icons.filter_alt_outlined,
               size: 18,
-              color: filtering ? p.usstRed : p.textSecondary,
+              color: filtering ? p.usstRedText : p.textSecondary,
             ),
           ),
         ],
@@ -378,49 +378,24 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Widget _tabChip(String title, ForumKind kind) {
-    final p = context.palette;
-    final active = _kind == kind;
-    return AppPressable(
-      onTap: () => _switchKind(kind),
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: AnimatedContainer(
-        duration: AppMotion.of(context, AppMotion.quick),
-        curve: AppMotion.standard,
-        margin: const EdgeInsets.symmetric(horizontal: 1),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.xs,
-        ),
-        decoration: BoxDecoration(
-          // 深色下不能直接用 card：轨道（fill 12% 叠出来）和 card 几乎同色，
-          // 选中态会只剩文字差异，所以用 segmentSelected 这一档。
-          color: active ? p.segmentSelected : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          boxShadow: active
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: p.shadow,
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: AppType.caption1,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? p.textPrimary : p.textSecondary,
-          ),
-        ),
+    // 分段控件：选中 = 白色滑块 + 投影（`segmentSelected` 深色下也能和轨道分开）
+    return AppChoiceChip(
+      label: title,
+      selected: _kind == kind,
+      tone: AppChoiceTone.segment,
+      dense: true,
+      radius: AppRadius.sm,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs,
       ),
+      onTap: () => _switchKind(kind),
     );
   }
 
   Widget _sortPill() {
     final p = context.palette;
-    return InkWell(
+    return AppPressable(
       borderRadius: BorderRadius.circular(AppRadius.pill),
       onTap: () => _switchSort(
         _sort == ForumSort.latest ? ForumSort.hottest : ForumSort.latest,
@@ -528,7 +503,7 @@ class _ForumPageState extends State<ForumPage> {
     if (_loadingMore) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
-        child: Center(child: AppSpinner(radius: 8)),
+        child: Center(child: AppSpinner()),
       );
     }
     if (_hasMore) {
@@ -595,7 +570,6 @@ class _FilterSheetState extends State<_FilterSheet> {
               value: _high,
               onChanged: (v) => setState(() => _high = v),
               contentPadding: EdgeInsets.zero,
-              activeThumbColor: p.usstRed,
               title: Text(
                 '只看 4 分以上',
                 style: TextStyle(
@@ -609,7 +583,6 @@ class _FilterSheetState extends State<_FilterSheet> {
             value: _fav,
             onChanged: (v) => setState(() => _fav = v),
             contentPadding: EdgeInsets.zero,
-            activeThumbColor: p.usstRed,
             title: Text(
               '只看我的收藏',
               style: TextStyle(
