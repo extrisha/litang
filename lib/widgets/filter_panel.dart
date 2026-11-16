@@ -338,89 +338,98 @@ class _FilterPanelState extends State<FilterPanel> {
                         ),
                       ),
                     )
-                  : Scrollbar(
-                      controller: _scroll,
-                      // 内容装得下就不挂常显滑条：三五项的面板旁边竖一根
-                      // 没有意义的轨道，看着像"这里永远有更多"
-                      thumbVisibility: widget.scrollable,
-                      radius: const Radius.circular(AppRadius.hairline),
-                      child: ListView.builder(
+                  : Padding(
+                      // 列表的上下内边距放在**滚动视图外面**：
+                      // 留在 `ListView.padding` 里的话，它也算进滚动视口，
+                      // Scrollbar 的轨道从视口最上沿起算，于是滚到顶时滑条头
+                      // 比第一行高出 4px——看着像"没贴住顶部、没和第一栏对齐"。
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpace.xs,
+                      ),
+                      child: Scrollbar(
                         controller: _scroll,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpace.xs,
-                        ),
-                        itemCount: visible.length,
-                        itemBuilder: (context, index) {
-                          final option = visible[index];
-                          return InkWell(
-                            onTap: () => widget.onPick(option.value),
-                            child: Container(
-                              constraints: BoxConstraints(
-                                minHeight: widget.dense ? 38 : 44,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpace.md,
-                              ),
-                              child: Row(
-                                children: <Widget>[
-                                  SizedBox(
-                                    width: 20,
-                                    child: option.selected
-                                        ? Icon(
-                                            Icons.check,
-                                            size: 16,
-                                            color: context.palette.usstRedText,
-                                          )
-                                        : null,
-                                  ),
-                                  const SizedBox(width: AppRadius.xs),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: <Widget>[
-                                        Text(
-                                          option.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: widget.dense
-                                                ? AppType.subhead
-                                                : AppType.body,
-                                            fontWeight: option.selected
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
-                                          ),
-                                        ),
-                                        if (option.secondary != null)
+                        // 内容装得下就不挂常显滑条：三五项的面板旁边竖一根
+                        // 没有意义的轨道，看着像"这里永远有更多"
+                        thumbVisibility: widget.scrollable,
+                        radius: const Radius.circular(AppRadius.hairline),
+                        child: ListView.builder(
+                          controller: _scroll,
+                          padding: EdgeInsets.zero,
+                          itemCount: visible.length,
+                          itemBuilder: (context, index) {
+                            final option = visible[index];
+                            return InkWell(
+                              onTap: () => widget.onPick(option.value),
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  minHeight: widget.dense ? 38 : 44,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpace.md,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 20,
+                                      child: option.selected
+                                          ? Icon(
+                                              Icons.check,
+                                              size: 16,
+                                              color:
+                                                  context.palette.usstRedText,
+                                            )
+                                          : null,
+                                    ),
+                                    const SizedBox(width: AppRadius.xs),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: <Widget>[
                                           Text(
-                                            option.secondary!,
+                                            option.label,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: widget.dense
-                                                  ? AppType.caption2
-                                                  : AppType.caption1,
-                                              color:
-                                                  context.palette.textSecondary,
+                                                  ? AppType.subhead
+                                                  : AppType.body,
+                                              fontWeight: option.selected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
                                             ),
                                           ),
-                                      ],
+                                          if (option.secondary != null)
+                                            Text(
+                                              option.secondary!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: widget.dense
+                                                    ? AppType.caption2
+                                                    : AppType.caption1,
+                                                color: context
+                                                    .palette
+                                                    .textSecondary,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  if (option.starred)
-                                    Icon(
-                                      Icons.star,
-                                      size: 13,
-                                      color: context.palette.star,
-                                    ),
-                                ],
+                                    if (option.starred)
+                                      Icon(
+                                        Icons.star,
+                                        size: 13,
+                                        color: context.palette.star,
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
             ),

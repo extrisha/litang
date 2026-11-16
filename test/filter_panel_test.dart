@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/app_tokens.dart';
 import 'package:project_usst/widgets/filter_panel.dart';
 
 const List<FilterOption> _items = <FilterOption>[
@@ -290,5 +291,46 @@ void main() {
         closeTo(kFilterPanelRows * 44 + 8, 1),
       );
     });
+  });
+  testWidgets('滑条轨道和第一行对齐：上下内边距在滚动视图外面', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 300,
+              child: FilterPanel(
+                scrollable: true,
+                items: <FilterOption>[
+                  for (var i = 0; i < 20; i++)
+                    FilterOption(value: '$i', label: '项 $i'),
+                ],
+                onPick: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(
+      list.padding,
+      EdgeInsets.zero,
+      reason:
+          '内边距留在 ListView.padding 里会被算进滚动视口，'
+          '滚到顶时滑条头比第一行高 4px',
+    );
+
+    final padded = tester.widget<Padding>(
+      find
+          .ancestor(of: find.byType(Scrollbar), matching: find.byType(Padding))
+          .first,
+    );
+    expect((padded.padding as EdgeInsets).top, AppSpace.xs);
+    expect((padded.padding as EdgeInsets).bottom, AppSpace.xs);
   });
 }
