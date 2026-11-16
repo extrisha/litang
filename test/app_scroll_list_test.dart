@@ -54,7 +54,13 @@ void main() {
       AppScrollbar.thickness,
     );
     expect(theme.data.crossAxisMargin, AppScrollbar.inset);
-    expect(theme.data.mainAxisMargin, AppScrollbar.inset);
+    expect(
+      theme.data.mainAxisMargin,
+      AppSpace.lg,
+      reason:
+          '轨道要从第一行开始：mainAxisMargin = 面板缩进 + 列表 padding.top。'
+          '之前是 0，轨道贴视口顶，滑条头比第一行高出整个 padding',
+    );
     expect(theme.data.minThumbLength, AppScrollbar.minThumbLength);
   });
 

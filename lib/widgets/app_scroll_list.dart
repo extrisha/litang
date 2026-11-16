@@ -157,6 +157,18 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
 
   double get shellBarInset;
 
+  /// 首行上方的**内容留白**（列表 padding.top）。
+  ///
+  /// 为什么不直接把 `Scrollbar.padding` 设成列表 padding：`Scrollbar` 没有
+  /// `padding` 参数（只有 `RawScrollbar` 有），换成 `RawScrollbar` 会把全站
+  /// 5 处 `find.byType(Scrollbar)` 的守门一起改掉。这里把留白折进
+  /// `mainAxisMargin`：轨道两端各缩「面板缩进 + 首行留白」，滚到顶时滑条头
+  /// 正好贴第一行，末行留白对称时也贴最后一行。
+  ///
+  /// 之前 `Scrollbar` 默认用 `MediaQuery.padding` 当 padding：无 AppBar 的页面
+  /// 里那是状态栏高度（44），轨道整整下移一行——就是"把第二行当成第一行"。
+  double get shellBarTopInset;
+
   bool get shellShowBar;
 
   ScrollController get resolvedController =>
@@ -179,7 +191,11 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
       // didChangeDependencies 里一定会赋值；这里给个兜底只是为了非空类型
       behavior: _behavior ?? const ScrollBehavior(),
       child: ScrollbarTheme(
-        data: appScrollbarTheme(context, mainAxisMargin: shellBarInset),
+        data: appScrollbarTheme(
+          context,
+          // 轨道两端 = 面板缩进 + 首行留白：滚到顶时滑条头贴第一行
+          mainAxisMargin: shellBarInset + shellBarTopInset,
+        ),
         child: Scrollbar(
           controller: controller,
           thumbVisibility: shellShowBar ? true : null,
@@ -197,6 +213,12 @@ class _AppScrollListState extends State<AppScrollList>
 
   @override
   double get shellBarInset => widget.barInset;
+
+  @override
+  double get shellBarTopInset {
+    final pad = widget.padding.resolve(Directionality.of(context));
+    return pad.top;
+  }
 
   @override
   bool get shellShowBar => widget.showBar;
@@ -252,6 +274,7 @@ class AppScrollView extends StatefulWidget {
     this.controller,
     this.physics,
     this.barInset = AppScrollbar.inset,
+    this.barTopInset = 0,
     this.showBar = false,
   });
 
@@ -264,6 +287,12 @@ class AppScrollView extends StatefulWidget {
 
   /// 滑条在主轴上的缩进；整块圆角面板传 [AppScrollbar.cardInset]
   final double barInset;
+
+  /// 轨道要避开的首行留白（页面首尾有 `SliverPadding` 时传进来，例如 8）。
+  ///
+  /// 不传就是 0：轨道覆盖整个视口。传了之后滚到顶时滑条头才贴第一行
+  /// （否则会高出一截，看起来像从第二行开始）。
+  final double barTopInset;
 
   /// 滑条是否常显（面板这类"很小、很可能还有更多"的地方用）
   final bool showBar;
@@ -279,6 +308,9 @@ class _AppScrollViewState extends State<AppScrollView>
 
   @override
   double get shellBarInset => widget.barInset;
+
+  @override
+  double get shellBarTopInset => widget.barTopInset;
 
   @override
   bool get shellShowBar => widget.showBar;

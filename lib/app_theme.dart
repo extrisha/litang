@@ -605,4 +605,22 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
         return super.getScrollPhysics(context);
     }
   }
+
+  /// 越界反馈统一用「拉伸」（Android 12 那种）。
+  ///
+  /// 为什么显式覆盖：iOS 上 `MaterialScrollBehavior` 默认**不装指示器**，
+  /// 而待办模块用 `ClampingScrollPhysics`（不能让内容被拽出去），
+  /// 没有指示器就等于「拉到头什么也不发生」。Bouncing 的页面不发
+  /// `OverscrollNotification`，这一层不会启动，所以不影响它们的手感。
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return StretchingOverscrollIndicator(
+      axisDirection: details.direction,
+      child: child,
+    );
+  }
 }
