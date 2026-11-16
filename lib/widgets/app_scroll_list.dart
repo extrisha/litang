@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
@@ -249,6 +250,9 @@ class _AppScrollListState extends State<AppScrollList>
           ? ListView(
               controller: controller,
               physics: widget.physics,
+              // 拖动从**按下点**起算：默认的 `start` 会整帧吃掉第一段位移，
+              // 在卡片这种小视口里，"按住再拖"的第一下看着像被锁住
+              dragStartBehavior: DragStartBehavior.down,
               padding: widget.padding,
               shrinkWrap: widget.shrinkWrap,
               children: children,
@@ -256,6 +260,7 @@ class _AppScrollListState extends State<AppScrollList>
           : ListView.separated(
               controller: controller,
               physics: widget.physics,
+              dragStartBehavior: DragStartBehavior.down,
               padding: widget.padding,
               shrinkWrap: widget.shrinkWrap,
               itemCount: widget.itemCount,
@@ -338,6 +343,7 @@ class _AppScrollViewState extends State<AppScrollView>
       CustomScrollView(
         controller: controller,
         physics: widget.physics,
+        dragStartBehavior: DragStartBehavior.down,
         slivers: widget.slivers,
       ),
     );

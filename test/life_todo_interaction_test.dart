@@ -520,6 +520,35 @@ void main() {
     );
   });
 
+  testWidgets('从行上按住再拖：第一下就能滚动，不会被行"锁住"', (tester) async {
+    await pump(tester, opened: <String>[], appScrollBehavior: true);
+    final position = cardPosition(tester);
+
+    // 落在作业行上按住一会儿再拖：行里的 AppPressable 只挂 tap（Listener 不进
+    // 手势竞技场），不应该抢走滚动；这里钉住"第一帧就有位移"。
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    await gesture.moveBy(const Offset(0, -25));
+    await tester.pump();
+    final first = position.pixels;
+    await gesture.moveBy(const Offset(0, -25));
+    await tester.pump();
+    final second = position.pixels;
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      first,
+      greaterThan(0),
+      reason:
+          '第一下就要跟手：Bouncing 在贴边时会把"离开边界"的那一帧也阻尼掉，'
+          '卡片视口小，看起来就像被锁住',
+    );
+    expect(second, greaterThan(first));
+  });
+
   testWidgets('过期的考试不进待办：学习通按状态、一网畅学按类型+截止时间', (tester) async {
     final now = DateTime.now();
     final course = const ChaoxingCourse(

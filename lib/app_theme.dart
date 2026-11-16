@@ -613,11 +613,15 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     // 手指向下 = offset 正 = pixels 减小（顶部越界方向）
     final min = position.minScrollExtent;
     final max = position.maxScrollExtent;
-    final target = (position.pixels - offset).clamp(
-      min - maxOverscroll,
-      max + maxOverscroll,
-    );
-    final allowed = position.pixels - target; // 与 offset 同向
+    final target = position.pixels - offset;
+
+    // 这一帧完全落在内容区里：直接跟手。
+    // Bouncing 在贴边时（pixels == min/max）会对**离开边界**的那一帧也做阻尼，
+    // 表现为"在顶部往上拖，第一下像没动"——卡片视口小，这一下特别明显。
+    if (target >= min && target <= max) return offset;
+
+    final bounded = target.clamp(min - maxOverscroll, max + maxOverscroll);
+    final allowed = position.pixels - bounded; // 与 offset 同向
     if (allowed == 0) return 0;
 
     // 保留 Bouncing 的阻尼，但这一帧最多走完剩余额度——否则一次大幅拖动
