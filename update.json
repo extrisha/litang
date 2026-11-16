@@ -1,9 +1,9 @@
 {
-  "version": "0.7.3-alpha",
-  "versionCode": 70,
+  "version": "0.7.5",
+  "versionCode": 91,
   "minVersionCode": 0,
-  "notes": "0.7.3-alpha 测试版：4×2 小组件去掉右栏白底，整块一个面、中线改灰色细线；切换按钮简化为「课表 / 待办」并修复状态不刷新；色条改用真实来源色（课程=课表配色、一网畅学=蓝、学习通=橙）；首页搜索就地过滤；动效收敛到 AppMotion 层；天气只走中国天气网。",
-  "apk_github": "https://github.com/extrisha/litang/releases/download/0.7.3-alpha/app-release.apk",
-  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.7.3-alpha/app-release.apk",
-  "sha256": "c9cf294756edca86142a035ec3ba83022fe9116e6a9ed6455b0da7eaf950d974"
+  "notes": "0.7.5（91）：① UI 与动画层收口——行高、间距、搜索框、详情页头卡、三态重试、筛选胶囊全部归到 token 或统一组件；② 六个巨型页面拆解（空间预约、校园服务、校园地图、我的、今日），纯筛选与取点逻辑下沉到 data 层并配单测；③ 交互修：待办卡点空白处可展开、展开带高度动画；课程卡切源胶囊定宽交叉淡化，不再「撑开再抖一下」；卡片按压反馈与命中区域收回到卡面（不再溢出外边距）；④ 筛选下拉统一规则：少于 6 项按内容给高，超过则固定高度 + 右侧滑条，六个页面的 4/6/8 行各写一遍全部收敛；⑤ 空间预约筛选栏两行占满、每行手势一致；⑥ 空间预约时段网格在大字号下不再溢出。",
+  "apk_github": "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
+  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.7.5/app-release.apk",
+  "sha256": "95beda7096eee1201b9eb64450d0fc53eb0cde47a6f8932f9501f05ecfee9167"
 }
