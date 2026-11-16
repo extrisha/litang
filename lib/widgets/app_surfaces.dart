@@ -18,14 +18,15 @@ import 'app_pressable.dart';
 
 /// 白底卡片。
 ///
-/// 需要点击反馈时传 [onTap] / [onLongPress]：内部走 [AppPressable]，按下去
-/// 整块变暗（不是缩小，也不是水波纹——全局关了 `NoSplash`）。
+/// 需要点击反馈时传 [onTap] / [onLongPress]：内部走 [PressableCard]——
+/// 整块叠跟手的径向柔光、内容缩到 0.97（不是水波纹，全局关了 `NoSplash`）。
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(AppSpace.lg),
     this.bordered = false,
+    this.borderColor,
     this.margin,
     this.radius = AppRadius.card,
     this.color,
@@ -42,6 +43,12 @@ class AppCard extends StatelessWidget {
 
   /// 需要和同色底分开时加 1px [AppColors.divider] 描边
   final bool bordered;
+
+  /// 描边色；传了就按这一色描边（自动带 1px 边框，不用再传 [bordered]）。
+  ///
+  /// 「我的帖子」那种"自己是作者"的红框卡原来是一整个手写 `Container` +
+  /// `BoxDecoration`，只为了换个描边色——卡片壳其实是同一个。
+  final Color? borderColor;
 
   final EdgeInsetsGeometry? margin;
 
@@ -61,24 +68,84 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    // 底色用 Material 而不是 Container：卡片里经常放 ListTile / InkWell，
+    // ListTile 会把背景和水波画在**最近的 Material 祖先**上。如果卡片是带
+    // `BoxDecoration` 的 Container，ListTile 就会在 debug 下抛
+    // 「ListTile background color or ink splashes may be invisible」，
+    // release 下则是点击反馈直接消失（AppTile 早先踩过同一个坑，它自己套了
+    // 一层 Material 绕开——那说明问题出在卡片本身）。
+    final Color? borderCol = borderColor ?? (bordered ? palette.divider : null);
+    final side = borderCol == null
+        ? BorderSide.none
+        : BorderSide(color: borderCol);
     final content = Container(
       width: width,
       margin: margin,
-      padding: padding,
-      clipBehavior: clipBehavior,
-      decoration: BoxDecoration(
+      child: Material(
         color: color ?? palette.card,
-        borderRadius: BorderRadius.circular(radius),
-        border: bordered ? Border.all(color: palette.divider) : null,
+        elevation: 0,
+        clipBehavior: clipBehavior,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: side,
+        ),
+        child: Padding(padding: padding, child: child),
       ),
-      child: child,
     );
     if (onTap == null && onLongPress == null) return content;
-    return AppPressable(
-      borderRadius: BorderRadius.circular(radius),
+    // 可点卡片统一走 PressableCard：底色改成 Material 表面（卡片里放 ListTile
+    // 才不会有 ink 报错），按下整块柔光 + 内容内收。
+    return PressableCard(
+      color: color ?? palette.card,
+      borderColor: borderCol,
+      borderRadius: radius,
+      padding: padding,
+      margin: margin,
+      width: width,
+      clipBehavior: clipBehavior,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: content,
+      child: child,
+    );
+  }
+}
+
+/// iOS 分组列表：一张白底圆角卡片包住若干行，行之间是内缩细线。
+///
+/// 「我的」「设置」「关于」三个页面各自写过一份 `_group()`（连注释都一样），
+/// 圆角还分成了 16 和 14 两档。收成这一个组件后，卡片脸、分隔线、水波纹的
+/// 处理都只有一处。
+///
+/// 用 `Material` 而不是 `Container` 铺底：行里常有 `ListTile` / `InkWell`，
+/// 水波画在最近的 `Material` 上；带背景色的 `Container` 会把它盖掉
+/// （debug 下直接 assert）。
+class AppListGroup extends StatelessWidget {
+  const AppListGroup({
+    super.key,
+    required this.children,
+    this.dividerIndent = 52,
+    this.radius = AppRadius.card,
+  });
+
+  final List<Widget> children;
+
+  /// 分隔线左内缩（对齐图标列）
+  final double dividerIndent;
+
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) rows.add(AppInsetDivider(indent: dividerIndent));
+      rows.add(children[i]);
+    }
+    return Material(
+      color: context.palette.card,
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: rows),
     );
   }
 }
@@ -136,6 +203,81 @@ class AppSectionTitle extends StatelessWidget {
   }
 }
 
+/// 卡片内的标题行：`图标 + 标题 + 右侧（计数/切换/动作）`。
+///
+/// 「校园服务」的四张卡（签到 / 待办 / 课程 / 考试）原本各写一份：图标 18 或 20、
+/// 间距 8 或 10、字号 callout/caption1、右侧计数的写法也各不相同。
+class AppCardTitle extends StatelessWidget {
+  const AppCardTitle(
+    this.text, {
+    super.key,
+    this.icon,
+    this.iconColor,
+    this.trailing,
+    this.count,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final String text;
+  final IconData? icon;
+  final Color? iconColor;
+  final Widget? trailing;
+
+  /// 标题右侧的计数（「12 项」「5 门」）。
+  ///
+  /// 放在标题旁边而不是右上角：右上角留给**动作**（展开、切源），
+  /// 计数是标题的注解，跟它一起读才顺。
+  final String? count;
+
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            Icon(icon, size: 18, color: iconColor ?? p.usstRedText),
+            const SizedBox(width: AppSpace.sm),
+          ],
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.callout,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary,
+                      height: AppType.lineSnug,
+                    ),
+                  ),
+                ),
+                if (count != null) ...<Widget>[
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    count!,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
 /// 分组头：iOS grouped list 上方那行小灰字。
 class AppGroupHeader extends StatelessWidget {
   const AppGroupHeader(
@@ -173,6 +315,10 @@ class AppGroupHeader extends StatelessWidget {
 /// 之前 4 份 `_tag` 用了两种内边距（8,3 与 6,2）和两种字号（caption1 /
 /// caption2），grades 的 `_chip` 又是灰底 + 彩色字。统一成：8/3 内边距、
 /// caption1、10% 主色底。
+///
+/// 需要"可删标签"（成员列表、已选筛选条件）时传 [onDeleted]——它比裸 `Chip`
+/// 更省事：`Chip` 会把主题 chip 皮肤整块盖掉（背景色、内边距、圆角各写一遍），
+/// 而这个标签和别处的标签长得一模一样。
 class AppTag extends StatelessWidget {
   const AppTag(
     this.text, {
@@ -180,6 +326,11 @@ class AppTag extends StatelessWidget {
     this.color,
     this.background,
     this.dense = false,
+    this.emphasis = false,
+    this.borderColor,
+    this.leading,
+    this.onDeleted,
+    this.deleteTooltip,
   });
 
   final String text;
@@ -197,6 +348,21 @@ class AppTag extends StatelessWidget {
   /// 直接套默认档会宽 8px、高 1px 并放大字号，一排标签会把卡片撑开。
   final bool dense;
 
+  /// 加粗一档（w600）。通知类型标签这种"分类色 + 需要压过正文"的场合用。
+  final bool emphasis;
+
+  /// 描边色；不传则不画边框。可删标签用 `dangerBorder` 之类和底色配套。
+  final Color? borderColor;
+
+  /// 前置图标（成员标签的"本人"头像位）。
+  final IconData? leading;
+
+  /// 传了就在文字后面加一个删除键；null = 只读标签。
+  final VoidCallback? onDeleted;
+
+  /// 删除键的读屏文案，默认「移除」。
+  final String? deleteTooltip;
+
   /// 竖直内边距取 3 而不是网格上的 4：标签基本都和小字正文同排，多 1px 会把
   /// 24px 的行顶成 26px，密集列表里直接溢出。这是 4pt 网格的唯一例外。
   static const EdgeInsetsGeometry padding = EdgeInsets.symmetric(
@@ -212,6 +378,31 @@ class AppTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = color ?? context.palette.textSecondary;
+    final iconSize = dense ? 12.0 : 13.0;
+    final label = Text(
+      text,
+      style: TextStyle(
+        fontSize: dense ? AppType.caption2 : AppType.caption1,
+        color: tint,
+        fontWeight: emphasis ? FontWeight.w600 : FontWeight.w400,
+      ),
+    );
+    final children = <Widget>[
+      if (leading != null) ...<Widget>[
+        Icon(leading, size: iconSize, color: tint),
+        const SizedBox(width: AppSpace.xxs + 1),
+      ],
+      label,
+      if (onDeleted != null) ...<Widget>[
+        const SizedBox(width: AppSpace.xxs + 1),
+        AppPressable(
+          tooltip: deleteTooltip ?? '移除',
+          onTap: onDeleted,
+          borderRadius: BorderRadius.circular(AppRadius.micro),
+          child: Icon(Icons.close, size: iconSize - 1, color: tint),
+        ),
+      ],
+    ];
     return Container(
       padding: dense ? densePadding : padding,
       decoration: BoxDecoration(
@@ -219,34 +410,120 @@ class AppTag extends StatelessWidget {
         borderRadius: BorderRadius.circular(
           dense ? AppRadius.micro : AppRadius.xs,
         ),
+        border: borderColor == null ? null : Border.all(color: borderColor!),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: dense ? AppType.caption2 : AppType.caption1,
-          color: tint,
-        ),
-      ),
+      // 只读标签不套 Row：`Row` 会多一层布局，列表里成百上千个标签时没必要
+      child: children.length == 1
+          ? label
+          : Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 }
+
+/// 方形图标底块：卡片/列表左侧那个 36×36 的圆角方块。
+///
+/// 迁移前四处各写一遍，尺寸 30 / 36 / 38 / 40、圆角 `sm` / `md`、图标 19 / 20，
+/// 底色是 `redTint`+`usstRedText`、`infoBg`+`info` 或 `surfaceMuted` 各一档——
+/// 同一个"这是一份文件 / 一个地点"的标识块，在四个页面大小都不一样。
+///
+/// [label] 给"文件类型"这类三个字母的短文字（PDF / PPT），会等比缩到方块内。
+class AppIconBadge extends StatelessWidget {
+  const AppIconBadge({
+    super.key,
+    this.icon,
+    this.label,
+    this.tone = AppIconTone.brand,
+    this.size = 36,
+  }) : assert(icon != null || label != null, '图标块至少要有个图标或文字');
+
+  final IconData? icon;
+
+  /// 替代图标的短文字（最多 4~5 个字符）
+  final String? label;
+
+  final AppIconTone tone;
+
+  /// 边长；默认 36（列表行/卡片左标识位）。地图那张地点卡用 38 也无所谓，
+  /// 差别在 2px 以内，统一到 36 反而和全站一致。
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final (Color bg, Color fg) = switch (tone) {
+      AppIconTone.brand => (p.redTint, p.usstRedText),
+      AppIconTone.info => (p.infoBg, p.info),
+      AppIconTone.success => (p.successFaint, p.successText),
+      AppIconTone.warning => (p.warningFaint, p.warningText),
+      AppIconTone.danger => (p.dangerBg, p.danger),
+      AppIconTone.neutral => (p.surfaceMuted, p.textSecondary),
+    };
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: icon != null
+          ? Icon(icon, size: size / 2, color: fg)
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xxs + 1,
+                ),
+                child: Text(
+                  label!,
+                  style: TextStyle(
+                    fontSize: AppType.micro,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// 图标块的配色语气（底 + 前景成对，别在页面里分别挑）。
+enum AppIconTone { brand, info, success, warning, danger, neutral }
 
 /// iOS 分组列表的行间细线：0.6px、向左内缩 52（对齐图标列，不切到圆角）。
 ///
 /// 之前各页手写 `Divider(height: 0.6, thickness: 0.6, indent: 52, …)`，
 /// 也有 0.5 / 1 和完全裸的 `Divider()`（默认 1px 全宽）混在一起。
 class AppInsetDivider extends StatelessWidget {
-  const AppInsetDivider({super.key, this.indent = 52});
+  const AppInsetDivider({
+    super.key,
+    this.indent = 52,
+    this.endIndent = 0,
+    this.height = 0.6,
+    this.color,
+  });
 
   final double indent;
+
+  /// 右侧留白（树形列表用）
+  final double endIndent;
+
+  /// 占位高度（`Divider.height`）：`0.6` 是行间细线，`16`/`20` 这类是
+  /// "带留白的分隔"。线本身始终是 0.6px。
+  final double height;
+
+  /// 默认 `palette.divider`；分组里想更淡可以用 `palette.surfaceMuted`。
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Divider(
-      height: 0.6,
+      height: height,
       thickness: 0.6,
       indent: indent,
-      color: context.palette.divider,
+      endIndent: endIndent,
+      color: color ?? context.palette.divider,
     );
   }
 }

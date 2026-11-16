@@ -72,8 +72,15 @@ class AppType {
   /// 正文
   static const double lineNormal = 1.45;
 
-  /// 长段落说明
+  /// 长段落说明：多行说明、卡片内的补充文字
   static const double lineLoose = 1.6;
+
+  /// **纯阅读正文**：文档正文、帖子正文、课程介绍这类一口气读下去的长文。
+  ///
+  /// 比 [lineLoose] 再松一档。加这一档是因为实测 `height:` 字面量里
+  /// 1.7 / 1.8 正好都出现在"要连读三段以上"的地方（docx 正文、一网畅学正文、
+  /// 教务课程介绍），而 1.6 读长文偏挤、1.8 又会让行间距和字号失衡。
+  static const double lineReading = 1.75;
 }
 
 /// 文字样式**不在这里**：颜色必须来自 `context.palette`（浅色/深色两套），
@@ -128,12 +135,26 @@ class AppRadius {
 // ---------------------------------------------------------------------------
 
 /// 4pt 网格。页面留白优先用这里，别写 15、18、22 这种。
+///
+/// 两个例外：[tight]（6）与 [snug]（10）不在 4 的倍数上，但它们是**实测出来的
+/// 事实标准**——`SizedBox(height:)` 全项目 16 个取值里，6 出现 28 次、10 出现
+/// 36 次（仅次于 12 的 59 次）。原因很具体：标题和副标题之间 8 太散、4 太挤；
+/// 卡内两段说明之间 12 会读成"换了一组"，8 又分不开。把它们立成 token，
+/// 比留在 64 个调用点各写一个字面量强。
 class AppSpace {
   AppSpace._();
 
   static const double xxs = 2;
   static const double xs = 4;
+
+  /// 紧贴：标题 → 副标题、标签 → 值（网格外，见类注释）
+  static const double tight = 6;
+
   static const double sm = 8;
+
+  /// 半档：卡内段落之间（网格外，见类注释）
+  static const double snug = 10;
+
   static const double md = 12;
   static const double lg = 16;
   static const double xl = 20;
@@ -182,4 +203,20 @@ class AppShadow {
   static const List<BoxShadow> tile = <BoxShadow>[
     BoxShadow(color: Color(0x08000000), blurRadius: 3, offset: Offset(0, 1)),
   ];
+
+  /// 色块的**外发光**：用课程自己的 [accent] 色向四周晕开一圈。
+  ///
+  /// 深色下课块本来就"发亮"——那是深底 + 亮描边形成的错觉，不是真的光。
+  /// 这里把它做实：叠一层同色相的低透明度大模糊阴影，深色下像荧光、
+  /// 浅色下像纸片浮起来一点点。深色给得比浅色重，因为黑底上要看见光更难。
+  static List<BoxShadow> tileGlow(Color accent, {required bool dark}) =>
+      <BoxShadow>[
+        ...tile,
+        BoxShadow(
+          color: accent.withValues(alpha: dark ? 0.32 : 0.20),
+          blurRadius: dark ? 14 : 9,
+          spreadRadius: dark ? -1 : -2,
+          offset: const Offset(0, 2),
+        ),
+      ];
 }

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/jwc/space_booking_api.dart';
-import 'package:project_usst/pages/space_booking_page.dart';
+import 'package:project_usst/pages/space/space_booking_page.dart';
 
 SpaceReservation reservation(String id, {int status = 0}) => SpaceReservation(
   id: id,
@@ -93,13 +93,20 @@ void main() {
     await frame(tester);
     expect(find.text('全部 (2)'), findsOneWidget);
     expect(find.text('进行中 (1)'), findsOneWidget);
-    final loadMore = find.byKey(const ValueKey('load-more-reservations'));
-    await tester.tap(loadMore);
-    await tester.tap(loadMore);
-    await frame(tester);
+
+    // 无限滚动：第一页到达后列表不满一屏，靠 metrics 变化自动翻到第 2 页；
+    // 再拖一次也不会重复发请求（同一时刻只允许一页在飞）
     expect(api.pages, [1, 1, 2]);
+    await tester.drag(
+      find.byKey(const ValueKey('reservations-list')),
+      const Offset(0, -200),
+    );
+    await frame(tester);
+    expect(api.pages, [1, 1, 2], reason: '翻页中不该再发一次');
+
     api.history[2].completeError(SpaceBookingException('第二页中断'));
     await frame(tester);
+    expect(find.textContaining('第二页中断'), findsOneWidget);
     await tester.tap(find.text('重试'));
     await frame(tester);
     expect(api.pages, [1, 1, 2, 2]);
@@ -112,7 +119,9 @@ void main() {
     );
     await frame(tester);
     expect(find.text('全部 (3)'), findsOneWidget);
-    expect(loadMore, findsNothing);
+    // 到底了：底部给一句说明，不再有「加载更多」按钮
+    expect(find.text('没有更早的预约了'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load-more-reservations')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

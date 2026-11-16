@@ -16,8 +16,14 @@ bool _progressVisible = false;
 /// 在「不可取消的遮罩」下执行一段异步任务，无论成功、失败还是抛异常，
 /// 都保证遮罩被关掉。
 ///
-/// 之前两个页面都是「先 showDialog 再 await」，没有 finally：一旦任务抛异常，
-/// 这个不可取消的遮罩就永久留在屏幕上，页面点不动也退不出去。
+/// 关遮罩只有一条正确路径：**拿着遮罩自己的路由句柄去关**。
+/// 两种错法都踩过：
+///   * `Navigator.pop()` 关的是栈顶——遮罩已经不在栈顶时，弹掉的是用户正在看的
+///     那个页面；
+///   * 用 `builder` 里捕获的 `dialogContext` 判断——任务几乎瞬间完成时（静默登录
+///     命中缓存、立刻抛异常），路由还没 build，捕获到的是 null，`finally` 里什么都
+///     没关，于是这块 `barrierDismissible: false` 的遮罩永久留在屏上，
+///     **整个 App 点不动**（表现为「登录之后什么都不能点了」）。
 Future<T> runWithBlockingProgress<T>(
   BuildContext context,
   String message,
@@ -30,42 +36,49 @@ Future<T> runWithBlockingProgress<T>(
   if (_progressVisible) return task();
 
   _progressVisible = true;
-  try {
-    unawaited(
-      showAppDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        // iOS 的 HUD 只淡入，不从 1.15 弹出来
-        startScale: 1,
-        builder: (_) => Center(
-          child: AppCard(
-            // 按内容收拢成一颗小胶囊，不铺满屏宽
-            width: null,
-            radius: AppRadius.xl,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.xxl,
-              vertical: AppSpace.lg,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const AppSpinner(radius: 9),
-                const SizedBox(width: AppSpace.lg),
-                Text(message, style: const TextStyle(fontSize: AppType.body)),
-              ],
-            ),
-          ),
+  final (:route, :future) = showAppDialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    // iOS 的 HUD 只淡入，不从 1.15 弹出来
+    startScale: 1,
+    builder: (_) => Center(
+      child: AppCard(
+        // 按内容收拢成一颗小胶囊，不铺满屏宽
+        width: null,
+        radius: AppRadius.xl,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xxl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const AppSpinner.hud(),
+            const SizedBox(width: AppSpace.lg),
+            Text(message, style: const TextStyle(fontSize: AppType.body)),
+          ],
         ),
       ),
-    );
+    ),
+  );
+  unawaited(future);
 
-    // 等一帧，确保遮罩已经压到路由栈上
-    await Future<void>.delayed(Duration.zero);
+  try {
     return await task();
   } finally {
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
+    _dismiss(route);
     _progressVisible = false;
+  }
+}
+
+/// 关掉遮罩：还在栈顶就正常 pop（带淡出），已经不在栈顶就直接摘掉，
+/// **绝不 pop 别人的页面**。
+void _dismiss(AppDialogRoute<void> route) {
+  final navigator = route.navigator;
+  if (navigator == null || !route.isActive) return;
+  if (route.isCurrent) {
+    navigator.pop();
+  } else {
+    navigator.removeRoute(route);
   }
 }

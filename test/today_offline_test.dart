@@ -15,6 +15,7 @@ import 'package:project_usst/data/jwc/course_api.dart';
 import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/pages/today/widgets/schedule_grid.dart';
+import 'package:project_usst/widgets/app_pressable.dart';
 import 'package:project_usst/pages/today_page.dart';
 import 'package:project_usst/widgets/app_refresh.dart';
 
@@ -401,4 +402,40 @@ void main() {
       }
     });
   }
+
+  // 回归：周次下拉面板的锚点 key 必须挂在标题控件上。
+  // `showFilterPanel` 靠 `anchorKey.currentContext` 算位置，key 没挂上时它会
+  // 直接返回 null —— 表现就是「点周次标题没反应」。
+  testWidgets('点左上角周次标题会弹出周次面板', (tester) async {
+    await SessionStore().save(CasClient(), username: 'A');
+    await CourseRepository.save(_schedule('已缓存高数'), username: 'A');
+    final auth = JwglAuth.forTesting(
+      SessionStore(),
+      clientFactory: (_) => _Client(),
+    );
+    await _mount(tester, auth);
+
+    // 面板里的「本周」用全角括号（第N周（本周）），标题用的是半角 " (本周)"，
+    // 靠这个区分"面板有没有弹出来"，不受当前是第几周影响。
+    expect(find.textContaining('（本周）'), findsNothing);
+
+    final trigger = find.ancestor(
+      of: find.byIcon(Icons.keyboard_arrow_down),
+      matching: find.byType(AppPressable),
+    );
+    expect(trigger, findsOneWidget, reason: '左上角标题应该是可点的 AppPressable');
+
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('（本周）'),
+      findsOneWidget,
+      reason: '周次面板应该弹出来（锚点 key 没挂上时这里会失败）',
+    );
+
+    // 选一项后面板收起
+    await tester.tap(find.textContaining('（本周）'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('（本周）'), findsNothing, reason: '选完面板要收起');
+  });
 }

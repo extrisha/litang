@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../app_tokens.dart';
+import 'app_motion.dart';
 import 'app_spinner.dart';
 import 'app_toast.dart';
 
@@ -44,7 +45,8 @@ class AppScannerView extends StatefulWidget {
   State<AppScannerView> createState() => _AppScannerViewState();
 }
 
-class _AppScannerViewState extends State<AppScannerView> {
+class _AppScannerViewState extends State<AppScannerView>
+    with SingleTickerProviderStateMixin {
   late final MobileScannerController _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
     formats: widget.formats,
@@ -62,6 +64,15 @@ class _AppScannerViewState extends State<AppScannerView> {
   Timer? _zoomTimer;
   bool _analyzing = false;
 
+  /// 取景框里的扫描光带：0 = 框顶，1 = 框底，往返循环。
+  ///
+  /// 之前取景框是**完全静止**的白框——相机预览本身会动，但静态框给不出
+  /// "正在扫"的信号，用户会怀疑是不是没启动。系统开了「移除动画」时不启动。
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: AppMotion.scanSweep,
+  );
+
   /// `MobileScannerController.setZoomScale` 收的是 **0~1 的归一化值**，
   /// 不是相机倍率。之前按倍率算（1 + ui×3，即 1~4），传进去全被夹到 1.0，
   /// 表现就是"一点就放到最大、之后怎么调都不变"。
@@ -70,6 +81,7 @@ class _AppScannerViewState extends State<AppScannerView> {
   @override
   void dispose() {
     _zoomTimer?.cancel();
+    _sweep.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -165,6 +177,14 @@ class _AppScannerViewState extends State<AppScannerView> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = AppMotion.reduce(context);
+    // 移除动画时不跑光带；跑起来之后不再重复调用 repeat（否则每帧重启）
+    if (reduce) {
+      if (_sweep.isAnimating) _sweep.stop();
+    } else if (!_sweep.isAnimating) {
+      _sweep.repeat(reverse: true);
+    }
+
     return Stack(
       children: <Widget>[
         MobileScanner(
@@ -189,12 +209,50 @@ class _AppScannerViewState extends State<AppScannerView> {
         // 取景框
         IgnorePointer(
           child: Center(
-            child: Container(
+            child: SizedBox(
               width: 240,
               height: 240,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white54, width: 2),
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.white54, width: 2),
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                      ),
+                    ),
+                  ),
+                  // 扫描光带：上下往返的一条柔光，告诉用户"相机在工作"。
+                  // 高光在带子中间，两端透明，所以来回都不会看到硬边。
+                  if (!reduce)
+                    AnimatedBuilder(
+                      animation: _sweep,
+                      builder: (context, _) {
+                        const bandHeight = 44.0;
+                        const travel = 240 - 2 * 6 - bandHeight;
+                        return Positioned(
+                          left: 6,
+                          right: 6,
+                          top: 6 + travel * _sweep.value,
+                          height: bandHeight,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.white.withValues(alpha: 0),
+                                  Colors.white.withValues(alpha: 0.22),
+                                  Colors.white.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
               ),
             ),
           ),
@@ -304,9 +362,7 @@ class _ScanAction extends StatelessWidget {
             SizedBox(
               height: 30,
               child: busy
-                  ? const Center(
-                      child: AppSpinner(radius: 8, color: Colors.white),
-                    )
+                  ? const Center(child: AppSpinner.onBrand())
                   : Icon(icon, size: 26, color: Colors.white),
             ),
             const SizedBox(height: 2),

@@ -60,10 +60,14 @@ void main() {
   test('浅色主题的输出与重构前等价（抽查框架组件）', () {
     final theme = AppTheme.light();
     expect(theme.scaffoldBackgroundColor, AppColors.bg);
-    expect(theme.appBarTheme.backgroundColor, AppColors.card);
+    // 导航栏和页面同色（不是白卡）：白栏会在浅灰页面上浮一条，且 M3 的
+    // primary tint 会让它下拉时泛红
+    expect(theme.appBarTheme.backgroundColor, AppColors.bg);
+    expect(theme.appBarTheme.surfaceTintColor, Colors.transparent);
     expect(theme.chipTheme.selectedColor, AppColors.usstRed);
     expect(theme.dividerTheme.color, AppColors.divider);
-    expect(theme.highlightColor, AppColors.pressOverlay);
+    // 按压高亮比 pressOverlay 再深一档（12%），裸 InkWell 行才看得出反馈
+    expect(theme.highlightColor.a, closeTo(0.12, 0.001));
   });
 
   testWidgets('浅色主题下 context.palette 是浅色', (tester) async {
@@ -93,6 +97,125 @@ void main() {
         theme: AppTheme.dark(),
       ),
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // 对比度棘轮
+  //
+  // 起因：textMuted(#9CA3AF) 在白卡上只有 2.54:1、11pt 的 textSecondary
+  // (#8A8A8E) 3.44:1，而它们正是占位/副标题这类**小字**的颜色。小字必须按
+  // WCAG AA 正文的 4.5:1 来算（不是 18pt 以上才用的 3:1）。
+  //
+  // 这里把「容器色 × 文字色」的组合钉住，以后改色值会立刻失败，而不是等真机
+  // 上看不出来才发现。
+  // -------------------------------------------------------------------------
+  group('对比度 ≥ 4.5:1（AA 正文）', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final hi = la > lb ? la : lb;
+      final lo = la > lb ? lb : la;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    test('浅色：正文/次要/三级文字在各层底色上都达标', () {
+      const p = AppPalette.light;
+      final backgrounds = <String, Color>{
+        '卡片': p.card,
+        '页面底': p.bg,
+        'chip 底': AppColors.surfaceMuted,
+        '更浅的分组底': AppColors.surfaceFaint,
+      };
+      backgrounds.forEach((name, bg) {
+        expect(
+          contrast(p.textPrimary, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'textPrimary / $name',
+        );
+        expect(
+          contrast(p.textSecondary, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'textSecondary / $name',
+        );
+        expect(
+          contrast(p.textMuted, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'textMuted / $name',
+        );
+      });
+    });
+
+    test('深色：正文/次要/三级文字在各层底色上都达标', () {
+      const p = AppPalette.dark;
+      final backgrounds = <String, Color>{
+        '卡片': p.card,
+        '页面底': p.bg,
+        'chip 底': p.surfaceMuted,
+        '更浅的分组底': p.surfaceSubtle,
+      };
+      backgrounds.forEach((name, bg) {
+        expect(
+          contrast(p.textPrimary, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'textPrimary / $name',
+        );
+        expect(
+          contrast(p.textSecondary, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'textSecondary / $name',
+        );
+        expect(
+          contrast(p.textMuted, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'textMuted / $name',
+        );
+      });
+    });
+
+    test('主色当文字用：两套主题都达标（这就是 usstRedText 存在的理由）', () {
+      expect(
+        contrast(AppPalette.light.usstRedText, AppPalette.light.card),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(AppPalette.dark.usstRedText, AppPalette.dark.card),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(AppPalette.dark.usstRedText, AppPalette.dark.bg),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    test('实心底上的白字达标（红底按钮）', () {
+      expect(
+        contrast(const Color(0xFFFFFFFF), AppPalette.light.usstRed),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(const Color(0xFFFFFFFF), AppPalette.dark.usstRed),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    test('状态四族在小字上达标', () {
+      expect(
+        contrast(AppColors.danger, AppColors.dangerBg),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(AppColors.successText, AppColors.successBg),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(AppColors.warningText, AppColors.warningBg),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(AppColors.info, AppColors.infoBg),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
   });
 
   // -------------------------------------------------------------------------

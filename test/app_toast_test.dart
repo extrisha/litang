@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/app_toast.dart';
 
 Widget host() => MaterialApp(
@@ -26,14 +28,15 @@ void main() {
     expect(find.text('课表同步完成'), findsOneWidget);
     final snack = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(snack.behavior, SnackBarBehavior.floating);
-    expect(snack.backgroundColor, const Color(0xF01C1C1E));
+    // 兜底色就是主题里的 hud，不再另存一个色值
+    expect(snack.backgroundColor, AppPalette.light.hud);
     expect(snack.elevation, 0);
     expect(
       (snack.shape! as RoundedRectangleBorder).borderRadius,
       BorderRadius.circular(12),
     );
-    // 自动消失靠 Timer，这里只锁"约 2 秒"这个契约，不追动画帧
-    expect(snack.duration, const Duration(milliseconds: 1800));
+    // 停留时长来自 AppMotion（唯一真值处），这里锁的是契约不是具体帧
+    expect(snack.duration, AppMotion.toast);
     await tester.pumpAndSettle();
   });
 

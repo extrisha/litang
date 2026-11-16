@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 /// 全 App 共用的动效参数，按 iOS 观感统一。
@@ -37,11 +36,72 @@ class AppMotion {
   /// 比 UI 转场长一档：镜头要有"飞过去"的距离感，太快会像瞬移。
   static const Duration mapFly = Duration(milliseconds: 420);
 
-  /// 按压缩放的目标比例（0.96，比 Material 的 0.97 略深一点）。
-  static const double pressScale = 0.96;
+  /// 扫码取景框里那条扫描光带的单程时长（往返各一次 [scanSweep]）。
+  ///
+  /// 它不是"状态切换"，而是一个常驻的"设备正在工作"提示：慢一点才像在扫，
+  /// 快了会像故障闪屏。
+  static const Duration scanSweep = Duration(milliseconds: 1800);
+
+  /// 轻提示（[AppToast]）的停留时长。
+  ///
+  /// 它不是动画，但和动效一样属于"观感值"：写死在组件里就又多了一个真值。
+  /// 1.8s 是 iOS 上"看一眼就够、不挡操作"的档位。
+  static const Duration toast = Duration(milliseconds: 1800);
+
+  /// 同一条 toast 的去重窗口：连点两次（双击、重复点击已选中的项）时，
+  /// 第二条在这么短时间内不重复弹，避免刷屏。
+  static const Duration toastDedupe = Duration(milliseconds: 600);
+
+  /// 按压缩放的目标比例（0.97）。
+  ///
+  /// 用在两处：独立小卡片（有自己底色）缩整块；通栏行只缩内容（图标+文字）。
+  /// 不能太小（0.985 几乎看不出来），也不能缩整块带底色的卡片——那会把父级
+  /// 背景从两侧露出来（见 `PressScaleContent` 的注释）。
+  ///
+  /// 早先还有一个 0.96 的"入口大卡"档，配套的 `PressableScale`（缩放整个
+  /// child）已经删除：入口卡改走 `PressableCard`，缩的是内容不是底色。
+  static const double pressScaleRow = 0.97;
+
+  /// 按下的高亮：以手指为圆心的一团柔光（Material 的 state layer 那形状）。
+  ///
+  /// 圆心就是按下点，向外按 [pressTintStops] 段平滑衰减，所以按左、按右、
+  /// 按中间都成立——早先按左右两半直接翻边，按正中间会莫名其妙倒向一侧。
+  /// 深端 16% 与 Material 的 pressed state layer 同档，边缘 3% 只保证
+  /// "碰到的地方都有反应"。
+  static const double pressTintStrong = 0.16;
+  static const double pressTintWeak = 0.03;
+
+  /// 柔光半径：控件**对角线**的倍数（换算成 `RadialGradient` 要的短边单位）。
+  ///
+  /// 取 1.0 = 刚好铺到最远的角，衰减跨满整个控件。早先按短边给 2.8 倍，
+  /// 手指在一端时 40% 处就到头了，右边一大片是平的，"光"看着像贴了个圆斑。
+  static const double pressTintSpread = 1.0;
+
+  /// 衰减采样段数。段数越多越像"真实的光"，3 段会看出折线。
+  static const int pressTintStops = 10;
+
+  /// 高亮淡入 / 淡出时长。
+  ///
+  /// 比按压缩放（110ms）慢一档：缩放是"立刻跟手"，高亮是"缓一下涨上来"。
+  /// 两者分开，按下时才有层次，不会像闪一下。
+  static const Duration pressTintIn = Duration(milliseconds: 180);
+  static const Duration pressTintOut = Duration(milliseconds: 240);
+
+  /// 高亮淡入的曲线：前段涨得快、收尾慢，像"光晕浮上来"。
+  static const Curve pressTint = Curves.easeOutCubic;
 
   /// [MotionAppear] 的起始缩放：iOS 的浮层/菜单是「略微放大到位」，不是飞上来。
   static const double appearScale = 0.96;
+
+  /// 「展开/收起」箭头的翻转时长。
+  ///
+  /// 之前同一个动作有两套节奏：展开跟着面板走（200ms），收起因为要等面板
+  /// 关掉显得更快——同一颗箭头，两个速度就会觉得"展开快、收回慢"。
+  /// 统一按**收起**那一档（240ms，和按下高亮的淡出同速）。
+  static const Duration arrowFlip = Duration(milliseconds: 240);
+
+  /// 箭头翻转的曲线：两头都缓，中间快，翻过来不会"啪"地一下到位。
+  static const Curve arrowFlipCurve = Curves.easeInOut;
 
   /// 弹窗（alert）的起始缩放：iOS 的 alert 是「略微缩小落位」，比浮层更明显。
   static const double dialogScale = 1.15;
@@ -69,8 +129,12 @@ class AppMotion {
   static const Offset riseOffset = Offset(0, 0.03);
 
   /// 系统开了「移除动画」时用这个判断，别自己读无障碍设置。
+  ///
+  /// 用 `maybeDisableAnimationsOf`（只依赖这一个字段）而不是 `MediaQuery.of`：
+  /// 后者会让每个调用点在**键盘弹出、旋转、分屏**时都重建一遍——全 App 的
+  /// 可点块、弹层、列表都在读这个函数，依赖范围必须收窄到"动画开关"本身。
   static bool reduce(BuildContext context) =>
-      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   /// 页面里所有动画时长都过一遍这个函数：
   /// 系统开了「移除动画」就退化成 0ms，而不是继续播。
@@ -78,18 +142,21 @@ class AppMotion {
       reduce(context) ? Duration.zero : duration;
 }
 
-/// 页面转场：iOS 原生那套（新页整屏右滑入、下页左退 1/3、顶部投影）。
+/// 页面转场：**淡入淡出**（和底部切 tab 那套交叉淡化同源）。
+///
+/// 以前这里委派的是 `CupertinoPageTransitionsBuilder`（整屏右滑入 + 下页左退
+/// 1/3）。滑动转场的问题是全屏位移会让人先"看动画"再看内容，而且它和 App 里
+/// 其它动效（按压柔光、面板淡入缩放、切 tab 交叉淡化）不是同一种语言。
+/// 现在整屏跳转也走淡化：新页淡入盖住旧页，返回时反过来。
 ///
 /// 通过 `ThemeData.pageTransitionsTheme` 全局生效，**调用点不用改**——
-/// 现有的 `Navigator.push(MaterialPageRoute(...))` 全部自动套用。
+/// 现有的 `Navigator.push(appRoute(...))` 全部自动套用。
 ///
-/// 转场本体直接委派框架的 [CupertinoPageTransitionsBuilder]，自己只加两件事：
-///   1. 系统开了「移除动画」时直接切页（框架那个 builder 不读这个开关）；
-///   2. 首屏不做入场。
+/// 两处例外：
+///   1. 系统开了「移除动画」→ 直接切页；
+///   2. 首屏（`route.isFirst`）不做入场。
 class AppPageTransitionsBuilder extends PageTransitionsBuilder {
   const AppPageTransitionsBuilder();
-
-  static const PageTransitionsBuilder _ios = CupertinoPageTransitionsBuilder();
 
   @override
   Widget buildTransitions<T>(
@@ -99,78 +166,52 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (AppMotion.reduce(context) || route.isFirst) {
-      return child;
-    }
-    return _ios.buildTransitions<T>(
-      route,
-      context,
-      animation,
-      secondaryAnimation,
-      child,
+    if (AppMotion.reduce(context) || route.isFirst) return child;
+    return FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        // 进入用 standard（前段快、收尾稳），退出用 exit（先慢后快），
+        // 和面板、内容切换是同一对曲线。
+        curve: AppMotion.standard,
+        reverseCurve: AppMotion.exit,
+      ),
+      // 淡化结束后不再包一层 offstage：FadeTransition 在 opacity 0/1 时会自己
+      // 跳过绘制，多包一层会让 route 的 hit-test 语义变复杂。
+      child: child,
     );
   }
 }
 
-/// 按一下缩一点，松手回弹。
+/// 按下时只缩放**内容**，不缩放承载它的底色。
 ///
-/// 用 `Listener` 而不是 `GestureDetector`：不参与手势竞争，包在 `InkWell`
-/// 外面也不会把点击抢走。
+/// 用在 [AppPressable.builder] 里（或直接用 `PressableCard`）：底色的 `Container`
+/// 留在外面不动，里面的图标/文字轻微内收。直接给 `AppPressable` 传 `scale:`
+/// 会把整块（含底色）一起缩小，卡片边缘会露出父级底色（浅色下就是白边）。
 ///
-/// 注意 `Listener` 走的是 `deferToChild`：child 必须是**可命中**的（`InkWell`、
-/// `Material`、带 `color` 的 `Container` 都行）。纯 `SizedBox`/`Padding` 这类
-/// 不参与命中测试的壳会让按压完全不触发，看起来像「动画坏了」。
-class PressableScale extends StatefulWidget {
-  const PressableScale({
+/// 这段逻辑之前在三处各写了一遍（`life_course_card` / `life_todo_card` /
+/// 我的页入口格），漏掉 reduce 判断就会在「系统移除动画」下继续缩放。
+class PressScaleContent extends StatelessWidget {
+  const PressScaleContent({
     super.key,
+    required this.pressed,
     required this.child,
-    this.enabled = true,
-    this.pressedScale = AppMotion.pressScale,
+    this.scale = AppMotion.pressScaleRow,
   });
 
+  final bool pressed;
   final Widget child;
-  final bool enabled;
-  final double pressedScale;
 
-  @override
-  State<PressableScale> createState() => _PressableScaleState();
-}
-
-class _PressableScaleState extends State<PressableScale> {
-  bool _pressed = false;
-
-  void _setPressed(bool value) {
-    if (!widget.enabled || _pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
-  @override
-  void didUpdateWidget(PressableScale oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // 按下途中被禁用（转圈、鉴权失败）时 onPointerUp 会被 _setPressed 丢掉，
-    // 不复位就会永久缩在 pressedScale 上。这里强制回到 1。
-    if (!widget.enabled && _pressed) {
-      _pressed = false;
-    }
-  }
+  /// 按下时的缩放目标，默认 0.97（行 / 小卡片档）
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
     final reduce = AppMotion.reduce(context);
-    return Listener(
-      onPointerDown: (_) => _setPressed(true),
-      onPointerUp: (_) => _setPressed(false),
-      onPointerCancel: (_) => _setPressed(false),
-      child: MouseRegion(
-        // 桌面端没有水波纹也没有按下态时，至少让指针变成"可点"
-        cursor: widget.enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: AnimatedScale(
-          scale: _pressed && !reduce ? widget.pressedScale : 1,
-          duration: reduce ? Duration.zero : AppMotion.press,
-          curve: AppMotion.standard,
-          child: widget.child,
-        ),
-      ),
+    return AnimatedScale(
+      scale: pressed && !reduce ? scale : 1,
+      duration: reduce ? Duration.zero : AppMotion.press,
+      curve: AppMotion.standard,
+      child: child,
     );
   }
 }

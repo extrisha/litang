@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
+import 'package:project_usst/data/sign/sign_target.dart';
+import 'package:project_usst/pages/life/widgets/rollcall_card.dart';
+
+/// 签到卡：高度只留**一条**签到，多出来的走右侧滚动条。
+///
+/// 之前是全部铺开——两条就顶下去一大截，而正常情况下同一时段只有一门课在签到。
+void main() {
+  ChaoxingActivity activity(String id) => ChaoxingActivity(
+    id: id,
+    name: '签到$id',
+    activeType: '2',
+    status: 1,
+    signCode: '',
+    courseName: '课程$id',
+    courseId: 'c$id',
+    classId: 'k$id',
+  );
+
+  Future<void> host(WidgetTester tester, int count) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        // 放进 ListView：卡片高度按内容算（真实页面就是列表里的一张卡）
+        home: Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: <Widget>[
+              RollcallCard(
+                targets: <SignTarget>[
+                  for (var i = 0; i < count; i++)
+                    SignTarget.fromActivity(activity('$i')),
+                ],
+                error: null,
+                refreshing: false,
+                onRetry: () {},
+                onSign: (_) {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  ScrollController controllerOf(WidgetTester tester) => tester
+      .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+      .controller!;
+
+  testWidgets('一条签到：不滚动、不出滑条', (tester) async {
+    await host(tester, 1);
+    expect(find.text('课程0'), findsOneWidget);
+
+    final controller = controllerOf(tester);
+    expect(controller.position.maxScrollExtent, 0, reason: '一条不该有滚动量');
+
+    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(bar.thumbVisibility, isFalse, reason: '一条签到挂滑条是纯噪音');
+  });
+
+  testWidgets('三条签到：内容限高在一条左右，能滚并常显滑条', (tester) async {
+    await host(tester, 3);
+
+    final controller = controllerOf(tester);
+    expect(
+      controller.position.maxScrollExtent,
+      greaterThan(0),
+      reason: '三条必须能滚',
+    );
+
+    // 视口高度被限制住（84）：第二条只露一小截
+    final viewport = tester.getSize(find.byType(SingleChildScrollView));
+    expect(viewport.height, lessThanOrEqualTo(84));
+
+    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(bar.thumbVisibility, isTrue);
+  });
+
+  testWidgets('卡片整体高度：一条时明显小于两条', (tester) async {
+    await host(tester, 1);
+    final oneCard = tester.getSize(find.byType(RollcallCard)).height;
+
+    await host(tester, 3);
+    final threeCard = tester.getSize(find.byType(RollcallCard)).height;
+
+    // 多条时视口固定 84（一条 + 露一小截当"还有"的提示），所以最多高 ~14
+    expect(threeCard - oneCard, lessThan(20), reason: '条数增加不该把卡片撑高（内容自己滚）');
+  });
+}

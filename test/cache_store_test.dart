@@ -203,4 +203,117 @@ void main() {
       }
     });
   });
+
+  group('磁盘缓存清理（enforceRetention）', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('litang_cache_gc');
+      CacheStore.directoryOverride = () async => tempDir;
+      CacheStore.clearMemory();
+    });
+
+    tearDown(() async {
+      CacheStore.directoryOverride = null;
+      CacheStore.clearMemory();
+      if (await tempDir.exists()) {
+        try {
+          await tempDir.delete(recursive: true);
+        } catch (_) {
+          // Windows 上偶发占用，测试不因清理失败报错
+        }
+      }
+    });
+
+    // 缓存文件没人删就会一直躺着：这里锁死「过期的删、长驻的留」。
+    Future<File> writeFile(
+      String name, {
+      required Duration age,
+      String body = '{}',
+    }) async {
+      final cacheDir = Directory('${tempDir.path}/cache')
+        ..createSync(recursive: true);
+      final file = File('${cacheDir.path}/$name')..writeAsStringSync(body);
+      await file.setLastModified(DateTime.now().subtract(age));
+      return file;
+    }
+
+    test('过期文件删掉，长驻项与新鲜缓存保留', () async {
+      final oldExam = await writeFile(
+        'life_exams_v1_2024-2025-1_2023001.json',
+        age: const Duration(days: 40),
+      );
+      final freshExam = await writeFile(
+        'life_exams_v1_2025-2026-1_2023001.json',
+        age: const Duration(days: 1),
+      );
+      final appearance = await writeFile(
+        'usst_appearance_v1.json',
+        age: const Duration(days: 400),
+      );
+      final calibration = await writeFile(
+        'map.calibration.v1.json',
+        age: const Duration(days: 400),
+      );
+      final prefs = await writeFile(
+        'notice_prefs_v2.json',
+        age: const Duration(days: 400),
+      );
+
+      final deleted = await CacheStore.enforceRetention();
+      expect(deleted, 1);
+      expect(oldExam.existsSync(), isFalse);
+      expect(freshExam.existsSync(), isTrue);
+      expect(appearance.existsSync(), isTrue, reason: '外观是要长期保存的');
+      expect(calibration.existsSync(), isTrue, reason: '地图校准不是拉一次就有');
+      expect(prefs.existsSync(), isTrue, reason: '提示偏好不是缓存');
+    });
+
+    test('文件数超上限时按最旧优先删到限额', () async {
+      // a0 最新（1 小时前），a4 最旧（5 小时前）
+      for (var i = 0; i < 5; i++) {
+        await writeFile(
+          'course_info_2025-2026-1_a$i.json',
+          age: Duration(hours: i + 1),
+        );
+      }
+      final deleted = await CacheStore.enforceRetention(maxFiles: 2);
+      expect(deleted, 3);
+      final cacheDir = Directory('${tempDir.path}/cache');
+      final left = cacheDir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.json'))
+          .map((f) => f.uri.pathSegments.last)
+          .toSet();
+      expect(
+        left,
+        containsAll(<String>[
+          'course_info_2025-2026-1_a0.json',
+          'course_info_2025-2026-1_a1.json',
+        ]),
+        reason: '留下的应是最新的两份',
+      );
+    });
+
+    test('崩溃残留的 .tmp 会被清掉，非缓存文件不碰', () async {
+      final tmp = await writeFile(
+        'life_todos_v1.123.tmp',
+        age: const Duration(days: 2),
+      );
+      final freshTmp = await writeFile(
+        'life_todos_v1.456.tmp',
+        age: const Duration(minutes: 1),
+      );
+      final other = await writeFile(
+        'README.txt',
+        age: const Duration(days: 90),
+      );
+
+      await CacheStore.enforceRetention();
+      expect(tmp.existsSync(), isFalse);
+      expect(freshTmp.existsSync(), isTrue, reason: '刚写的临时文件可能正在用');
+      expect(other.existsSync(), isTrue, reason: '不是 .json 的不归它管');
+    });
+  });
 }

@@ -122,6 +122,9 @@ class _UsstTodayNavIconPainter extends CustomPainter {
           fontSize: fontSize,
           fontWeight: FontWeight.w800,
           fontFamily: 'sans-serif',
+          // 这里刻意不取 AppType.line*：它不是排版行高，而是图标里的
+          // 字形外框指标——1.0 才能让数字的视觉中心落在字形几何中心上，
+          // 换成 1.15 会整体下沉约 1px（图标只有 24dp，看得出来）。
           height: 1.0,
         ),
       ),

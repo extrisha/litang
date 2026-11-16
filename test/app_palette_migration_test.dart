@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// 深色模式靠 `context.palette` 生效，而 `AppColors` 是**浅色常量**——在页面里
 /// 用它等于把颜色锁死成浅色一个值。迁移完成后这里会归零，只允许登记过的例外。
 ///
-/// 迁移前全库 1066 处 / 68 个文件，现在是下面这 4 个文件里的 8 处，全部有理由。
+/// 迁移前全库 1066 处 / 68 个文件，现在是下面这 3 个文件里的 6 处，全部有理由。
 
 /// token 文件自己当然用 AppColors（light 就是它）。
 bool _isTokenFile(String path) =>
@@ -19,13 +19,11 @@ bool _isTokenFile(String path) =>
 /// 登记过的例外：文件 → 允许出现的那几个槽位。
 const Map<String, Set<String>> _sanctioned = <String, Set<String>>{
   'lib/pages/home_page.dart': <String>{'AppColors.noticeKind'},
+  // 通知行的类型色（教务处=橙、竞赛=红…）：这是"分类色"，一整套固定在
+  // app_theme 里，浅色/深色用同一份——详情见 AppColors.noticeKind 的注释。
+  // 通知行从 home_page 拆成独立组件后，这个槽位跟着挪到这里。
+  'lib/pages/home/widgets/notice_row.dart': <String>{'AppColors.noticeKind'},
   'lib/pages/search_page.dart': <String>{'AppColors.noticeKind'},
-  // `_confirm({Color confirmColor = AppColors.usstRed})` 是编译期常量默认参数，
-  // 深色下这段颜色其实没被读取（AppAlertDialog 不收颜色），属历史残留。
-  'lib/pages/space_booking_page.dart': <String>{
-    'AppColors.usstRed',
-    'AppColors.warning',
-  },
   // 内部模式的二维码诊断页是纯黑底调试界面，不跟 App 主题走。
   'lib/pages/internal/qr_diagnostic_page.dart': <String>{
     'AppColors.successText',
@@ -73,6 +71,7 @@ void main() {
 
   test('登记表本身保持最小', () {
     // 迁移收尾后这张表应该只剩个位数：新加条目就是新的一处"不跟主题"。
+    // 4 条 = 通知分类色（首页 / 通知行 / 搜索）+ 内部模式二维码诊断页。
     expect(_sanctioned.length, lessThanOrEqualTo(4));
   });
 }

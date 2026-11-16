@@ -2,24 +2,19 @@ import 'package:flutter/widgets.dart';
 
 import 'app_motion.dart';
 
-/// 首次访问才挂载页面；已访问页面保留状态；切页时做一次交叉淡入淡出。
+/// 首次访问才挂载页面；已访问页面保留状态；切页时做一次交叉淡化。
 ///
-/// 隐藏时用 `TickerMode` 停掉**动画**（ticker），页面里的 `Timer`
+/// 隐藏时用 `TickerMode` 停掉页面自己的**动画**（ticker），页面里的 `Timer`
 /// （如课表的分钟刷新）仍会继续跑——需要省电时得在页面内部自己控制。
 ///
-/// 为什么不再用 `IndexedStack`：它只画当前 index 那一页，两页不可能同时
-/// 在屏上，于是底部五 Tab 的切换是硬切——全 App 最常用的那次转场反而只有
-/// 它是"啪"的一下，和 300ms 的弹层、350ms 的页面转场对不上。
+/// ## 为什么淡化不用 AnimatedOpacity
 ///
-/// 这里换成等价的 `Stack` + 逐页 `AnimatedOpacity`：
-///   * 结构固定（每页在 Stack 里的位置不变），切页时 State 不会重建；
-///   * 不可见页 `Opacity == 0` 时框架直接跳过绘制，绘制成本与 `IndexedStack` 相同；
-///   * 不可见页盖了 `IgnorePointer`，不会误吃点击；
-///   * 已经访问过的页因为一直挂在树上（opacity 0），被切回来时是真正的
-///     0 → 1 淡入，与新页的 1 → 0 同时进行，所以是交叉淡化而不是"从底色淡出"。
+/// 踩过的坑：把 `AnimatedOpacity` 放在 `TickerMode(enabled: active)` **里面**时，
+/// 页面被切走的瞬间 ticker 就被停掉，淡出动画冻结在 opacity 1 —— 旧页面永远
+/// 盖在新页面上面（点击能穿透，所以只是"看不见目标页"，表现为"切不了页"）。
 ///
-/// 首次挂载的那一页没有淡入（它没有"上一帧的 0"可插值），此时上一页正在
-/// 淡出，观感仍是过渡，不必特殊处理。
+/// 现在淡化由本组件自己的 [AnimationController] 驱动，用 `Opacity` 铺在
+/// `TickerMode` **外面**：控制器不受页面 ticker 影响，而页面内部的动画该停还是停。
 class LazyIndexedStack extends StatefulWidget {
   const LazyIndexedStack({
     super.key,
@@ -34,36 +29,81 @@ class LazyIndexedStack extends StatefulWidget {
   State<LazyIndexedStack> createState() => _LazyIndexedStackState();
 }
 
-class _LazyIndexedStackState extends State<LazyIndexedStack> {
+class _LazyIndexedStackState extends State<LazyIndexedStack>
+    with SingleTickerProviderStateMixin {
   final Set<int> _visited = <int>{};
+
+  /// 1 = 完全显示当前页；0 = 刚才那页完全可见。切换时从 0 跑到 1。
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: AppMotion.quick,
+    value: 1,
+  );
+
+  /// 正在淡出的那一页（切换完成后清空）
+  int? _outgoing;
+
+  @override
+  void didUpdateWidget(covariant LazyIndexedStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index == widget.index) return;
+    if (!_visited.contains(oldWidget.index)) return;
+    if (AppMotion.reduce(context)) {
+      // 系统开了「移除动画」：直接硬切，不启动淡化
+      _outgoing = null;
+      _fade.value = 1;
+      return;
+    }
+    // build 紧随 didUpdateWidget 执行，这里直接改字段即可，不需要 setState
+    _outgoing = oldWidget.index;
+    _fade.forward(from: 0).whenComplete(() {
+      if (mounted) setState(() => _outgoing = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     _visited.add(widget.index);
-    // 系统开了「移除动画」时这里是 0ms，退化成原来的硬切。
-    final fade = AppMotion.of(context, AppMotion.quick);
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        for (var i = 0; i < widget.children.length; i++) _slot(i, fade),
-      ],
+    return AnimatedBuilder(
+      animation: _fade,
+      builder: (context, _) {
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            for (var i = 0; i < widget.children.length; i++) _slot(i),
+          ],
+        );
+      },
     );
   }
 
-  Widget _slot(int i, Duration fade) {
+  Widget _slot(int i) {
     // 没访问过的页不挂载，和 IndexedStack 时期的懒加载语义一致。
     if (!_visited.contains(i)) return const SizedBox.shrink();
+
     final active = i == widget.index;
+    final fadingOut = i == _outgoing;
+    // 不参与本次切换的页保持不可见：opacity 0 时框架跳过绘制
+    final double opacity = active
+        ? _fade.value
+        : fadingOut
+        ? 1 - _fade.value
+        : 0;
+
     return IgnorePointer(
+      // 只有真正在屏上（且是当前页）的那一页吃点击
       ignoring: !active,
-      child: TickerMode(
-        enabled: active,
-        child: AnimatedOpacity(
-          opacity: active ? 1 : 0,
-          duration: fade,
-          curve: AppMotion.standard,
-          child: widget.children[i],
-        ),
+      // Opacity 在 TickerMode 外面：它的值来自本组件的控制器，页面自己的 ticker
+      // 被停掉也不会影响淡出。opacity 为 0 时框架直接跳过绘制。
+      child: Opacity(
+        opacity: opacity,
+        child: TickerMode(enabled: active, child: widget.children[i]),
       ),
     );
   }

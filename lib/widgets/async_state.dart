@@ -26,6 +26,7 @@ class AsyncStateView extends StatelessWidget {
     this.errorIcon = Icons.cloud_off_rounded,
     this.emptyIcon = Icons.inbox_outlined,
     this.compact = false,
+    this.loadingText,
   });
 
   /// 正在加载
@@ -53,6 +54,13 @@ class AsyncStateView extends StatelessWidget {
   /// 嵌在卡片内部时用更紧凑的间距
   final bool compact;
 
+  /// 加载态下面的一行说明（可选）。
+  ///
+  /// 慢查询（比如全校排课要跨学期捞几千条）光一个菊花说明不了在等什么，
+  /// 这里可以写「正在查询全校排课库…」；代价是这一态的跨页样式多一种写法，
+  /// 所以只在确实需要解释等待原因时传。
+  final String? loadingText;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -61,10 +69,26 @@ class AsyncStateView extends StatelessWidget {
         child: Padding(
           key: const ValueKey<String>('loading'),
           padding: EdgeInsets.symmetric(vertical: compact ? 20 : 48),
-          child: const Center(
-            // iOS 菊花的默认形态是灰的：页面级"正在取数"一律用它，
-            // 品牌红只留给按钮上的主动作。这样任何页面的加载态都长一样。
-            child: AppSpinner(radius: 8),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                // iOS 菊花的默认形态是灰的：页面级"正在取数"一律用它，
+                // 品牌红只留给按钮上的主动作。这样任何页面的加载态都长一样。
+                const AppSpinner(),
+                if (loadingText != null) ...<Widget>[
+                  const SizedBox(height: AppSpace.md),
+                  Text(
+                    loadingText!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppType.subhead,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       );

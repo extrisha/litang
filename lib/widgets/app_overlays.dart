@@ -127,41 +127,126 @@ Future<T?> showAppDialog<T>({
   RouteSettings? routeSettings,
   double startScale = AppMotion.dialogScale,
 }) {
-  final reduce = AppMotion.reduce(context);
-  return showGeneralDialog<T>(
+  return showAppDialogRoute<T>(
     context: context,
+    builder: builder,
     barrierDismissible: barrierDismissible,
-    barrierLabel:
+    useRootNavigator: useRootNavigator,
+    useSafeArea: useSafeArea,
+    barrierColor: barrierColor,
+    barrierLabel: barrierLabel,
+    routeSettings: routeSettings,
+    startScale: startScale,
+  ).future;
+}
+
+/// 弹窗路由本身 + 关闭它的 Future。
+///
+/// 为什么需要句柄：像「正在登录…」这种**不可取消**的遮罩，关闭时必须能确定地
+/// 关掉**自己**。两种错法都踩过：
+///   * `Navigator.pop()` 取的是栈顶 —— 遮罩已经不在栈顶时会把别人的页面弹掉；
+///   * 靠 `builder` 里捕获的 `dialogContext` —— 路由还没建（build 还没跑）时
+///     捕获到的是 null，`finally` 里就什么都没关，遮罩永远留在屏幕上
+///     （表现就是「整个 App 点不动」）。
+class AppDialogRoute<T> extends PopupRoute<T> {
+  AppDialogRoute({
+    required this.contentBuilder,
+    this.barrierDismissible = true,
+    this.barrierLabelText = '关闭',
+    this.barrierColorValue,
+    this.startScale = AppMotion.dialogScale,
+    this.useSafeArea = true,
+    this.reduce = false,
+    super.settings,
+  });
+
+  final WidgetBuilder contentBuilder;
+
+  @override
+  final bool barrierDismissible;
+
+  final String barrierLabelText;
+  final Color? barrierColorValue;
+  final double startScale;
+  final bool useSafeArea;
+
+  /// 系统开了「移除动画」时：转场时长 0，也不做缩放/淡化
+  final bool reduce;
+
+  @override
+  Color? get barrierColor => barrierColorValue;
+
+  @override
+  String get barrierLabel => barrierLabelText;
+
+  @override
+  Duration get transitionDuration => reduce ? Duration.zero : AppMotion.base;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final content = contentBuilder(context);
+    return useSafeArea ? SafeArea(child: content) : content;
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (reduce) return child;
+    // 用 drive 而不是 CurvedAnimation：transitionBuilder 会随键盘、重建
+    // 反复执行，每次都新建 CurvedAnimation 会往 route 的 animation 上
+    // 累计监听（而没人 dispose）。
+    final curved = animation.drive(CurveTween(curve: AppMotion.emphasized));
+    if (startScale == 1) {
+      // 全屏遮罩这类：iOS 的 HUD 只淡入，不做缩放
+      return FadeTransition(opacity: curved, child: child);
+    }
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        // 框架里别处也有 ScaleTransition（按钮状态层等），给这层一个 key
+        // 让测试和调试都能精确指到"弹窗本身"
+        key: const ValueKey<String>('app-dialog-scale'),
+        scale: Tween<double>(begin: startScale, end: 1).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 打开一个 [AppDialogRoute]，同时把路由句柄交出去。
+///
+/// 需要「无论任务成功/失败都精确关掉自己」时用这个（例如阻塞遮罩）。
+({AppDialogRoute<T> route, Future<T?> future}) showAppDialogRoute<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  bool useRootNavigator = true,
+  bool useSafeArea = true,
+  Color? barrierColor,
+  String? barrierLabel,
+  RouteSettings? routeSettings,
+  double startScale = AppMotion.dialogScale,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final route = AppDialogRoute<T>(
+    contentBuilder: builder,
+    barrierDismissible: barrierDismissible,
+    barrierColorValue: barrierColor ?? context.palette.scrim,
+    barrierLabelText:
         barrierLabel ??
         MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: barrierColor ?? context.palette.scrim,
-    transitionDuration: reduce ? Duration.zero : AppMotion.base,
-    useRootNavigator: useRootNavigator,
-    routeSettings: routeSettings,
-    pageBuilder: (dialogContext, _, _) {
-      final content = builder(dialogContext);
-      return useSafeArea ? SafeArea(child: content) : content;
-    },
-    transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
-      if (reduce) return child;
-      // 用 drive 而不是 CurvedAnimation：transitionBuilder 会随键盘、重建
-      // 反复执行，每次都新建 CurvedAnimation 会往 route 的 animation 上
-      // 累计监听（而没人 dispose）。
-      final curved = animation.drive(CurveTween(curve: AppMotion.emphasized));
-      if (startScale == 1) {
-        // 全屏遮罩这类：iOS 的 HUD 只淡入，不做缩放
-        return FadeTransition(opacity: curved, child: child);
-      }
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          // 框架里别处也有 ScaleTransition（按钮状态层等），给这层一个 key
-          // 让测试和调试都能精确指到"弹窗本身"
-          key: const ValueKey<String>('app-dialog-scale'),
-          scale: Tween<double>(begin: startScale, end: 1).animate(curved),
-          child: child,
-        ),
-      );
-    },
+    startScale: startScale,
+    useSafeArea: useSafeArea,
+    reduce: AppMotion.reduce(context),
+    settings: routeSettings,
   );
+  return (route: route, future: navigator.push<T>(route));
 }

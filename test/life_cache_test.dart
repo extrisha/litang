@@ -81,6 +81,25 @@ void main() {
     expect(exam.timePending, isFalse);
   });
 
+  test('考试缓存按学期分开：换学期不会读到上一学期的排考', () async {
+    const exam = LmsExam(
+      courseName: '线性代数',
+      examName: '期末考试',
+      termLabel: '2026-2027 第1学期',
+      timeText: '2027-01-10 09:00',
+      location: '一教 305',
+      teacher: '张老师',
+    );
+    await LifeCache.writeExams(<LmsExam>[exam], termId: '2026-2027-1');
+
+    expect(await LifeCache.readExams(termId: '2026-2027-1'), isNotNull);
+    expect(
+      await LifeCache.readExams(termId: '2026-2027-2'),
+      isNull,
+      reason: '不同学期必须是不同的缓存槽',
+    );
+  });
+
   test('签到缓存往返', () async {
     await LifeCache.writeRollcalls(<Rollcall>[
       const Rollcall(

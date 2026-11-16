@@ -7,8 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/session_store.dart';
 import 'package:project_usst/data/cache_store.dart';
+import 'package:project_usst/data/jwc/course_api.dart';
+import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/life_cache.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
+import 'package:project_usst/data/models.dart';
 import 'package:project_usst/services/widget_sync_service.dart';
 import 'package:project_usst/services/weather_service.dart';
 
@@ -129,5 +132,60 @@ void main() {
     );
     await service.syncTodayWidget(awaitWeather: true);
     expect(writes['todos_json'], 'previous');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 原生侧契约
+  //
+  // 原生（WidgetData / TodayScheduleWidgetService）对 `courses_json` 的每一节读
+  // `startMin` / `endMin`，用来「渲染时现算状态」「隐藏已上完的课」「算今日还剩
+  // 几节」。这两个字段以前只有原生跨天推演会写，Dart 写的那份没有——于是推演
+  // 还没跑过时，4×1 卡片会把有课的一天显示成「今日已无课」。
+  // ---------------------------------------------------------------------------
+  test('courses_json 的每一节都带 startMin/endMin（原生渲染依赖它）', () async {
+    await SessionStore().save(CasClient(), username: 'A');
+    final today = DateTime.now().weekday - 1; // 0 = 周一，和 Course.day 对齐
+    await CourseRepository.save(
+      CourseSnapshot(
+        termLabel: '测试学期',
+        xnm: '2026',
+        xqm: '3',
+        currentWeek: 1,
+        updatedAt: DateTime.now(),
+        courses: <Course>[
+          Course(
+            name: '高等数学',
+            day: today,
+            start: 0,
+            span: 2,
+            room: '一教101',
+            weeks: List<int>.generate(20, (i) => i + 1),
+            weeksText: '1-20周',
+          ),
+        ],
+      ),
+      username: 'A',
+    );
+
+    final writes = <String, Object?>{};
+    final service = WidgetSyncService(
+      weatherLoader: (_) async => WeatherSummary.fallback(),
+      saveData: (key, value) async {
+        writes[key] = value;
+      },
+      notifyWidget: () async {},
+    );
+    await service.syncTodayWidget();
+
+    final items = jsonDecode(writes['courses_json'] as String) as List;
+    expect(items, isNotEmpty, reason: '今天的课应该在列表里');
+    for (final item in items.cast<Map<String, dynamic>>()) {
+      expect(item['startMin'], isA<int>(), reason: '原生层读不到就开始不了状态现算');
+      expect(item['endMin'], isA<int>());
+      expect(item['endMin'], greaterThan(item['startMin'] as int));
+    }
+    // 第 1-2 节：08:00 – 09:25
+    expect(items.first['startMin'], 8 * 60);
+    expect(items.first['endMin'], 9 * 60 + 25);
   });
 }

@@ -79,5 +79,60 @@ void main() {
       expect(LmsApi.parseExams(''), isEmpty);
       expect(LmsApi.parseExams('{"items":[]}'), isEmpty);
     });
+
+    test('畸形 JSON 不抛（解析函数只做解析，错误信息由 fetch 那层给）', () {
+      expect(LmsApi.parseExams('{"items":[{"kcmc":'), isEmpty);
+      expect(LmsApi.parseExams('{"items":`不是列表`}'), isEmpty);
+      expect(LmsApi.parseExams('{"items":["不是对象"]}'), isEmpty);
+    });
+
+    test('缺学科/学年字段时 termLabel 不留垃圾（以前会拼出「第学期」）', () {
+      final list = LmsApi.parseExams('{"items":[{"kcmc":"高数"}]}');
+      expect(list.single.termLabel, isEmpty);
+
+      final onlyYear = LmsApi.parseExams(
+        '{"items":[{"kcmc":"高数","xnmc":"2025-2026"}]}',
+      );
+      expect(onlyYear.single.termLabel, '2025-2026');
+
+      final onlyTerm = LmsApi.parseExams(
+        '{"items":[{"kcmc":"高数","xqmmc":"1"}]}',
+      );
+      expect(onlyTerm.single.termLabel, '第1学期');
+    });
+
+    test('考试名称 / 考场 / 老师都要解析出来（以前解析了却不显示）', () {
+      final list = LmsApi.parseExams(
+        '{"items":[{"kcmc":"思想道德与法治","ksmc":"2025-2026-2学期期末考试",'
+        '"jxdd":"申图205;申图205","jsxx":"09053/王素雷",'
+        '"kssj":"2026-01-10 09:00~11:00"}]}',
+      );
+      final exam = list.single;
+      expect(exam.examName, '2025-2026-2学期期末考试');
+      expect(exam.room, '申图205');
+      expect(exam.teacher, '09053/王素雷');
+    });
+
+    test('startAt：能解析的给时间，未公布给 null（排序用）', () {
+      final known = LmsApi.parseExams(
+        '{"items":[{"kcmc":"高数","kssj":"2026-01-10 09:00~11:00"}]}',
+      ).single;
+      expect(known.startAt, DateTime(2026, 1, 10, 9));
+
+      final pending = LmsApi.parseExams(
+        '{"items":[{"kcmc":"高数","kssj":"未放开不可查"}]}',
+      ).single;
+      expect(pending.startAt, isNull);
+      expect(pending.timePending, isTrue);
+    });
+
+    test('学期 id 拆成教务要的 xnm/xqm；拆不出来就不限学期', () {
+      expect(LmsApi.splitTerm('2025-2026-1'), (xn: '2025-2026', xq: '1'));
+      expect(LmsApi.splitTerm('2025-2026-2'), (xn: '2025-2026', xq: '2'));
+      // 拿不到/格式不对：给空串，让请求退化成"不限学期"，而不是查不到
+      expect(LmsApi.splitTerm(''), (xn: '', xq: ''));
+      expect(LmsApi.splitTerm('2025-2026学年 第一学期'), (xn: '', xq: ''));
+      expect(LmsApi.splitTerm('2025-2026-'), (xn: '', xq: ''));
+    });
   });
 }

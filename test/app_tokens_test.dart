@@ -83,6 +83,17 @@ void main() {
     }
   });
 
+  test('网格外只有 tight(6) / snug(10) 两个登记过的例外', () {
+    // 这两档是实测出来的（28 / 36 处），留在网格外但必须显式登记，
+    // 免得下一个人以为"既然有 6 和 10，那 14、18 也能加一个"。
+    expect(AppSpace.tight % 4, isNot(0));
+    expect(AppSpace.tight, greaterThan(AppSpace.xs));
+    expect(AppSpace.tight, lessThan(AppSpace.sm));
+    expect(AppSpace.snug % 4, isNot(0));
+    expect(AppSpace.snug, greaterThan(AppSpace.sm));
+    expect(AppSpace.snug, lessThan(AppSpace.md));
+  });
+
   test('文字样式不再集中成 const 表（颜色必须来自 palette）', () {
     // AppText 已删除：static const TextStyle 装不了主题色，深色下会把黑字
     // 压在黑底上。字号/字重/行高仍由 AppType 统一，颜色就地取 context.palette。
@@ -131,22 +142,63 @@ void main() {
       );
     });
 
+    test('没有裸行高', () {
+      // 行高是"文字长什么样"的第四个维度（字号/字重/颜色之后），原来没人管：
+      // 全库 TextStyle 里出现过 1.1 / 1.3 / 1.4 / 1.5 / 1.6 / 1.65 / 1.7 / 1.8
+      // 八个取值，长正文在一屏里能差 30% 的阅读密度。现在只留五档 token。
+      //
+      // 判定方式：行里出现 `height: <数字>`，且往上 4 行内出现过 TextStyle。
+      // 上界收紧到 4 行是因为 `SizedBox(height: 6)` 这类布局值也很常见，
+      // 放宽会把它们误判成行高。
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        // 图标字形指标：1.0 是为了让数字落在字形几何中心，不是排版行高
+        if (file.path.endsWith('usst_today_icon.dart')) continue;
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final match = RegExp(r'height:\s*(1\.\d+|[0-9]\.\d+)\s*[,)]');
+          final m = match.firstMatch(lines[i]);
+          if (m == null) continue;
+          // 已经是 token 的跳过（AppType.lineLoose 这类不以数字开头）
+          if (lines[i].contains('AppType.line')) continue;
+          final from = i - 4 < 0 ? 0 : i - 4;
+          if (!lines.sublist(from, i + 1).join(' ').contains('TextStyle')) {
+            continue;
+          }
+          offenders.add('${file.path}:${i + 1}: ${lines[i].trim()}');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '行高请用 AppType.lineTight / lineSnug / lineNormal / lineLoose / '
+            'lineReading\n${offenders.join('\n')}',
+      );
+    });
+
     test('已 token 化的色值不再以字面量出现', () {
       // 这些都是 AppColors 里已有的值，页面里再写字面量就等于绕过主题
       const banned = <String>[
         '0xFFA31C1C',
         '0xFFF6F6F8',
         '0xFF1A1A1A',
+        // textSecondary：3.44:1 的旧值 + 现在达标的 4.5:1 新值，两个都别回写
         '0xFF8A8A8E',
+        '0xFF6E6E73',
         '0xFFE5E7EB',
         '0xFFF3F4F6',
         '0xFFF9FAFB',
         '0xFFFAFAFA',
         '0xFFEDEDED',
         '0xFFD1D5DB',
+        // textMuted：2.54:1 的旧值 + 现在达标的 4.5:1 新值
         '0xFF9CA3AF',
+        '0xFF667085',
         '0xFF2E8B57',
+        // danger：3.95:1 的旧值 + 现在达标的 4.5:1 新值
         '0xFFDC2626',
+        '0xFFC81E1E',
         '0xFFD97706',
         '0xFF3B5BDB',
         '0xFFFEF2F2',
@@ -201,20 +253,48 @@ void main() {
       );
     });
 
-    test('加载指示器只用 AppSpinner', () {
+    test('加载指示器只用 AppSpinner / AppProgressBar', () {
       final offenders = <String>[];
       for (final file in _libDartFiles()) {
+        // 这两个组件的实现处当然要直接构造框架控件
+        if (file.path.endsWith('app_progress.dart')) continue;
         final text = file.readAsStringSync();
         if (text.contains('CircularProgressIndicator(')) {
-          offenders.add(file.path);
+          offenders.add('${file.path}: CircularProgressIndicator');
+        }
+        if (text.contains('LinearProgressIndicator(')) {
+          offenders.add('${file.path}: LinearProgressIndicator');
         }
       }
       expect(
         offenders,
         isEmpty,
         reason:
-            '加载指示器请用 AppSpinner（iOS 菊花，尺寸/颜色统一）\n'
+            '环形指示器请用 AppSpinner（iOS 菊花），横向进度条请用 AppProgressBar'
+            '（高度/圆角/颜色统一）：\n'
             '${offenders.join('\n')}',
+      );
+    });
+
+    test('菊花尺寸只用四档档位，不再手传 radius', () {
+      // 收敛前 33 个调用点散着 5/6/7/8/9 五种半径，白菊花还有 7 和 8 两种。
+      // 现在只有 AppSpinner() / .inline() / .tiny() / .hud() / .onBrand()。
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        if (file.path.endsWith('app_spinner.dart')) continue;
+        final text = file.readAsStringSync();
+        for (final m in RegExp(
+          r'AppSpinner(?:\.\w+)?\([^)]*radius:',
+        ).allMatches(text)) {
+          offenders.add('${file.path}: ${m.group(0)}');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '菊花尺寸请用 AppSpinner 的档位构造：AppSpinner() / .inline() / '
+            '.tiny() / .hud() / .onBrand()\n${offenders.join('\n')}',
       );
     });
 
@@ -232,6 +312,30 @@ void main() {
         offenders,
         isEmpty,
         reason: '列表页留白请用 AppSpace.listInsets\n${offenders.join('\n')}',
+      );
+    });
+
+    test('不从未经 token 的 textTheme 取文字样式', () {
+      // `Theme.of(ctx).textTheme.bodySmall` 拿到的是 M3 的 12pt + colorScheme
+      // 派生色（紫灰），字号不在 AppType 阶梯上、颜色也不是 context.palette——
+      // 等于给"文字长什么样"开了第二个真值。就地写
+      // `TextStyle(fontSize: AppType.x, color: p.y)`。
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          if (!lines[i].contains('textTheme.')) continue;
+          offenders.add('${file.path}:${i + 1}');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '文字样式请就地写 TextStyle(fontSize: AppType.x, color: p.y)\n'
+            '${offenders.join('\n')}',
       );
     });
   });

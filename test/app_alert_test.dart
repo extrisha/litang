@@ -72,6 +72,29 @@ void main() {
     expect(confirm.style!.color, AppColors.danger);
   });
 
+  testWidgets('自定义 color 优先于默认取色（「暂离」这种警告级确认）', (tester) async {
+    await tester.pumpWidget(
+      host((context) {
+        showAppDialog<void>(
+          context: context,
+          builder: (_) => const AppAlertDialog<void>(
+            title: '操作确认',
+            actions: <AppAlertAction<void>>[
+              AppAlertAction<void>(label: '取消'),
+              AppAlertAction<void>(label: '确认暂离', color: Color(0xFFD97706)),
+            ],
+          ),
+        );
+      }),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('确认暂离')).style!.color,
+      const Color(0xFFD97706),
+    );
+  });
+
   testWidgets('点删除回传 true，点取消回传 false', (tester) async {
     bool? result;
     await tester.pumpWidget(

@@ -34,6 +34,7 @@ import 'app_theme.dart';
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
     required this.usstRed,
+    required this.usstRedText,
     required this.bg,
     required this.card,
     required this.textPrimary,
@@ -73,10 +74,24 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.info,
     required this.infoBg,
     required this.star,
+    required this.mapAccent,
   });
 
   // 主色：深色下要提亮一档，#A31C1C 压在 #121214 上对比度不够
+  //
+  // 用途分工（别混）：**实心底/描边**用它（红底白字看的是白的对比度）。
   final Color usstRed;
+
+  /// 主色当**文字/图标**用时的那一档。
+  ///
+  /// 为什么必须和 [usstRed] 分开：同一个红色不可能同时满足两件事——
+  ///   * 当文字压在深色卡片上，需要够亮（亮度越高对比度越高）；
+  ///   * 当实心底托白字，需要够暗（#E4695F 上的白字只有 3.1:1）。
+  /// 深色下 [usstRed](#D64A44) 作文字只有 3.90:1，不到 AA 4.5；提到 #E4695F 是
+  /// 5.14:1（chip 底 4.42:1），但那个值不能拿去当红底。
+  ///
+  /// 浅色下两者相同：`#A31C1C` 在白底上是 7.66:1，本来就够。
+  final Color usstRedText;
 
   // 面
   final Color bg;
@@ -140,9 +155,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   final Color star;
 
+  /// 地图的「定位 / 轨迹」蓝（和 [AppColors.mapAccent] 同一语义）。
+  ///
+  /// 深色下提亮一档：定位点、精度圈、轨迹线会压在暗色蒙层上，
+  /// `#1565C0` 在暗底上几乎看不见。
+  final Color mapAccent;
+
   /// 浅色：**就是** [AppColors] 的值，直接引用，不复制色值。
   static const AppPalette light = AppPalette(
     usstRed: AppColors.usstRed,
+    usstRedText: AppColors.usstRed,
     bg: AppColors.bg,
     card: AppColors.card,
     textPrimary: AppColors.textPrimary,
@@ -182,6 +204,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     info: AppColors.info,
     infoBg: AppColors.infoBg,
     star: AppColors.star,
+    mapAccent: AppColors.mapAccent,
   );
 
   /// 深色。取值思路：底色用 iOS 的 systemGroupedBackground 系（近黑但不纯黑，
@@ -191,12 +214,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// 这些值是按对比度调的初版，**需要真机再看一遍**：尤其深色下的
   /// successFaint / warningFaint 这类浅底标签，容易"糊在卡片上"。
   static const AppPalette dark = AppPalette(
-    usstRed: Color(0xFFD64A44),
+    usstRed: Color(0xFFCE4540),
+    usstRedText: Color(0xFFE4695F),
     bg: Color(0xFF121214),
     card: Color(0xFF1E1E20),
     textPrimary: Color(0xFFF2F2F4),
     textSecondary: Color(0xFFA6A6AD),
-    textMuted: Color(0xFF7E7E86),
+    textMuted: Color(0xFF90909A),
     border: Color(0xFF36363A),
     borderStrong: Color(0xFF4A4A4F),
     divider: Color(0xFF2C2C30),
@@ -231,11 +255,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     info: Color(0xFF7E9CF5),
     infoBg: Color(0xFF1A2138),
     star: Color(0xFFE2B45E),
+    mapAccent: Color(0xFF5AA0E6),
   );
 
   @override
   AppPalette copyWith({
     Color? usstRed,
+    Color? usstRedText,
     Color? bg,
     Color? card,
     Color? textPrimary,
@@ -275,9 +301,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? info,
     Color? infoBg,
     Color? star,
+    Color? mapAccent,
   }) {
     return AppPalette(
       usstRed: usstRed ?? this.usstRed,
+      usstRedText: usstRedText ?? this.usstRedText,
       bg: bg ?? this.bg,
       card: card ?? this.card,
       textPrimary: textPrimary ?? this.textPrimary,
@@ -317,6 +345,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       info: info ?? this.info,
       infoBg: infoBg ?? this.infoBg,
       star: star ?? this.star,
+      mapAccent: mapAccent ?? this.mapAccent,
     );
   }
 

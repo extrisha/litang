@@ -23,6 +23,19 @@ void main() {
     expect(find.text('还没有排名数据'), findsNothing);
   });
 
+  testWidgets('慢查询可以带一行 loadingText，其余状态不显示它', (tester) async {
+    await pump(
+      tester,
+      const AsyncStateView(loading: true, loadingText: '正在查询全校排课库…'),
+    );
+    expect(find.text('正在查询全校排课库…'), findsOneWidget);
+
+    await pump(tester, const AsyncStateView(emptyText: '没有结果'));
+    // MotionSwitcher 的交叉淡化要跑完，旧文案才真正离场
+    await tester.pumpAndSettle();
+    expect(find.text('正在查询全校排课库…'), findsNothing);
+  });
+
   testWidgets('有错误时显示错误文案和重试按钮', (tester) async {
     var retried = 0;
     await pump(

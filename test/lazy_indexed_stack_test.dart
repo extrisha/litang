@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/lazy_indexed_stack.dart';
 
 class _Page extends StatefulWidget {
@@ -69,29 +68,45 @@ void main() {
       ),
     );
 
+    /// 屏上每个页面的不透明度（按页面内文字的祖先 Opacity 取）
+    Map<String, double> opacities() {
+      final result = <String, double>{};
+      for (final label in <String>['0:0', '1:0', '2:0']) {
+        final finder = find.text(label);
+        if (finder.evaluate().isEmpty) continue;
+        result[label] = tester
+            .widget<Opacity>(
+              find.ancestor(of: finder, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+      }
+      return result;
+    }
+
     await tester.pumpWidget(view(0));
     await tester.pumpWidget(view(1));
     await tester.pumpAndSettle();
-    // 切回 0：0 淡入、1 淡出，两者同时在屏上
-    await tester.pumpWidget(view(0));
-    final opacities = tester
-        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-        .map((w) => w.opacity)
-        .toSet();
-    expect(opacities, {0.0, 1.0});
-    final durations = tester
-        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-        .map((w) => w.duration)
-        .toSet();
-    expect(durations, {AppMotion.quick});
-    await tester.pumpAndSettle();
 
-    // 系统开了「移除动画」：时长为 0，退化成硬切
+    // 切回 0：0 从 0 淡入、1 从 1 淡出
+    await tester.pumpWidget(view(0));
+    await tester.pump(const Duration(milliseconds: 100));
+    final mid = opacities();
+    expect(mid['0:0'], greaterThan(0), reason: '新页应该正在淡入');
+    expect(mid['0:0'], lessThan(1));
+    expect(mid['1:0'], greaterThan(0), reason: '旧页应该正在淡出');
+    expect(mid['1:0'], lessThan(1));
+
+    // 动画结束后旧页必须彻底不可见（否则会盖住新页）
+    await tester.pumpAndSettle();
+    final done = opacities();
+    expect(done['0:0'], 1);
+    expect(done['1:0'], 0);
+
+    // 系统开了「移除动画」：直接硬切，没有中间态
     await tester.pumpWidget(view(1, reduceMotion: true));
-    final reduced = tester
-        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-        .map((w) => w.duration)
-        .toSet();
-    expect(reduced, {Duration.zero});
+    await tester.pump();
+    final reduced = opacities();
+    expect(reduced['1:0'], 1);
+    expect(reduced['0:0'], 0);
   });
 }

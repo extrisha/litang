@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
 
@@ -73,9 +74,10 @@ void main() {
       expect(tile.subtitleTextStyle?.color, AppColors.textSecondary);
     });
 
-    test('TabBar 的选中色与指示器都是主色', () {
+    test('TabBar 的选中标签与指示器都走色板', () {
       final tab = AppTheme.light().tabBarTheme;
-      expect(tab.labelColor, AppColors.usstRed);
+      // 标签是文字 → usstRedText；指示条是实心色块 → usstRed
+      expect(tab.labelColor, AppPalette.light.usstRedText);
       expect(tab.indicatorColor, AppColors.usstRed);
       expect(tab.dividerColor, Colors.transparent);
     });

@@ -16,23 +16,6 @@ Widget _host(Widget child, {bool reduceMotion = false}) {
   );
 }
 
-double _scale(WidgetTester tester) =>
-    tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale;
-
-/// 可命中的最小壳：`PressableScale` 的 `Listener` 走 `deferToChild`，
-/// 纯 `SizedBox` 收不到指针事件，用例会「空跑通过」。
-class _HitTarget extends StatelessWidget {
-  const _HitTarget();
-
-  @override
-  Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: Colors.white,
-      child: SizedBox(width: 120, height: 60),
-    );
-  }
-}
-
 void main() {
   test('主题里所有平台都走统一转场（iOS 观感）', () {
     final theme = AppTheme.light();
@@ -51,100 +34,6 @@ void main() {
         reason: '$platform 应该走统一转场，不该各平台各一套',
       );
     }
-  });
-
-  group('PressableScale', () {
-    testWidgets('按下缩小，抬起回弹', (tester) async {
-      await tester.pumpWidget(
-        _host(
-          PressableScale(
-            child: Material(
-              color: Colors.white,
-              child: InkWell(
-                onTap: () {},
-                child: const SizedBox(width: 120, height: 60),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PressableScale)),
-      );
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(_scale(tester), lessThan(1));
-
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(_scale(tester), 1);
-    });
-
-    testWidgets('点击回调仍然能触发（不抢手势）', (tester) async {
-      var tapped = 0;
-      await tester.pumpWidget(
-        _host(
-          PressableScale(
-            child: Material(
-              color: Colors.white,
-              child: InkWell(
-                onTap: () => tapped++,
-                child: const SizedBox(width: 120, height: 60),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.byType(InkWell));
-      await tester.pumpAndSettle();
-      expect(tapped, 1);
-    });
-
-    testWidgets('系统开了「移除动画」就不缩放', (tester) async {
-      await tester.pumpWidget(
-        _host(PressableScale(child: const _HitTarget()), reduceMotion: true),
-      );
-
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PressableScale)),
-      );
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(_scale(tester), 1);
-      await gesture.up();
-    });
-
-    testWidgets('enabled=false 时不响应按压', (tester) async {
-      await tester.pumpWidget(
-        _host(const PressableScale(enabled: false, child: _HitTarget())),
-      );
-
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PressableScale)),
-      );
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(_scale(tester), 1);
-      await gesture.up();
-    });
-
-    testWidgets('按下途中被禁用会复位，不会卡在缩小状态', (tester) async {
-      Widget build(bool enabled) =>
-          _host(PressableScale(enabled: enabled, child: const _HitTarget()));
-
-      await tester.pumpWidget(build(true));
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PressableScale)),
-      );
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(_scale(tester), lessThan(1));
-
-      // 转圈、鉴权失败这类场景：抬起事件被 _setPressed 丢掉，必须由
-      // didUpdateWidget 强制复位，否则永久缩在 pressedScale 上
-      await tester.pumpWidget(build(false));
-      await tester.pumpAndSettle();
-      expect(_scale(tester), 1);
-      await gesture.up();
-    });
   });
 
   test('按压反馈改成 iOS 的高亮，不再用水波纹/火花', () {
@@ -195,8 +84,13 @@ void main() {
     expect(AppMotion.entrance, Curves.fastLinearToSlowEaseIn);
     expect(AppMotion.standard, Curves.easeOut);
     expect(AppMotion.exit, Curves.easeIn);
-    expect(AppMotion.pressScale, lessThan(1));
+    expect(AppMotion.pressScaleRow, lessThan(1));
     expect(AppMotion.appearScale, lessThan(1));
+    // toast 的停留/去重窗口也在这一层（它不是动画，但同样是"观感值"）
+    expect(AppMotion.toast, const Duration(milliseconds: 1800));
+    expect(AppMotion.toastDedupe, lessThan(AppMotion.toast));
+    // 扫码光带是常驻提示，比对一次状态切换慢一档
+    expect(AppMotion.scanSweep, greaterThan(AppMotion.base));
   });
 
   group('MotionSwitcher', () {
@@ -365,31 +259,36 @@ void main() {
       );
     }
 
-    testWidgets('推入新页时是 iOS 转场：新页从右滑入', (tester) async {
+    testWidgets('推入新页时是淡入（和切 tab 同一种语言），不再是滑动', (tester) async {
       await tester.pumpWidget(app());
       await tester.tap(find.text('go'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
 
-      // 直接证明用的是框架的 iOS 转场本体（含顶部投影那层）
-      expect(find.byType(CupertinoPageTransition), findsOneWidget);
-      expect(find.byType(DecoratedBoxTransition), findsWidgets);
+      // 不该再出现 Cupertino 那套整屏滑动
+      expect(find.byType(CupertinoPageTransition), findsNothing);
 
-      // 取正位移那层（secondary 那层恒为 0），看在往 0 收敛
-      double maxDx() => tester
-          .widgetList<SlideTransition>(find.byType(SlideTransition))
-          .map((s) => s.position.value.dx)
-          .reduce((a, b) => a > b ? a : b);
+      // 新页在淡入：opacity 从 0 往 1 收敛
+      double pageOpacity() => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(
+              of: find.text('second'),
+              matching: find.byType(FadeTransition),
+            ),
+          )
+          .map((f) => f.opacity.value)
+          .reduce((a, b) => a < b ? a : b);
 
-      final first = maxDx();
-      expect(first, greaterThan(0), reason: '新页应该从右侧（dx > 0）滑入');
+      final early = pageOpacity();
+      expect(early, greaterThan(0));
+      expect(early, lessThan(1), reason: '开始时应该是半透明的');
 
       await tester.pump(const Duration(milliseconds: 180));
-      expect(maxDx(), lessThan(first));
+      expect(pageOpacity(), greaterThan(early));
 
       await tester.pumpAndSettle();
       expect(find.text('second'), findsOneWidget);
-      expect(maxDx(), 0);
+      expect(pageOpacity(), 1);
     });
 
     testWidgets('系统移除动画时直接切页，不套转场', (tester) async {
@@ -399,6 +298,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
 
       expect(find.byType(SlideTransition), findsNothing);
+      expect(
+        find.ancestor(
+          of: find.text('second'),
+          matching: find.byType(FadeTransition),
+        ),
+        findsNothing,
+      );
       expect(find.text('second'), findsOneWidget);
     });
   });

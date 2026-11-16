@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import 'app_motion.dart';
 
 /// 全局唯一的轻量提示（toast）。
 ///
@@ -12,13 +13,16 @@ import '../app_tokens.dart';
 ///   3. 带 action 的多行 `SnackBar`；
 ///   4. `runWithBlockingProgress` 的全屏遮罩卡片。
 ///
-/// 统一成 iOS 的做法：一条**深色浮起胶囊**，2 秒自动消失，不挡内容、不带按钮。
+/// 统一成 iOS 的做法：一条**深色浮起胶囊**，[AppMotion.toast]（1.8 秒）后自动
+/// 消失，不挡内容、不带按钮。
 /// 需要用户做决定的（重试/取消/前往设置）应该用 `showAppDialog`，
 /// 长任务的等待应该用 `runWithBlockingProgress`，都不该塞进 toast。
 class AppToast {
   AppToast._();
 
-  static const Duration _duration = Duration(milliseconds: 1800);
+  /// 停留时长与去重窗口都在 [AppMotion] 里（那里是"观感值"的唯一真值处）。
+  static const Duration _duration = AppMotion.toast;
+  static const Duration _dedupe = AppMotion.toastDedupe;
 
   /// 上一条消息与时间：连点同一句时不重复弹（避免刷屏）
   static String? _lastMessage;
@@ -43,7 +47,7 @@ class AppToast {
     final last = _lastAt;
     if (_lastMessage == message &&
         last != null &&
-        now.difference(last) < const Duration(milliseconds: 600)) {
+        now.difference(last) < _dedupe) {
       return;
     }
     _lastMessage = message;
@@ -64,7 +68,9 @@ class AppToast {
           ),
           duration: _duration,
           behavior: SnackBarBehavior.floating,
-          backgroundColor: background ?? const Color(0xF01C1C1E),
+          // 兜底色只有"没传 background 且没有 context"时才会用到；这里仍取
+          // 主题里的 hud，不另存一个色值（早先是硬写的 0xF01C1C1E）。
+          backgroundColor: background ?? AppPalette.light.hud,
           elevation: 0,
           margin: const EdgeInsets.fromLTRB(
             AppSpace.xxl,

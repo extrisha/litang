@@ -13,8 +13,10 @@ class AppAlertAction<T> {
     required this.label,
     this.result,
     this.destructive = false,
+    this.color,
     this.onPressed,
     this.dismiss = true,
+    this.isCancel,
   });
 
   final String label;
@@ -25,11 +27,23 @@ class AppAlertAction<T> {
   /// 破坏性操作（删除、退出）：文字用危险色
   final bool destructive;
 
+  /// 自定义文字色，优先于 [destructive] 与「取消类」的默认取色。
+  ///
+  /// 「暂离」这类**警告级**确认按钮就是靠它拿到 `palette.warning` 的：
+  /// 之前调用方传了颜色但这里没有入口，参数等于白传。
+  final Color? color;
+
   /// 额外的副作用（回传值之外还要做的事）
   final VoidCallback? onPressed;
 
   /// 点下后是否关闭弹窗。`false` 用于「重试」「手动下载」这类原地继续的操作。
   final bool dismiss;
+
+  /// 明确的「取消类」按钮：字重更粗、文字用次要色。
+  ///
+  /// 不传时退回按文案猜（`取消` / `关闭` / `知道了`）——那是历史实现，改文案就会
+  /// 丢样式，所以新代码请显式传。
+  final bool? isCancel;
 }
 
 /// iOS `UIAlertController` 观感的弹窗。
@@ -146,11 +160,14 @@ class AppAlertDialog<T> extends StatelessWidget {
     );
 
     // 1~2 个按钮横排等分（iOS 的标准形态），3 个以上改竖排
+    //
+    // 高度不再写死 44：大字号下（2.5x 起）44 会把两行文案裁掉一半，而 Text
+    // 被压住不会抛 overflow 异常，测试也抓不到。改成「最小高度」由 _button
+    // 自己保证，文案变长时整行跟着长高。
     if (actions.length <= 2) {
       return <Widget>[
         line,
-        SizedBox(
-          height: 44,
+        IntrinsicHeight(
           child: Row(
             children: <Widget>[
               for (var i = 0; i < actions.length; i++) ...<Widget>[
@@ -174,7 +191,6 @@ class AppAlertDialog<T> extends StatelessWidget {
       for (var i = 0; i < actions.length; i++) ...<Widget>[
         line,
         SizedBox(
-          height: 44,
           width: double.infinity,
           child: _button(context, actions[i], isCancel: _isCancel(i)),
         ),
@@ -183,8 +199,10 @@ class AppAlertDialog<T> extends StatelessWidget {
   }
 
   /// 取消类按钮：iOS 会把它加粗。约定「取消」永远放最后一个或第一个由调用方决定，
-  /// 这里只按文字判断。
+  /// 显式传了 [AppAlertAction.isCancel] 就用它，否则按文案猜（历史行为）。
   bool _isCancel(int index) {
+    final explicit = actions[index].isCancel;
+    if (explicit != null) return explicit;
     final label = actions[index].label;
     return label == '取消' || label == '关闭' || label == '知道了';
   }
@@ -195,9 +213,11 @@ class AppAlertDialog<T> extends StatelessWidget {
     required bool isCancel,
   }) {
     final palette = context.palette;
-    final color = action.destructive
-        ? palette.danger
-        : (isCancel ? palette.textSecondary : palette.usstRed);
+    final color =
+        action.color ??
+        (action.destructive
+            ? palette.danger
+            : (isCancel ? palette.textSecondary : palette.usstRedText));
     return InkWell(
       onTap: () {
         if (action.dismiss) {
@@ -205,13 +225,22 @@ class AppAlertDialog<T> extends StatelessWidget {
         }
         action.onPressed?.call();
       },
-      child: Center(
-        child: Text(
-          action.label,
-          style: TextStyle(
-            fontSize: AppType.callout,
-            fontWeight: isCancel ? FontWeight.w600 : FontWeight.w400,
-            color: color,
+      // 最小 44dp 的点击热区（iOS 的规范值）：文案在大字号下换行时，
+      // 由内容决定实际高度，而不是被固定高度裁掉。
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+          child: Center(
+            child: Text(
+              action.label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppType.callout,
+                fontWeight: isCancel ? FontWeight.w600 : FontWeight.w400,
+                color: color,
+              ),
+            ),
           ),
         ),
       ),

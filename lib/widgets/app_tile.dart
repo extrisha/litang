@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
-import '../app_theme.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import 'app_pressable.dart';
 import 'app_spinner.dart';
 
 /// 统一的「可点行」。
@@ -13,11 +13,10 @@ import 'app_spinner.dart';
 ///   * 有的行只有右侧小按钮能点（`trailing: TextButton`，`onTap` 忘了传），
 ///   * 内部模式入口还挂在 `GestureDetector.onLongPress` 上，连点击反馈都没有。
 ///
-/// 反馈走**视觉**，不依赖震动：按下时整行叠一层 [AppColors.pressOverlay]
-/// （[AppMotion.press] 的时长），松手退掉。有些人常年关着系统震动，靠
-/// HapticFeedback 做的"反馈"等于没有；这里用 `Listener` 而不是
-/// `GestureDetector`，不参与手势竞技场，所以不会抢掉 `ListTile` 自己的点击。
-class AppTile extends StatefulWidget {
+/// 反馈走**视觉**，不依赖震动：按下时整行叠一层方向性渐变（靠手指那侧深、
+/// 另一侧淡，和 [AppPressable] 同一套），并让内容轻微内收。
+/// 有些人常年关着系统震动，靠 HapticFeedback 做的"反馈"等于没有。
+class AppTile extends StatelessWidget {
   const AppTile({
     super.key,
     required this.title,
@@ -51,74 +50,50 @@ class AppTile extends StatefulWidget {
   final bool busy;
 
   @override
-  State<AppTile> createState() => _AppTileState();
-}
-
-class _AppTileState extends State<AppTile> {
-  bool _pressed = false;
-
-  bool get _enabled =>
-      (widget.onTap != null || widget.onLongPress != null) && !widget.busy;
-
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final accent = widget.destructive
+    final accent = destructive
         ? palette.danger
-        : (widget.iconColor ?? palette.usstRed);
+        : (iconColor ?? palette.usstRed);
+    final enabled = (onTap != null || onLongPress != null) && !busy;
 
-    return Listener(
-      onPointerDown: (_) => _setPressed(true),
-      onPointerUp: (_) => _setPressed(false),
-      onPointerCancel: (_) => _setPressed(false),
-      child: AnimatedContainer(
-        // 用自己画的底色做按压反馈，而不是 ListTile 的 ink highlight：
-        // highlight 由最近的 Material 绘制，在外层做任何变换时它会露白，
-        // 看起来"没盖满"。底色 + pressOverlay 这层不会跟着变形状。
-        duration: AppMotion.of(context, AppMotion.press),
-        curve: AppMotion.standard,
-        color: _pressed && _enabled ? palette.pressOverlay : Colors.transparent,
-        // ListTile 的直接父级必须是 Material（框架会因为父级带底色而 assert
-        // "ink splashes may be invisible"），所以底色在外、Material 在中。
+    return AppPressable(
+      // 整行是热区：点 title、点 subtitle、点图标都算；trailing 自己有自己的回调
+      onTap: enabled ? onTap : null,
+      onLongPress: busy ? null : onLongPress,
+      // 行是通栏的，高亮不圆角：圆角会在卡片边缘露出四个小方块
+      builder: (context, pressed) => PressScaleContent(
+        pressed: pressed,
         child: Material(
           type: MaterialType.transparency,
           child: ListTile(
             splashColor: Colors.transparent,
-            leading: widget.icon == null
+            leading: icon == null
                 ? null
                 : Icon(
-                    widget.icon,
+                    icon,
                     size: 20,
-                    color: _enabled ? accent : palette.textMuted,
+                    color: enabled ? accent : palette.textMuted,
                   ),
             title: Text(
-              widget.title,
+              title,
               style: TextStyle(
                 fontSize: AppType.body,
-                color: widget.destructive
-                    ? palette.danger
-                    : palette.textPrimary,
+                color: destructive ? palette.danger : palette.textPrimary,
               ),
             ),
-            subtitle: widget.subtitle == null
+            subtitle: subtitle == null
                 ? null
                 : Text(
-                    widget.subtitle!,
+                    subtitle!,
                     style: TextStyle(
                       fontSize: AppType.caption1,
                       color: palette.textSecondary,
                     ),
                   ),
-            trailing: widget.busy
-                ? const AppSpinner(radius: 7)
-                : widget.trailing,
-            onTap: _enabled ? widget.onTap : null,
-            onLongPress: widget.busy ? null : widget.onLongPress,
+            trailing: busy ? const AppSpinner.inline() : trailing,
+            onTap: enabled ? onTap : null,
+            onLongPress: busy ? null : onLongPress,
           ),
         ),
       ),

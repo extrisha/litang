@@ -35,12 +35,31 @@ Widget _host(Widget child, {bool reduceMotion = false}) {
 }
 
 /// 取组件内部那层隐式动画的时长。
+///
+/// 按压反馈现在是「缩内容（AnimatedScale，110ms）+ 柔光（AnimationController，
+/// 淡入 180ms）」两段，这里取缩放那层——它必须跟着 `AppMotion.press` 走，
+/// 不能自己写时长。
 Duration _animatedDuration(WidgetTester tester, Finder scope) {
   final finder = find.descendant(
     of: scope,
-    matching: find.byType(AnimatedContainer),
+    matching: find.byType(AnimatedScale),
   );
-  return tester.widget<AnimatedContainer>(finder.first).duration;
+  return tester.widget<AnimatedScale>(finder.first).duration;
+}
+
+/// 只读一次 `AppMotion.reduce` 的探针（const：同一实例，泵第二次不会因为
+/// widget 换了而重建）。
+int _reduceProbeBuilds = 0;
+
+class _ReduceProbe extends StatelessWidget {
+  const _ReduceProbe();
+
+  @override
+  Widget build(BuildContext context) {
+    _reduceProbeBuilds++;
+    AppMotion.reduce(context);
+    return const SizedBox.shrink();
+  }
 }
 
 void main() {
@@ -121,11 +140,86 @@ void main() {
         reason: '转场时长请用 AppMotion.page / base\n${offenders.join('\n')}',
       );
     });
+    test('展开箭头只用 AppChevronFlip', () {
+      // 「展开/收起」这颗箭头曾经有三种写法：AnimatedRotation、直接换 icon
+      // （没有过渡）、两种速度混用。收成 AppChevronFlip 之后，academic_page
+      // 的学分卡片还是自己写了一份 AnimatedRotation（200ms + easeOut），
+      // 比别处快一档、曲线也不同。这条守住它不再复活。
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        // 实现处自己要 AnimatedRotation
+        if (file.path.endsWith('app_chevron.dart')) continue;
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          if (lines[i].contains('AnimatedRotation(')) {
+            offenders.add('${file.path}:${i + 1}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '展开/收起箭头请用 AppChevronFlip（app_chevron.dart）：'
+            '时长 arrowFlip、曲线 arrowFlipCurve\n${offenders.join('\n')}',
+      );
+    });
+
+    test('别用 MediaQuery.of 读单个字段', () {
+      // `MediaQuery.of(context)` 把**整份** MediaQueryData 变成依赖：键盘弹出、
+      // 旋转、分屏都会重建。Flutter 有按字段的取法（`sizeOf` / `viewInsetsOf` /
+      // `paddingOf` / `maybeDisableAnimationsOf`…），依赖范围只到那个字段。
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          if (RegExp(r'MediaQuery\.(of|maybeOf)\(context\)')
+              .hasMatch(lines[i])) {
+            offenders.add('${file.path}:${i + 1}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '请改用按字段的取法：MediaQuery.sizeOf / viewInsetsOf / '
+            'paddingOf / textScalerOf / maybeDisableAnimationsOf\n'
+            '${offenders.join('\n')}',
+      );
+    });
   });
 
   // -------------------------------------------------------------------------
   // reduce-motion 门控
   // -------------------------------------------------------------------------
+  testWidgets('AppMotion.reduce 只依赖"动画开关"，键盘弹出不重建', (tester) async {
+    // 之前是 `MediaQuery.maybeOf(context)?.disableAnimations`：整份
+    // MediaQueryData 都成了依赖，键盘弹出（viewInsets 变化）、旋转、分屏都会
+    // 把每个读过它的可点块/弹层/列表重建一遍。
+    Widget host(MediaQueryData data) => MaterialApp(
+      theme: AppTheme.light(),
+      home: MediaQuery(data: data, child: const _ReduceProbe()),
+    );
+
+    const base = MediaQueryData(size: Size(390, 844));
+    await tester.pumpWidget(host(base));
+    _reduceProbeBuilds = 0;
+
+    await tester.pumpWidget(
+      host(base.copyWith(viewInsets: const EdgeInsets.only(bottom: 300))),
+    );
+    expect(_reduceProbeBuilds, 0, reason: '键盘弹出不该重建只读动画开关的组件');
+
+    // 反过来：开关本身变了必须重建（否则真机打开"移除动画"不生效）
+    await tester.pumpWidget(host(base.copyWith(disableAnimations: true)));
+    expect(_reduceProbeBuilds, 1);
+  });
+
   testWidgets('AppMotion.of 在系统移除动画时退化成 0ms', (tester) async {
     late Duration normal;
     late Duration reduced;
@@ -155,12 +249,15 @@ void main() {
   });
 
   group('按压反馈组件读 AppMotion，不自己写时长', () {
-    testWidgets('AppPressable 平时用 press 档，移除动画时归零', (tester) async {
+    testWidgets('AppPressable 的缩放用 press 档，移除动画时归零', (tester) async {
       await tester.pumpWidget(
         _host(
           AppPressable(
             onTap: () {},
-            child: const SizedBox(width: 100, height: 40),
+            child: PressScaleContent(
+              pressed: true,
+              child: const SizedBox(width: 100, height: 40),
+            ),
           ),
         ),
       );
@@ -173,7 +270,10 @@ void main() {
         _host(
           AppPressable(
             onTap: () {},
-            child: const SizedBox(width: 100, height: 40),
+            child: PressScaleContent(
+              pressed: true,
+              child: const SizedBox(width: 100, height: 40),
+            ),
           ),
           reduceMotion: true,
         ),
@@ -181,6 +281,29 @@ void main() {
       expect(
         _animatedDuration(tester, find.byType(AppPressable)),
         Duration.zero,
+      );
+    });
+
+    testWidgets('AppPressable 只做高亮，不缩整块（缩放交给 PressScaleContent）', (
+      tester,
+    ) async {
+      // 早先 AppPressable 有一个 `scale:` 参数（整块缩放），会把父级底色从
+      // 两侧露出来；`PressableScale` 与那个参数都已删除，这里钉住"不再有
+      // AnimatedScale 直接挂在 AppPressable 自己身上"。
+      await tester.pumpWidget(
+        _host(
+          AppPressable(
+            onTap: () {},
+            child: const SizedBox(width: 100, height: 40),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AppPressable),
+          matching: find.byType(AnimatedScale),
+        ),
+        findsNothing,
       );
     });
 

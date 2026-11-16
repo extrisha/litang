@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import 'app_progress.dart';
 import '../data/auth/cas_client.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
 import 'app_overlays.dart';
@@ -253,7 +254,7 @@ class CookieWebViewState extends State<CookieWebView> {
     return Stack(
       children: <Widget>[
         if (_controller != null) WebViewWidget(controller: _controller!),
-        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_loading) const AppProgressBar(),
         if (_error != null)
           Positioned.fill(
             child: ColoredBox(

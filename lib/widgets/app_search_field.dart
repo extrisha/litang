@@ -1,0 +1,90 @@
+import 'package:flutter/material.dart';
+
+import '../app_palette.dart';
+import '../app_tokens.dart';
+import 'app_pressable.dart';
+
+/// 页面级搜索框（白底 + 细边 + 放大镜 + 清空键）。
+///
+/// 统一前同一种东西至少有三种写法：首页用 `fill 12%` 的浅底、搜索页用带投影的
+/// 白胶囊、「教室与排课」两个 tab 各写一份（参数还不一样：高 40 / 42、图标 17 / 18、
+/// 字号 subhead / body）。现在这一个组件覆盖页面内的搜索框；首页那种"就地过滤"
+/// 的浅底样式保留例外（它在列表顶栏里，视觉上要更轻）。
+class AppSearchField extends StatelessWidget {
+  const AppSearchField({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    this.onChanged,
+    this.onSubmitted,
+    this.tooltip = '清空搜索词',
+    this.minHeight = 40,
+    this.autofocus = false,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final String tooltip;
+  final double minHeight;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm + 2),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: p.border, width: 0.8),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.search, size: 17, color: p.textSecondary),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              autofocus: autofocus,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(fontSize: AppType.body, color: p.textPrimary),
+              decoration: InputDecoration(
+                hintText: hintText,
+                hintStyle: TextStyle(
+                  fontSize: AppType.footnote,
+                  color: p.textMuted,
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+              onChanged: onChanged,
+              onSubmitted: onSubmitted,
+            ),
+          ),
+          // 有内容才出现清空键：用 ValueListenableBuilder 只重建这一颗按钮，
+          // 输入时不会把整行（含 TextField）重建一遍
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) {
+              if (value.text.isEmpty) return const SizedBox(width: 2);
+              return AppPressable(
+                tooltip: tooltip,
+                onTap: () {
+                  controller.clear();
+                  onChanged?.call('');
+                },
+                child: Icon(Icons.cancel, size: 16, color: p.textMuted),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

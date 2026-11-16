@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/filter_panel.dart';
 
 const List<FilterOption> _items = <FilterOption>[
@@ -168,5 +169,126 @@ void main() {
     await tester.enterText(find.byType(TextField), '不存在的学院');
     await tester.pumpAndSettle();
     expect(find.text('没有匹配的项'), findsOneWidget);
+  });
+  testWidgets('紧凑档：行高从 44/54 收到 38/48，面板整体变矮', (tester) async {
+    Future<double> panelHeight({required bool dense}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 220,
+                height: 400,
+                child: FilterPanel(
+                  dense: dense,
+                  items: const <FilterOption>[
+                    FilterOption(value: 'a', label: '全部场馆', secondary: '3 间'),
+                    FilterOption(value: 'b', label: '湛恩', secondary: '2 间'),
+                  ],
+                  onPick: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // 只量两行的高度（面板本身被外层 400 撑满）
+      final rows = find.byType(InkWell);
+      final first = tester.getRect(rows.first);
+      final last = tester.getRect(rows.last);
+      return last.bottom - first.top;
+    }
+
+    final normal = await panelHeight(dense: false);
+    final compact = await panelHeight(dense: true);
+
+    expect(normal, closeTo(88, 1), reason: '两行各 44（1x 下两行文字仍落在 minHeight 里）');
+    expect(compact, closeTo(76, 1), reason: '两行各 38');
+    expect(compact, lessThan(normal));
+  });
+  group('统一的行数规则（kFilterPanelRows）', () {
+    Future<void> open(
+      WidgetTester tester,
+      int count, {
+      List<FilterOption>? items,
+    }) async {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 200,
+                  height: 40,
+                  child: ElevatedButton(
+                    key: key,
+                    onPressed: () => showFilterPanel(
+                      context: context,
+                      anchorKey: key,
+                      items:
+                          items ??
+                          <FilterOption>[
+                            for (var i = 0; i < count; i++)
+                              FilterOption(value: '$i', label: '项 $i'),
+                          ],
+                    ),
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    bool scrollbarAlwaysVisible(WidgetTester tester) {
+      final finder = find.descendant(
+        of: find.byType(FilterPanel),
+        matching: find.byType(Scrollbar),
+      );
+      if (finder.evaluate().isEmpty) return false;
+      return tester.widget<Scrollbar>(finder.first).thumbVisibility ?? false;
+    }
+
+    testWidgets('条数少于上限：高度正好等于内容，且不挂常显滑条', (tester) async {
+      await open(tester, 3);
+
+      expect(
+        tester.getSize(find.byType(FilterPanel)).height,
+        closeTo(3 * 44 + 8, 1),
+        reason: '有几条就多高，底部不该留空',
+      );
+      expect(scrollbarAlwaysVisible(tester), isFalse, reason: '不滚动就别画滑条');
+      expect(find.text('项 2'), findsOneWidget);
+    });
+
+    testWidgets('条数多于上限：固定上限高度，右侧常显滑条', (tester) async {
+      await open(tester, 20);
+
+      expect(
+        tester.getSize(find.byType(FilterPanel)).height,
+        closeTo(kFilterPanelRows * 44 + 8, 1),
+        reason: '超出上限就固定高度',
+      );
+      expect(scrollbarAlwaysVisible(tester), isTrue);
+      expect(find.text('项 19'), findsNothing, reason: '靠滚动才能看到');
+    });
+
+    testWidgets('默认上限就是 kFilterPanelRows（各页面不再各传一个数）', (tester) async {
+      expect(kFilterPanelRows, 6);
+      await open(tester, kFilterPanelRows + 5);
+      expect(
+        tester.getSize(find.byType(FilterPanel)).height,
+        closeTo(kFilterPanelRows * 44 + 8, 1),
+      );
+    });
   });
 }
