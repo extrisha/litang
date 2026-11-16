@@ -493,6 +493,182 @@ void main() {
     );
   });
 
+  /// 真机上的样子：待办卡在**能滚的**页面列表中间，上下都有别的内容。
+  ///
+  /// 卡片自己的滚动视图嵌在页面列表里，是页面里的第二个纵向滚动视图——手势
+  /// 竞技场只判给最里层那一个，所以"卡片滑到头以后页面还能不能接着滚"必须
+  /// 在这个布局下量，套在 `SingleChildScrollView` 里量不出来。
+  Future<ScrollPosition> pumpInScrollablePage(
+    WidgetTester tester, {
+    int count = 8,
+  }) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        scrollBehavior: AppTheme.scrollBehavior(),
+        home: Scaffold(
+          body: ListView(
+            physics: kAppListPhysics,
+            padding: const EdgeInsets.all(16),
+            children: <Widget>[
+              const SizedBox(height: 600),
+              LifeTodoCard(
+                todos: todos(count),
+                cxWorks: const [],
+                onOpenTodo: (_) {},
+                onOpenCxWork: (_) {},
+              ),
+              const SizedBox(height: 900),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+  }
+
+  testWidgets('卡片滑到顶再往下拉：位移交给页面，页面接着滚', (tester) async {
+    // 原来这里页面是死的：卡片自己越界 32px 以后就不再跟手，手指还按在卡片上
+    // （手势在卡片那里），页面既上不去也下不来——表现就是"这一段被锁住"。
+    final page = await pumpInScrollablePage(tester);
+    page.jumpTo(300);
+    await tester.pumpAndSettle();
+
+    final inner = cardPosition(tester);
+    expect(inner.pixels, 0, reason: '卡片在顶');
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    final first = page.pixels;
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    final second = page.pixels;
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(first, lessThan(300), reason: '第一下就要交给页面，不能先弹 32px 再卡住');
+    expect(second, lessThan(first), reason: '还在一根手指里，页面继续跟手');
+    expect(inner.pixels, 0, reason: '位移已经交给页面了，卡片自己不用再越界');
+    expect(
+      page.pixels,
+      closeTo(second, 0.5),
+      reason: '松手不再弹回原处（页面是真的滚过去了）',
+    );
+  });
+
+  testWidgets('卡片滑到底再往上推：位移交给页面，页面接着滚', (tester) async {
+    final page = await pumpInScrollablePage(tester);
+    page.jumpTo(100);
+    await tester.pumpAndSettle();
+
+    final inner = cardPosition(tester);
+    inner.jumpTo(inner.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_4'))),
+    );
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+    final first = page.pixels;
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+    final second = page.pixels;
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(first, greaterThan(100), reason: '卡片见底之后页面要接上，不能停在原地');
+    expect(second, greaterThan(first));
+    expect(inner.pixels, inner.maxScrollExtent, reason: '卡片停在底部，不越界');
+    expect(page.pixels, closeTo(second, 0.5));
+  });
+
+  testWidgets('卡片见底后甩一下：松手之后页面继续滑（惯性也交出去）', (tester) async {
+    // 只有位移交接的话，"跟手跟到一半松手"页面会立刻停住。甩动速度必须一起交，
+    // 不然手掌一抬，页面就像撞墙。
+    final page = await pumpInScrollablePage(tester);
+    page.jumpTo(100);
+    await tester.pumpAndSettle();
+
+    final inner = cardPosition(tester);
+    inner.jumpTo(inner.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    await tester.fling(
+      find.byKey(const ValueKey('todo-row-tron_4')),
+      const Offset(0, -60),
+      1200,
+    );
+    final atRelease = page.pixels;
+    await tester.pumpAndSettle();
+
+    expect(atRelease, greaterThan(100), reason: '拖动阶段已经交给页面');
+    expect(page.pixels, greaterThan(atRelease), reason: '松手后惯性还在页面这一侧');
+    expect(inner.pixels, inner.maxScrollExtent, reason: '卡片停在自己底部，不再动');
+  });
+
+  testWidgets('展开后卡片没有溢出：拖在卡片上照样滚页面', (tester) async {
+    // 展开态 `maxScrollExtent == 0`：卡片自己一点都滚不动，拖动必须整段交给页面，
+    // 不然"展开以后整张卡变成一块死区"。
+    final page = await pumpInScrollablePage(tester);
+    page.jumpTo(300);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+    expect(cardPosition(tester).maxScrollExtent, 0);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    // 展开态卡片自己装不下手势（`shouldAcceptUserOffset` 判 pixels==0 且无溢出），
+    // 拖动直接落到外层页面：开头那一下会被触摸 slop 吃掉，属于页面自己的手感。
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+    final moved = page.pixels;
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(moved, greaterThan(300), reason: '拖动交给页面');
+    expect(cardPosition(tester).pixels, 0, reason: '卡片自己没得滚，也不该被拽出去');
+  });
+
+  testWidgets('页面也到顶了：卡片自己越界回弹，页面不乱动', (tester) async {
+    // 交接只在"外层还有得滚"时发生；外层到顶到底就退回卡片内的越界手感，
+    // 否则越界量会跑到页面上、松手没人收回。
+    final page = await pumpInScrollablePage(tester);
+    expect(page.pixels, 0, reason: '页面在顶');
+
+    final inner = cardPosition(tester);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+
+    expect(page.pixels, 0, reason: '页面没得滚，一点都不能动');
+    expect(inner.pixels, lessThan(0), reason: '卡片自己跟手越界，给"到头了"的反馈');
+    expect(
+      inner.pixels,
+      greaterThanOrEqualTo(-AppBoundedBouncePhysics.maxOverscrollTop - 0.5),
+      reason: '越界仍然有上限',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(inner.pixels, 0);
+    expect(page.pixels, 0);
+  });
+
   testWidgets('滚到很下面再刷新，折叠高度不塌（不退回兜底行高）', (tester) async {
     // 懒构建会回收视口外的行。第一条离得足够远时（cacheExtent 之外）量不到它，
     // 如果这时退回兜底值 65，大字号下 cap 会突然按 65 算，卡片高度塌一下。

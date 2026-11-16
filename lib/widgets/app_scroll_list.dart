@@ -3,6 +3,76 @@ import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
 
+/// 外层页面那个滚动视图（卡片上方第一个 `Scrollable`）。
+///
+/// 卡片里的滚动模块是页面里的**第二个**纵向滚动视图。Flutter 的手势竞技场只把
+/// 纵向拖动判给最里层那一个，它滑到两头以后**不会**像系统原生滚动那样把拖动递回
+/// 外层——手指落在卡片上时，整页既上不去也下不来，表现就是"这一段被锁住"。
+///
+/// 所以要拿到外层，到边时用 [forwardScrollToPage] 把位移交回去；外层也顶到头了
+/// 才轮到卡片自己越界回弹（见 `AppBoundedBouncePhysics.handoff`）。
+///
+/// **必须在 `build` 里调用**：`Scrollable.maybeOf` 会登记依赖，拖动回调那一帧
+/// 不属于 build 阶段。
+ScrollableState? pageScrollableOf(BuildContext context) =>
+    Scrollable.maybeOf(context);
+
+/// 把 `delta` 交给外层页面滚——卡片滑到头之后由它接手。
+///
+/// `delta` 是**手指方向上的位移**（正 = 手指往下 = 内容往下走 / `pixels` 减小），
+/// 和 `ScrollPhysics.applyPhysicsToUserOffset` 的 `offset` 同一套符号，可以直接传。
+///
+/// 返回外层**真的接走**了多少：
+///   * 页面还能往这个方向走 → 交出去（夹在页面自己的可滚范围里），返回走的量；
+///   * 页面也到顶到底了 → 返回 0，一点不接，卡片自己用越界回弹给反馈。
+///
+/// 用外层自己的 `jumpTo` 而不是直接改 `pixels`：滚动活动、滑条、通知都跟着走，
+/// 少一堆"页面动了但滑条不动"的怪现象。
+double forwardScrollToPage(ScrollableState? page, double delta) {
+  final position = page?.position;
+  if (position == null ||
+      !position.hasPixels ||
+      !position.hasContentDimensions) {
+    return 0;
+  }
+  final min = position.minScrollExtent;
+  final max = position.maxScrollExtent;
+  if (!min.isFinite || !max.isFinite || max <= min) return 0;
+  final target = (position.pixels - delta).clamp(min, max);
+  final taken = position.pixels - target;
+  if (taken == 0) return 0;
+  position.jumpTo(target);
+  return taken;
+}
+
+/// 卡片滑到头**松手**时，把惯性也交给外层页面滚。
+///
+/// 只交位移的话，手指一抬页面立刻停在原地——"跟手跟到一半断掉"。这里接住
+/// `ScrollPhysics.createBallisticSimulation` 里那一段速度，让页面用**自己的**
+/// 弹道跑完。
+///
+/// `velocity` 单位 pixel/s，符号和外层 `goBallistic` 一致（正 = `pixels` 增大 =
+/// 内容往上走），原样传过去即可。返回 true = 外层接了，卡片自己不再起弹道。
+bool forwardFlingToPage(ScrollableState? page, double velocity) {
+  final position = page?.position;
+  if (position == null ||
+      !position.hasPixels ||
+      !position.hasContentDimensions) {
+    return false;
+  }
+  final min = position.minScrollExtent;
+  final max = position.maxScrollExtent;
+  if (!min.isFinite || !max.isFinite || max <= min) return false;
+  // 页面也到这一头了：这段惯性没地方去，让卡片自己回弹
+  final noRoomLeft = velocity > 0
+      ? position.pixels >= max - 0.5
+      : position.pixels <= min + 0.5;
+  if (noRoomLeft) return false;
+  if (position is! ScrollPositionWithSingleContext) return false;
+  position.goBallistic(velocity);
+  return true;
+}
+
 /// 全站滑条的皮肤：细、圆头、**纯黑**（深色下纯白，不然黑底上是一块看不见的黑）。
 ///
 /// 框架默认的 6px + `onSurface` 半透明贴在任何东西上都像一块补丁，深色下还会糊成

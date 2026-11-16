@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/sign/sign_target.dart';
 import '../../../widgets/app_spinner.dart';
@@ -194,6 +195,20 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
   final ScrollController _controller = ScrollController();
   bool _overflowing = false;
 
+  /// 外层页面那个滚动视图（见 `pageScrollableOf`）。
+  ///
+  /// 这块是页面里的第二个纵向滚动视图：签到只有一两条时它自己滚不动，但手势
+  /// 竞技场仍然判给它，于是"按着签到卡往下拉/往上推，整页纹丝不动"。
+  /// 拿到外层之后到边就把位移交回去。
+  ScrollableState? _page;
+
+  /// 到边交接的物理：越界上限压在 20px 以内（视口只有 84），剩下的给页面
+  /// （滑动的位移和松手的惯性都交，见 `AppBoundedBouncePhysics`）。
+  late final AppBoundedBouncePhysics _physics = AppBoundedBouncePhysics(
+    handoff: (delta) => forwardScrollToPage(_page, delta),
+    flingHandoff: (velocity) => forwardFlingToPage(_page, velocity),
+  );
+
   /// 上次量溢出时的字号。字号一变，同一行就换个高度——2x 下"一条"可能就超过
   /// 84 的视口，那时滑条必须出现，不能只认 `itemCount` 变化。
   TextScaler? _measuredScale;
@@ -235,6 +250,7 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
 
   @override
   Widget build(BuildContext context) {
+    _page = pageScrollableOf(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _maxHeight),
       // 和待办模块同一套：高度上限 + 统一滚动壳。滑条**常显**（溢出时才显），
@@ -244,6 +260,7 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
         padding: EdgeInsets.zero,
         separator: const SizedBox.shrink(),
         showBar: _overflowing,
+        physics: _physics,
         itemCount: widget.itemCount,
         itemBuilder: (context, i) => widget.itemBuilder(i),
       ),

@@ -119,4 +119,53 @@ void main() {
     await host(tester, 1, textScale: 2);
     expect(barVisible(tester), isTrue, reason: '2x 下这一行比 84 高，必须能滚、且滑条常显');
   });
+
+  testWidgets('签到列表自己滑不动时，拖动交给页面（不把整页锁住）', (tester) async {
+    // 签到卡也是嵌在页面列表里的第二个纵向滚动视图。只有一条签到 / 已经滑到底时
+    // 它自己没得滚，但手势仍然判给它——不交接的话，手指落在签到卡上整页就死了。
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        scrollBehavior: AppTheme.scrollBehavior(),
+        home: Scaffold(
+          body: ListView(
+            physics: kAppListPhysics,
+            padding: const EdgeInsets.all(16),
+            children: <Widget>[
+              const SizedBox(height: 600),
+              RollcallCard(
+                targets: <SignTarget>[SignTarget.fromActivity(activity('0'))],
+                error: null,
+                refreshing: false,
+                onRetry: () {},
+                onSign: (_) {},
+              ),
+              const SizedBox(height: 900),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final page = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    page.jumpTo(300);
+    await tester.pumpAndSettle();
+    expect(controllerOf(tester).position.maxScrollExtent, 0, reason: '一条签到滚不动');
+
+    final gesture = await tester.startGesture(tester.getCenter(find.text('课程0')));
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    final moved = page.pixels;
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(moved, lessThan(300), reason: '自己滚不动就把位移交给页面');
+    expect(controllerOf(tester).position.pixels, 0, reason: '列表自己不越界');
+  });
 }

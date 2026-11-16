@@ -588,15 +588,49 @@ const ScrollPhysics kAppListPhysics = BouncingScrollPhysics(
   parent: AlwaysScrollableScrollPhysics(),
 );
 
-/// 卡片内滚动模块（待办卡）的物理：Bouncing 的手感 + 越界上限。
+/// 「滑到两头以后，把剩下的拖动交给外层滚动容器」的回调。
+///
+/// 入参是**手指方向上的位移**（正 = 手指往下 = 内容往下走 / `pixels` 减小），
+/// 返回值是这个容器**真的接走**了多少（0 = 它也顶到头了，一点都不接）。
+/// 单位、符号和 `applyPhysicsToUserOffset` 的 `offset` 完全一致，直接相加即可。
+typedef AppScrollHandoff = double Function(double delta);
+
+/// 「松手时的惯性（甩动）已经出了卡片，交给外层」的回调。
+///
+/// 入参是**卡片本来要用的速度**（pixel/s，正 = `pixels` 增大 = 内容往上走），
+/// 和外层 `goBallistic` 的符号一致，原样传过去就行。
+/// 返回 true = 外层接了，卡片自己不再起弹道。
+typedef AppScrollFlingHandoff = bool Function(double velocity);
+
+/// 卡片内滚动模块（待办卡）的物理：Bouncing 的手感 + 越界上限 + **向外交接**。
 ///
 /// 为什么不能直接用 [kAppListPhysics]：整页列表越界 140px 也只占视口 12%，
 /// 卡片模块视口只有 ~250px，同样的越界占掉一半高度，加上上方就是卡片白边，
 /// 看起来像"内容掉下去了、卡片空了一块"（这就是 35.2 当时退回 Clamping 的原因）。
 /// 这里把越界卡在 [maxOverscroll]：到上限后不再跟手，松手仍由 Bouncing 的弹簧
 /// 回位——滑条跟着离线、回弹，和全站一样，只是最多露 16px 白。
+///
+/// 为什么还要 [handoff] / [flingHandoff]：卡片是嵌在页面列表里的**第二个**纵向
+/// 滚动视图。Flutter 的手势竞技场只会把拖动判给最里层那一个，它滑到两头以后并不会
+/// 像 iOS/Android 原生滚动那样把拖动递回外层——手指按在卡片上时整页既上不去也下
+/// 不来，表现就是"这一段被锁死"。所以到边的那一帧先把位移交给外层（[handoff]），
+/// 松手时把惯性也交出去（[flingHandoff]），外层顶到头了才轮到卡片自己越界回弹。
+/// 越界留白的观感不变，只是不再"吃掉"页面滚动。
 class AppBoundedBouncePhysics extends BouncingScrollPhysics {
-  const AppBoundedBouncePhysics({super.parent});
+  const AppBoundedBouncePhysics({
+    super.parent,
+    this.handoff,
+    this.flingHandoff,
+  });
+
+  /// 到边后把位移交给外层（见 [AppScrollHandoff]）；不传就是纯卡片内回弹。
+  final AppScrollHandoff? handoff;
+
+  /// 松手后把惯性交给外层（见 [AppScrollFlingHandoff]）；不传就是卡片自己跑。
+  final AppScrollFlingHandoff? flingHandoff;
+
+  /// 判"刚好在边上"的容差（像素）。
+  static const double _edgeTolerance = 0.5;
 
   /// 底部白边是 22（见 `_bottomBand`），留 6px 余量。
   /// 顶部允许的越界（下拉）。顶部白边约 44，留余量。
@@ -612,7 +646,35 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
   /// 不重写的话 `Scrollable` 一 `applyTo` 就把子类丢了（上限失效）。
   @override
   AppBoundedBouncePhysics applyTo(ScrollPhysics? ancestor) {
-    return AppBoundedBouncePhysics(parent: buildParent(ancestor));
+    return AppBoundedBouncePhysics(
+      parent: buildParent(ancestor),
+      // 回调必须跟着走：`Scrollable` 拿到的永远是 `applyTo` 出来的那一份
+      handoff: handoff,
+      flingHandoff: flingHandoff,
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    // 拖动时位移已经交给外层了，松手这一下惯性也得跟着交，否则就是
+    // "跟手跟到一半，一松手页面立刻停"。
+    //
+    // 只在**还落在范围内、而且速度朝外**时接手：真正越界中的那次回弹
+    // （pixels 已经出了 min/max）照旧交给 Bouncing 的弹簧。
+    final flingHandoff = this.flingHandoff;
+    if (velocity != 0 && flingHandoff != null) {
+      final atEnd =
+          velocity > 0 &&
+          position.pixels >= position.maxScrollExtent - _edgeTolerance &&
+          position.pixels <= position.maxScrollExtent;
+      final atStart =
+          velocity < 0 &&
+          position.pixels <= position.minScrollExtent + _edgeTolerance &&
+          position.pixels >= position.minScrollExtent;
+      // 外层接走了：卡片停在边上（返回 null → `goBallistic` 走 goIdle）
+      if ((atEnd || atStart) && flingHandoff(velocity)) return null;
+    }
+    return super.createBallisticSimulation(position, velocity);
   }
 
   @override
@@ -627,7 +689,20 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     // 表现为"在顶部往上拖，第一下像没动"——卡片视口小，这一下特别明显。
     if (target >= min && target <= max) return offset;
 
-    final bounded = target.clamp(
+    // 到边了：先问外层接不接（外层能走多少接多少，剩下的才轮到卡片自己越界）。
+    // 不交接的话手指按在卡片上时页面滚不动，就是"整块被锁住"。
+    var remaining = offset;
+    final handoff = this.handoff;
+    if (handoff != null) {
+      final taken = handoff(offset);
+      if (taken != 0) {
+        remaining = offset - taken;
+        // 外层全接走（或接过头了）：这一帧卡片自己一点不动
+        if (remaining == 0 || remaining.sign != offset.sign) return 0;
+      }
+    }
+
+    final bounded = (position.pixels - remaining).clamp(
       min - maxOverscrollTop,
       max + maxOverscrollBottom,
     );
@@ -637,8 +712,8 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     // 越界方向用**固定阻尼**（0.35），不要调 Bouncing 的 `applyPhysicsToUserOffset`：
     // 它在 `pixels == min/max` 且朝越界方向时返回 0（frictionFactor 退化成 0），
     // 于是"在顶部往下拉"第一下完全不动——手感就是被锁住。
-    final magnitude = (offset.abs() * 0.35).clamp(0.0, allowed);
-    return offset.isNegative ? -magnitude : magnitude;
+    final magnitude = (remaining.abs() * 0.35).clamp(0.0, allowed);
+    return remaining.isNegative ? -magnitude : magnitude;
   }
 }
 

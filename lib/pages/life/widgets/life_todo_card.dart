@@ -149,6 +149,40 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   /// `didUpdateWidget`（widget 还是同一个），只能靠 build 里比对一下。
   double _measuredTextScale = 0;
 
+  /// 外层页面那个滚动视图（挂在卡片上方的第一个 `Scrollable`）。
+  ///
+  /// 卡片自己是第二个纵向滚动视图：手势竞技场只判给最里层的一个，它滑到两头
+  /// 之后**不会**自动把拖动递回页面。所以这里要拿到外层，到边时把位移交给它
+  /// （见 [_handOffToPage]），否则手指按在待办卡上时整页既上不去也下不来。
+  ///
+  /// 在 `build` 里取而不是在拖动回调里取：`Scrollable.maybeOf` 会登记依赖，
+  /// 拖动那一帧不属于 build 阶段。
+  ScrollableState? _page;
+
+  /// 卡片内滚动模块的物理：Bouncing + 越界上限 + 到边交给外层页面。
+  ///
+  /// 建一次就复用：`Scrollable` 每次 `applyTo` 都会拷一份物理，回调必须跟着走
+  /// （已经在 `AppBoundedBouncePhysics.applyTo` 里处理）。
+  late final AppBoundedBouncePhysics _physics = AppBoundedBouncePhysics(
+    handoff: _handOffToPage,
+    flingHandoff: _handOffFlingToPage,
+  );
+
+  /// 卡片滑到头以后，把这一下位移交给外层页面。
+  ///
+  /// 返回外层**真的接走**的位移：
+  ///   * 页面还能往这个方向走 → 交给它（实现见 `forwardScrollToPage`）；
+  ///   * 页面也到顶到底了 → 返回 0，卡片自己用那 32/20px 越界回弹给反馈。
+  double _handOffToPage(double delta) => forwardScrollToPage(_page, delta);
+
+  /// 松手时的惯性也交给外层页面（拖动交接之后的下一段）。
+  ///
+  /// 不接的话：手指一松，页面立刻停在原地——"跟手跟到一半断掉"。
+  ///
+  /// `velocity` 的符号和外层 `goBallistic` 一致（正 = `pixels` 增大），原样传。
+  bool _handOffFlingToPage(double velocity) =>
+      forwardFlingToPage(_page, velocity);
+
   @override
   void initState() {
     super.initState();
@@ -315,6 +349,8 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // 外层页面（待办卡所在的那个列表）。拖动回调里要用它交接滚动，见 [_handOffToPage]。
+    _page = Scrollable.maybeOf(context);
     final now = DateTime.now();
     final cxActive = widget.cxWorks
         .where((w) => !w.finished && !w.expired)
@@ -501,8 +537,10 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     // 滚动壳直接用全站那一个（`AppScrollList`），这里只负责"上限"：
     //   * `shrinkWrap: true`：先按内容量身高，再由外面那个 `ConstrainedBox` 封顶；
     //   * `AppBoundedBouncePhysics`：和全站同一套 Bouncing 手感（内容跟手、滑条
-    //     离线、松手回弹），但越界最多 16px——卡片视口只有 ~250px，无线越界会
+    //     离线、松手回弹），但越界最多 32/20px——卡片视口只有 ~250px，无线越界会
     //     露出将近半屏白，像"掉下去"；
+    //   * 同一个物理还负责**到边交接**：卡片滑到两头之后，剩下的拖动交给外层页面
+    //     （[_handOffToPage]），不然手指落在卡片上时整页滚不动，就是"被锁住"；
     //   * 动画期间禁拖，避免视口一边长一边能滚。
     //
     // **滚动视图是 `AnimatedBuilder` 的 child**：每帧只换外面那个 `ConstrainedBox`，
@@ -520,7 +558,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           separator: const SizedBox(height: _rowGap),
           physics: _animating
               ? const NeverScrollableScrollPhysics()
-              : const AppBoundedBouncePhysics(),
+              : _physics,
           itemCount: items.length,
           itemBuilder: (context, i) => i == 0
               ? KeyedSubtree(
