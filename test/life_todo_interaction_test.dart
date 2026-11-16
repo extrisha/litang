@@ -467,8 +467,8 @@ void main() {
     expect(inner.pixels, lessThan(0), reason: '要跟手（否则就没有"压缩"的观感了）');
     expect(
       inner.pixels,
-      greaterThanOrEqualTo(-AppBoundedBouncePhysics.maxOverscroll - 0.5),
-      reason: '越界必须有上限，不能拽出上百像素',
+      greaterThanOrEqualTo(-AppBoundedBouncePhysics.maxOverscrollTop - 0.5),
+      reason: '越界必须有上限（顶部 32 / 底部 20），不能拽出上百像素',
     );
 
     await gesture.up();

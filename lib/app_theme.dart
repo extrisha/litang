@@ -599,7 +599,14 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
   const AppBoundedBouncePhysics({super.parent});
 
   /// 底部白边是 22（见 `_bottomBand`），留 6px 余量。
-  static const double maxOverscroll = 16;
+  /// 顶部允许的越界（下拉）。顶部白边约 44，留余量。
+  static const double maxOverscrollTop = 32;
+
+  /// 底部允许的越界（上推）。底部白边 22，取 20 不碰圆角。
+  static const double maxOverscrollBottom = 20;
+
+  /// 兼容旧引用（两端取同一档时用）。
+  static const double maxOverscroll = maxOverscrollTop;
 
   /// 必须重写：`BouncingScrollPhysics.applyTo` 硬编码返回 `BouncingScrollPhysics`，
   /// 不重写的话 `Scrollable` 一 `applyTo` 就把子类丢了（上限失效）。
@@ -620,15 +627,18 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     // 表现为"在顶部往上拖，第一下像没动"——卡片视口小，这一下特别明显。
     if (target >= min && target <= max) return offset;
 
-    final bounded = target.clamp(min - maxOverscroll, max + maxOverscroll);
-    final allowed = position.pixels - bounded; // 与 offset 同向
-    if (allowed == 0) return 0;
+    final bounded = target.clamp(
+      min - maxOverscrollTop,
+      max + maxOverscrollBottom,
+    );
+    final allowed = (position.pixels - bounded).abs(); // 还能走多少
+    if (allowed <= 0) return 0;
 
-    // 保留 Bouncing 的阻尼，但这一帧最多走完剩余额度——否则一次大幅拖动
-    // 会在"还没越界"的那一帧直接把 pixels 拽到 -120（Bouncing 不限制越界）
-    final damped = super.applyPhysicsToUserOffset(position, offset);
-    final magnitude = damped.abs().clamp(0.0, allowed.abs());
-    return damped.isNegative ? -magnitude : magnitude;
+    // 越界方向用**固定阻尼**（0.35），不要调 Bouncing 的 `applyPhysicsToUserOffset`：
+    // 它在 `pixels == min/max` 且朝越界方向时返回 0（frictionFactor 退化成 0），
+    // 于是"在顶部往下拉"第一下完全不动——手感就是被锁住。
+    final magnitude = (offset.abs() * 0.35).clamp(0.0, allowed);
+    return offset.isNegative ? -magnitude : magnitude;
   }
 }
 
