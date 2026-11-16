@@ -57,11 +57,47 @@ class LifeTodoCard extends StatefulWidget {
   State<LifeTodoCard> createState() => _LifeTodoCardState();
 }
 
-class _LifeTodoCardState extends State<LifeTodoCard> {
+class _LifeTodoCardState extends State<LifeTodoCard>
+    with SingleTickerProviderStateMixin {
   /// 收起时铺几条
   static const int _collapsedCount = 3;
 
   bool _expanded = false;
+
+  /// 展开进度（0 = 收起，1 = 全展开）。
+  ///
+  /// 和学习通课程详情的章节卡（`ExpansionTile` + `AppMotion.quick/standard`）
+  /// 同一档参数：点标题行 → 剩下的几行往下长出来，收起反向播。
+  /// 为什么不用 `ExpansionTile` 本身：它是"收起时子项整块不显示"，而这里
+  /// 收起态还要留前 3 条预览，两者语义对不上；但节奏和曲线保持完全一致。
+  late final AnimationController _expand = AnimationController(
+    vsync: this,
+    duration: AppMotion.quick,
+  );
+
+  late final Animation<double> _expandCurve = CurvedAnimation(
+    parent: _expand,
+    curve: AppMotion.standard,
+  );
+
+  @override
+  void dispose() {
+    _expand.dispose();
+    super.dispose();
+  }
+
+  /// 展开/收起：系统开了「移除动画」就直接跳到终态。
+  void _toggle() {
+    final next = !_expanded;
+    setState(() => _expanded = next);
+    if (AppMotion.reduce(context)) {
+      _expand.value = next ? 1 : 0;
+    } else if (next) {
+      _expand.forward();
+    } else {
+      _expand.reverse();
+    }
+  }
 
   static String _humanRemaining(Duration diff) {
     if (diff.isNegative) return '已逾期';
@@ -122,27 +158,37 @@ class _LifeTodoCardState extends State<LifeTodoCard> {
         AppSpace.lg,
         AppSpace.sm,
       ),
-      // 整卡可点 = 展开/收起：箭头只在右上角的话，手指得瞄准一颗 20dp 的图标；
-      // 卡片本身是一个整体的"折叠块"，点哪儿都该展开（行内的点按优先，
-      // 那是进作业详情）。
-      onTap: collapsible ? () => setState(() => _expanded = !_expanded) : null,
+      // 卡片本身**不再是按钮**：点和作业无关的空白不该有反应
+      // （之前整卡可点，点哪儿都能展开，等于到处是热区）。
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          AppCardTitle(
-            '待办事项',
-            icon: Icons.assignment_outlined,
-            count: '$total 项',
-            trailing: collapsible
-                ? Padding(
-                    padding: const EdgeInsets.only(left: AppSpace.sm),
-                    child: AppChevronFlip(
-                      open: _expanded,
-                      size: 20,
-                      color: p.textSecondary,
-                    ),
-                  )
+          // 展开/收起的唯一入口 = 标题行（含右侧箭头），和学习通课程详情
+          // 里"点章节往下展开"是同一个交互。
+          AppPressable(
+            tooltip: collapsible
+                ? (_expanded ? '收起待办' : '展开全部 $total 项待办')
                 : null,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: collapsible ? _toggle : null,
+            builder: (context, pressed) => PressScaleContent(
+              pressed: pressed,
+              child: AppCardTitle(
+                '待办事项',
+                icon: Icons.assignment_outlined,
+                count: '$total 项',
+                trailing: collapsible
+                    ? Padding(
+                        padding: const EdgeInsets.only(left: AppSpace.sm),
+                        child: AppChevronFlip(
+                          open: _expanded,
+                          size: 20,
+                          color: p.textSecondary,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
           ),
           _buildBody(context),
         ],
@@ -236,34 +282,51 @@ class _LifeTodoCardState extends State<LifeTodoCard> {
     }
 
     // 收起时只铺前几条：右上角箭头负责展开
-    final shown = _expanded
-        ? items
-        : items.take(_collapsedCount).toList(growable: false);
+    // 前 N 条常驻；多出来的那一截始终构建、由 [_expandCurve] 控制高度与透明度
+    // 一起进场（收起时 sizeFactor = 0，占位为 0）。
+    //
+    // 注意不能像以前那样"展开才把多出来的行塞进列表"：那样 SizeTransition
+    // 在收起态根本不存在，点展开时还是瞬间多出一截。
+    final head = items.take(_collapsedCount).toList(growable: false);
+    final tail = items.length > _collapsedCount
+        ? items.skip(_collapsedCount).toList(growable: false)
+        : const <
+            ({
+              String id,
+              String title,
+              String course,
+              String source,
+              String typeLabel,
+              DateTime? deadline,
+              String deadlineText,
+              VoidCallback onTap,
+            })
+          >[];
 
-    final list = Column(
+    return Column(
       children: <Widget>[
         const SizedBox(height: AppSpace.sm),
-        for (var i = 0; i < shown.length; i++) ...<Widget>[
+        for (var i = 0; i < head.length; i++) ...<Widget>[
           if (i > 0) const SizedBox(height: AppSpace.sm),
-          _todoRow(context, shown[i]),
+          _todoRow(context, head[i]),
         ],
+        if (tail.isNotEmpty)
+          SizeTransition(
+            sizeFactor: _expandCurve,
+            alignment: Alignment.topCenter,
+            child: FadeTransition(
+              opacity: _expandCurve,
+              child: Column(
+                children: <Widget>[
+                  for (var i = 0; i < tail.length; i++) ...<Widget>[
+                    const SizedBox(height: AppSpace.sm),
+                    _todoRow(context, tail[i]),
+                  ],
+                ],
+              ),
+            ),
+          ),
       ],
-    );
-
-    // 展开/收起要有过渡：原来是直接增删行，高度是"啪"地跳一下。
-    // 用 AnimatedSize 让**高度**平滑变化（多出来的行被裁在容器里，随高度长出来），
-    // 行本身不做位移/缩放——列表变长时逐行动反而晕。
-    //
-    // 系统开了「移除动画」时绕开 AnimatedSize：`RenderAnimatedSize` 在
-    // duration 为 0 时会在自己的 performLayout 里重新标脏，直接触发断言。
-    final duration = AppMotion.of(context, AppMotion.base);
-    if (duration == Duration.zero) return list;
-    return AnimatedSize(
-      duration: duration,
-      curve: AppMotion.standard,
-      alignment: Alignment.topCenter,
-      clipBehavior: Clip.hardEdge,
-      child: list,
     );
   }
 
@@ -284,18 +347,17 @@ class _LifeTodoCardState extends State<LifeTodoCard> {
     final p = context.palette;
     final isTron = item.source == '一网畅学';
     final isExam = item.typeLabel == '考试';
-    // 行的**底色**铺满整行，但**可点区只有内容块**：
-    // 内边距留在 AppPressable 外面，所以点行内边距 / 行尾空白会落到卡片上，
-    // 走「整卡展开/收起」。之前内边距在可点区里，整行都是"进作业"的死区，
-    // 看起来就像展开判定被作业行整块吃掉了。
+    // 整行（含内边距）都是"打开作业"的热区。行的视觉范围 = 可点范围。
+    //
+    // 展开入口只留标题行（见 build）：卡片自身不再可点，所以行间空隙、
+    // 底部留白点了没有任何反应。
     return Container(
+      // 行级 key：测试要量"行"的实际矩形（文字矩形比行小一圈，用它算空隙会
+      // 落回行内部，结论正好反过来）
+      key: ValueKey<String>('todo-row-${item.id}'),
       decoration: BoxDecoration(
         color: p.surfaceSubtle,
         borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.md,
       ),
       child: AppPressable(
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -303,73 +365,79 @@ class _LifeTodoCardState extends State<LifeTodoCard> {
         onTap: item.onTap,
         builder: (context, pressed) => PressScaleContent(
           pressed: pressed,
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.body,
-                        fontWeight: FontWeight.w600,
-                        color: p.textPrimary,
-                        height: AppType.lineSnug,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.xs),
-                    Row(
-                      children: <Widget>[
-                        AppTag(
-                          item.source,
-                          color: isTron ? p.info : p.usstRedText,
-                          background: isTron ? p.infoBg : p.redTintBg,
-                          dense: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.md,
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppType.body,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
                         ),
-                        // 「考试」单独标出来：它比作业更该被看见。
-                        // 作业不标——来源 + 课程名已经够，多一个标签反而挤。
-                        if (isExam) ...<Widget>[
-                          const SizedBox(width: 4),
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      Row(
+                        children: <Widget>[
                           AppTag(
-                            '考试',
-                            color: p.warningText,
-                            background: p.warningBg,
+                            item.source,
+                            color: isTron ? p.info : p.usstRedText,
+                            background: isTron ? p.infoBg : p.redTintBg,
                             dense: true,
                           ),
-                        ],
-                        const SizedBox(width: AppRadius.xs),
-                        Expanded(
-                          child: Text(
-                            item.course,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppType.caption1,
-                              color: p.textSecondary,
+                          // 「考试」单独标出来：它比作业更该被看见。
+                          // 作业不标——来源 + 课程名已经够，多一个标签反而挤。
+                          if (isExam) ...<Widget>[
+                            const SizedBox(width: 4),
+                            AppTag(
+                              '考试',
+                              color: p.warningText,
+                              background: p.warningBg,
+                              dense: true,
+                            ),
+                          ],
+                          const SizedBox(width: AppRadius.xs),
+                          Expanded(
+                            child: Text(
+                              item.course,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.caption1,
+                                color: p.textSecondary,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (item.deadlineText.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(left: AppSpace.sm),
-                  child: Text(
-                    item.deadlineText,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      fontWeight: FontWeight.w600,
-                      color: _ddlColor(context, item.deadline),
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-            ],
+                if (item.deadlineText.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpace.sm),
+                    child: Text(
+                      item.deadlineText,
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        fontWeight: FontWeight.w600,
+                        color: _ddlColor(context, item.deadline),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
