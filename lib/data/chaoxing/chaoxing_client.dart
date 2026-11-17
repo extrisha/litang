@@ -16,12 +16,15 @@ import 'chaoxing_html.dart';
 
 /// 学习通课程。
 class ChaoxingCourse {
+  static const String defaultHost = 'mooc1.chaoxing.com';
+
   const ChaoxingCourse({
     required this.courseId,
     required this.classId,
     required this.cpi,
     required this.name,
     this.teacher = '',
+    this.host = defaultHost,
   });
 
   final String courseId;
@@ -30,24 +33,35 @@ class ChaoxingCourse {
   final String name;
   final String teacher;
 
+  /// 课程所在的学习通业务域名（如 `mooc1.chaoxing.com` / `mooc2-ans.chaoxing.com`）。
+  final String host;
+
   Map<String, dynamic> toCacheJson() => <String, dynamic>{
     'courseId': courseId,
     'classId': classId,
     'cpi': cpi,
     'name': name,
     'teacher': teacher,
+    'host': host,
   };
 
   static ChaoxingCourse? fromCacheJson(Map<String, dynamic> json) {
     final id = (json['courseId'] ?? '').toString();
     final classId = (json['classId'] ?? '').toString();
     if (id.isEmpty || classId.isEmpty) return null;
+    final rawHost = (json['host'] ?? '').toString().trim().toLowerCase();
+    final host =
+        rawHost.isNotEmpty &&
+            (rawHost == 'chaoxing.com' || rawHost.endsWith('.chaoxing.com'))
+        ? rawHost
+        : defaultHost;
     return ChaoxingCourse(
       courseId: id,
       classId: classId,
       cpi: (json['cpi'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       teacher: (json['teacher'] ?? '').toString(),
+      host: host,
     );
   }
 }
@@ -531,6 +545,7 @@ class ChaoxingClient {
             cpi: row.cpi,
             name: row.name,
             teacher: row.teacher,
+            host: row.host.isEmpty ? ChaoxingCourse.defaultHost : row.host,
           ),
       ];
     }

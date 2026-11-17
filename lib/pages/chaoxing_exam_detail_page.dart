@@ -34,6 +34,13 @@ class ChaoxingExamDetailPage extends StatefulWidget {
   final ChaoxingExam exam;
   final ChaoxingCourse course;
 
+  /// 解析「去网页查看 / 参加考试」的目标地址：优先用抓取考试时记录的实际页面域名，
+  /// 没有时按课程所属域名构造列表页，避免硬编码 `mooc1.chaoxing.com`。
+  static String webExamUrl(ChaoxingCourse course, ChaoxingExam exam) =>
+      exam.listUrl.isNotEmpty
+      ? exam.listUrl
+      : ChaoxingCourseDetailApi.examListUri(course).toString();
+
   @override
   State<ChaoxingExamDetailPage> createState() => _ChaoxingExamDetailPageState();
 }
@@ -264,10 +271,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
   void _openWebExam(BuildContext context) {
     final cookies =
         ChaoxingAuth.instance.client?.jar.cookies ?? const <CasCookie>[];
-    final url =
-        'https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/exam-list'
-        '?courseid=${widget.course.courseId}&clazzid=${widget.course.classId}'
-        '&personid=${widget.course.cpi}';
+    final url = ChaoxingExamDetailPage.webExamUrl(widget.course, widget.exam);
     Navigator.of(context).push(
       appRoute<void>(
         (_) => SimpleWebPage(title: '考试', url: url, cookies: cookies),

@@ -28,6 +28,7 @@ class ChaoxingLoginPage extends StatefulWidget {
     this.username,
     this.password,
     this.hidden = false,
+    this.hiddenTimeout = const Duration(seconds: 35),
   });
 
   /// 可选：教务保存的学号 / 密码，SSO 失败且落到超星登录页时自动填表。
@@ -36,6 +37,9 @@ class ChaoxingLoginPage extends StatefulWidget {
 
   /// 隐藏 WebView 模式：只跑 SSO，不展示登录页。
   final bool hidden;
+
+  /// 隐藏模式等待 SSO 的最长时长（弱网下避免过早中断）。
+  final Duration hiddenTimeout;
 
   /// 学校专属的登录页：`fid=207` 是上海理工在超星那边的机构号。
   static const String loginUrl =
@@ -133,7 +137,11 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                 : NavigationDecision.prevent;
           },
           onPageStarted: (_) {
-            if (mounted) setState(() => _loading = true);
+            if (!mounted) return;
+            setState(() {
+              _loading = true;
+              if (!_finishing) _error = null;
+            });
           },
           onPageFinished: (url) {
             if (!mounted) return;
@@ -155,7 +163,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       );
     _start();
     if (widget.hidden) {
-      _hiddenTimeout = Timer(const Duration(seconds: 25), _closeHidden);
+      _hiddenTimeout = Timer(widget.hiddenTimeout, _closeHidden);
     }
   }
 

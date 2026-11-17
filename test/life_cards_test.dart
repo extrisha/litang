@@ -302,4 +302,34 @@ void main() {
       expect(english, greaterThan(xian), reason: '时间未公布排最后');
     });
   });
+
+  testWidgets('待办卡片内每分钟自动刷新倒计时，不依赖整页重建', (tester) async {
+    var fakeNow = DateTime(2026, 11, 18, 10, 0);
+    final deadline = DateTime(2026, 11, 18, 10, 10, 30);
+    await host(
+      tester,
+      LifeTodoCard(
+        todos: <LmsTodo>[
+          LmsTodo(
+            id: 1,
+            courseId: 100,
+            title: '高等数学作业',
+            courseName: '高等数学',
+            type: '作业',
+            deadline: deadline,
+          ),
+        ],
+        cxWorks: const <ChaoxingWork>[],
+        now: () => fakeNow,
+        onOpenTodo: (_) {},
+        onOpenCxWork: (_) {},
+      ),
+    );
+
+    expect(find.text('还有 10 分钟'), findsOneWidget);
+
+    fakeNow = fakeNow.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('还有 9 分钟'), findsOneWidget);
+  });
 }

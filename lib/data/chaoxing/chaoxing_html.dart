@@ -135,6 +135,11 @@ class ChaoxingHtml {
         decodeEntities(titleAttr.isNotEmpty ? titleAttr : a.text),
       ).trim();
       if (name.isEmpty) continue;
+      final uriHost = uri.host.toLowerCase();
+      final host =
+          uriHost == 'chaoxing.com' || uriHost.endsWith('.chaoxing.com')
+          ? uriHost
+          : '';
       rows.add(
         ChaoxingCourseRow(
           courseId: courseId,
@@ -142,6 +147,7 @@ class ChaoxingHtml {
           cpi: uri.queryParameters['cpi'] ?? '',
           name: name,
           teacher: '',
+          host: host,
         ),
       );
     }
@@ -221,6 +227,7 @@ class ChaoxingCourseRow {
     required this.cpi,
     required this.name,
     required this.teacher,
+    this.host = '',
   });
 
   final String courseId;
@@ -228,4 +235,5 @@ class ChaoxingCourseRow {
   final String cpi;
   final String name;
   final String teacher;
+  final String host;
 }

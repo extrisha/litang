@@ -1,6 +1,27 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_course_detail.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_html.dart';
+import 'package:project_usst/pages/chaoxing_exam_detail_page.dart';
+
+class _RedirectExamClient extends ChaoxingClient {
+  _RedirectExamClient(this.realUri, this.html);
+
+  final Uri realUri;
+  final String html;
+
+  @override
+  Future<Response<dynamic>> getPage(
+    Uri uri, {
+    Map<String, String>? headers,
+  }) async => Response<dynamic>(
+    requestOptions: RequestOptions(path: realUri.toString()),
+    statusCode: 200,
+    data: html,
+  );
+}
 
 /// 真实页面结构（脱敏）：mArg 先被赋成空串，再赋真正的对象；
 /// 附件元数据在 property 下，类型分 document / video 两族。
@@ -77,5 +98,85 @@ void main() {
   test('mArg 不是合法 JSON 时返回空而不是抛异常', () {
     const html = r'<script>mArg = {bad json,,};</script>';
     expect(ChaoxingCourseDetailApi.parseAttachments(html), isEmpty);
+  });
+
+  group('学习通考试页域名解析', () {
+    test('按课程 host 构造考试列表 URI，不再写死 mooc1', () {
+      const mooc2Course = ChaoxingCourse(
+        courseId: '101',
+        classId: '202',
+        cpi: '303',
+        name: '大学物理',
+        host: 'mooc2-ans.chaoxing.com',
+      );
+      expect(
+        ChaoxingCourseDetailApi.examListUri(mooc2Course).toString(),
+        'https://mooc2-ans.chaoxing.com/mooc-ans/mooc2/exam/exam-list'
+        '?courseid=101&clazzid=202&personid=303',
+      );
+
+      const defaultCourse = ChaoxingCourse(
+        courseId: '101',
+        classId: '202',
+        cpi: '303',
+        name: '高等数学',
+      );
+      expect(
+        ChaoxingCourseDetailApi.examListUri(defaultCourse).host,
+        'mooc1.chaoxing.com',
+      );
+    });
+
+    test('fetchExams 保留重定向后的实际考试列表 URL 供网页入口使用', () async {
+      const course = ChaoxingCourse(
+        courseId: '101',
+        classId: '202',
+        cpi: '303',
+        name: '大学物理',
+      );
+      final redirected = Uri.parse(
+        'https://mooc2-ans.chaoxing.com/mooc-ans/mooc2/exam/exam-list'
+        '?courseid=101&clazzid=202&personid=303',
+      );
+      const examHtml = '''
+<ul>
+  <li>
+    <p class="overHidden2">期中考试</p>
+    <p class="status">待考</p>
+    <span class="numspan"></span>
+    <a onclick="goTest('1',999)">进入</a>
+  </li>
+</ul>
+''';
+      final exams = await ChaoxingCourseDetailApi(
+        _RedirectExamClient(redirected, examHtml),
+      ).fetchExams(course);
+      expect(exams, hasLength(1));
+      expect(exams.single.listUrl, redirected.toString());
+      expect(
+        ChaoxingExamDetailPage.webExamUrl(course, exams.single),
+        redirected.toString(),
+      );
+    });
+
+    test('HTML 课程表入口与缓存保留 mooc2-ans host', () {
+      const html = '''
+<a href="https://mooc2-ans.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=11&amp;clazzid=22&amp;cpi=33"
+   title="离散数学">离散数学</a>
+''';
+      final rows = ChaoxingHtml.courseRows(html);
+      expect(rows.single.host, 'mooc2-ans.chaoxing.com');
+
+      final cached = ChaoxingCourse.fromCacheJson(
+        const ChaoxingCourse(
+          courseId: '11',
+          classId: '22',
+          cpi: '33',
+          name: '离散数学',
+          host: 'mooc2-ans.chaoxing.com',
+        ).toCacheJson(),
+      );
+      expect(cached?.host, 'mooc2-ans.chaoxing.com');
+    });
   });
 }

@@ -119,19 +119,32 @@ class ChaoxingAuth extends ChangeNotifier {
 
   /// 用教务的 CAS 会话静默登录（不弹网页）。
   ///
-  /// 教务已登录时，整条 SSO 跳转链可以在后台跑完，用户无感知。
+  /// 教务已登录时，整条 SSO 跳转链可以在后台跑完，用户无感知；
+  /// 首次 CAS 会话失败时，会像一网畅学那样尝试恢复/重登教务 CAS 后再试一次。
   /// 失败返回 false，调用方仍可退回 [ChaoxingLoginPage] 的网页登录。
-  Future<bool> loginWithCas() async {
-    final cas = JwglAuth.instance.client;
-    if (cas == null) return false;
+  Future<bool> loginWithCas({JwglAuth? jwgl}) async {
+    final auth = jwgl ?? JwglAuth.instance;
+    if (!auth.isLoggedIn && auth.client == null) return false;
     try {
-      var cookies = await ChaoxingSso.login(cas);
-      if (cookies.isEmpty) return false;
-      if (await loginWithCookies(cookies)) return true;
-      // ids6 快路径拿到的 cookie 可能不完整，强制从 tyrzfw 入口再走一遍。
-      cookies = await ChaoxingSso.login(cas, forceEntry: true);
-      if (cookies.isEmpty) return false;
-      return await loginWithCookies(cookies);
+      Future<bool> trySso(CasClient cas) async {
+        var cookies = await ChaoxingSso.login(cas);
+        if (cookies.isNotEmpty && await loginWithCookies(cookies)) return true;
+        // ids6 快路径拿到的 cookie 可能不完整，强制从 tyrzfw 入口再走一遍。
+        cookies = await ChaoxingSso.login(cas, forceEntry: true);
+        if (cookies.isEmpty) return false;
+        return await loginWithCookies(cookies);
+      }
+
+      final initialCas = auth.client;
+      if (initialCas != null && await trySso(initialCas)) return true;
+      if (!auth.isLoggedIn) return false;
+      // 与一网畅学一致：先恢复/重登教务 CAS 会话，拿到有效 CASTGC 后再重试一次
+      if (!await auth.ensureSession() || identical(auth.client, initialCas)) {
+        if (!await auth.reauthenticate()) return false;
+      }
+      final refreshedCas = auth.client;
+      if (refreshedCas == null) return false;
+      return await trySso(refreshedCas);
     } catch (e) {
       debugPrint('[ChaoxingAuth] CAS 静默登录失败: $e');
       return false;

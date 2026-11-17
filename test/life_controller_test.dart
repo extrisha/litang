@@ -408,5 +408,62 @@ void main() {
       expect(cx.courses, isEmpty);
       expect(cx.error, isNull);
     });
+
+    test('LifeChaoxingController 在 CAS 缺 CASTGC 时先恢复教务会话再标记过期', () async {
+      final store = _MemStore(
+        StoredSession(
+          username: '20260001',
+          password: 'pwd',
+          cookies: const <CasCookie>[],
+          savedAt: DateTime.now(),
+        ),
+      );
+      var ensureCalls = 0;
+      var reauthCalls = 0;
+      final auth = _CountingAuth(
+        store,
+        clientFactory: (_) => _FakeCasClient(),
+        onEnsure: () => ensureCalls++,
+        onReauth: () => reauthCalls++,
+      );
+      await auth.restore();
+      final cx = LifeChaoxingController(
+        auth: auth,
+        promptLogin: ({bool hidden = false}) async => false,
+        ensureCurrentCourseNames: () async {},
+        timetableNamesGetter: () => const <String>{},
+        ensureSessionOverride: () async => false,
+      );
+      addTearDown(cx.dispose);
+
+      await cx.refresh(autoLogin: true, allowVisibleFallback: false);
+      expect(ensureCalls, greaterThanOrEqualTo(1));
+      expect(reauthCalls, greaterThanOrEqualTo(1));
+      expect(cx.error, AuthGate.chaoxing.expiredMessage);
+    });
   });
+}
+
+class _CountingAuth extends _MutableAuth {
+  _CountingAuth(
+    super.store, {
+    super.clientFactory,
+    required this.onEnsure,
+    required this.onReauth,
+  });
+
+  final void Function() onEnsure;
+  final void Function() onReauth;
+
+  @override
+  Future<bool> ensureSession() {
+    onEnsure();
+    return super.ensureSession();
+  }
+
+  @override
+  Future<bool> reauthenticate() {
+    onReauth();
+    return super.reauthenticate();
+  }
 }

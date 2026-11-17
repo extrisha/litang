@@ -65,6 +65,7 @@ class ChaoxingExam {
     required this.remaining,
     this.score = '',
     this.analysisUrl = '',
+    this.listUrl = '',
   });
 
   /// 考试 id（页面里 viewExamAnswer 的第一个参数）。
@@ -76,6 +77,9 @@ class ChaoxingExam {
 
   /// 答卷分析页地址；老师没公布时为空。
   final String analysisUrl;
+
+  /// 拉取该考试时解析出来的列表页地址（保留重定向后的实际域名）。
+  final String listUrl;
 }
 
 class ChaoxingCourseDetailApi {
@@ -234,30 +238,55 @@ class ChaoxingCourseDetailApi {
     }
   }
 
+  /// 根据课程域名构造考试列表地址，不再写死 `mooc1.chaoxing.com`。
+  static Uri examListUri(ChaoxingCourse course, {String? host}) {
+    final raw = (host ?? course.host).trim().toLowerCase();
+    final safeHost =
+        raw.isNotEmpty &&
+            (raw == 'chaoxing.com' || raw.endsWith('.chaoxing.com'))
+        ? raw
+        : ChaoxingCourse.defaultHost;
+    return Uri.https(
+      safeHost,
+      '/mooc-ans/mooc2/exam/exam-list',
+      <String, String>{
+        'courseid': course.courseId,
+        'clazzid': course.classId,
+        'personid': course.cpi,
+      },
+    );
+  }
+
+  static String _usableExamListUrl(Uri uri) {
+    if (uri.scheme != 'http' && uri.scheme != 'https') return '';
+    final host = uri.host.toLowerCase();
+    if (host != 'chaoxing.com' && !host.endsWith('.chaoxing.com')) return '';
+    if (host.contains('passport2')) return '';
+    return uri.toString();
+  }
+
   Future<List<ChaoxingExam>> fetchExams(ChaoxingCourse course) async {
+    final requestUri = examListUri(course);
+    final refererHost = requestUri.host;
     final response = await client.getPage(
-      Uri.parse(
-        'https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/exam-list'
-        '?courseid=${course.courseId}&clazzid=${course.classId}'
-        '&personid=${course.cpi}',
-      ),
+      requestUri,
       headers: <String, String>{
         'Referer':
-            'https://mooc1.chaoxing.com/visit/interaction'
+            'https://$refererHost/visit/interaction'
             '?courseid=${course.courseId}&clazzid=${course.classId}'
             '&personid=${course.cpi}',
       },
     );
     final html = (response.data as String?) ?? '';
     _ensureNotLoginPage(html);
-    return parseExams(html);
+    return parseExams(html, listUrl: _usableExamListUrl(response.realUri));
   }
 
   /// 解析考试列表页的 HTML（独立出来便于测试）。
   ///
   /// 每个考试是一个 `<li>`，里面有 `viewExamAnswer('<examId>', ...)`，
   /// 以及「智能分析」链接（stat2-ans 的答卷分析页）。
-  static List<ChaoxingExam> parseExams(String html) {
+  static List<ChaoxingExam> parseExams(String html, {String listUrl = ''}) {
     final out = <ChaoxingExam>[];
     final blocks = RegExp(r'<li>(.*?)</li>', dotAll: true).allMatches(html);
     for (final block in blocks) {
@@ -306,6 +335,7 @@ class ChaoxingCourseDetailApi {
           remaining: remaining,
           score: score,
           analysisUrl: analysisUrl,
+          listUrl: listUrl,
         ),
       );
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
@@ -36,6 +38,7 @@ class LifeTodoCard extends StatefulWidget {
     required this.onOpenCxWork,
     this.onOpenCxExam,
     this.onRetry,
+    this.now,
   });
 
   final List<LmsTodo> todos;
@@ -53,6 +56,9 @@ class LifeTodoCard extends StatefulWidget {
   /// 失败重试（复用页面级刷新）
   final VoidCallback? onRetry;
 
+  /// 仅供测试注入当前时间，验证倒计时按分钟自动刷新。
+  final DateTime Function()? now;
+
   /// 保留这个静态入口给 `WidgetSyncService` 用，实现统一在 [CourseName]。
   static String cleanCourseName(String raw) => CourseName.clean(raw);
 
@@ -64,11 +70,12 @@ class LifeTodoCard extends StatefulWidget {
 }
 
 class _LifeTodoCardState extends State<LifeTodoCard>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   /// 收起时铺几条
   static const int _collapsedCount = 3;
 
   bool _expanded = false;
+  Timer? _ticker;
 
   /// 展开进度（0 = 收起，1 = 全展开）。
   ///
@@ -186,18 +193,61 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _expand.addStatusListener(_onExpandStatus);
+    _syncTicker();
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
   @override
   void didUpdateWidget(covariant LifeTodoCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncTicker();
     if (oldWidget.todos.length != widget.todos.length ||
         oldWidget.cxWorks.length != widget.cxWorks.length ||
         oldWidget.cxExams.length != widget.cxExams.length) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 后台切回前台时可能已经跨过好几分钟，立刻重算一次倒计时和逾期颜色
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        _hasTickingDeadline()) {
+      setState(() {});
+      _syncTicker();
+    }
+  }
+
+  DateTime _now() => widget.now?.call() ?? DateTime.now();
+
+  bool _hasTickingDeadline() {
+    final now = _now();
+    return widget.todos.any(
+          (t) => t.deadline != null && !_todoExamExpired(t, now),
+        ) ||
+        widget.cxWorks.any((w) => !w.finished && !w.expired && w.dueAt != null);
+  }
+
+  void _syncTicker() {
+    if (!mounted || !_hasTickingDeadline()) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    _ticker ??= Timer.periodic(const Duration(minutes: 1), _onTick);
+  }
+
+  void _onTick(Timer _) {
+    if (!mounted) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    setState(() {});
+    _syncTicker();
   }
 
   /// 量三件事：第一条的行高、内容总高、模块上方的白边高度。
@@ -269,6 +319,9 @@ class _LifeTodoCardState extends State<LifeTodoCard>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker?.cancel();
+    _ticker = null;
     _expand.removeStatusListener(_onExpandStatus);
     _expandCurve.dispose();
     _scroll.dispose();
@@ -293,8 +346,8 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     }
   }
 
-  static String _ddlCountdown(DateTime? deadline) =>
-      TaskDeadline.remainingLabel(deadline);
+  static String _ddlCountdown(DateTime? deadline, {DateTime? now}) =>
+      TaskDeadline.remainingLabel(deadline, now: now);
 
   /// 把「剩余 3 天 / 剩余 12 小时」换成排序用的近似截止时间。
   ///
@@ -344,15 +397,18 @@ class _LifeTodoCardState extends State<LifeTodoCard>
       todo.deadline != null &&
       todo.deadline!.isBefore(now);
 
-  static Color _ddlColor(BuildContext context, DateTime? deadline) =>
-      _urgencyColor(context, deadline?.difference(DateTime.now()));
+  static Color _ddlColor(
+    BuildContext context,
+    DateTime? deadline, {
+    required DateTime now,
+  }) => _urgencyColor(context, deadline?.difference(now));
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     // 外层页面（待办卡所在的那个列表）。拖动回调里要用它交接滚动，见 [_handOffToPage]。
     _page = Scrollable.maybeOf(context);
-    final now = DateTime.now();
+    final now = _now();
     final cxActive = widget.cxWorks
         .where((w) => !w.finished && !w.expired)
         .length;
@@ -422,7 +478,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                   ),
                 ),
               ),
-              _buildBody(context),
+              _buildBody(context, now),
             ],
           ),
           if (collapsible)
@@ -443,7 +499,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody(BuildContext context, DateTime now) {
     final items =
         <
           ({
@@ -459,7 +515,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
         >[];
 
     for (final t in widget.todos) {
-      if (_todoExamExpired(t, DateTime.now())) continue;
+      if (_todoExamExpired(t, now)) continue;
       items.add((
         id: 'tron_${t.id}',
         title: t.title,
@@ -467,7 +523,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
         source: '一网畅学',
         typeLabel: t.typeLabel,
         deadline: t.deadline,
-        deadlineText: _ddlCountdown(t.deadline),
+        deadlineText: _ddlCountdown(t.deadline, now: now),
         onTap: () => widget.onOpenTodo(t),
       ));
     }
@@ -482,14 +538,14 @@ class _LifeTodoCardState extends State<LifeTodoCard>
         source: '学习通',
         typeLabel: '作业',
         deadline: dt,
-        deadlineText: dt != null ? _ddlCountdown(dt) : w.deadline,
+        deadlineText: dt != null ? _ddlCountdown(dt, now: now) : w.deadline,
         onTap: () => widget.onOpenCxWork(w),
       ));
     }
 
     // 学习通考试：状态（待考/已结束）+ 剩余时间都由接口给，这里只做排序
     for (final e in widget.cxExams) {
-      if (_cxExamExpired(e.exam, DateTime.now())) continue;
+      if (_cxExamExpired(e.exam, now)) continue;
       final onOpen = widget.onOpenCxExam;
       final remaining = e.exam.remaining;
       items.add((
@@ -562,9 +618,9 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           itemBuilder: (context, i) => i == 0
               ? KeyedSubtree(
                   key: _firstRowKey,
-                  child: _todoRow(context, items[i]),
+                  child: _todoRow(context, items[i], now),
                 )
-              : _todoRow(context, items[i]),
+              : _todoRow(context, items[i], now),
         ),
         builder: (context, child) => ConstrainedBox(
           constraints: BoxConstraints(
@@ -589,6 +645,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
       VoidCallback onTap,
     })
     item,
+    DateTime now,
   ) {
     final p = context.palette;
     final isTron = item.source == '一网畅学';
@@ -682,7 +739,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                       style: TextStyle(
                         fontSize: AppType.caption1,
                         fontWeight: FontWeight.w600,
-                        color: _ddlColor(context, item.deadline),
+                        color: _ddlColor(context, item.deadline, now: now),
                       ),
                     ),
                   ),

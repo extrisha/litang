@@ -139,9 +139,17 @@ class LifeChaoxingController extends ChangeNotifier {
       if (!current()) {
         return;
       }
-      final cas = _auth.client;
-      if (!ready && autoLogin && cas != null) {
-        // 没有 CASTGC 时隐藏 WebView 同样换不到 SSO，直接走可见页，避免白等
+      var cas = _auth.client;
+      if (!ready && autoLogin && (cas != null || _auth.isLoggedIn)) {
+        // 没有 CASTGC 时先走一次教务会话恢复/重登，与一网畅学保持同口径
+        if (!ChaoxingSso.hasCastgc(cas) && _auth.isLoggedIn) {
+          if (!await _auth.ensureSession() ||
+              !ChaoxingSso.hasCastgc(_auth.client)) {
+            await _auth.reauthenticate();
+          }
+          cas = _auth.client;
+        }
+        // 仍然没有 CASTGC 时隐藏 WebView 同样换不到 SSO，直接走可见页，避免白等
         var ok = false;
         if (ChaoxingSso.hasCastgc(cas)) {
           ok = await _promptLogin(hidden: true);

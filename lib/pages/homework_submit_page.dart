@@ -342,6 +342,14 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              '单个附件上限 50MB、总计 100MB；大视频或大文件建议在网页端提交',
+              style: TextStyle(
+                fontSize: AppType.caption1,
+                color: p.textSecondary,
+              ),
+            ),
             if (_attachments.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpace.snug),
               for (var i = 0; i < _attachments.length; i++)
