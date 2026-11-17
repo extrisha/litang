@@ -2,52 +2,35 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../widgets/app_refresh.dart';
-import '../widgets/app_toast.dart';
-import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
-import '../widgets/auth_gate.dart';
-import '../data/auth/cas_client.dart';
-import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
-import '../data/calendar/calendar_service.dart';
-import '../data/chaoxing/chaoxing_auth.dart';
-import '../data/chaoxing/chaoxing_cache.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
-import '../data/bounded_requests.dart';
-import '../data/chaoxing/chaoxing_sso.dart';
-import '../data/course_name.dart';
-import '../data/jwc/course_repository.dart';
-import '../data/life_cache.dart';
-import '../data/lms/rollcall_api.dart';
-import '../data/sign/sign_target.dart';
-import '../data/lms/course_info_cache.dart';
-import '../data/lms/course_visit_history.dart';
 import '../data/lms/todo_api.dart';
-import '../data/lms/tronclass_auth.dart';
-import '../data/request_guard.dart';
-import '../services/dorm_electricity_service.dart';
-import '../services/reminder_service.dart';
+import '../widgets/app_refresh.dart';
+import '../widgets/app_routes.dart';
+import '../widgets/app_scroll_list.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/auth_gate.dart';
 import 'chaoxing_course_detail_page.dart';
 import 'chaoxing_exam_detail_page.dart';
 import 'chaoxing_login_page.dart';
 import 'course_detail_page.dart';
+import 'life/life_actions.dart';
+import 'life/life_controller.dart';
 import 'life/widgets/dorm_electricity_card.dart';
 import 'life/widgets/life_course_card.dart';
 import 'life/widgets/life_exam_card.dart';
 import 'life/widgets/life_todo_card.dart';
 import 'life/widgets/quick_tools_row.dart';
-import 'life/life_actions.dart';
 import 'life/widgets/rollcall_card.dart';
-import '../widgets/app_scroll_list.dart';
 
-/// 校园服务：签到（一网畅学）+ 一网畅学入口 + 宿舍电费。
-/// 「校园服务」页里可以独立刷新的三块教务数据。
-enum _LifeSlice { rollcalls, todos, exams }
-
+/// 校园服务页：快捷工具 + 签到（一网畅学 / 学习通）+ 考试 + 待办 + 课程 + 宿舍电费。
+///
+/// 数据编排、缓存与请求代次收敛在 [LifeController] 及其子控制器里；
+/// 页面只负责监听重建、组装卡片，以及拉起需要 `BuildContext` 的路由与用户动作。
 class LifePage extends StatefulWidget {
   const LifePage({super.key});
 
@@ -56,707 +39,41 @@ class LifePage extends StatefulWidget {
 }
 
 class _LifePageState extends State<LifePage> {
-  bool _loading = false;
-  String? _error;
-  List<Rollcall> _rollcalls = const <Rollcall>[];
-  List<LmsTodo> _todos = const <LmsTodo>[];
-  List<LmsExam> _exams = const <LmsExam>[];
+  late final LifeController _controller;
 
-  /// 考试安排最近一次拉取失败的原因（有旧数据时也会传，卡片会注明「下面是上次的结果」）
-  String? _examsError;
-  String _currentTerm = '';
-  String? _todosError;
-
-  // 课程信息
-  final Set<String> _timetableNames = <String>{};
-  final Map<String, String> _timetableTeachers = <String, String>{};
-  bool _showChaoxingCourses = false;
-  bool _coursesLoading = false;
-  String? _coursesError;
-  List<LmsCourseInfo> _courseInfos = const <LmsCourseInfo>[];
-  List<String> _recentCourseIds = const <String>[];
-  final RequestGuard _coursesGuard = RequestGuard();
-
-  /// 整页级代次（登录态 / bootstrap）。
-  final RequestGuard _lifeGuard = RequestGuard();
-
-  /// 三块教务数据各自的代次：卡片各自重试时互不影响。
-  final RequestGuard _todosGuard = RequestGuard();
-  final RequestGuard _examsGuard = RequestGuard();
-  final RequestGuard _rollcallsGuard = RequestGuard();
-  String? _courseRequestKey;
-
-  // 学习通
-  /// 学习通请求是否在途（纯互斥锁，不参与渲染）
-  bool _cxLoading = false;
-  final RequestGuard _cxGuard = RequestGuard();
-  String? _cxRequestUser;
-  String? _cxError;
-  List<ChaoxingCourse> _cxCourses = const <ChaoxingCourse>[];
-
-  /// 学习通的考试（和作业一样算"待办"，不是教务处的期中/期末考）
-  List<({ChaoxingCourse course, ChaoxingExam exam})> _cxExams =
-      const <({ChaoxingCourse course, ChaoxingExam exam})>[];
-  List<ChaoxingActivity> _cxActivities = const <ChaoxingActivity>[];
-  List<ChaoxingWork> _cxWorks = const <ChaoxingWork>[];
-
-  // 宿舍电费
-  DormElectricity? _dormElect;
-  DateTime? _dormFetchedAt;
-  DormElectricityService? _dormService;
-
-  /// [_dormService] 绑定的那个会话。教务静默重登会换掉 `JwglAuth.client`，
-  /// 旧 service 还连着旧 jar 的 cookie，继续用只会一直失败。
-  CasClient? _dormServiceClient;
-  bool _dormLoading = false;
-  String? _dormError;
-
-  static const Duration _dormCacheTtl = Duration(minutes: 10);
-
-  String? _lastAuthStudentId;
-  bool _bootstrapped = false;
+  /// 隐藏式学习通登录的在飞 future：同一时刻只允许一个，防止叠层卡死。
+  Future<bool>? _hiddenChaoxingLogin;
 
   @override
   void initState() {
     super.initState();
-    _lastAuthStudentId = JwglAuth.instance.studentId;
-    JwglAuth.instance.addListener(_onAuthChanged);
-    unawaited(_bootstrap());
+    _controller = LifeController(promptChaoxingLogin: _promptChaoxingLogin);
+    unawaited(_controller.bootstrap());
   }
 
   @override
   void dispose() {
-    _cxGuard.invalidate();
-    _coursesGuard.invalidate();
-    _lifeGuard.invalidate();
-    _rollcallsGuard.invalidate();
-    JwglAuth.instance.removeListener(_onAuthChanged);
+    _controller.dispose();
     super.dispose();
   }
 
-  /// 换教务账号后，生活页是 IndexedStack 里的常驻页面，不会自动 initState。
-  /// 这里监听登录态变化，把上一个账号的课程/待办/电费一起清掉并重拉。
-  void _onAuthChanged() {
-    final id = JwglAuth.instance.studentId;
-    if (id == _lastAuthStudentId) {
-      return;
-    }
-    _lastAuthStudentId = id;
-    _cxGuard.invalidate();
-    _coursesGuard.invalidate();
-    _lifeGuard.invalidate();
-    _rollcallsGuard.invalidate();
-    if (!mounted || !_bootstrapped) {
-      return;
-    }
-    setState(() {
-      _courseInfos = const <LmsCourseInfo>[];
-      _recentCourseIds = const <String>[];
-      _timetableNames.clear();
-      _timetableTeachers.clear();
-      _cxCourses = const <ChaoxingCourse>[];
-      _cxActivities = const <ChaoxingActivity>[];
-      _cxWorks = const <ChaoxingWork>[];
-      _cxExams = const <({ChaoxingCourse course, ChaoxingExam exam})>[];
-      _todos = const <LmsTodo>[];
-      _exams = const <LmsExam>[];
-      _examsError = null;
-      _rollcalls = const <Rollcall>[];
-      _dormElect = null;
-      _dormFetchedAt = null;
-      _dormError = null;
-      _dormService = null;
-      _dormServiceClient = null;
-      _dormLoading = false;
-      _loading = false;
-      _coursesLoading = false;
-      _cxLoading = false;
-      // 上一个账号的错误提示不能留给下一个账号
-      _error = null;
-      _todosError = null;
-      _coursesError = null;
-      _cxError = null;
-    });
-    if (id == null || id.isEmpty) {
-      return;
-    }
-    unawaited(_warmupAfterLogin(id));
-  }
-
-  /// 登录/换账号后的固定顺序：
-  ///   1. 拉本学期课表（课程过滤的基准）
-  ///   2. 登录一网畅学，拉待办/考试/签到
-  ///   3. 隐藏 WebView SSO 登录学习通，拉课程/作业
-  ///   4. 最后拉电费
-  ///
-  /// 这些步骤都有转圈提示，串行执行比并行更容易保证“先有课表，再登录两个
-  /// 教学平台”的顺序，也避免两个登录同时抢 CAS 会话。
-  Future<void> _warmupAfterLogin(String id) async {
-    final auth = JwglAuth.instance;
-    final client = auth.client;
-    if (client == null) return;
-    if (mounted) {
-      setState(() => _loading = true);
-    }
-
-    // 1) 本学期课表：既是课程信息基准，也决定 Chaoxing 过滤范围。
-    try {
-      final snapshot = await CourseRepository.refresh(client);
-      if (!mounted || auth.studentId != id) return;
-      _currentTerm =
-          CalendarService.instance.currentTerm?.id ??
-          (snapshot.termLabel.isNotEmpty ? snapshot.termLabel : _currentTerm);
-      _timetableNames.clear();
-      _timetableTeachers.clear();
-      for (final course in snapshot.courses) {
-        final name = _cleanCourseName(course.name);
-        if (name.isEmpty) continue;
-        _timetableNames.add(name);
-        final teacher = course.teacher;
-        if (teacher != null && teacher.isNotEmpty) {
-          _timetableTeachers[name] = teacher;
-        }
-      }
-    } catch (_) {
-      // 课表失败不阻断后续；_ensureCurrentCourseNames 还会再兜一次。
-    }
-    if (!mounted || auth.studentId != id) return;
-
-    // 2) 一网畅学登录由 _refresh 内部完成；先贴缓存，再拉生活页数据。
-    await _restoreCachedLifeData(id);
-    await _refresh(force: true);
-    if (!mounted || auth.studentId != id) return;
-
-    if (!_showChaoxingCourses) {
-      await _loadCourses(force: true);
-      if (!mounted || auth.studentId != id) return;
-    }
-
-    // 3) 学习通：隐藏 SSO，成功后拉课程/作业。
-    await _refreshChaoxing(
-      withWorks: true,
-      autoLogin: true,
-      allowVisibleFallback: false,
-    );
-    if (!mounted || auth.studentId != id) return;
-
-    if (_showChaoxingCourses) {
-      await _loadCourses(force: true);
-      if (!mounted || auth.studentId != id) return;
-    }
-
-    // 4) 电费独立，放最后。
-    await _loadDormElectricity(force: true);
-  }
-
-  /// 一键刷新：签到 / 待办 / 考试 / 课程 / 电费并发拉一遍。
-  ///
-  /// 卡片里不再各带一个刷新按钮（列表页统一走下拉），所以这里是唯一入口；
-  /// 签到也在 [_refresh] 里取了（`fetchOngoing`），不会漏。
-  ///
-  /// 每个服务单独兜异常：一个服务炸了不该让整次下拉刷新挂住，也不该把
-  /// 异常抛到 UI 层（各方法内部本来就会把失败写进自己的错误态）。
-  Future<void> _refreshAllServices() async {
-    Future<void> isolated(String name, Future<void> Function() run) async {
-      try {
-        await run();
-      } on Object catch (e, stack) {
-        debugPrint('[life] $name 刷新失败: $e\n$stack');
-      }
-    }
-
-    await Future.wait<void>(<Future<void>>[
-      isolated('教务/签到', () => _refresh(force: true)),
-      isolated('学习通', () => _refreshChaoxing(withWorks: true, autoLogin: true)),
-      isolated('课程', () => _loadCourses(force: true)),
-      isolated('电费', () => _loadDormElectricity(force: true)),
-    ]);
-  }
-
-  /// 初始化外壳：`_bootstrapInner` 里任何一处抛出（安全存储读失败、
-  /// 缓存解析失败、单例初始化异常）都不该变成未捕获的异步异常，
-  /// 也不该让 `_bootstrapped` 永远为 false —— 那会让换账号的清理逻辑失效。
-  Future<void> _bootstrap() async {
-    try {
-      await _bootstrapInner();
-    } catch (e, stack) {
-      debugPrint('[bootstrap] 初始化失败: $e\n$stack');
-      if (mounted) {
-        setState(() => _error = '初始化失败');
-      }
-    } finally {
-      _bootstrapped = true;
-    }
-  }
-
-  Future<void> _bootstrapInner() async {
-    // 缓存读取和登录互不依赖，同时启动，省掉一次串行等待
-    final snapshotFuture = CourseRepository.loadCache();
-
-    // 生活页是启动时就存在的 tab，可能比「我的」页更早初始化，
-    // 这里必须先恢复登录态，否则一网畅学接口会以未登录状态返回空。
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      await auth.restore();
-    }
-    // 知道当前学号后才能读对应用户的缓存，避免换账号时串数据。
-    final username = auth.savedUsername;
-    if (username.isNotEmpty) {
-      unawaited(_restoreCachedLifeData(username));
-    }
-    var ok = await TronclassAuth.instance.ensureLoggedIn();
-    if (!ok) {
-      // 教务会话可能刚过期，刷新一次再重试
-      await JwglAuth.instance.ensureSession();
-      ok = await TronclassAuth.instance.ensureLoggedIn();
-    }
-
-    final snapshot = await snapshotFuture;
-    if (!mounted) {
-      return;
-    }
-    _currentTerm =
-        CalendarService.instance.currentTerm?.id ?? snapshot?.termLabel ?? '';
-    _timetableNames
-      ..clear()
-      ..addAll(
-        snapshot?.courses.map((c) => _cleanCourseName(c.name)) ??
-            const <String>[],
-      );
-    if (!ok) {
-      setState(() {
-        _error = '一网畅学登录失败，点「重试」重新登录';
-      });
-    }
-    // 签到 / 学习通 / 课程三个数据源互不依赖，并行拉取：
-    // 首屏耗时从「三者之和」变成「最慢的那个」。
-    await Future.wait<void>(<Future<void>>[
-      _guardTask(_refresh),
-      _guardTask(_refreshChaoxing),
-      _guardTask(_loadCourses),
-    ]);
-    // 先把上次落盘的电费读回来，冷启动也能直接显示
-    if (username.isNotEmpty) {
-      await DormElectricityCache.load(username);
-    }
-    final cached = DormElectricityCache.dataFor(username);
-    // 有缓存先展示；缓存超过 10 分钟再静默刷新，没有缓存也拉一次。
-    final age = DormElectricityCache.ageFor(username);
-    final stale = cached == null || age == null || age >= _dormCacheTtl;
-    // 有教务会话（可走 SSO）或有保存的密码，才值得去刷新
-    final canFetch = JwglAuth.instance.client != null || auth.hasSavedPassword;
-    // 必须走 setState：这段赋值发生在本轮所有 setState 之后，不主动刷新的话，
-    // 缓存新鲜（不触发网络刷新）时电费卡片会一直停在「未刷新」。
-    if (cached != null && mounted) {
-      setState(() {
-        _dormElect = cached;
-        _dormFetchedAt = DormElectricityCache.fetchedAtFor(username);
-      });
-    }
-    if (canFetch && stale) {
-      unawaited(_loadDormElectricity());
-    }
-  }
-
-  /// 并行任务的错误隔离：某一个失败只影响自己那块，不中断整页初始化。
-  /// （[Future.wait] 默认 fail-fast，会连带丢掉其它任务已经拿到的数据。）
-  static Future<void> _guardTask(Future<void> Function() task) async {
-    try {
-      await task();
-    } catch (e, stack) {
-      debugPrint('[bootstrap] 任务失败: $e\n$stack');
-    }
-  }
-
-  /// 冷启动时把上次的待办 / 考试 / 签到贴到界面上（stale-while-revalidate）。
-  /// 只在对应列表仍为空时填充，不会覆盖已经拿到的新数据。
-  Future<void> _restoreCachedLifeData(String username) async {
-    final results = await Future.wait<Object?>(<Future<Object?>>[
-      LifeCache.readTodos(username: username),
-      LifeCache.readExams(username: username, termId: _lifeTermId),
-      LifeCache.readRollcalls(username: username),
-    ]);
-    if (!mounted) {
-      return;
-    }
-    final todos = results[0] as List<LmsTodo>?;
-    final exams = results[1] as List<LmsExam>?;
-    final rollcalls = results[2] as List<Rollcall>?;
-    if (todos == null && exams == null && rollcalls == null) {
-      return;
-    }
-    setState(() {
-      if (todos != null && _todos.isEmpty) {
-        _todos = todos;
-      }
-      if (exams != null && _exams.isEmpty) {
-        _exams = exams;
-      }
-      if (rollcalls != null && _rollcalls.isEmpty) {
-        _rollcalls = rollcalls;
-      }
-    });
-  }
-
-  /// 拉考试用的学期：优先用当前学期 id（`2025-2026-1`），拿不到再退回推算值。
-  String get _lifeTermId {
-    final id = CalendarService.instance.termId;
-    if (id.isNotEmpty) return id;
-    if (_currentTerm.isNotEmpty) return _currentTerm;
-    return CalendarService.fallbackTermId();
-  }
-
-  /// 合并学习通考试：成功的课程用新结果，失败的课程保留旧数据。
-  List<({ChaoxingCourse course, ChaoxingExam exam})> _mergeCxExams(
-    CourseBatch<ChaoxingExam>? batch,
-    List<ChaoxingCourse> courses,
-  ) {
-    if (batch == null) return _cxExams;
-    final byKey = <String, ChaoxingCourse>{
-      for (final c in courses) '${c.courseId}:${c.classId}': c,
-    };
-    final out = <({ChaoxingCourse course, ChaoxingExam exam})>[];
-    for (final entry in batch.successful.entries) {
-      final course = byKey[entry.key];
-      if (course == null) continue;
-      for (final exam in entry.value) {
-        out.add((course: course, exam: exam));
-      }
-    }
-    // 拉取失败的课程：保留上一次的考试，避免"刷新一下考试就消失了"
-    for (final old in _cxExams) {
-      final key = '${old.course.courseId}:${old.course.classId}';
-      if (!batch.failed.containsKey(key)) continue;
-      out.add(old);
-    }
-    return out;
-  }
-
-  /// 打开学习通考试详情（和作业一样，属于待办）。
-  Future<void> _openCxExam(ChaoxingCourse course, ChaoxingExam exam) async {
-    await Navigator.of(context).push(
-      appRoute<void>((_) => ChaoxingExamDetailPage(exam: exam, course: course)),
-    );
-    if (mounted) unawaited(_refreshChaoxing(withWorks: true));
-  }
-
-  ///
-  /// [force] 为 true 时跳过缓存（页面下拉刷新走的就是这条）。
-  Future<void> _loadDormElectricity({bool force = false}) async {
-    if (_dormLoading) {
-      return;
-    }
-    final auth = JwglAuth.instance;
-    final username = auth.savedUsername;
-    final cached = DormElectricityCache.dataFor(username);
-    final age = DormElectricityCache.ageFor(username);
-
-    if (!force && cached != null && age != null && age < _dormCacheTtl) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _dormElect = cached;
-        _dormFetchedAt = DormElectricityCache.fetchedAtFor(username);
-        _dormError = null;
-      });
-      return;
-    }
-
-    // 有教务会话就能靠 CAS 单点登录拿电费，不必存密码
-    final hasSession = JwglAuth.instance.client != null;
-    if (!hasSession && !auth.hasSavedPassword) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        if (cached != null) {
-          _dormElect = cached;
-          _dormFetchedAt = DormElectricityCache.fetchedAtFor(username);
-        }
-        _dormError = cached == null ? '需要先登录才能查询电费' : null;
-      });
-      return;
-    }
-
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _dormLoading = true;
-      _dormError = null;
-    });
-    try {
-      final info = await _fetchDormElectricity(username, auth);
-      if (!mounted || JwglAuth.instance.savedUsername != username) {
-        return;
-      }
-      DormElectricityCache.put(username, info);
-      setState(() {
-        _dormElect = info;
-        _dormFetchedAt = DateTime.now();
-      });
-    } on DormElectricityException catch (e) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _dormError = '${e.message}（请使用校园网访问）');
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _dormError = '查询失败，请使用校园网访问');
-    } finally {
-      // 每条 return / 异常路径都必须复位：`_dormLoading` 卡在 true 时，
-      // 函数开头的互斥判断会让之后所有刷新（含下拉刷新）被静默跳过。
-      if (mounted) {
-        setState(() => _dormLoading = false);
-      }
-    }
-  }
-
-  Future<void> _loginThenLoadDorm() async {
-    final ok = await openAuthLogin(context, AuthGate.jwgl);
-    if (ok && mounted) {
-      _dormService = null;
-      _dormServiceClient = null;
-      await _loadDormElectricity(force: true);
-    }
-  }
-
-  /// 取电费：优先复用教务的 CAS 会话（走单点登录，不需要密码），
-  /// 会话里没有可用 TGT 时再退回账号密码登录。
-  Future<DormElectricity> _fetchDormElectricity(
-    String username,
-    JwglAuth auth,
-  ) async {
-    final client = JwglAuth.instance.client;
-    if (client != null) {
-      // 教务静默重登（reauthenticate）会换一个新的 CasClient，而 savedUsername
-      // 不变、不会触发 `_onAuthChanged`。这里比对绑定关系，换过就重建 service。
-      if (!identical(_dormServiceClient, client)) {
-        _dormService = null;
-      }
-      _dormServiceClient = client;
-      final service = _dormService ??= DormElectricityService.withSession(
-        client.jar.headerFor,
-        client.jar.absorbSetCookie,
-      );
-      try {
-        return await service.refresh();
-      } catch (_) {
-        if (!auth.hasSavedPassword) {
-          rethrow;
-        }
-        // 单独建实例走完整登录，避免污染会话模式的那份 cookie
-        final fallback = DormElectricityService();
-        final info = await fallback.fetch(
-          username: username,
-          password: auth.savedPassword!,
-        );
-        _dormService = fallback;
-        return info;
-      }
-    }
-
-    final service = _dormService ??= DormElectricityService();
-    if (service.isLoggedIn) {
-      try {
-        return await service.refresh();
-      } catch (_) {
-        // 会话过期，落到下面重新登录
-      }
-    }
-    return service.fetch(username: username, password: auth.savedPassword!);
-  }
-
-  /// 拉取学习通数据。cookie 失效时会用保存的密码后台重登。
-  ///
-  /// [autoLogin] 为 true 时，如果当前没登录，会直接拉起 CAS SSO 登录页
-  /// （优先复用教务登录态），不再要求用户另点一次「登录学习通」。
-  Future<void> _refreshChaoxing({
-    bool withWorks = false,
-    bool autoLogin = false,
-    bool allowVisibleFallback = true,
-  }) async {
-    final cacheUser = JwglAuth.instance.savedUsername;
-    if (_cxLoading && _cxRequestUser == cacheUser) {
-      return;
-    }
-    final request = _cxGuard.begin();
-    _cxRequestUser = cacheUser;
-    bool current() =>
-        mounted &&
-        _cxGuard.isCurrent(request) &&
-        JwglAuth.instance.savedUsername == cacheUser;
-    if (!current()) return;
-    // 纯互斥锁：没有接到任何 UI 上，不能走 setState（否则每学习通刷新都白重建整页）
-    _cxLoading = true;
-    setState(() {
-      _cxError = null;
-    });
-    if (cacheUser.isNotEmpty && JwglAuth.instance.isLoggedIn) {
-      final cached = await ChaoxingCache.read(cacheUser);
-      if (current() &&
-          cached != null &&
-          JwglAuth.instance.savedUsername == cacheUser) {
-        setState(() {
-          if (cached.failedCourses.isNotEmpty) {
-            _cxError = '上次部分课程未更新：${cached.failedCourses.join('、')}（保留旧数据）';
-          }
-          if (_cxCourses.isEmpty && cached.courses.isNotEmpty) {
-            _cxCourses = cached.courses;
-          }
-          if (_cxWorks.isEmpty && cached.works.isNotEmpty) {
-            _cxWorks = cached.works;
-          }
-          if (_cxActivities.isEmpty && cached.activities.isNotEmpty) {
-            _cxActivities = cached.activities;
-          }
-        });
-      }
-    }
-    try {
-      final auth = ChaoxingAuth.instance;
-      // 本地 cookie → 教务 CAS 静默 SSO，两者都不弹界面。
-      // 以前这里会在 cookie 失效时直接叫出网页登录，现在先让 SSO 试一次。
-      var ready = await auth.ensureSession();
-      if (!current()) return;
-      final cas = JwglAuth.instance.client;
-      if (!ready && autoLogin && cas != null) {
-        // CAS 也换不到（多半是教务会话过期），退回网页登录。
-        // 没有 CASTGC 时隐藏 WebView 同样换不到 SSO，直接走可见页，避免白等。
-        var ok = false;
-        if (ChaoxingSso.hasCastgc(cas)) {
-          ok = await _promptChaoxingLogin(hidden: true);
-        }
-        if (!ok && allowVisibleFallback) {
-          ok = await _promptChaoxingLogin();
-        }
-        ready = ok && auth.isLoggedIn;
-      }
-      if (!ready || !current()) {
-        if (current()) {
-          setState(() {
-            // 别只是清空：清空后待办卡片会显示「暂无待办作业」，
-            // 让"没登录上"看起来像"确实没有作业"。
-            _cxError = AuthGate.chaoxing.expiredMessage;
-          });
-        }
-        return;
-      }
-      final client = auth.client;
-      if (client == null) {
-        return;
-      }
-      final rawCourses = _cxCourses.isNotEmpty
-          ? _cxCourses
-          : await client.fetchCourses();
-      await _ensureCurrentCourseNames();
-      if (!current()) return;
-      final currentCourses = _timetableNames.isEmpty
-          ? rawCourses
-          : rawCourses
-                .where(
-                  (c) => _timetableNames.contains(_cleanCourseName(c.name)),
-                )
-                .toList();
-      final needWorks = withWorks || _cxWorks.isEmpty;
-      // 作业只看当前学期的课：往期课的作业早就截止了，放进待办只会干扰。
-      // 签到活动不能跟着这个过滤走——`status == 1` 的签到本来就只有正在上课
-      // 的课程才会有；而课表课程名和超星课程名经常对不上（后缀、简写），
-      // 一旦按名字过滤就会把真正进行中的签到静默丢掉。这是「学习通签到
-      // 不可用」的另一半原因。
-      final activitiesFuture = client.fetchActivitiesBatch(rawCourses);
-      final worksFuture = needWorks
-          ? client.fetchWorksBatch(currentCourses)
-          : null;
-      // 学习通的「考试」也是待办：和作业一起按课程并发拉，失败只提示不抛。
-      // 它们**不是**「考试安排」卡里那种教务处的期中/期末考。
-      final examsFuture = needWorks
-          ? client.fetchExamsBatch(currentCourses)
-          : null;
-      final activityBatch = await activitiesFuture;
-      final workBatch = await worksFuture;
-      final examBatch = await examsFuture;
-      if (!current()) {
-        return;
-      }
-      final activities = activityBatch.merge(
-        _cxActivities,
-        (a) => '${a.courseId}:${a.classId}',
-      );
-      final works = workBatch?.merge(_cxWorks, (w) => w.courseKey) ?? _cxWorks;
-      final exams = _mergeCxExams(examBatch, currentCourses);
-      final failures = {
-        ...activityBatch.failed.values,
-        ...?workBatch?.failed.values,
-        ...?examBatch?.failed.values,
-      };
-      setState(() {
-        // 这里必须存**全部**课程：作业过滤只作用于 `currentCourses`，
-        // 但下一次刷新签到还要拿全量课程。以前存的是过滤后的列表，
-        // 结果第二次刷新开始，课表里没匹配上的课程就被永久丢掉。
-        _cxCourses = rawCourses;
-        _cxActivities = activities;
-        _cxWorks = works;
-        _cxExams = exams;
-        _cxError = failures.isEmpty
-            ? null
-            : '部分课程未更新：${failures.join('、')}（保留旧数据）';
-      });
-      if (cacheUser.isNotEmpty &&
-          JwglAuth.instance.savedUsername == cacheUser) {
-        unawaited(ChaoxingCache.writeCourses(cacheUser, rawCourses));
-        unawaited(
-          ChaoxingCache.writeActivities(
-            cacheUser,
-            activities,
-            failedCourses: activityBatch.failed.values.toList(),
-          ),
-        );
-        if (workBatch != null) {
-          unawaited(
-            ChaoxingCache.writeWorks(
-              cacheUser,
-              works,
-              failedCourses: workBatch.failed.values.toList(),
-            ),
-          );
-        }
-      }
-      // 学习通只有「剩余 X 小时」这种相对时间，拉到列表时换算成绝对时间排提醒
-      if (workBatch != null && current()) {
-        await ReminderService.instance.syncChaoxingWorks(works);
-      }
-      // 自动登录完成后，如果当前正停在学习通课程源，把课程卡片也刷新掉
-      if (_showChaoxingCourses && current()) {
-        unawaited(_loadCourses(force: true));
-      }
-    } catch (e) {
-      if (current()) {
-        setState(() => _cxError = '学习通数据拉取失败，请稍后重试');
-      }
-    } finally {
-      if (current()) {
-        _cxLoading = false;
-      }
-    }
-  }
-
-  /// 隐藏式登录的在飞 future：同一时刻只允许一个。
-  ///
-  /// 以前每次刷新（下拉、页面重建、静默重试）都会 push 一个新的隐藏登录页，
-  /// 叠两层之后，先到点的那一层的定时器会把**上面那一层** pop 掉，
-  /// 剩下那层就再也没人关——表现就是「页面消失，只剩正在登录学习通…」。
-  Future<bool>? _hiddenChaoxingLogin;
+  LifeActions get _actions => LifeActions(
+    context: context,
+    setBusy: _controller.setBusy,
+    refresh: () => _controller.refresh(),
+    refreshChaoxing: () => _controller.chaoxing.refresh(),
+    setChaoxingBusy: _controller.chaoxing.setBusy,
+  );
 
   /// 打开学习通登录页；优先走 CAS SSO，失败时页面会自动填充教务账号。
   Future<bool> _promptChaoxingLogin({bool hidden = false}) {
-    if (!hidden) return _pushChaoxingLogin(hidden: false);
-    // 已经有一个隐藏登录在跑：复用它的结果，别再叠一层
+    if (!hidden) {
+      return _pushChaoxingLogin(hidden: false);
+    }
     final inFlight = _hiddenChaoxingLogin;
-    if (inFlight != null) return inFlight;
+    if (inFlight != null) {
+      return inFlight;
+    }
     final future = _pushChaoxingLogin(hidden: true)
         .whenComplete(() => _hiddenChaoxingLogin = null);
     _hiddenChaoxingLogin = future;
@@ -780,424 +97,34 @@ class _LifePageState extends State<LifePage> {
             pageBuilder: (_, _, _) => page,
           )
         : appRoute<bool>((_) => page);
-    if (!mounted) return false;
+    if (!mounted) {
+      return false;
+    }
     final ok = await Navigator.of(context).push<bool>(route);
     return ok == true;
   }
 
-  Future<void> _loginChaoxing() async {
-    if (!await _promptChaoxingLogin()) return;
-    await _refreshChaoxing(withWorks: true);
-    // 当前如果停在「学习通」课程源，登录完直接把课程列表拉出来
-    if (_showChaoxingCourses) {
-      await _loadCourses(force: true);
+  Future<void> _openCxExam(ChaoxingCourse course, ChaoxingExam exam) async {
+    await Navigator.of(context).push(
+      appRoute<void>((_) => ChaoxingExamDetailPage(exam: exam, course: course)),
+    );
+    if (mounted) {
+      unawaited(_controller.chaoxing.refresh(withWorks: true));
     }
-  }
-
-  /// 刷新三块教务数据：**并发 + 各自独立**。
-  ///
-  /// 原来这三件事挤在一个 `_refresh()` 里串行做（签到 → 待办 → 考试，3 次往返
-  /// 排队），而且任何一张卡的重试都调 `_refreshAllServices()`——点"考试"的重试
-  /// 会把整页 4 个数据源全刷一遍。现在：
-  ///   * 三块互不依赖，并发拉（首屏耗时从"三者之和"变成"最慢的那个"）；
-  ///   * 每块有自己的 [RequestGuard]：切账号 / 连点时先发的慢响应不会覆盖后发的；
-  ///   * 卡片的重试只刷自己那一块（见 [build] 里的 onRetry）。
-  Future<void> _refresh({bool force = false}) async {
-    if (_loading && !force) {
-      return;
-    }
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      if (mounted) {
-        setState(() => _error = AuthGate.jwgl.message);
-      }
-      return;
-    }
-    setState(() => _loading = true);
-    try {
-      // 每次刷新前确认一网畅学会话；半失效时内部会自动重登
-      await TronclassAuth.instance.ensureLoggedIn();
-      if (!mounted) return;
-
-      final results = await Future.wait<bool>(<Future<bool>>[
-        _refreshSlice(_LifeSlice.rollcalls),
-        _refreshSlice(_LifeSlice.todos),
-        _refreshSlice(_LifeSlice.exams),
-      ]);
-      if (!mounted) return;
-
-      if (results.every((ok) => ok)) {
-        // 三块都拿到：整页级错误（登录失效之类）可以清掉了
-        setState(() => _error = null);
-      } else if (_todosError != null &&
-          _examsError != null &&
-          _todos.isEmpty &&
-          _exams.isEmpty) {
-        // 待办和考试同时失败、又都没有旧数据：分不清是哪边的锅，给一句总的
-        setState(() => _todosError = '学习数据拉取失败，请稍后重试');
-      }
-
-      // 作业提醒同步是「锦上添花」：内部逐课程查「我的提交」，会多一次往返。
-      // 放后台跑，别拖住 loading，失败也不该把整页标成错误。
-      final client = auth.client;
-      if (client != null) {
-        unawaited(_syncHomeworkReminders(client, _todos));
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          // 接口层已区分「登录失效 / 网络失败 / 解析失败」，直接用它的文案
-          _error = e is AppException ? e.message : '签到信息拉取失败，请稍后重试';
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
-  }
-
-  /// 刷一块教务数据，返回是否成功。
-  ///
-  /// 失败时**保留旧数据**（这是各卡片的 stale-while-revalidate 约定），
-  /// 并把原因写进该块自己的错误字段——只有它是空的时候卡片才显示错误，
-  /// 否则显示「下面是上次的结果」。
-  Future<bool> _refreshSlice(_LifeSlice slice) async {
-    final client = JwglAuth.instance.client;
-    if (client == null) return false;
-
-    final user = JwglAuth.instance.savedUsername;
-    final guard = switch (slice) {
-      _LifeSlice.rollcalls => _rollcallsGuard,
-      _LifeSlice.todos => _todosGuard,
-      _LifeSlice.exams => _examsGuard,
-    };
-    final requestId = guard.begin();
-    bool isCurrent() =>
-        mounted &&
-        guard.isCurrent(requestId) &&
-        JwglAuth.instance.savedUsername == user;
-
-    try {
-      switch (slice) {
-        case _LifeSlice.rollcalls:
-          final list = await RollcallApi(client).fetchOngoing();
-          if (!isCurrent()) return false;
-          setState(() => _rollcalls = list);
-          unawaited(LifeCache.writeRollcalls(list, username: user));
-        case _LifeSlice.todos:
-          final list = await LmsApi(client).fetchTodos();
-          if (!isCurrent()) return false;
-          setState(() {
-            _todos = list;
-            _todosError = null;
-          });
-          unawaited(LifeCache.writeTodos(list, username: user));
-        case _LifeSlice.exams:
-          final list = await LmsApi(client).fetchExams(termId: _lifeTermId);
-          if (!isCurrent()) return false;
-          setState(() {
-            _exams = list;
-            _examsError = null;
-          });
-          // 缓存写**未过滤**的全量：学期一换，过滤后的缓存里就没有可用数据了
-          unawaited(
-            LifeCache.writeExams(list, username: user, termId: _lifeTermId),
-          );
-      }
-      return true;
-    } catch (e) {
-      // 签到失败保持静默：卡片只表达"有没有正在进行的签到"，
-      // 网络抖动时保留旧列表即可，不必弹错误。
-      if (isCurrent() && slice != _LifeSlice.rollcalls) {
-        final reason = e is AppException
-            ? e.message
-            : e.toString().split('\n').first;
-        setState(() {
-          if (slice == _LifeSlice.todos) {
-            _todosError = '待办拉取失败：$reason';
-          } else {
-            _examsError = '考试安排拉取失败：$reason';
-          }
-        });
-      }
-      return false;
-    }
-  }
-
-  /// 后台同步作业提醒；失败只记日志，不影响页面状态。
-  Future<void> _syncHomeworkReminders(
-    CasClient client,
-    List<LmsTodo> todos,
-  ) async {
-    try {
-      final submitted = await ReminderService.instance.fetchSubmittedIds(
-        client,
-        todos,
-      );
-      await ReminderService.instance.syncHomework(
-        todos: todos,
-        submittedActivityIds: submitted,
-      );
-    } catch (e) {
-      debugPrint('[reminders] 同步失败: $e');
-    }
-  }
-
-  /// 实现统一在 [CourseName]；`LifeTodoCard` 也调同一份，
-  /// 免得待办卡片和课程卡片用的归一化规则跑偏。
-  static String _cleanCourseName(String raw) => CourseName.clean(raw);
-
-  bool _isCurrentCourse(String name, String termCode) {
-    final clean = _cleanCourseName(name);
-    if (_timetableNames.isNotEmpty && _timetableNames.contains(clean)) {
-      return true;
-    }
-    final effectiveTerm = _currentTerm.isNotEmpty
-        ? _currentTerm
-        : CalendarService.fallbackTermId();
-    if (termCode.isNotEmpty &&
-        _normalizeTerm(termCode) == _normalizeTerm(effectiveTerm)) {
-      return true;
-    }
-    return false;
-  }
-
-  /// 学习通课程没有 termCode，只能拿「本学期课表课程名」做过滤。
-  /// 优先用教务课表；课表没缓存时退到一网畅学的当前课程列表。
-  Future<void> _ensureCurrentCourseNames() async {
-    if (_timetableNames.isNotEmpty) return;
-    final client = JwglAuth.instance.client;
-    if (client == null) return;
-    try {
-      final snapshot = await CourseRepository.refresh(client);
-      final names = snapshot.courses
-          .map((c) => _cleanCourseName(c.name))
-          .where((n) => n.isNotEmpty)
-          .toSet();
-      if (names.isNotEmpty) {
-        _timetableNames.addAll(names);
-      }
-    } catch (_) {
-      // 课表失败时再试一网畅学当前课程
-    }
-    if (_timetableNames.isNotEmpty) return;
-    try {
-      final list = await LmsApi(client).fetchCourseInfos();
-      _timetableNames.addAll(
-        list.map((c) => _cleanCourseName(c.name)).where((n) => n.isNotEmpty),
-      );
-    } catch (_) {
-      // 两边都失败就只能不过滤，至少别把课程藏起来
-    }
-  }
-
-  Future<void> _loadCourses({bool force = false}) async {
-    final termKey = _currentTerm.isNotEmpty
-        ? _currentTerm
-        : CalendarService.fallbackTermId();
-    final source = _showChaoxingCourses ? 'chaoxing' : 'tronclass';
-    final cacheUser = JwglAuth.instance.savedUsername;
-    final requestKey = '$cacheUser|$source|$termKey';
-    if (_courseRequestKey == requestKey && !force) return;
-    _courseRequestKey = requestKey;
-    final requestId = _coursesGuard.begin();
-    bool isCurrent() =>
-        mounted &&
-        _coursesGuard.isCurrent(requestId) &&
-        JwglAuth.instance.savedUsername == cacheUser &&
-        _showChaoxingCourses == (source == 'chaoxing');
-    if (!isCurrent()) return;
-    setState(() {
-      _coursesLoading = true;
-      _coursesError = null;
-    });
-    final recent = await CourseVisitHistory.load(cacheUser, source);
-    if (!isCurrent()) return;
-    _recentCourseIds = recent;
-    if (source == 'chaoxing' && _cxCourses.isEmpty) {
-      final cached = await ChaoxingCache.read(cacheUser);
-      if (!isCurrent()) return;
-      _cxCourses = cached?.courses ?? const <ChaoxingCourse>[];
-    }
-    // 缓存优先：有缓存先渲染；缓存过期就不显示加载态、后台静默刷一遍。
-    var silent = false;
-    if (!force) {
-      final cached = await CourseInfoCache.load(
-        termKey,
-        source,
-        username: cacheUser,
-      );
-      if (!isCurrent()) return;
-      if (cached != null) {
-        setState(() {
-          _courseInfos = CourseVisitHistory.sort(cached, _recentCourseIds);
-          _coursesLoading = false;
-          _coursesError = null;
-        });
-        final fresh = await CourseInfoCache.isFresh(
-          termKey,
-          source,
-          username: cacheUser,
-        );
-        if (!isCurrent()) return;
-        if (fresh && (source == 'tronclass' || _cxCourses.isNotEmpty)) {
-          _courseRequestKey = null;
-          return;
-        }
-        silent = true;
-      }
-    }
-    try {
-      if (source == 'tronclass') {
-        final auth = JwglAuth.instance;
-        if (!auth.isLoggedIn) {
-          await auth.restore();
-        }
-        await TronclassAuth.instance.ensureLoggedIn();
-        if (!isCurrent()) return;
-        final client = auth.client;
-        if (client == null) {
-          if (!silent && mounted) {
-            setState(() => _coursesError = AuthGate.jwgl.message);
-          }
-          return;
-        }
-        final list = await LmsApi(client).fetchCourseInfos();
-        if (!isCurrent()) return;
-        final filtered = list
-            .where((c) => _isCurrentCourse(c.name, c.termCode))
-            .map(
-              (c) => LmsCourseInfo(
-                id: c.id,
-                name: c.name,
-                teacher: c.teacher.isNotEmpty
-                    ? c.teacher
-                    : (_timetableTeachers[_cleanCourseName(c.name)] ?? ''),
-                termCode: c.termCode,
-              ),
-            )
-            .toList();
-        if (isCurrent()) {
-          setState(
-            () => _courseInfos = CourseVisitHistory.sort(
-              filtered,
-              _recentCourseIds,
-            ),
-          );
-          await CourseInfoCache.save(
-            termKey,
-            source,
-            filtered,
-            username: cacheUser,
-          );
-        }
-      } else {
-        final auth = ChaoxingAuth.instance;
-        final hadSession = auth.isLoggedIn;
-        if (!hadSession) {
-          await auth.restore();
-        }
-        if (!await auth.ensureSession()) {
-          if (isCurrent() && !silent) {
-            setState(() {
-              _courseInfos = const <LmsCourseInfo>[];
-              _coursesError = hadSession
-                  ? AuthGate.chaoxing.expiredMessage
-                  : AuthGate.chaoxing.message;
-            });
-          }
-          return;
-        }
-        if (!isCurrent()) return;
-        final client = auth.client;
-        if (client == null) return;
-        final courses = _cxCourses.isNotEmpty
-            ? _cxCourses
-            : await client.fetchCourses();
-        // 学习通列表没有 termCode，用本学期课表课程名过滤掉往期课程；
-        // 课表/一网畅学都拿不到时才退回全量（至少不误藏当前课程）。
-        await _ensureCurrentCourseNames();
-        if (!isCurrent()) return;
-        final filtered = courses
-            .where(
-              (c) =>
-                  _timetableNames.isEmpty ||
-                  _timetableNames.contains(_cleanCourseName(c.name)),
-            )
-            .map(
-              (c) => LmsCourseInfo(
-                id: c.courseId,
-                name: c.name,
-                teacher: c.teacher.isNotEmpty
-                    ? c.teacher
-                    : (_timetableTeachers[_cleanCourseName(c.name)] ?? ''),
-                termCode: '',
-              ),
-            )
-            .toList();
-        // `_cxCourses` 也放进 setState：直接赋值属于构建期外的状态突变，
-        // 一旦上面的 await 期间页面被销毁就会留下不一致的状态。
-        if (isCurrent()) {
-          setState(() {
-            _cxCourses = courses;
-            _courseInfos = CourseVisitHistory.sort(filtered, _recentCourseIds);
-          });
-          await CourseInfoCache.save(
-            termKey,
-            source,
-            filtered,
-            username: cacheUser,
-          );
-          await ChaoxingCache.writeCourses(cacheUser, courses);
-        }
-      }
-    } catch (e) {
-      // 静默刷新失败就保持缓存内容，不打扰用户
-      if (isCurrent() && !silent) {
-        setState(() {
-          _coursesError = e is AppException ? e.message : '课程信息拉取失败';
-        });
-      }
-    } finally {
-      if (isCurrent()) {
-        _courseRequestKey = null;
-        setState(() => _coursesLoading = false);
-      }
-    }
-  }
-
-  void _toggleCourseSource() {
-    setState(() {
-      _showChaoxingCourses = !_showChaoxingCourses;
-      _courseInfos = const <LmsCourseInfo>[];
-      _coursesError = null;
-    });
-    _loadCourses();
   }
 
   void _openCourse(LmsCourseInfo course) {
-    final isChaoxing = _showChaoxingCourses;
+    final isChaoxing = _controller.courses.showChaoxingCourses;
     ChaoxingCourse? cxCourse;
     if (isChaoxing) {
-      final matches = _cxCourses.where((item) => item.courseId == course.id);
-      if (matches.isEmpty) {
+      cxCourse = _controller.chaoxing.findCourseById(course.id);
+      if (cxCourse == null) {
         AppToast.show(context, '正在补全课程信息');
-        unawaited(_loadCourses(force: true));
+        unawaited(_controller.courses.load(force: true));
         return;
       }
-      cxCourse = matches.first;
     }
-    final username = JwglAuth.instance.savedUsername;
-    final source = isChaoxing ? 'chaoxing' : 'tronclass';
-    setState(() {
-      _recentCourseIds = CourseVisitHistory.promote(
-        _recentCourseIds,
-        course.id,
-      );
-      _courseInfos = CourseVisitHistory.sort(_courseInfos, _recentCourseIds);
-    });
-    unawaited(CourseVisitHistory.record(username, source, course.id));
+    _controller.courses.recordVisit(course.id);
     Navigator.of(context).push(
       appRoute<void>(
         (_) => cxCourse != null
@@ -1213,155 +140,109 @@ class _LifePageState extends State<LifePage> {
     );
   }
 
-  Future<void> _retryTronclass() async {
-    if (_loading) return;
-    setState(() {
-      _error = null;
-      _loading = true;
-    });
-    try {
-      await JwglAuth.instance.reauthenticate();
-      final ok = await TronclassAuth.instance.ensureLoggedIn();
-      if (!mounted) return;
-      if (!ok) {
-        setState(() => _error = '一网畅学登录失败，请先到「我的」重新登录教务');
-        return;
-      }
-      await _refresh();
-    } finally {
-      if (mounted) setState(() => _loading = false);
+  Future<void> _loginThenLoadDorm() async {
+    final ok = await openAuthLogin(context, AuthGate.jwgl);
+    if (ok && mounted) {
+      await _controller.dorm.reloadAfterLogin();
     }
   }
-
-  /// 用户动作（签到 / 打开网页端 / 跳作业）：实现见 [LifeActions]。
-  ///
-  /// 每次取用新建一个轻量对象——它不持有状态，只是把「页面能做什么」和
-  /// 「页面当前多忙」拼在一起。忙状态与重新拉取通过回调回到页面，页面仍是
-  /// 唯一的状态持有者。
-  LifeActions get _actions => LifeActions(
-    context: context,
-    setBusy: (busy) {
-      if (!mounted) return;
-      setState(() => _loading = busy);
-    },
-    refresh: _refresh,
-    refreshChaoxing: _refreshChaoxing,
-    setChaoxingBusy: (busy) => _cxLoading = busy,
-  );
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: SafeArea(
-        child: AppRefreshView(
-          onRefresh: _refreshAllServices,
-          child: AppScrollList.children(
-            physics: kAppListPhysics,
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.pageH,
-              AppSpace.lg,
-              AppSpace.pageH,
-              AppSpace.xxl,
-            ),
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-                child: Text(
-                  '校园服务',
-                  style: TextStyle(
-                    fontSize: AppType.title2,
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
-                    height: AppType.lineSnug,
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final chaoxing = _controller.chaoxing;
+        final courses = _controller.courses;
+        final dorm = _controller.dorm;
+
+        return Scaffold(
+          backgroundColor: p.bg,
+          body: SafeArea(
+            child: AppRefreshView(
+              onRefresh: _controller.refreshAllServices,
+              child: AppScrollList.children(
+                physics: kAppListPhysics,
+                padding: const EdgeInsets.only(
+                  left: AppSpace.pageH,
+                  top: AppSpace.lg,
+                  right: AppSpace.pageH,
+                  bottom: AppSpace.xxl,
+                ),
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+                    child: Text(
+                      '校园服务',
+                      style: TextStyle(
+                        fontSize: AppType.title2,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                        height: AppType.lineSnug,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: AppSpace.md),
-              // 快捷工具放最上面：它是这一页唯一"自己主动发起"的入口，
-              // 其余四张卡都是"看状态"。放底部要滚到底才能用，反而最费劲。
-              const QuickToolsRow(),
-              const SizedBox(height: 12),
-              RollcallCard(
-                targets: <SignTarget>[
-                  for (final rollcall in _rollcalls)
-                    SignTarget.fromRollcall(rollcall),
-                  for (final activity in _cxActivities)
-                    SignTarget.fromActivity(activity),
+                  const SizedBox(height: AppSpace.md),
+                  // 快捷工具放最上面：它是这一页唯一"自己主动发起"的入口，其余卡片看状态
+                  const QuickToolsRow(),
+                  const SizedBox(height: AppSpace.md),
+                  RollcallCard(
+                    targets: _controller.signTargets,
+                    error: _controller.rollcallDisplayError,
+                    refreshing: _controller.loading,
+                    onRetry: _controller.retryTronclass,
+                    onSign: _actions.dispatchSign,
+                  ),
+                  // 有考试才占位；拉取失败且没有旧数据时也要出现（带重试）
+                  if (_controller.exams.isNotEmpty ||
+                      _controller.examsError != null) ...<Widget>[
+                    const SizedBox(height: AppSpace.md),
+                    LifeExamCard(
+                      exams: _controller.exams,
+                      error: _controller.examsError,
+                      // 只刷考试这一块：整页重刷会把别的卡也转一遍
+                      onRetry: () => _controller.refreshSlice(LifeSlice.exams),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpace.md),
+                  LifeTodoCard(
+                    todos: _controller.todos,
+                    cxWorks: chaoxing.works,
+                    cxExams: chaoxing.exams,
+                    todosError: _controller.todosError,
+                    cxError: chaoxing.error,
+                    onOpenTodo: _actions.openTodo,
+                    onOpenCxWork: _actions.openCxWork,
+                    onOpenCxExam: _openCxExam,
+                    onRetry: _controller.retryTodos,
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  LifeCourseCard(
+                    courseInfos: courses.courseInfos,
+                    onOpenCourse: _openCourse,
+                    coursesLoading: courses.loading,
+                    coursesError: courses.error,
+                    showChaoxingCourses: courses.showChaoxingCourses,
+                    onToggleSource: courses.toggleSource,
+                    onRetry: () => courses.load(),
+                    onLoginChaoxing: chaoxing.loginInteractively,
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  DormElectricityCard(
+                    info: dorm.info,
+                    fetchedAt: dorm.fetchedAt,
+                    loading: dorm.loading,
+                    error: dorm.error,
+                    canFetch: dorm.canFetch,
+                    onLogin: _loginThenLoadDorm,
+                  ),
                 ],
-                error: _error,
-                refreshing: _loading,
-                onRetry: _retryTronclass,
-                onSign: _actions.dispatchSign,
               ),
-              // 有考试才占位；拉取失败且没有旧数据时也要出现（带重试），
-              // 否则「取不到」会被读成「这学期不考试」
-              if (_exams.isNotEmpty || _examsError != null) ...<Widget>[
-                const SizedBox(height: 12),
-                LifeExamCard(
-                  exams: _exams,
-                  error: _examsError,
-                  // 只刷考试这一块：整页重刷会把别的卡也转一遍
-                  onRetry: () => _refreshSlice(_LifeSlice.exams),
-                ),
-              ],
-              const SizedBox(height: 12),
-              LifeTodoCard(
-                todos: _todos,
-                cxWorks: _cxWorks,
-                cxExams: _cxExams,
-                todosError: _todosError,
-                cxError: _cxError,
-                onOpenTodo: _actions.openTodo,
-                onOpenCxWork: _actions.openCxWork,
-                onOpenCxExam: _openCxExam,
-                // 待办卡的数据来自两处：一网畅学的待办 + 学习通的作业/考试
-                onRetry: () async {
-                  await Future.wait<void>(<Future<void>>[
-                    _refreshSlice(_LifeSlice.todos).then((_) {}),
-                    _refreshChaoxing(withWorks: true),
-                  ]);
-                },
-              ),
-              const SizedBox(height: 12),
-              LifeCourseCard(
-                courseInfos: _courseInfos,
-                onOpenCourse: _openCourse,
-                coursesLoading: _coursesLoading,
-                coursesError: _coursesError,
-                showChaoxingCourses: _showChaoxingCourses,
-                onToggleSource: _toggleCourseSource,
-                onRetry: () => _loadCourses(),
-                onLoginChaoxing: () => _loginChaoxing(),
-              ),
-              const SizedBox(height: 12),
-              DormElectricityCard(
-                info: _dormElect,
-                fetchedAt: _dormFetchedAt,
-                loading: _dormLoading,
-                error: _dormError,
-                canFetch:
-                    JwglAuth.instance.client != null ||
-                    JwglAuth.instance.hasSavedPassword,
-                onLogin: _loginThenLoadDorm,
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
-  }
-
-  // 之前这里有个 `_filterExams`：拉全学期再按 termLabel 前端过滤。
-  // 现在请求就带上了学期限定（`fetchExams(termId:)`），过滤这一步没有意义了——
-  // 而且它还要把 termLabel 猜成学年代码，猜不出来就把考试丢掉。
-
-  static String _normalizeTerm(String raw) {
-    var s = raw.replaceAll(' ', '').replaceAll('学年', '');
-    s = s.replaceAll('第一学期', '1').replaceAll('第二学期', '2');
-    s = s.replaceAll('第1学期', '1').replaceAll('第2学期', '2');
-    s = s.replaceAll('第', '-').replaceAll('学期', '');
-    return s;
   }
 }

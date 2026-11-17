@@ -154,6 +154,15 @@ void main() {
       expect(retries, 1);
     });
 
+    testWidgets('未登录教务时给出「去登录」而非「重试」', (tester) async {
+      await tester.pumpWidget(host(card(error: '请先登录教务系统', onRetry: () {})));
+      await tester.pumpAndSettle();
+
+      expect(find.text('请先登录教务系统'), findsOneWidget);
+      expect(find.text('去登录'), findsOneWidget);
+      expect(find.text('重试'), findsNothing);
+    });
+
     testWidgets('两种来源用同一套排布，只有徽标和底色不同', (tester) async {
       await tester.pumpWidget(
         host(

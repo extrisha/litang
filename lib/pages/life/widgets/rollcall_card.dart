@@ -8,6 +8,7 @@ import '../../../widgets/app_spinner.dart';
 import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
+import '../../../widgets/auth_gate.dart';
 
 /// 进行中的签到卡片（一网畅学 + 学习通，外观与入口统一）。
 ///
@@ -67,11 +68,11 @@ class RollcallCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.sm + 2),
           if (error != null && targets.isEmpty)
-            // 「取不到」不能和「没有」长得一样：错误态自带重试
+            // 「取不到」不能和「没有」长得一样：未登录直接给「去登录」，其余保留「重试」
             Center(
-              child: AsyncStateView(
+              child: AuthAwareErrorState(
                 compact: true,
-                error: error,
+                message: error!,
                 onRetry: onRetry,
               ),
             )
