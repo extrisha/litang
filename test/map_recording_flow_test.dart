@@ -10,6 +10,7 @@ import 'package:project_usst/data/campus_tiles.dart';
 import 'package:project_usst/data/map_trace.dart';
 import 'package:project_usst/pages/map_diagnostics_page.dart';
 import 'package:project_usst/pages/map_page.dart';
+import 'package:project_usst/widgets/app_tile.dart';
 import 'package:project_usst/widgets/campus_tile_layer.dart';
 
 class _Location extends GeolocatorPlatform {
@@ -164,9 +165,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存这一段'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(SimpleDialogOption).first);
+    await tester.tap(find.byType(AppTile).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(SimpleDialogOption).first);
+    await tester.tap(find.byType(AppTile).first);
     await tester.pumpAndSettle();
     expect(MapTraces.count, 1);
     expect(await MapTraces.loadDraft(), isNull);

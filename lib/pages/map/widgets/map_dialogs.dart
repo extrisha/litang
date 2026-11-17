@@ -6,6 +6,9 @@ import '../../../data/campus_labels.dart';
 import '../../../data/map_trace.dart';
 import '../../../widgets/app_alert.dart';
 import '../../../widgets/app_overlays.dart';
+import '../../../widgets/app_scroll_list.dart';
+import '../../../widgets/app_surfaces.dart';
+import '../../../widgets/app_tile.dart';
 
 /// 未完成路线草稿的恢复选择。
 enum TraceDraftAction { resume, save, discard }
@@ -34,62 +37,55 @@ Future<bool> showCalibrationConfirmDialog(
   return confirmed == true;
 }
 
-/// 已有未保存轨迹草稿时的恢复弹窗。
+/// 已有未保存轨迹草稿时的恢复抽屉。
 Future<TraceDraftAction?> showTraceDraftDialog(
   BuildContext context, {
   required int pointCount,
 }) {
-  return showAppDialog<TraceDraftAction>(
-    context: context,
-    builder: (ctx) => SimpleDialog(
-      title: Text('恢复未完成记录（$pointCount 个点）'),
-      children: <Widget>[
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(ctx, TraceDraftAction.resume),
-          child: const Text('继续记录'),
-        ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(ctx, TraceDraftAction.save),
-          child: const Text('保存这一段'),
-        ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(ctx, TraceDraftAction.discard),
-          child: const Text('丢弃草稿'),
-        ),
-      ],
-    ),
+  return _showPickerSheet<TraceDraftAction>(
+    context,
+    title: '恢复未完成记录（$pointCount 个点）',
+    buildRows: (ctx) => <Widget>[
+      AppTile(
+        title: '继续记录',
+        icon: Icons.play_arrow_rounded,
+        onTap: () => Navigator.of(ctx).pop(TraceDraftAction.resume),
+      ),
+      const AppInsetDivider(),
+      AppTile(
+        title: '保存这一段',
+        icon: Icons.check_circle_outline,
+        onTap: () => Navigator.of(ctx).pop(TraceDraftAction.save),
+      ),
+      const AppInsetDivider(),
+      AppTile(
+        title: '丢弃草稿',
+        icon: Icons.delete_outline,
+        destructive: true,
+        onTap: () => Navigator.of(ctx).pop(TraceDraftAction.discard),
+      ),
+    ],
   );
 }
 
 /// 开始记录新路线前选择步行或骑行模式。
 Future<TraceMode?> showTraceModeDialog(BuildContext context) {
-  return showAppDialog<TraceMode>(
-    context: context,
-    builder: (dialogContext) => SimpleDialog(
-      title: const Text('这次怎么走？', style: TextStyle(fontSize: AppType.callout)),
-      children: <Widget>[
-        SimpleDialogOption(
-          onPressed: () => Navigator.of(dialogContext).pop(TraceMode.walk),
-          child: const Row(
-            children: <Widget>[
-              Icon(Icons.directions_walk, size: 18),
-              SizedBox(width: AppSpace.sm + 2),
-              Text('步行', style: TextStyle(fontSize: AppType.body)),
-            ],
-          ),
-        ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.of(dialogContext).pop(TraceMode.bike),
-          child: const Row(
-            children: <Widget>[
-              Icon(Icons.directions_bike, size: 18),
-              SizedBox(width: AppSpace.sm + 2),
-              Text('骑行', style: TextStyle(fontSize: AppType.body)),
-            ],
-          ),
-        ),
-      ],
-    ),
+  return _showPickerSheet<TraceMode>(
+    context,
+    title: '这次怎么走？',
+    buildRows: (ctx) => <Widget>[
+      AppTile(
+        title: '步行',
+        icon: Icons.directions_walk,
+        onTap: () => Navigator.of(ctx).pop(TraceMode.walk),
+      ),
+      const AppInsetDivider(),
+      AppTile(
+        title: '骑行',
+        icon: Icons.directions_bike,
+        onTap: () => Navigator.of(ctx).pop(TraceMode.bike),
+      ),
+    ],
   );
 }
 
@@ -101,33 +97,72 @@ Future<CampusLabel?> showBuildingPickerDialog(
 }) {
   if (candidates.isEmpty) return Future<CampusLabel?>.value();
 
-  return showAppDialog<CampusLabel>(
-    context: context,
-    builder: (dialogContext) => SimpleDialog(
-      title: Text(title, style: const TextStyle(fontSize: AppType.callout)),
-      children: <Widget>[
-        for (final candidate in candidates)
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(dialogContext).pop(candidate.label),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    candidate.label.name,
-                    style: const TextStyle(fontSize: AppType.subhead),
-                  ),
-                ),
-                Text(
-                  '${candidate.meters} m',
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: context.palette.textSecondary,
-                  ),
-                ),
-              ],
+  return _showPickerSheet<CampusLabel>(
+    context,
+    title: title,
+    scrollable: true,
+    buildRows: (ctx) => <Widget>[
+      for (var i = 0; i < candidates.length; i++) ...<Widget>[
+        if (i > 0) const AppInsetDivider(indent: AppSpace.lg),
+        AppTile(
+          title: candidates[i].label.name,
+          trailing: Text(
+            '${candidates[i].meters} m',
+            style: TextStyle(
+              fontSize: AppType.caption1,
+              color: ctx.palette.textSecondary,
             ),
           ),
+          onTap: () => Navigator.of(ctx).pop(candidates[i].label),
+        ),
       ],
-    ),
+    ],
+  );
+}
+
+Future<T?> _showPickerSheet<T>(
+  BuildContext context, {
+  required String title,
+  required List<Widget> Function(BuildContext sheetContext) buildRows,
+  bool scrollable = false,
+}) {
+  return showAppSheet<T>(
+    context: context,
+    builder: (sheetContext) {
+      final rows = buildRows(sheetContext);
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpace.lg,
+                top: AppSpace.xs,
+                right: AppSpace.lg,
+                bottom: AppSpace.sm,
+              ),
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: AppType.headline,
+                  fontWeight: FontWeight.w600,
+                  color: sheetContext.palette.textPrimary,
+                ),
+              ),
+            ),
+            if (scrollable)
+              Flexible(
+                child: AppScrollList.children(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  children: rows,
+                ),
+              )
+            else ...<Widget>[...rows, const SizedBox(height: AppSpace.sm)],
+          ],
+        ),
+      );
+    },
   );
 }

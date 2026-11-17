@@ -273,7 +273,7 @@ class _HomePageState extends State<HomePage> {
         // 最小高度而不是固定 38：固定高度在 2x 字号下会把输入框里的字裁掉
         // （见规范 §11.4；搜索页那一份早就改成 minHeight 了）。
         constraints: const BoxConstraints(minHeight: 38),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        padding: const EdgeInsets.only(left: AppSpace.md, right: AppSpace.xs),
         decoration: BoxDecoration(
           color: p.fill.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -281,7 +281,7 @@ class _HomePageState extends State<HomePage> {
         child: Row(
           children: <Widget>[
             Icon(Icons.search, size: 17, color: p.iconMuted),
-            const SizedBox(width: AppRadius.xs),
+            const SizedBox(width: AppSpace.tight),
             Expanded(
               child: TextField(
                 controller: _searchController,
@@ -312,6 +312,7 @@ class _HomePageState extends State<HomePage> {
             if (_query.isNotEmpty)
               AppPressable(
                 tooltip: '清空搜索词',
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: () {
                   _searchController.clear();
                   setState(() {
@@ -319,8 +320,16 @@ class _HomePageState extends State<HomePage> {
                     _recompute();
                   });
                 },
-                child: Icon(Icons.cancel, size: 16, color: p.iconMuted),
-              ),
+                child: SizedBox(
+                  width: 36,
+                  height: 38,
+                  child: Center(
+                    child: Icon(Icons.cancel, size: 16, color: p.iconMuted),
+                  ),
+                ),
+              )
+            else
+              const SizedBox(width: AppSpace.sm),
           ],
         ),
       ),

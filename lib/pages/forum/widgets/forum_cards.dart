@@ -83,7 +83,7 @@ class PostActionBar extends StatelessWidget {
           style: TextStyle(fontSize: AppType.caption2, color: p.textMuted),
         ),
         if (post.mine) ...<Widget>[
-          const SizedBox(width: AppRadius.xs),
+          const SizedBox(width: AppSpace.tight),
           const TagPill(label: '我发布的', highlighted: true),
         ],
         const Spacer(),

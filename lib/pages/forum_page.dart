@@ -432,7 +432,7 @@ class _ForumPageState extends State<ForumPage> {
               size: 15,
               color: p.textSecondary,
             ),
-            const SizedBox(width: AppRadius.xs),
+            const SizedBox(width: AppSpace.tight),
             Text(
               _sort == ForumSort.latest ? '最新' : '最热',
               style: TextStyle(

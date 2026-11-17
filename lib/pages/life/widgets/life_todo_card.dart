@@ -657,7 +657,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                               dense: true,
                             ),
                           ],
-                          const SizedBox(width: AppRadius.xs),
+                          const SizedBox(width: AppSpace.tight),
                           Expanded(
                             child: Text(
                               item.course,

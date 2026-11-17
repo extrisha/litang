@@ -11,6 +11,8 @@ import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_progress.dart';
 import '../widgets/app_notice.dart';
+import '../widgets/app_surfaces.dart';
+import '../widgets/app_tile.dart';
 import 'pdf_preview_page.dart';
 import 'simple_web_page.dart';
 
@@ -101,35 +103,55 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
       ];
       final document = documents.length == 1 && !plan.isSummary
           ? documents.single
-          : await showAppDialog<TrainingPlan>(
+          : await showAppSheet<TrainingPlan>(
               context: context,
-              builder: (ctx) => SimpleDialog(
-                title: const Text('选择培养计划 PDF'),
-                children: ordered
-                    .map(
-                      (item) => SimpleDialogOption(
-                        onPressed: () => Navigator.pop(ctx, item),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(item.title),
-                            Text(
-                              item.matchesMajor(widget.major)
-                                  ? '专业名称匹配，仍请核对年级与方向'
-                                  : '适用专业待核对，请以 PDF 原文为准',
-                              // 别用 `Theme.of(ctx).textTheme.bodySmall`：那是 M3 的
-                              // 12pt + colorScheme 派生色（紫灰），和全站 token/色板
-                              // 是两套真值。
-                              style: TextStyle(
-                                fontSize: AppType.footnote,
-                                color: ctx.palette.textSecondary,
-                              ),
-                            ),
-                          ],
+              builder: (ctx) => SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: AppSpace.lg,
+                        top: AppSpace.xs,
+                        right: AppSpace.lg,
+                        bottom: AppSpace.sm,
+                      ),
+                      child: Text(
+                        '选择培养计划 PDF',
+                        style: TextStyle(
+                          fontSize: AppType.headline,
+                          fontWeight: FontWeight.w600,
+                          color: ctx.palette.textPrimary,
                         ),
                       ),
-                    )
-                    .toList(),
+                    ),
+                    Flexible(
+                      child: AppScrollList.children(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                        children: <Widget>[
+                          for (var i = 0; i < ordered.length; i++) ...<Widget>[
+                            if (i > 0)
+                              const AppInsetDivider(indent: AppSpace.lg),
+                            AppTile(
+                              title: ordered[i].title,
+                              subtitle: ordered[i].matchesMajor(widget.major)
+                                  ? '专业名称匹配，仍请核对年级与方向'
+                                  : '适用专业待核对，请以 PDF 原文为准',
+                              trailing: Icon(
+                                Icons.picture_as_pdf_outlined,
+                                size: 18,
+                                color: ctx.palette.textMuted,
+                              ),
+                              onTap: () => Navigator.of(ctx).pop(ordered[i]),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
       if (document == null || !mounted || cancel.isCancelled) return;

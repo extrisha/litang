@@ -191,7 +191,7 @@ class DormElectricityCard extends StatelessWidget {
         ),
         if (arrears)
           Padding(
-            padding: const EdgeInsets.only(left: AppRadius.xs),
+            padding: const EdgeInsets.only(left: AppSpace.tight),
             child: Text(
               '欠费',
               style: TextStyle(

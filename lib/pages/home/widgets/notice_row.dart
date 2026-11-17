@@ -67,7 +67,7 @@ class NoticeRow extends StatelessWidget {
                               dense: true,
                               emphasis: true,
                             ),
-                            const SizedBox(width: AppRadius.xs),
+                            const SizedBox(width: AppSpace.tight),
                             Flexible(
                               child: Text(
                                 notice.dept,

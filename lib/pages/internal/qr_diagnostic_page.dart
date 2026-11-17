@@ -101,31 +101,9 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
   }
 
   Future<void> _pasteRaw() async {
-    final controller = TextEditingController();
     final raw = await showAppDialog<String>(
       context: context,
-      builder: (_) => AppAlertDialog<String>(
-        title: '粘贴二维码内容',
-        width: 300,
-        body: TextField(
-          controller: controller,
-          maxLines: 3,
-          autofocus: true,
-          style: const TextStyle(fontSize: AppType.footnote),
-          decoration: const InputDecoration(
-            hintText: '/j?p=0~...!3~<校验串>!4~...',
-            hintStyle: TextStyle(fontSize: AppType.caption1),
-          ),
-        ),
-        actions: <AppAlertAction<String>>[
-          const AppAlertAction<String>(label: '取消'),
-          AppAlertAction<String>(
-            label: '诊断',
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            dismiss: false,
-          ),
-        ],
-      ),
+      builder: (_) => const _PasteQrDialog(),
     );
     if (raw == null || raw.isEmpty) return;
     _absorb(raw);
@@ -324,6 +302,50 @@ class _DiagnosisCard extends StatelessWidget {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// 持有并销毁自己的 [TextEditingController]，避免弹窗关闭后泄漏或弹出错路栈。
+class _PasteQrDialog extends StatefulWidget {
+  const _PasteQrDialog();
+
+  @override
+  State<_PasteQrDialog> createState() => _PasteQrDialogState();
+}
+
+class _PasteQrDialogState extends State<_PasteQrDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppAlertDialog<String>(
+      title: '粘贴二维码内容',
+      width: 300,
+      body: TextField(
+        controller: _controller,
+        maxLines: 3,
+        autofocus: true,
+        style: const TextStyle(fontSize: AppType.footnote),
+        decoration: const InputDecoration(
+          hintText: '/j?p=0~...!3~<校验串>!4~...',
+          hintStyle: TextStyle(fontSize: AppType.caption1),
+        ),
+      ),
+      actions: <AppAlertAction<String>>[
+        const AppAlertAction<String>(label: '取消'),
+        AppAlertAction<String>(
+          label: '诊断',
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          dismiss: false,
+        ),
       ],
     );
   }

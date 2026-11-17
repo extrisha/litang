@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/http/cancel_token.dart';
 import 'package:project_usst/data/jwc/training_plan_repository.dart';
 import 'package:project_usst/pages/training_plan_page.dart';
+import 'package:project_usst/widgets/app_tile.dart';
 
 TrainingPlan plan(String title) => TrainingPlan(
   title: title,
@@ -125,17 +126,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(repository.opened, same(summary));
-    expect(find.byType(SimpleDialog), findsOneWidget);
+    expect(find.text('选择培养计划 PDF'), findsOneWidget);
     expect(find.text('专业名称匹配，仍请核对年级与方向'), findsOneWidget);
     expect(find.text('适用专业待核对，请以 PDF 原文为准'), findsNWidgets(2));
-    final firstOption = find.byType(SimpleDialogOption).first;
+    final firstOption = find.byType(AppTile).first;
     expect(
       find.descendant(of: firstOption, matching: find.text(ownPdf.title)),
       findsOneWidget,
     );
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    expect(find.byType(SimpleDialog), findsNothing);
+    expect(find.text('选择培养计划 PDF'), findsNothing);
     expect(find.text(summary.title), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -160,7 +161,7 @@ void main() {
     await tester.tap(find.text(summary.title));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(SimpleDialog), findsOneWidget);
+    expect(find.text('选择培养计划 PDF'), findsOneWidget);
     expect(find.text('适用专业待核对，请以 PDF 原文为准'), findsOneWidget);
     expect(find.text('专业名称匹配，仍请核对年级与方向'), findsNothing);
     expect(tester.takeException(), isNull);

@@ -193,4 +193,28 @@ void main() {
     expect(transport.closed, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('密码框支持显隐切换且校验错误通过提示块展示', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: LoginPage(auth: JwglAuth.forTesting(_Store()))),
+    );
+    await tester.pumpAndSettle();
+
+    TextField pwField() =>
+        tester.widget<TextField>(find.widgetWithText(TextField, '密码'));
+    expect(pwField().obscureText, isTrue);
+
+    await tester.tap(find.byTooltip('显示密码'));
+    await tester.pump();
+    expect(pwField().obscureText, isFalse);
+
+    await tester.tap(find.byTooltip('隐藏密码'));
+    await tester.pump();
+    expect(pwField().obscureText, isTrue);
+
+    await tester.ensureVisible(find.byType(FilledButton));
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+    expect(find.text('请填写学号和密码'), findsOneWidget);
+  });
 }

@@ -33,6 +33,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _busy = false;
   String? _error;
   bool _remember = true;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -141,13 +142,23 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 14),
           TextField(
             controller: _passwordController,
-            obscureText: true,
+            obscureText: _obscurePassword,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: '密码',
-              prefixIcon: Icon(Icons.lock_outline),
-              border: OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+              ),
+              border: const OutlineInputBorder(),
             ),
           ),
           if (_captcha != null) ...<Widget>[
@@ -213,10 +224,12 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
           if (_error != null) ...<Widget>[
-            const SizedBox(height: 14),
-            Text(
-              _error!,
-              style: TextStyle(color: p.usstRedText, fontSize: AppType.subhead),
+            const SizedBox(height: AppSpace.md),
+            AppNoticeBlock(
+              tone: AppNoticeTone.danger,
+              dense: true,
+              margin: EdgeInsets.zero,
+              message: _error!,
             ),
           ],
           const SizedBox(height: 24),
