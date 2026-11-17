@@ -45,16 +45,11 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   int _scheduleGeneration = 0;
   CasClient? _sessionClient;
 
-  String get _authAccount {
-    final saved = _auth.savedUsername.trim();
-    return saved.isNotEmpty ? saved : (_auth.studentId ?? '').trim();
-  }
-
   bool _isCurrent(int generation, String account) =>
       mounted &&
       generation == _scheduleGeneration &&
       _account == account &&
-      (_authAccount.isEmpty || _authAccount == account);
+      (_auth.activeAccount.isEmpty || _auth.activeAccount == account);
 
   CourseSnapshot? _snapshot;
   int _selectedWeek = 1;
@@ -107,7 +102,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     _auth.addListener(_onAuthChanged);
     CourseRepository.changes.addListener(_onCoursesChanged);
     _sessionClient = _auth.client;
-    final account = _authAccount;
+    final account = _auth.activeAccount;
     if (account.isNotEmpty) _account = account;
     _initSchedule();
     // 每分钟自检，跨节次或跨日无需手动刷新即可实时高亮
@@ -155,7 +150,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
 
   void _onAuthChanged() {
     if (!mounted) return;
-    final account = _authAccount;
+    final account = _auth.activeAccount;
     final sessionChanged = !identical(_sessionClient, _auth.client);
     _sessionClient = _auth.client;
     if (_account != account) {

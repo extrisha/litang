@@ -370,4 +370,15 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('JwglAuth.activeAccount 优先返回已保存学号，退出后回落为空', (tester) async {
+    final auth = JwglAuth.forTesting(SessionStore());
+    expect(auth.activeAccount, isEmpty);
+
+    await auth.adopt(_Client(), ' 20260001 ', '', remember: false);
+    expect(auth.activeAccount, '20260001');
+
+    await auth.logout();
+    expect(auth.activeAccount, isEmpty);
+  });
 }

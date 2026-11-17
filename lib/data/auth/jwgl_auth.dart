@@ -69,6 +69,12 @@ class JwglAuth extends ChangeNotifier {
   /// 本地保存的学号（WebVPN 等二次登录用）。
   String get savedUsername => _savedUsername;
 
+  /// 当前有效学号标识：优先本地已保存学号，未保存时退回内存态 [studentId]。
+  String get activeAccount {
+    final saved = _savedUsername.trim();
+    return saved.isNotEmpty ? saved : (_studentId ?? '').trim();
+  }
+
   /// 本地保存的密码；未勾选记住登录时为 null。
   String? get savedPassword => _savedPassword;
 

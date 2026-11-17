@@ -63,7 +63,7 @@ class _ProfilePageState extends State<ProfilePage> {
   void initState() {
     super.initState();
     AttachmentCache.refreshSize();
-    final account = _authAccount;
+    final account = _auth.activeAccount;
     if (account.isNotEmpty) _profileUserId = account;
     _profileClient = _auth.client;
     _auth.addListener(_onAuthChanged);
@@ -78,22 +78,17 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  String get _authAccount {
-    final saved = _auth.savedUsername.trim();
-    return saved.isNotEmpty ? saved : (_auth.studentId ?? '').trim();
-  }
-
   bool _isCurrent(int generation, String account) =>
       mounted &&
       generation == _generation &&
       _profileUserId == account &&
       identical(_profileClient, _auth.client) &&
-      (_authAccount.isEmpty || _authAccount == account);
+      (_auth.activeAccount.isEmpty || _auth.activeAccount == account);
 
   /// 本地身份不依赖校园网会话；同账号恢复也要补齐缺失的姓名。
   void _onAuthChanged() {
     if (!mounted) return;
-    final id = _authAccount;
+    final id = _auth.activeAccount;
     final accountChanged = id != _profileUserId;
     if (accountChanged || !identical(_profileClient, _auth.client)) {
       _generation++;
@@ -105,6 +100,7 @@ class _ProfilePageState extends State<ProfilePage> {
         if (accountChanged) {
           _profile = null;
           _snapshot = null;
+          _week = id.isEmpty ? 1 : (CalendarService.instance.currentWeek ?? 1);
         }
       });
     }
@@ -283,11 +279,12 @@ class _ProfilePageState extends State<ProfilePage> {
       await XuegongAuth.instance.clear();
       // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
       await ChaoxingAuth.instance.logout();
-      if (mounted && _authAccount.isEmpty) {
+      if (mounted && _auth.activeAccount.isEmpty) {
         setState(() {
           _snapshot = null;
           _profile = null;
           _profileUserId = '';
+          _week = 1;
         });
       }
       return;
@@ -318,11 +315,11 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: p.bg,
       body: SafeArea(
         child: AppScrollList.children(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.pageH,
-            AppSpace.lg,
-            AppSpace.pageH,
-            AppSpace.xxl,
+          padding: const EdgeInsets.only(
+            left: AppSpace.pageH,
+            top: AppSpace.lg,
+            right: AppSpace.pageH,
+            bottom: AppSpace.xxl,
           ),
           children: <Widget>[
             AnimatedBuilder(
