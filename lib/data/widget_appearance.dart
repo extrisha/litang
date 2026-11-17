@@ -135,6 +135,29 @@ class WidgetAppearance {
     );
   }
 
+  /// 编码为本地缓存串（`style|alpha|viewMode|upcoming|theme`）。
+  String encode() => <String>[
+    style.name,
+    '$effectiveAlpha',
+    viewMode.name,
+    '$effectiveUpcoming',
+    theme.name,
+  ].join('|');
+
+  /// 从 [encode] 生成的字符串还原；格式不合法返回 null。
+  static WidgetAppearance? decode(Object? raw) {
+    if (raw is! String || raw.isEmpty) return null;
+    final parts = raw.split('|');
+    if (parts.length < 5) return null;
+    return fromPrefs(
+      parts[0],
+      parts[1],
+      rawViewMode: parts[2],
+      rawUpcoming: parts[3],
+      rawTheme: parts[4],
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       other is WidgetAppearance &&

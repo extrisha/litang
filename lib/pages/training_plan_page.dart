@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/app_overlays.dart';
@@ -7,6 +6,7 @@ import '../widgets/app_scroll_list.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/async_controller.dart';
+import '../data/http/cancel_token.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_progress.dart';
@@ -38,8 +38,8 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
   int? _cohort;
   String? _opening;
   double? _downloadProgress;
-  CancelToken? _catalogCancel;
-  CancelToken? _documentCancel;
+  RequestCancelToken? _catalogCancel;
+  RequestCancelToken? _documentCancel;
   Uri _webUrl = TrainingPlanRepository.catalogUrl;
 
   List<TrainingPlan> get _plans => _catalog.data ?? const <TrainingPlan>[];
@@ -55,9 +55,9 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
   }
 
   Future<void> _load() async {
-    // 真取消上一轮 HTTP（controller 只能丢弃结果，取消得靠 CancelToken）
+    // 真取消上一轮 HTTP（controller 只能丢弃结果，取消得靠 RequestCancelToken）
     _catalogCancel?.cancel();
-    final cancel = CancelToken();
+    final cancel = RequestCancelToken();
     _catalogCancel = cancel;
 
     final cached = await _repository.loadCached();
@@ -84,7 +84,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
 
   Future<void> _open(TrainingPlan plan) async {
     if (_opening != null) return;
-    final cancel = CancelToken();
+    final cancel = RequestCancelToken();
     _documentCancel = cancel;
     setState(() {
       _opening = plan.url.toString();

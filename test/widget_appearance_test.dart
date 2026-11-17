@@ -194,5 +194,18 @@ void main() {
         isNot(const WidgetAppearance()),
       );
     });
+
+    test('encode / decode 往返一致，非法输入返回 null', () {
+      const origin = WidgetAppearance(
+        style: WidgetStyle.solid,
+        alpha: 72,
+        viewMode: WidgetViewMode.todo,
+        upcomingMinutes: 30,
+        theme: WidgetTheme.dark,
+      );
+      expect(WidgetAppearance.decode(origin.encode()), origin);
+      expect(WidgetAppearance.decode(null), isNull);
+      expect(WidgetAppearance.decode('bad|data'), isNull);
+    });
   });
 }

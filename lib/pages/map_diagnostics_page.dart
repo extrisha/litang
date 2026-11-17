@@ -10,6 +10,7 @@ import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/date_format.dart';
 import '../data/map_calibration.dart';
 import '../data/map_trace.dart';
 import '../widgets/app_scroll_list.dart';
@@ -404,14 +405,13 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     children: <Widget>[
                       TextButton.icon(
                         onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
                           await Clipboard.setData(
                             ClipboardData(
                               text: MapCalibration.exportForSurvey(),
                             ),
                           );
-                          if (!mounted) return;
-                          AppToast.showWith(messenger, '标定点已复制，可直接粘贴发送');
+                          if (!context.mounted) return;
+                          AppToast.show(context, '标定点已复制，可直接粘贴发送');
                         },
                         icon: const Icon(Icons.ios_share, size: 16),
                         label: const Text('导出标定点'),
@@ -467,19 +467,18 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
                         try {
                           await Clipboard.setData(
                             ClipboardData(text: await MapTraces.exportText()),
                           );
                         } catch (_) {
-                          if (mounted) {
-                            AppToast.showWith(messenger, '路线导出失败，请检查本地存储后重试');
+                          if (context.mounted) {
+                            AppToast.show(context, '路线导出失败，请检查本地存储后重试');
                           }
                           return;
                         }
-                        if (!mounted) return;
-                        AppToast.showWith(messenger, '路线记录已复制，可直接粘贴发送');
+                        if (!context.mounted) return;
+                        AppToast.show(context, '路线记录已复制，可直接粘贴发送');
                       },
                       icon: const Icon(Icons.ios_share, size: 16),
                       label: const Text('导出路线记录'),
@@ -520,9 +519,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
   /// 单个标定点：显示时间、精度、偏移，并允许单独删除。
   Widget _calibrationRow(int index, MapCalibrationSample sample) {
     final (east, north) = MapCalibration.offsetOf(sample);
-    final time =
-        '${sample.savedAt.hour.toString().padLeft(2, '0')}:'
-        '${sample.savedAt.minute.toString().padLeft(2, '0')}';
+    final time = DateFmt.hm(sample.savedAt);
     return Row(
       children: <Widget>[
         Expanded(

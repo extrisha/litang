@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/campus_labels.dart';
+import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 import 'map_search_panel.dart';
 
@@ -110,13 +111,20 @@ class MapDetailCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                GestureDetector(
+                AppPressable(
                   onTap: onClearRoute,
-                  child: Text(
-                    '清除',
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.textSecondary,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.xs,
+                      vertical: AppSpace.xxs,
+                    ),
+                    child: Text(
+                      '清除',
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        color: p.textSecondary,
+                      ),
                     ),
                   ),
                 ),

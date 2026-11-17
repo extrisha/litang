@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import '../app_exception.dart';
 import '../cache_store.dart';
 import '../http/api_client.dart';
+import '../http/cancel_token.dart';
+import '../http/dio_cancel.dart';
 
 /// 培养计划数据获取失败。
 ///
@@ -180,11 +182,14 @@ class TrainingPlanRepository {
   Future<List<TrainingPlan>> loadCached() async =>
       _decodePlans((await CacheStore.read(_catalogKey))?.data);
 
-  Future<String> _getHtml(Uri url, CancelToken? cancelToken) async {
-    final response = await _client.get<String>(
-      url.toString(),
-      options: Options(responseType: ResponseType.plain),
-      cancelToken: cancelToken,
+  Future<String> _getHtml(Uri url, RequestCancelToken? cancelToken) async {
+    final response = await withDioCancel(
+      cancelToken,
+      (dioToken) => _client.get<String>(
+        url.toString(),
+        options: Options(responseType: ResponseType.plain),
+        cancelToken: dioToken,
+      ),
     );
     if (response.statusCode != 200 || response.data == null) {
       throw TrainingPlanException('教务网站返回 HTTP ${response.statusCode}，请稍后重试');
@@ -192,7 +197,9 @@ class TrainingPlanRepository {
     return response.data!;
   }
 
-  Future<List<TrainingPlan>> fetchCatalog({CancelToken? cancelToken}) async {
+  Future<List<TrainingPlan>> fetchCatalog({
+    RequestCancelToken? cancelToken,
+  }) async {
     final seen = <Uri>{};
     final result = <String, TrainingPlan>{};
     Uri? url = catalogUrl;
@@ -221,7 +228,7 @@ class TrainingPlanRepository {
 
   Future<List<TrainingPlan>> documents(
     TrainingPlan plan, {
-    CancelToken? cancelToken,
+    RequestCancelToken? cancelToken,
   }) async {
     if (plan.isPdf) return [plan];
     final key = 'jwc_plan_documents_${_id(plan.url)}';
@@ -254,8 +261,8 @@ class TrainingPlanRepository {
 
   Future<String> download(
     TrainingPlan plan, {
-    CancelToken? cancelToken,
-    ProgressCallback? onProgress,
+    RequestCancelToken? cancelToken,
+    void Function(int received, int total)? onProgress,
   }) async {
     final base = directory ?? await getApplicationDocumentsDirectory();
     final folder = Directory('${base.path}/training-plans');
@@ -264,12 +271,15 @@ class TrainingPlanRepository {
     if (await _validPdf(file)) return file.path;
     final partial = File('${file.path}.part');
     try {
-      final response = await _client.download(
-        plan.url.toString(),
-        partial.path,
-        cancelToken: cancelToken,
-        onReceiveProgress: onProgress,
-        deleteOnError: true,
+      final response = await withDioCancel(
+        cancelToken,
+        (dioToken) => _client.download(
+          plan.url.toString(),
+          partial.path,
+          cancelToken: dioToken,
+          onReceiveProgress: onProgress,
+          deleteOnError: true,
+        ),
       );
       if (response.statusCode != 200 || !await _validPdf(partial)) {
         throw const TrainingPlanException('下载结果不是 PDF，可能需要校园网访问；请在学校网页核对');

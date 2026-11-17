@@ -16,6 +16,10 @@ class DateFmt {
   /// `09:05`
   static String hm(DateTime dt) => '${_two(dt.hour)}:${_two(dt.minute)}';
 
+  /// `09:05:08`
+  static String hms(DateTime dt) =>
+      '${_two(dt.hour)}:${_two(dt.minute)}:${_two(dt.second)}';
+
   /// `11-02 09:05`
   static String mdHm(DateTime dt) => '${md(dt)} ${hm(dt)}';
 

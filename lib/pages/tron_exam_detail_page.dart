@@ -152,10 +152,11 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
 
   Future<void> _openWeb() async {
     final cookies = await TronclassAuth.instance.getMergedCookies();
-    final courseId = _effectiveCourseId;
-    final url =
-        'https://1906.usst.edu.cn/course/$courseId'
-        '/learning-activity/full-screen#/exam/${widget.examId}';
+    final url = TronclassAuth.activityWebUrl(
+      courseId: _effectiveCourseId,
+      activityId: widget.examId,
+      isExam: true,
+    );
     if (!mounted) return;
     await Navigator.of(context).push(
       appRoute<void>(

@@ -10,9 +10,9 @@ import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
-import '../data/app_exception.dart';
 import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/auth/jwgl_session_runner.dart';
 import '../data/date_format.dart';
 import '../data/jwc/academic_api.dart';
 import '../data/jwc/academic_repository.dart';
@@ -60,40 +60,26 @@ class _AcademicPageState extends State<AcademicPage> {
     super.dispose();
   }
 
-  Future<void> _bootstrap() async {
-    _academic.seed(await AcademicRepository.loadCache());
+  Future<void> _bootstrap() => JwglSessionRunner.bootstrap(
+    _academic,
+    loadCache: AcademicRepository.loadCache,
+    fetch: AcademicRepository.refresh,
+    isMounted: () => mounted,
+    // 登录态决定空态文案（「登录后自动同步学业情况」）
+    onAuthRestored: () => setState(() {}),
+    expiredMessage: AuthGate.jwgl.expiredMessage,
+  );
 
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      await auth.restore();
-      if (!mounted) return;
-      // 登录态决定空态文案（「登录后自动同步学业情况」）
-      setState(() {});
-    }
-    if (auth.isLoggedIn) {
-      await _refresh(silent: true);
-    }
-  }
-
-  Future<void> _refresh({bool silent = false}) async {
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      if (!silent) _toast(AuthGate.jwgl.message);
-      return;
-    }
-    final username = auth.studentId;
-    await _academic.run(
-      () async {
-        if (!await auth.ensureSession()) {
-          throw const AppException(AppFailure.auth, '登录已过期，请回「我的」重新登录');
-        }
-        return AcademicRepository.refresh(auth.client!);
-      },
-      // 静默刷新失败只落 error，界面不会把「取不到」显示成「还没有数据」
-      onFailure: silent ? null : _toast,
-      stillValid: () => auth.studentId == username,
-    );
-  }
+  Future<void> _refresh({bool silent = false}) => JwglSessionRunner.refresh(
+    _academic,
+    fetch: AcademicRepository.refresh,
+    silent: silent,
+    onUnauthenticated: _toast,
+    // 静默刷新失败只落 error，界面不会把「取不到」显示成「还没有数据」
+    onFailure: _toast,
+    unauthenticatedMessage: AuthGate.jwgl.message,
+    expiredMessage: AuthGate.jwgl.expiredMessage,
+  );
 
   void _toast(String message) => AppToast.show(context, message);
 
@@ -142,7 +128,7 @@ class _AcademicPageState extends State<AcademicPage> {
                     _categoryCard(category),
                   const SizedBox(height: AppSpace.sm),
                   Text(
-                    '更新于 ${_formatTime(progress.updatedAt)}',
+                    '更新于 ${DateFmt.mdHm(progress.updatedAt)}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: AppType.caption1,
@@ -707,6 +693,4 @@ class _AcademicPageState extends State<AcademicPage> {
       ),
     ),
   );
-
-  String _formatTime(DateTime time) => DateFmt.mdHm(time);
 }

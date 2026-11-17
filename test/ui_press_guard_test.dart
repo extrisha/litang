@@ -19,9 +19,8 @@ const Map<String, int> _remaining = <String, int>{
   'filter_panel.dart': 2, // 面板关闭遮罩（overlay）+ 面板自身
   'app_pressable.dart': 1, // AppPressable 自身实现（Listener + GestureDetector）
   // 地图浮层：拖拽/缩放手势与点击共存。位置随组件拆分挪到了 widgets/，
-  // 数量不变（长按定位键进诊断、路线「清除」），文件计数因此按文件算。
+  // 数量不变（长按定位键进诊断），文件计数因此按文件算。
   'map_action_buttons.dart': 1, // 长按定位键 → 定位诊断页
-  'map_detail_card.dart': 1, // 路线摘要右侧的「清除」
   'schedule_grid.dart': 1, // 课表格子：在 PageView 里，换壳会参与手势竞技场
 };
 void main() {

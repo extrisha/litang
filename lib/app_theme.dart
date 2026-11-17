@@ -2,8 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'app_palette.dart';
 import 'app_tokens.dart';
+import 'data/app_appearance.dart';
 import 'widgets/app_motion.dart';
 import 'widgets/app_scroll_list.dart';
+
+/// 把数据层的 [AppearanceMode] 映射成 Material 的 [ThemeMode]。
+extension AppearanceModeTheme on AppearanceMode {
+  ThemeMode get themeMode => switch (this) {
+    AppearanceMode.system => ThemeMode.system,
+    AppearanceMode.light => ThemeMode.light,
+    AppearanceMode.dark => ThemeMode.dark,
+  };
+}
 
 /// 上理红白配色。主色为占位的绛红，后续按校徽实际取色微调。
 ///
@@ -655,7 +665,10 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
   }
 
   @override
-  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
     // 拖动时位移已经交给外层了，松手这一下惯性也得跟着交，否则就是
     // "跟手跟到一半，一松手页面立刻停"。
     //

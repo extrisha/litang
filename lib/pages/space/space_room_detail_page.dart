@@ -1,31 +1,26 @@
 import 'package:flutter/material.dart';
 
-import '../../widgets/app_scroll_list.dart';
-
-import '../../widgets/app_alert.dart';
-import '../../widgets/app_toast.dart';
 import '../../app_palette.dart';
 import '../../app_theme.dart';
 import '../../app_tokens.dart';
-import '../../data/auth/cas_client.dart';
-import '../../data/auth/jwgl_auth.dart';
 import '../../data/date_format.dart';
 import '../../data/jwc/space_booking_api.dart';
 import '../../data/jwc/space_booking_rules.dart';
-import '../../data/jwc/space_web_url.dart';
 import '../../data/request_guard.dart';
+import '../../widgets/app_alert.dart';
 import '../../widgets/app_motion.dart';
 import '../../widgets/app_notice.dart';
-import '../../widgets/space_date_bar.dart';
+import '../../widgets/app_overlays.dart';
 import '../../widgets/app_refresh.dart';
 import '../../widgets/app_routes.dart';
-import '../../widgets/app_overlays.dart';
+import '../../widgets/app_scroll_list.dart';
+import '../../widgets/app_toast.dart';
 import '../../widgets/filter_panel.dart';
-import '../../widgets/blocking_progress.dart';
-import '../simple_web_page.dart';
+import '../../widgets/space_date_bar.dart';
+import 'space_booking_form_page.dart';
+import 'space_web_navigator.dart';
 import 'widgets/space_room_cards.dart';
 import 'widgets/space_slot_grid.dart';
-import 'space_booking_form_page.dart';
 
 /// 研讨间详情与时段查看/预约内页
 class SpaceRoomDetailPage extends StatefulWidget {
@@ -103,6 +98,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
 
   @override
   void dispose() {
+    _detailGuard.invalidate();
     _draft.dispose();
     super.dispose();
   }
@@ -192,21 +188,13 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   }
 
   /// 当前选中的区间；未选或数据不完整时返回 null。
-  SpaceSlotSelection? get _selection {
-    final start = _selectedStartTime;
-    final end = _selectedEndTime;
-    if (start == null || end == null) return null;
-    final startH = int.tryParse(start.split(':').first);
-    final endH = int.tryParse(end.split(':').first);
-    if (startH == null || endH == null || endH <= startH) return null;
-    return SpaceSlotSelection(startHour: startH, endHour: endH);
-  }
+  SpaceSlotSelection? get _selection =>
+      SpaceBookingRules.parseSelection(_selectedStartTime, _selectedEndTime);
 
   /// 当天实际生效的房间数据：详情接口返回的比列表快照更新。
   SpaceRoom get _room => _detail?.room ?? widget.room;
 
-  int get _openEndHour =>
-      int.tryParse(_room.openEndTime.split(':').first) ?? 21;
+  int get _openEndHour => SpaceBookingRules.openEndHour(_room);
 
   void _applySelection(SpaceSlotSelection? selection) {
     setState(() {
@@ -216,36 +204,21 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   }
 
   /// 区间内每个整点都能约（存在、未被占、未过时、未超出闭馆时间）。
-  bool _isRangeFree(int startHour, int endHour) {
-    if (endHour <= startHour || endHour > _openEndHour) return false;
-    for (var h = startHour; h < endHour; h++) {
-      SpaceHourSlot? found;
-      for (final slot in _hourSlots) {
-        if (slot.startHour == SpaceSlotSelection.labelOf(h)) {
-          found = slot;
-          break;
-        }
-      }
-      if (found == null || found.isOccupied || found.isPastFor(_selectedDate)) {
-        return false;
-      }
-    }
-    return true;
-  }
+  bool _isRangeFree(int startHour, int endHour) =>
+      SpaceBookingRules.isRangeFree(
+        startHour: startHour,
+        endHour: endHour,
+        openEndHour: _openEndHour,
+        slots: _hourSlots,
+        date: _selectedDate,
+      );
 
   /// 当前日期是否还有至少一个「满足最短时长」的可约起点。
-  bool get _hasBookableSlot {
-    final minH = SpaceBookingRules.minHoursFromMinutes(
-      _room.reservationMinTime,
-    );
-    for (final slot in _hourSlots) {
-      if (slot.isOccupied || slot.isPastFor(_selectedDate)) continue;
-      final h = int.tryParse(slot.startHour.split(':').first);
-      if (h == null) continue;
-      if (_isRangeFree(h, h + minH)) return true;
-    }
-    return false;
-  }
+  bool get _hasBookableSlot => SpaceBookingRules.hasBookableSlot(
+    room: _room,
+    slots: _hourSlots,
+    date: _selectedDate,
+  );
 
   int get _freeHourCount => _hourSlots
       .where((s) => !s.isOccupied && !s.isPastFor(_selectedDate))
@@ -292,8 +265,9 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       ),
       // 上限取「房间允许」和「用途允许」的交集：用途在网格上方已经选好，
       // 这里就能拦住，而不是等提交表单时再报"请返回重选时段"。
-      maxDurationHours: _effectiveMaxHours(
-        SpaceBookingRules.maxHoursFromMinutes(room.reservationMaxTime),
+      maxDurationHours: SpaceBookingRules.effectiveMaxHours(
+        room.reservationMaxTime,
+        _selectedPurpose,
       ),
       isRangeFree: _isRangeFree,
     );
@@ -319,18 +293,8 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   }
 
   /// 当前用途允许的最长小时数；null = 不限。
-  int? get _purposeMaxHours {
-    final maxTime = _selectedPurpose?.maxTime;
-    if (maxTime == null || maxTime <= 0) return null;
-    return SpaceBookingRules.maxHoursFromMinutes(maxTime);
-  }
-
-  /// 单次预约的真实上限 = min(房间上限, 用途上限)
-  int _effectiveMaxHours(int roomMax) {
-    final purposeMax = _purposeMaxHours;
-    if (purposeMax == null) return roomMax;
-    return purposeMax < roomMax ? purposeMax : roomMax;
-  }
+  int? get _purposeMaxHours =>
+      SpaceBookingRules.purposeMaxHours(_selectedPurpose);
 
   /// 选用途：和首页筛选同一个锚点面板。换用途后按新上限收缩已选时段。
   Future<void> _pickPurpose() async {
@@ -356,27 +320,20 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
 
     // 已经选的时段超出了新用途的上限：把它收缩到上限内，而不是让用户
     // 一路走到提交才被告知"请返回重选"。
-    final selection = _selection;
     final maxHours = _purposeMaxHours;
-    if (selection != null && maxHours != null) {
-      final startHour = int.tryParse(selection.startLabel.split(':').first);
-      if (startHour != null) {
-        final clamped = SpaceSlotSelection.tap(
-          current: null,
-          tappedHour: startHour,
-          openEndHour: _openEndHour,
-          minDurationHours: 1,
-          maxDurationHours: maxHours,
-          isRangeFree: _isRangeFree,
-        ).selection;
-        if (clamped != null &&
-            clamped.durationHours < selection.durationHours) {
-          _applySelection(clamped);
-          AppToast.show(
-            context,
-            '已按「${purpose.label}」的时长上限收缩到 ${clamped.durationHours} 小时',
-          );
-        }
+    if (maxHours != null) {
+      final clamped = SpaceBookingRules.clampSelectionToMaxHours(
+        current: _selection,
+        openEndHour: _openEndHour,
+        maxHours: maxHours,
+        isRangeFree: _isRangeFree,
+      );
+      if (clamped != null) {
+        _applySelection(clamped);
+        AppToast.show(
+          context,
+          '已按「${purpose.label}」的时长上限收缩到 ${clamped.durationHours} 小时',
+        );
       }
     }
   }
@@ -386,33 +343,11 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     if (_webBookingOpening) return;
     _webBookingOpening = true;
     try {
-      // 遮罩交给 runWithBlockingProgress：任务无论成功、失败还是抛异常都会关掉，
-      // 不会留下一个点不动的全屏挡住页面退不出去。
-      final code = await runWithBlockingProgress<String?>(
+      await openSpaceWebBooking(
         context,
-        '正在同步免密凭据...',
-        () => widget.api.acquireFreshAuthCode(redirectPath: '/mStudent/room'),
-      );
-
-      // 授权码已解码，必须重新做百分号编码（含 '+'、'/'、'='）
-      final webUrl = SpaceWebUrl.room(
-        roomId: widget.room.id,
-        date: DateFmt.ymd(_selectedDate),
-        code: code,
-      );
-
-      final cookies =
-          JwglAuth.instance.client?.jar.cookies ?? const <CasCookie>[];
-
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        appRoute<void>(
-          (_) => SimpleWebPage(
-            title: '网页端预约 · ${widget.room.name}',
-            url: webUrl,
-            cookies: cookies,
-          ),
-        ),
+        api: widget.api,
+        date: _selectedDate,
+        room: widget.room,
       );
 
       // 网页端可能已经占用/释放了时段，回来必须重新拉一次，
@@ -695,22 +630,6 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
 
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-
-  // =========================================================================
-  // 卡片 1: 房间概览卡片
-  // =========================================================================
-
-  // =========================================================================
-  // 卡片 2: 设施配置
-  // =========================================================================
-
-  // =========================================================================
-  // 卡片 3: 使用与预约规则
-  // =========================================================================
-
-  // =========================================================================
-  // 卡片 4: 实时时段分布卡片（按小时整点颗粒度）
-  // =========================================================================
 
   // =========================================================================
   // 底部固定操作栏

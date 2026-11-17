@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -8,6 +7,8 @@ import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/file_size.dart';
+import '../data/http/cancel_token.dart';
 import '../data/upload_file.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_progress.dart';
@@ -40,7 +41,7 @@ class SubmitPayload {
 
   final String text;
   final List<SubmitAttachment> attachments;
-  final CancelToken cancelToken;
+  final RequestCancelToken cancelToken;
   final void Function(double) onProgress;
   final VoidCallback onSubmitting;
 }
@@ -73,7 +74,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
   bool _picking = false;
   bool _committing = false;
   double _progress = 0;
-  CancelToken? _cancelToken;
+  RequestCancelToken? _cancelToken;
 
   int get _totalBytes => _attachments.fold<int>(0, (sum, a) => sum + a.length);
 
@@ -197,7 +198,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
       AppToast.show(context, '请填写文字或添加附件');
       return;
     }
-    final token = CancelToken();
+    final token = RequestCancelToken();
     setState(() {
       _submitting = true;
       _committing = false;
@@ -224,7 +225,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
       if (mounted) {
         AppToast.show(
           context,
-          e is DioException && CancelToken.isCancel(e)
+          e is RequestCancelledException || token.isCancelled
               ? '上传已取消，附件仍保留，可重新提交'
               : '提交失败：${e.toString().split("\n").first}',
         );
@@ -371,7 +372,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                         ),
                       ),
                       Text(
-                        _sizeLabel(_attachments[i].length),
+                        FileSizeFmt.format(_attachments[i].length),
                         style: TextStyle(
                           fontSize: AppType.caption2,
                           color: p.textSecondary,
@@ -422,11 +423,5 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
         ),
       ),
     );
-  }
-
-  static String _sizeLabel(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 }

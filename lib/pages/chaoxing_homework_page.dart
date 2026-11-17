@@ -5,6 +5,7 @@ import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_detail_header.dart';
+import '../widgets/deadline_reminder_card.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
@@ -34,61 +35,16 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   final AsyncController<ChaoxingWorkDetail> _detail =
       AsyncController<ChaoxingWorkDetail>(fallbackError: '作业详情加载失败');
 
-  bool? _reminderOn;
-
   @override
   void initState() {
     super.initState();
     _load();
-    _loadReminder();
   }
 
   @override
   void dispose() {
     _detail.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadReminder() async {
-    final on = await ReminderService.instance.isReminderEnabled(
-      'cx:${widget.work.workId}',
-    );
-    if (mounted) setState(() => _reminderOn = on);
-  }
-
-  Future<void> _toggleReminder(bool value) async {
-    setState(() => _reminderOn = value);
-    await ReminderService.instance.setReminderEnabled(
-      'cx:${widget.work.workId}',
-      value,
-    );
-    if (value) {
-      await ReminderService.instance.scheduleChaoxingOne(widget.work);
-    }
-    if (!mounted) return;
-    AppToast.show(context, value ? '已开启截止提醒' : '已关闭截止提醒');
-  }
-
-  Widget _reminderCard() {
-    final p = context.palette;
-    final on = _reminderOn;
-    return AppCard(
-      child: SwitchListTile.adaptive(
-        value: on ?? true,
-        onChanged: on == null ? null : _toggleReminder,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        title: const Text(
-          '截止前提醒我',
-          style: TextStyle(fontSize: AppType.subhead),
-        ),
-        subtitle: Text(
-          '按「剩余时间」推算，截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(fontSize: AppType.caption2, color: p.textSecondary),
-        ),
-      ),
-    );
   }
 
   Future<void> _load() async {
@@ -218,7 +174,15 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         if (!widget.work.finished &&
             !widget.work.expired &&
             ReminderService.parseRemaining(widget.work.deadline) !=
-                null) ...<Widget>[_reminderCard(), const SizedBox(height: 12)],
+                null) ...<Widget>[
+          DeadlineReminderCard(
+            reminderKey: 'cx:${widget.work.workId}',
+            subtitle: '按「剩余时间」推算，截止前 1 天和 2 小时各提醒一次',
+            onSchedule: () =>
+                ReminderService.instance.scheduleChaoxingOne(widget.work),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (detail.questions.isEmpty)
           Padding(
             padding: const EdgeInsets.all(12),

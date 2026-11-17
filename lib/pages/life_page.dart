@@ -1365,7 +1365,3 @@ class _LifePageState extends State<LifePage> {
     return s;
   }
 }
-
-/// 数字口令签到输入框。
-///
-/// 单独做成 StatefulWidget，由它自己持有并释放 `TextEditingController`。

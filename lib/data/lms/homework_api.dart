@@ -5,7 +5,11 @@ import 'package:dio/dio.dart';
 import '../app_exception.dart';
 import '../auth/cas_client.dart';
 import '../attachment_cache.dart';
+import '../date_format.dart';
+import '../file_size.dart';
 import '../http/api_client.dart';
+import '../http/cancel_token.dart';
+import '../http/dio_cancel.dart';
 import '../upload_file.dart';
 
 class HomeworkAttachment {
@@ -19,12 +23,7 @@ class HomeworkAttachment {
   final String name;
   final int size;
 
-  String get sizeLabel {
-    if (size <= 0) return '';
-    if (size < 1024) return '$size B';
-    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(0)} KB';
-    return '${(size / 1024 / 1024).toStringAsFixed(1)} MB';
-  }
+  String get sizeLabel => FileSizeFmt.format(size);
 }
 
 class HomeworkDetail {
@@ -167,7 +166,7 @@ class HomeworkApi {
     int activityId,
     List<HomeworkFile> files, {
     String comment = '',
-    CancelToken? cancelToken,
+    RequestCancelToken? cancelToken,
     void Function(double)? onProgress,
     void Function()? onSubmitting,
   }) async {
@@ -176,7 +175,7 @@ class HomeworkApi {
     final total = files.fold<int>(0, (sum, file) => sum + file.length);
     var sent = 0;
     for (final file in files) {
-      if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
+      cancelToken?.throwIfCancelled();
       final create = await client.sendJson(
         Uri.parse('https://1906.usst.edu.cn/api/uploads'),
         data: <String, dynamic>{
@@ -209,17 +208,20 @@ class HomeworkApi {
         cookieFor: (uri) => client.jar.headerFor(uri),
         longRunning: true,
       );
-      final response = await dio.putUri<dynamic>(
-        target,
-        data: FormData.fromMap(<String, dynamic>{'file': file.multipart()}),
-        cancelToken: cancelToken,
-        onSendProgress: (current, count) {
-          if (count > 0 && total > 0) {
-            onProgress?.call(
-              (sent + file.length * (current / count).clamp(0, 1)) / total,
-            );
-          }
-        },
+      final response = await withDioCancel(
+        cancelToken,
+        (dioToken) => dio.putUri<dynamic>(
+          target,
+          data: FormData.fromMap(<String, dynamic>{'file': file.multipart()}),
+          cancelToken: dioToken,
+          onSendProgress: (current, count) {
+            if (count > 0 && total > 0) {
+              onProgress?.call(
+                (sent + file.length * (current / count).clamp(0, 1)) / total,
+              );
+            }
+          },
+        ),
       );
       if ((response.statusCode ?? 0) >= 400) {
         throw Exception('文件上传失败');
@@ -228,7 +230,7 @@ class HomeworkApi {
       sent += file.length;
     }
 
-    if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
+    cancelToken?.throwIfCancelled();
     onSubmitting?.call();
     final submit = await client.sendJson(
       Uri.parse(
@@ -307,10 +309,7 @@ class HomeworkApi {
     if (text.isEmpty) return '';
     final parsed = DateTime.tryParse(text);
     if (parsed == null) return text;
-    final local = parsed.toLocal();
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
+    return DateFmt.ymdHm(parsed.toLocal());
   }
 
   Future<HomeworkDetail> fetch(int activityId) async {

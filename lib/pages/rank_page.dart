@@ -4,9 +4,9 @@ import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
-import '../data/app_exception.dart';
 import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/auth/jwgl_session_runner.dart';
 import '../data/date_format.dart';
 import '../data/jwc/rank_api.dart';
 import '../data/jwc/rank_repository.dart';
@@ -41,43 +41,27 @@ class _RankPageState extends State<RankPage> {
     super.dispose();
   }
 
-  Future<void> _bootstrap() async {
-    // 缓存先显示，再静默刷新
-    _rank.seed(await RankRepository.loadCache());
+  Future<void> _bootstrap() => JwglSessionRunner.bootstrap(
+    _rank,
+    loadCache: RankRepository.loadCache,
+    fetch: RankRepository.refresh,
+    isMounted: () => mounted,
+    // 登录态不在 controller 里：它决定空态文案（「登录后自动同步排名」）
+    onAuthRestored: () => setState(() {}),
+    expiredMessage: AuthGate.jwgl.expiredMessage,
+  );
 
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      await auth.restore();
-      if (!mounted) return;
-      // 登录态不在 controller 里：它决定空态文案（「登录后自动同步排名」）
-      setState(() {});
-    }
-    if (auth.isLoggedIn) {
-      await _refresh(silent: true);
-    }
-  }
-
-  Future<void> _refresh({bool silent = false}) async {
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      if (!silent) _toast(AuthGate.jwgl.message);
-      return;
-    }
-    final username = auth.studentId;
-    await _rank.run(
-      () async {
-        if (!await auth.ensureSession()) {
-          throw const AppException(AppFailure.auth, '登录已过期，请回「我的」重新登录');
-        }
-        return RankRepository.refresh(auth.client!);
-      },
-      // 静默刷新失败不打扰用户；error 仍然留在 controller 里，
-      // 所以界面不会把「取不到」显示成「还没有排名数据」
-      onFailure: silent ? null : _toast,
-      // 中途换了账号：这一轮结果不能再落进当前页面
-      stillValid: () => auth.studentId == username,
-    );
-  }
+  Future<void> _refresh({bool silent = false}) => JwglSessionRunner.refresh(
+    _rank,
+    fetch: RankRepository.refresh,
+    silent: silent,
+    onUnauthenticated: _toast,
+    // 静默刷新失败不打扰用户；error 仍然留在 controller 里，
+    // 所以界面不会把「取不到」显示成「还没有排名数据」
+    onFailure: _toast,
+    unauthenticatedMessage: AuthGate.jwgl.message,
+    expiredMessage: AuthGate.jwgl.expiredMessage,
+  );
 
   void _toast(String message) => AppToast.show(context, message);
 
@@ -189,13 +173,11 @@ class _RankPageState extends State<RankPage> {
           ),
           const SizedBox(height: AppSpace.lg),
           Text(
-            '更新于 ${_formatTime(info.updatedAt)}',
+            '更新于 ${DateFmt.mdHm(info.updatedAt)}',
             style: TextStyle(fontSize: AppType.caption2, color: p.textMuted),
           ),
         ],
       ),
     );
   }
-
-  String _formatTime(DateTime time) => DateFmt.mdHm(time);
 }

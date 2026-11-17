@@ -20,6 +20,10 @@ void main() {
     expect(DateFmt.hm(DateTime(2026, 1, 1, 13, 0)), '13:00');
   });
 
+  test('hms', () {
+    expect(DateFmt.hms(DateTime(2026, 1, 1, 9, 5, 8)), '09:05:08');
+  });
+
   test('mdHm（原 4 个页面各自抄的那份）', () {
     expect(DateFmt.mdHm(t), '11-02 09:05');
   });

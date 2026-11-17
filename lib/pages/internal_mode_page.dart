@@ -7,6 +7,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/date_format.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/internal/rollcall_watch_store.dart';
 import '../data/lms/radar_target.dart';
@@ -59,8 +60,7 @@ class _InternalModePageState extends State<InternalModePage> {
 
   String _timeText(DateTime? time) {
     if (time == null) return '还没检查过';
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+    return DateFmt.hms(time);
   }
 
   @override

@@ -195,7 +195,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (!_isCurrent(generation, account)) return;
       if (!ok) {
         if (!silent) {
-          _toast('登录已过期，请重新登录');
+          _toast(AuthGate.jwgl.expiredMessage);
         }
         return;
       }
@@ -235,7 +235,7 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
     if (!ok) {
-      _toast('登录已过期，请重新登录');
+      _toast(AuthGate.jwgl.expiredMessage);
       setState(() {});
       return;
     }
@@ -572,6 +572,4 @@ class _ProfilePageState extends State<ProfilePage> {
       _openingXuegong = false;
     }
   }
-
-  /// iOS 风格分组卡片：白底圆角，行间内缩细线。
 }

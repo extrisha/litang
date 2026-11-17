@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/data/jwc/space_booking_models.dart';
 import 'package:project_usst/data/jwc/space_booking_rules.dart';
 
 void main() {
@@ -131,6 +132,76 @@ void main() {
       );
       expect(occupied.selection, isNull);
       expect(occupied.error, contains('不可约'));
+    });
+
+    test('parseSelection / isRangeFree / hasBookableSlot / clampSelectionToMaxHours', () {
+      expect(
+        SpaceBookingRules.parseSelection('09:00', '12:00')?.durationHours,
+        3,
+      );
+      expect(SpaceBookingRules.parseSelection('12:00', '10:00'), isNull);
+      expect(SpaceBookingRules.parseSelection(null, '10:00'), isNull);
+
+      final futureDate = DateTime.now().add(const Duration(days: 2));
+      const room = SpaceRoom(
+        id: '1',
+        name: '101',
+        floor: '1F',
+        roomType: '研修间',
+        minNum: 1,
+        maxNum: 4,
+        devices: '',
+        status: 0,
+        allTime: 0,
+        openEndTime: '12:00',
+        reservationMinTime: 120,
+        reservationMaxTime: 240,
+      );
+      final slots = <SpaceHourSlot>[
+        const SpaceHourSlot(
+          startHour: '09:00',
+          endHour: '10:00',
+          isOccupied: false,
+        ),
+        const SpaceHourSlot(
+          startHour: '10:00',
+          endHour: '11:00',
+          isOccupied: true,
+        ),
+        const SpaceHourSlot(
+          startHour: '11:00',
+          endHour: '12:00',
+          isOccupied: false,
+        ),
+      ];
+      expect(
+        SpaceBookingRules.hasBookableSlot(
+          room: room,
+          slots: slots,
+          date: futureDate,
+        ),
+        isFalse,
+      );
+
+      const purpose = SpacePurpose(
+        id: 1,
+        label: '讨论',
+        minNum: 1,
+        maxTime: 120,
+        verify: 0,
+        remark: '',
+      );
+      expect(SpaceBookingRules.purposeMaxHours(purpose), 2);
+      expect(SpaceBookingRules.effectiveMaxHours(240, purpose), 2);
+
+      final clamped = SpaceBookingRules.clampSelectionToMaxHours(
+        current: const SpaceSlotSelection(startHour: 9, endHour: 12),
+        openEndHour: 18,
+        maxHours: 2,
+        isRangeFree: (s, e) => true,
+      );
+      expect(clamped?.startHour, 9);
+      expect(clamped?.endHour, 11);
     });
   });
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
-import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/attachment_opener.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/file_size.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -16,8 +16,6 @@ import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
 import 'chaoxing_video_page.dart';
-import 'docx_text_page.dart';
-import 'pdf_preview_page.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_scroll_list.dart';
 
@@ -154,33 +152,13 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
         AppToast.show(context, '这个附件暂时没有可用的下载地址');
         return;
       }
-      final lower = attachment.name.toLowerCase();
-      if (isPdf || lower.endsWith('.pdf')) {
-        await Navigator.of(context).push(
-          appRoute<void>(
-            (_) => PdfPreviewPage(title: attachment.name, path: path!),
-          ),
-        );
-      } else if (lower.endsWith('.docx')) {
-        await Navigator.of(context).push(
-          appRoute<void>(
-            (_) => DocxTextPage(title: attachment.name, path: path!),
-          ),
-        );
-      } else {
-        await showAppDialog<void>(
-          context: context,
-          builder: (_) => AppAlertDialog<void>(
-            title: '下载完成',
-            message:
-                '${attachment.name} 已保存。\n'
-                '视频或特殊格式建议使用对应播放器/Office 打开。',
-            actions: const <AppAlertAction<void>>[
-              AppAlertAction<void>(label: '关闭'),
-            ],
-          ),
-        );
-      }
+      await AttachmentPreview.openLocal(
+        context,
+        name: attachment.name,
+        path: path,
+        forcePdf: isPdf,
+        externalMessageSuffix: '视频或特殊格式建议使用对应播放器/Office 打开。',
+      );
     } catch (_) {
       if (mounted) {
         AppToast.show(context, '附件下载失败，请稍后重试');
@@ -231,7 +209,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                       style: const TextStyle(fontSize: AppType.subhead),
                     ),
                     subtitle: Text(
-                      _sizeLabel(item.size),
+                      FileSizeFmt.format(item.size),
                       style: TextStyle(
                         fontSize: AppType.caption2,
                         color: p.textSecondary,
@@ -250,13 +228,5 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
               },
             ),
     );
-  }
-
-  static String _sizeLabel(int bytes) {
-    if (bytes <= 0) return '';
-    if (bytes < 1024 * 1024) {
-      return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    }
-    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 }

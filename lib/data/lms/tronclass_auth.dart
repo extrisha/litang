@@ -20,6 +20,16 @@ class TronclassAuth {
   static const String host = '1906.usst.edu.cn';
   static const String homeUrl = 'https://1906.usst.edu.cn/user/index';
 
+  /// 活动详情网页地址（作业 / 测验与考试共用）。
+  static String activityWebUrl({
+    required Object courseId,
+    required Object activityId,
+    bool isExam = false,
+  }) {
+    final route = isExam ? 'exam/$activityId' : '$activityId';
+    return 'https://$host/course/$courseId/learning-activity/full-screen#/$route';
+  }
+
   static const FlutterSecureStorage _storage = kDefaultSecureStorage;
 
   List<CasCookie> _cookies = <CasCookie>[];

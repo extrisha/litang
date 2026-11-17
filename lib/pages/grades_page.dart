@@ -6,9 +6,9 @@ import '../app_theme.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
-import '../data/app_exception.dart';
 import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/auth/jwgl_session_runner.dart';
 import '../data/auth/cas_client.dart';
 import '../data/date_format.dart';
 import '../data/jwc/grade_api.dart';
@@ -57,39 +57,26 @@ class _GradesPageState extends State<GradesPage> {
     super.dispose();
   }
 
-  Future<void> _bootstrap() async {
-    _grades.seed(await GradeRepository.loadCache());
-
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      await auth.restore();
-      if (!mounted) return;
-      // 登录态决定空态文案（「登录后自动同步成绩」），不在 controller 里
-      setState(() {});
-    }
-    if (auth.isLoggedIn) {
-      await _refresh(silent: true);
-    }
-  }
+  Future<void> _bootstrap() => JwglSessionRunner.bootstrap(
+    _grades,
+    loadCache: GradeRepository.loadCache,
+    fetch: GradeRepository.refresh,
+    isMounted: () => mounted,
+    // 登录态决定空态文案（「登录后自动同步成绩」），不在 controller 里
+    onAuthRestored: () => setState(() {}),
+    expiredMessage: AuthGate.jwgl.expiredMessage,
+  );
 
   Future<void> _refresh({bool silent = false}) async {
-    final auth = JwglAuth.instance;
-    if (!auth.isLoggedIn) {
-      if (!silent) _toast(AuthGate.jwgl.message);
-      return;
-    }
-    final username = auth.studentId;
-    final ok = await _grades.run(
-      () async {
-        if (!await auth.ensureSession()) {
-          throw const AppException(AppFailure.auth, '登录已过期，请回「我的」重新登录');
-        }
-        return GradeRepository.refresh(auth.client!);
-      },
+    final ok = await JwglSessionRunner.refresh(
+      _grades,
+      fetch: GradeRepository.refresh,
+      silent: silent,
+      onUnauthenticated: _toast,
       // 静默刷新失败只落 error（界面不会显示成「还没有成绩数据」），不打扰用户
-      onFailure: silent ? null : _toast,
-      // 中途换了账号：这一轮结果不能再落进当前页面
-      stillValid: () => auth.studentId == username,
+      onFailure: _toast,
+      unauthenticatedMessage: AuthGate.jwgl.message,
+      expiredMessage: AuthGate.jwgl.expiredMessage,
     );
     if (!ok) return;
 
@@ -171,7 +158,7 @@ class _GradesPageState extends State<GradesPage> {
           ],
           const SizedBox(height: AppSpace.sm),
           Text(
-            '更新于 ${_formatTime(snapshot.updatedAt)}',
+            '更新于 ${DateFmt.mdHm(snapshot.updatedAt)}',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: AppType.caption1,
@@ -475,6 +462,4 @@ class _GradesPageState extends State<GradesPage> {
       ],
     ),
   );
-
-  String _formatTime(DateTime time) => DateFmt.mdHm(time);
 }

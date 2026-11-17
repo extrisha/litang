@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/data/http/cancel_token.dart';
 import 'package:project_usst/data/jwc/training_plan_repository.dart';
 import 'package:project_usst/pages/training_plan_page.dart';
 
@@ -18,11 +18,11 @@ class _Repository extends TrainingPlanRepository {
   final cached = [plan('2024级计算机科学与技术培养计划'), plan('2025级机械工程培养计划')];
   final documentResponse = <TrainingPlan>[];
   TrainingPlan? opened;
-  CancelToken? cancel;
+  RequestCancelToken? cancel;
   @override
   Future<List<TrainingPlan>> loadCached() async => cached;
   @override
-  Future<List<TrainingPlan>> fetchCatalog({CancelToken? cancelToken}) {
+  Future<List<TrainingPlan>> fetchCatalog({RequestCancelToken? cancelToken}) {
     cancel = cancelToken;
     return response.future;
   }
@@ -30,7 +30,7 @@ class _Repository extends TrainingPlanRepository {
   @override
   Future<List<TrainingPlan>> documents(
     TrainingPlan plan, {
-    CancelToken? cancelToken,
+    RequestCancelToken? cancelToken,
   }) async {
     opened = plan;
     return documentResponse;

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'space_booking_models.dart';
+
 /// 空间预约的时间规则（纯函数，便于单元测试）。
 ///
 /// 原先这些计算散在两个页面里，彼此口径不一致：
@@ -38,6 +40,106 @@ class SpaceBookingRules {
     }
     if (hour < now.hour) return true;
     return hour == now.hour && now.minute >= graceMinutes;
+  }
+
+  /// 从 `"HH:mm"` 解析开始/结束整点，构成区间；格式不合法或倒挂时返回 null。
+  static SpaceSlotSelection? parseSelection(
+    String? startTime,
+    String? endTime,
+  ) {
+    if (startTime == null || endTime == null) return null;
+    final startH = int.tryParse(startTime.split(':').first);
+    final endH = int.tryParse(endTime.split(':').first);
+    if (startH == null || endH == null || endH <= startH) return null;
+    return SpaceSlotSelection(startHour: startH, endHour: endH);
+  }
+
+  /// 房间闭馆整点小时数（解析失败默认 21）。
+  static int openEndHour(SpaceRoom room) =>
+      int.tryParse(room.openEndTime.split(':').first) ?? 21;
+
+  /// `[startHour, endHour)` 区间内每个整点是否都可约。
+  static bool isRangeFree({
+    required int startHour,
+    required int endHour,
+    required int openEndHour,
+    required List<SpaceHourSlot> slots,
+    required DateTime date,
+  }) {
+    if (endHour <= startHour || endHour > openEndHour) return false;
+    for (var h = startHour; h < endHour; h++) {
+      SpaceHourSlot? found;
+      final label = SpaceSlotSelection.labelOf(h);
+      for (final slot in slots) {
+        if (slot.startHour == label) {
+          found = slot;
+          break;
+        }
+      }
+      if (found == null || found.isOccupied || found.isPastFor(date)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// 当天是否至少存在一个满足最短时长的可约起点。
+  static bool hasBookableSlot({
+    required SpaceRoom room,
+    required List<SpaceHourSlot> slots,
+    required DateTime date,
+  }) {
+    final minH = minHoursFromMinutes(room.reservationMinTime);
+    final closeH = openEndHour(room);
+    for (final slot in slots) {
+      if (slot.isOccupied || slot.isPastFor(date)) continue;
+      final h = int.tryParse(slot.startHour.split(':').first);
+      if (h == null) continue;
+      if (isRangeFree(
+        startHour: h,
+        endHour: h + minH,
+        openEndHour: closeH,
+        slots: slots,
+        date: date,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 用途允许的最长小时数；null 表示不限。
+  static int? purposeMaxHours(SpacePurpose? purpose) {
+    final maxTime = purpose?.maxTime;
+    if (maxTime == null || maxTime <= 0) return null;
+    return maxHoursFromMinutes(maxTime);
+  }
+
+  /// 单次预约的真实小时上限 = min(房间上限, 用途上限)。
+  static int effectiveMaxHours(int roomMaxMinutes, SpacePurpose? purpose) {
+    final roomMax = maxHoursFromMinutes(roomMaxMinutes);
+    final pMax = purposeMaxHours(purpose);
+    if (pMax == null) return roomMax;
+    return pMax < roomMax ? pMax : roomMax;
+  }
+
+  /// 切换用途后，若已选时段超出新上限，将其收缩到上限内；未超限返回 null。
+  static SpaceSlotSelection? clampSelectionToMaxHours({
+    required SpaceSlotSelection? current,
+    required int openEndHour,
+    required int maxHours,
+    required bool Function(int startHour, int endHour) isRangeFree,
+  }) {
+    if (current == null || maxHours <= 0 || current.durationHours <= maxHours) {
+      return null;
+    }
+    final end = math.min(openEndHour, current.startHour + maxHours);
+    if (end <= current.startHour ||
+        end >= current.endHour ||
+        !isRangeFree(current.startHour, end)) {
+      return null;
+    }
+    return SpaceSlotSelection(startHour: current.startHour, endHour: end);
   }
 }
 

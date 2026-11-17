@@ -10,6 +10,7 @@ import '../widgets/app_search_field.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
+import '../data/date_format.dart';
 import '../data/models.dart';
 import '../data/notice_search.dart';
 import '../data/notice_source.dart';
@@ -384,7 +385,7 @@ class _SearchPageState extends State<SearchPage> {
   Widget _discover() {
     final p = context.palette;
     final at = _fetchedAt;
-    final dataLabel = at == null ? '' : '（数据 ${at.month}-${at.day}）';
+    final dataLabel = at == null ? '' : '（数据 ${DateFmt.md(at)}）';
     return AppScrollList.children(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: <Widget>[

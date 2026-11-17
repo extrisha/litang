@@ -1,26 +1,16 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 
-import '../widgets/app_alert.dart';
-import '../widgets/app_toast.dart';
-import '../widgets/app_overlays.dart';
-import '../widgets/app_routes.dart';
-import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
-import '../widgets/auth_gate.dart';
-import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/file_size.dart';
 import '../data/lms/course_detail_api.dart';
-import '../data/lms/homework_api.dart';
 import '../data/lms/tronclass_auth.dart';
-import 'docx_text_page.dart';
-import 'image_preview_page.dart';
-import 'pdf_preview_page.dart';
-import '../widgets/app_spinner.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_spinner.dart';
+import '../widgets/app_surfaces.dart';
+import '../widgets/attachment_opener.dart';
+import '../widgets/auth_gate.dart';
 
 /// 一网畅学单个资料/视频活动的原生详情页。
 class TronContentPage extends StatefulWidget {
@@ -40,14 +30,13 @@ class TronContentPage extends StatefulWidget {
 }
 
 class _TronContentPageState extends State<TronContentPage> {
+  final TronAttachmentRunner _attachments = TronAttachmentRunner();
   TronActivityDetail? _detail;
   String? _error;
-  int? _openingId;
-  String? _downloadKey;
 
   @override
   void dispose() {
-    if (_downloadKey != null) AttachmentCache.cancel(_downloadKey!);
+    _attachments.dispose();
     super.dispose();
   }
 
@@ -86,69 +75,6 @@ class _TronContentPageState extends State<TronContentPage> {
     ];
   }
 
-  Future<void> _open(TronAttachment attachment) async {
-    if (_openingId != null) return;
-    setState(() => _openingId = attachment.id);
-    try {
-      await TronclassAuth.instance.ensureLoggedIn();
-      final client = JwglAuth.instance.client;
-      if (client == null) throw Exception('登录已失效');
-      final api = HomeworkApi(client);
-      _downloadKey = api.attachmentKey(attachment.id, size: attachment.size);
-      final path = await api.cachedAttachment(
-        attachment.id,
-        attachment.name,
-        size: attachment.size,
-      );
-      _downloadKey = null;
-      if (!mounted) return;
-      final lower = attachment.name.toLowerCase();
-      if (isImageName(attachment.name)) {
-        await Navigator.of(context).push(
-          appRoute<void>(
-            (_) => ImagePreviewPage(title: attachment.name, path: path),
-          ),
-        );
-      } else if (lower.endsWith('.pdf')) {
-        await Navigator.of(context).push(
-          appRoute<void>(
-            (_) => PdfPreviewPage(title: attachment.name, path: path),
-          ),
-        );
-      } else if (lower.endsWith('.docx')) {
-        await Navigator.of(context).push(
-          appRoute<void>(
-            (_) => DocxTextPage(title: attachment.name, path: path),
-          ),
-        );
-      } else {
-        await showAppDialog<void>(
-          context: context,
-          builder: (_) => AppAlertDialog<void>(
-            title: '下载完成',
-            message:
-                '${attachment.name} 已保存到下载文件夹。\n'
-                '建议使用 WPS Office 或 Microsoft Office 打开。',
-            actions: <AppAlertAction<void>>[
-              AppAlertAction<void>(
-                label: '打开',
-                onPressed: () => unawaited(OpenFilex.open(path)),
-              ),
-              const AppAlertAction<void>(label: '关闭'),
-            ],
-          ),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        AppToast.show(context, '附件下载失败，请稍后重试');
-      }
-    } finally {
-      _downloadKey = null;
-      if (mounted) setState(() => _openingId = null);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -163,81 +89,77 @@ class _TronContentPageState extends State<TronContentPage> {
             )
           : detail == null
           ? const Center(child: AppSpinner())
-          : AppScrollList.children(
-              padding: const EdgeInsets.all(16),
-              children: <Widget>[
-                for (final text in _blocks)
-                  AppCard(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    child: Text(
-                      text,
-                      style: const TextStyle(
-                        fontSize: AppType.subhead,
-                        height: AppType.lineReading,
-                      ),
-                    ),
-                  ),
-                if (detail.attachments.isEmpty)
-                  Text(
-                    '这个内容没有可下载附件',
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.textSecondary,
-                    ),
-                  )
-                else
-                  for (final attachment in detail.attachments)
+          : ListenableBuilder(
+              listenable: _attachments,
+              builder: (context, _) => AppScrollList.children(
+                padding: const EdgeInsets.all(16),
+                children: <Widget>[
+                  for (final text in _blocks)
                     AppCard(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      // ListTile 自带行内边距，卡片再给 16 会双重内缩
-                      padding: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: AppIconBadge(
-                          label: attachment.typeLabel,
-                          tone: AppIconTone.info,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      child: Text(
+                        text,
+                        style: const TextStyle(
+                          fontSize: AppType.subhead,
+                          height: AppType.lineReading,
                         ),
-                        title: Text(
-                          attachment.name,
-                          style: const TextStyle(fontSize: AppType.subhead),
-                        ),
-                        subtitle: Text(
-                          _sizeLabel(attachment.size),
-                          style: TextStyle(
-                            fontSize: AppType.caption2,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                        trailing: _openingId == attachment.id
-                            ? IconButton(
-                                tooltip: '取消下载',
-                                icon: const Icon(Icons.close),
-                                onPressed: () {
-                                  if (_downloadKey != null) {
-                                    AttachmentCache.cancel(_downloadKey!);
-                                  }
-                                },
-                              )
-                            : Icon(
-                                Icons.chevron_right,
-                                size: 20,
-                                color: p.textSecondary,
-                              ),
-                        onTap: _openingId == null
-                            ? () => _open(attachment)
-                            : null,
                       ),
                     ),
-              ],
+                  if (detail.attachments.isEmpty)
+                    Text(
+                      '这个内容没有可下载附件',
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        color: p.textSecondary,
+                      ),
+                    )
+                  else
+                    for (final attachment in detail.attachments)
+                      AppCard(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        // ListTile 自带行内边距，卡片再给 16 会双重内缩
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: AppIconBadge(
+                            label: attachment.typeLabel,
+                            tone: AppIconTone.info,
+                          ),
+                          title: Text(
+                            attachment.name,
+                            style: const TextStyle(fontSize: AppType.subhead),
+                          ),
+                          subtitle: Text(
+                            FileSizeFmt.format(attachment.size),
+                            style: TextStyle(
+                              fontSize: AppType.caption2,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          trailing: _attachments.isOpening(attachment.id)
+                              ? IconButton(
+                                  tooltip: '取消下载',
+                                  icon: const Icon(Icons.close),
+                                  onPressed: _attachments.cancel,
+                                )
+                              : Icon(
+                                  Icons.chevron_right,
+                                  size: 20,
+                                  color: p.textSecondary,
+                                ),
+                          onTap: _attachments.openingId == null
+                              ? () => _attachments.open(
+                                  context,
+                                  id: attachment.id,
+                                  name: attachment.name,
+                                  size: attachment.size,
+                                )
+                              : null,
+                        ),
+                      ),
+                ],
+              ),
             ),
     );
-  }
-
-  static String _sizeLabel(int bytes) {
-    if (bytes <= 0) return '';
-    if (bytes < 1024 * 1024) {
-      return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    }
-    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 }

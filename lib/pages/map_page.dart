@@ -384,12 +384,6 @@ class _MapPageState extends State<MapPage>
     }
   }
 
-  /// 辅助定位：融合定位（GPS + Wi-Fi + 基站）优先，失败再退回纯 GPS；
-  /// 精度一般时补采一次做加权平均，抵消随机抖动。
-  ///
-  /// 超时不能压太短：室内首次定位经常要 10 s 以上，之前 6 s 硬超时会导致直接拿不到点。
-  /// 定位预算：在这个时间内尽量拿点，够准就提前结束，避免用户干等。
-
   void _applyFix(
     double latitude,
     double longitude,

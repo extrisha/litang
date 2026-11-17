@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 
-import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
-import '../widgets/app_overlays.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_detail_header.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/attachment_opener.dart';
+import '../widgets/deadline_reminder_card.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
 import '../data/app_exception.dart';
 import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
-import '../data/attachment_cache.dart';
 import '../data/date_format.dart';
 import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
@@ -22,8 +20,6 @@ import '../services/reminder_service.dart';
 import '../widgets/async_state.dart';
 import 'homework_submit_page.dart';
 import '../data/lms/exam_forum_api.dart';
-import 'image_preview_page.dart';
-import 'pdf_preview_page.dart';
 import 'simple_web_page.dart';
 import 'tron_exam_detail_page.dart';
 import '../widgets/app_spinner.dart';
@@ -55,112 +51,34 @@ class _HomeworkPageState extends State<HomeworkPage> {
   List<HomeworkSubmission> get _submissions =>
       _loaded.data?.submissions ?? const <HomeworkSubmission>[];
 
-  bool? _reminderOn;
-  int? _openingId;
-  String? _downloadKey;
+  final TronAttachmentRunner _attachments = TronAttachmentRunner();
 
   @override
   void dispose() {
-    if (_downloadKey != null) AttachmentCache.cancel(_downloadKey!);
+    _attachments.dispose();
     _loaded.dispose();
     super.dispose();
-  }
-
-  Future<String> _download(HomeworkAttachment file) async {
-    final client = JwglAuth.instance.client;
-    if (client == null) throw StateError('登录已失效');
-    final api = HomeworkApi(client);
-    _downloadKey = api.attachmentKey(file.id, size: file.size);
-    try {
-      return await api.cachedAttachment(file.id, file.name, size: file.size);
-    } finally {
-      _downloadKey = null;
-    }
   }
 
   @override
   void initState() {
     super.initState();
     _load();
-    _loadReminder();
-  }
-
-  Future<void> _loadReminder() async {
-    final on = await ReminderService.instance.isReminderEnabled(
-      'tron:${widget.todo.id}',
-    );
-    if (mounted) setState(() => _reminderOn = on);
   }
 
   /// 详情接口里才有准确截止时间（从通知点进来时 widget.todo 可能没有）。
   DateTime? get _deadline => _detail?.deadline ?? widget.todo.deadline;
-
-  Future<void> _toggleReminder(bool value) async {
-    setState(() => _reminderOn = value);
-    try {
-      await ReminderService.instance.setReminderEnabled(
-        'tron:${widget.todo.id}',
-        value,
-      );
-      if (value) {
-        await ReminderService.instance.scheduleHomeworkOne(
-          LmsTodo(
-            id: widget.todo.id,
-            courseId: widget.todo.courseId,
-            title: widget.todo.title,
-            courseName: widget.todo.courseName,
-            type: widget.todo.type,
-            deadline: _deadline,
-          ),
-        );
-      }
-    } catch (e) {
-      // 通知插件在各平台都可能抛（权限被拒、渠道不存在…）。
-      // 失败时必须把开关切回去，否则界面显示「已开启」但实际没排提醒。
-      debugPrint('[homework] 提醒设置失败: $e');
-      if (!mounted) return;
-      setState(() => _reminderOn = !value);
-      AppToast.show(context, '提醒设置失败，请检查通知权限后重试');
-      return;
-    }
-    if (!mounted) return;
-    AppToast.show(context, value ? '已开启截止提醒' : '已关闭截止提醒');
-  }
-
-  Widget _reminderCard() {
-    final p = context.palette;
-    final on = _reminderOn;
-    return AppCard(
-      // SwitchListTile 自带行内边距，卡片再给 16 会双重内缩
-      padding: EdgeInsets.zero,
-      child: SwitchListTile.adaptive(
-        value: on ?? true,
-        onChanged: on == null ? null : _toggleReminder,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        title: const Text(
-          '截止前提醒我',
-          style: TextStyle(fontSize: AppType.subhead),
-        ),
-        subtitle: Text(
-          '截止前 1 天和 2 小时各提醒一次',
-          style: TextStyle(fontSize: AppType.caption2, color: p.textSecondary),
-        ),
-      ),
-    );
-  }
 
   Future<void> _load() async {
     // 失败 → 点重试 → 成功：错误由 controller 在每次 run 开始时清掉，
     // 不会出现「detail 有值但 error 还留着」导致重试永远无效
     final ok = await _loaded.run(() async {
       if (!await TronclassAuth.instance.ensureLoggedIn()) {
-        throw const AppException(AppFailure.auth, '一网畅学登录失败，请稍后重试');
+        throw AppException(AppFailure.auth, AuthGate.tron.expiredMessage);
       }
       final client = JwglAuth.instance.client;
       if (client == null) {
-        throw const AppException(AppFailure.auth, '一网畅学登录失败，请稍后重试');
+        throw AppException(AppFailure.auth, AuthGate.tron.expiredMessage);
       }
       final api = HomeworkApi(client);
       final detail = await api.fetch(widget.todo.id);
@@ -208,12 +126,12 @@ class _HomeworkPageState extends State<HomeworkPage> {
 
   Future<void> _openWeb() async {
     final cookies = await TronclassAuth.instance.getMergedCookies();
-    final courseId = _effectiveCourseId;
     final isExam = widget.todo.type == 'exam' || widget.todo.type == 'quiz';
-    final targetRoute = isExam ? 'exam/${widget.todo.id}' : '${widget.todo.id}';
-    final url =
-        'https://1906.usst.edu.cn/course/$courseId'
-        '/learning-activity/full-screen#/$targetRoute';
+    final url = TronclassAuth.activityWebUrl(
+      courseId: _effectiveCourseId,
+      activityId: widget.todo.id,
+      isExam: isExam,
+    );
     if (!mounted) return;
     await Navigator.of(context).push(
       appRoute<void>(
@@ -280,7 +198,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                     Text(
                       detail.deadline == null
                           ? '截止时间未公布'
-                          : '截止 ${_formatTime(detail.deadline!)}',
+                          : '截止 ${DateFmt.mdHm(detail.deadline!)}',
                       style: TextStyle(
                         fontSize: AppType.footnote,
                         color: p.textSecondary,
@@ -291,7 +209,21 @@ class _HomeworkPageState extends State<HomeworkPage> {
               ),
               if (_deadline != null && !detail.closed) ...<Widget>[
                 const SizedBox(height: 12),
-                _reminderCard(),
+                DeadlineReminderCard(
+                  reminderKey: 'tron:${widget.todo.id}',
+                  subtitle: '截止前 1 天和 2 小时各提醒一次',
+                  onSchedule: () =>
+                      ReminderService.instance.scheduleHomeworkOne(
+                        LmsTodo(
+                          id: widget.todo.id,
+                          courseId: widget.todo.courseId,
+                          title: widget.todo.title,
+                          courseName: widget.todo.courseName,
+                          type: widget.todo.type,
+                          deadline: _deadline,
+                        ),
+                      ),
+                ),
               ],
               if (detail.description.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 12),
@@ -392,63 +324,62 @@ class _HomeworkPageState extends State<HomeworkPage> {
 
   Widget _attachmentCard(List<HomeworkAttachment> attachments) {
     final p = context.palette;
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Text(
-            '附件',
-            style: TextStyle(
-              fontSize: AppType.subhead,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          for (final file in attachments)
-            AppPressable(
-              onTap: () => _openAttachment(file),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.attach_file, size: 15, color: p.usstRedText),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        file.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: AppType.footnote),
-                      ),
-                    ),
-                    Text(
-                      file.sizeLabel,
-                      style: TextStyle(
-                        fontSize: AppType.caption2,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                    if (_openingId == file.id)
-                      IconButton(
-                        tooltip: '取消下载',
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () {
-                          if (_downloadKey != null) {
-                            AttachmentCache.cancel(_downloadKey!);
-                          }
-                        },
-                      )
-                    else
-                      Icon(
-                        Icons.chevron_right,
-                        size: 15,
-                        color: p.textSecondary,
-                      ),
-                  ],
-                ),
+    return ListenableBuilder(
+      listenable: _attachments,
+      builder: (context, _) => AppCard(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              '附件',
+              style: TextStyle(
+                fontSize: AppType.subhead,
+                fontWeight: FontWeight.w700,
               ),
             ),
-        ],
+            for (final file in attachments)
+              AppPressable(
+                onTap: () => _openAttachment(file),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.attach_file, size: 15, color: p.usstRedText),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          file.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: AppType.footnote),
+                        ),
+                      ),
+                      Text(
+                        file.sizeLabel,
+                        style: TextStyle(
+                          fontSize: AppType.caption2,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      if (_attachments.isOpening(file.id))
+                        IconButton(
+                          tooltip: '取消下载',
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: _attachments.cancel,
+                        )
+                      else
+                        Icon(
+                          Icons.chevron_right,
+                          size: 15,
+                          color: p.textSecondary,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -486,199 +417,121 @@ class _HomeworkPageState extends State<HomeworkPage> {
 
   Widget _submissionCard() {
     final p = context.palette;
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.history, size: 16, color: p.usstRedText),
-              const SizedBox(width: 6),
-              const Text(
-                '我的提交',
-                style: TextStyle(
-                  fontSize: AppType.body,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${_submissions.length} 次',
-                style: TextStyle(
-                  fontSize: AppType.caption2,
-                  color: p.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          for (var i = 0; i < _submissions.length; i++) ...<Widget>[
-            if (i > 0) const AppInsetDivider(indent: 0, height: 20),
-            const SizedBox(height: 8),
+    return ListenableBuilder(
+      listenable: _attachments,
+      builder: (context, _) => AppCard(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
             Row(
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '第 ${_submissions.length - i} 次 · '
-                    '${_submissions[i].createdAt}',
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      color: p.textSecondary,
-                    ),
+                Icon(Icons.history, size: 16, color: p.usstRedText),
+                const SizedBox(width: 6),
+                const Text(
+                  '我的提交',
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (_submissions[i].score != null)
-                  Text(
-                    '${_submissions[i].score!.toStringAsFixed(1)} 分',
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.success,
-                      fontWeight: FontWeight.w600,
-                    ),
+                const Spacer(),
+                Text(
+                  '${_submissions.length} 次',
+                  style: TextStyle(
+                    fontSize: AppType.caption2,
+                    color: p.textSecondary,
                   ),
+                ),
               ],
             ),
-            if (_submissions[i].comment.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.tight),
-              Text(
-                _submissions[i].comment,
-                style: const TextStyle(
-                  fontSize: AppType.footnote,
-                  height: AppType.lineLoose,
-                ),
+            for (var i = 0; i < _submissions.length; i++) ...<Widget>[
+              if (i > 0) const AppInsetDivider(indent: 0, height: 20),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '第 ${_submissions.length - i} 次 · '
+                      '${_submissions[i].createdAt}',
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (_submissions[i].score != null)
+                    Text(
+                      '${_submissions[i].score!.toStringAsFixed(1)} 分',
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        color: p.success,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
               ),
-            ],
-            for (final file in _submissions[i].attachments)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(
-                  Icons.insert_drive_file_outlined,
-                  size: 18,
-                  color: p.usstRedText,
+              if (_submissions[i].comment.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpace.tight),
+                Text(
+                  _submissions[i].comment,
+                  style: const TextStyle(
+                    fontSize: AppType.footnote,
+                    height: AppType.lineLoose,
+                  ),
                 ),
-                title: Text(
-                  file.name,
-                  style: const TextStyle(fontSize: AppType.footnote),
-                ),
-                subtitle: file.sizeLabel.isEmpty
-                    ? null
-                    : Text(
-                        file.sizeLabel,
-                        style: TextStyle(
-                          fontSize: AppType.caption2,
+              ],
+              for (final file in _submissions[i].attachments)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(
+                    Icons.insert_drive_file_outlined,
+                    size: 18,
+                    color: p.usstRedText,
+                  ),
+                  title: Text(
+                    file.name,
+                    style: const TextStyle(fontSize: AppType.footnote),
+                  ),
+                  subtitle: file.sizeLabel.isEmpty
+                      ? null
+                      : Text(
+                          file.sizeLabel,
+                          style: TextStyle(
+                            fontSize: AppType.caption2,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                  trailing: _attachments.isOpening(file.id)
+                      ? IconButton(
+                          tooltip: '取消下载',
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: _attachments.cancel,
+                        )
+                      : Icon(
+                          Icons.open_in_new,
+                          size: 16,
                           color: p.textSecondary,
                         ),
-                      ),
-                trailing: _openingId == file.id
-                    ? IconButton(
-                        tooltip: '取消下载',
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () {
-                          if (_downloadKey != null) {
-                            AttachmentCache.cancel(_downloadKey!);
-                          }
-                        },
-                      )
-                    : Icon(Icons.open_in_new, size: 16, color: p.textSecondary),
-                onTap: _openingId == null ? () => _openAttachment(file) : null,
-              ),
+                  onTap: _attachments.openingId == null
+                      ? () => _openAttachment(file)
+                      : null,
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
-  Future<void> _openAttachment(HomeworkAttachment file) async {
-    if (_openingId != null) return;
-    final client = JwglAuth.instance.client;
-    if (client == null) {
-      return;
-    }
-    final lower = file.name.toLowerCase();
-    final isPdf = lower.endsWith('.pdf');
-    final isImage = isImageName(file.name);
-    // 图片直接内置预览，和 PDF 一样不再弹“下载后打开”。
-    if (isImage) {
-      setState(() => _openingId = file.id);
-      try {
-        final path = await _download(file);
-        if (!mounted) {
-          return;
-        }
-        await Navigator.of(context).push(
-          appRoute<void>((_) => ImagePreviewPage(title: file.name, path: path)),
-        );
-      } catch (_) {
-        if (mounted) {
-          AppToast.show(context, '图片加载失败，请稍后重试');
-        }
-      } finally {
-        if (mounted) {
-          setState(() => _openingId = null);
-        }
-      }
-      return;
-    }
-    if (!isPdf) {
-      final ok = await showAppDialog<bool>(
-        context: context,
-        builder: (_) => AppAlertDialog<bool>(
-          title: '下载附件',
-          message:
-              '${file.name}'
-              '${file.sizeLabel.isEmpty ? '' : '（${file.sizeLabel}）'}'
-              '\n\n不是 PDF，需要下载后用其他应用打开。',
-          actions: const <AppAlertAction<bool>>[
-            AppAlertAction<bool>(label: '取消', result: false),
-            AppAlertAction<bool>(label: '下载', result: true),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) {
-        return;
-      }
-      setState(() => _openingId = file.id);
-      try {
-        final path = await _download(file);
-        final result = await OpenFilex.open(path);
-        if (result.type != ResultType.done && mounted) {
-          AppToast.show(
-            context,
-            result.message.isEmpty ? '没有可打开该附件的应用' : result.message,
-          );
-        }
-      } catch (_) {
-        if (mounted) {
-          AppToast.show(context, '附件下载失败，请稍后重试');
-        }
-      } finally {
-        if (mounted) {
-          setState(() => _openingId = null);
-        }
-      }
-      return;
-    }
-
-    setState(() => _openingId = file.id);
-    try {
-      final path = await _download(file);
-      if (!mounted) {
-        return;
-      }
-      await Navigator.of(context).push(
-        appRoute<void>((_) => PdfPreviewPage(title: file.name, path: path)),
-      );
-    } catch (_) {
-      if (mounted) {
-        AppToast.show(context, 'PDF 加载失败，请稍后重试');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _openingId = null);
-      }
-    }
-  }
-
-  String _formatTime(DateTime time) => DateFmt.mdHm(time);
+  Future<void> _openAttachment(HomeworkAttachment file) => _attachments.open(
+    context,
+    id: file.id,
+    name: file.name,
+    size: file.size,
+    sizeLabel: file.sizeLabel,
+    ensureTronLogin: false,
+    confirmBeforeExternal: true,
+  );
 }

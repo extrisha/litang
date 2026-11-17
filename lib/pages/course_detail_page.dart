@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 
-import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../widgets/attachment_opener.dart';
 import '../data/app_exception.dart';
 import '../data/async_controller.dart';
-import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/file_size.dart';
 import '../data/lms/course_detail_api.dart';
-import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../data/task_deadline.dart';
@@ -51,12 +49,11 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   final AsyncController<TronCourseDetail> _course =
       AsyncController<TronCourseDetail>(fallbackError: '课程详情拉取失败');
 
-  int? _openingAttachmentId;
-  String? _downloadKey;
+  final TronAttachmentRunner _attachments = TronAttachmentRunner();
 
   @override
   void dispose() {
-    if (_downloadKey != null) AttachmentCache.cancel(_downloadKey!);
+    _attachments.dispose();
     _course.dispose();
     super.dispose();
   }
@@ -192,62 +189,72 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _announcementList(List<TronCourseAnnouncement> items) {
     final p = context.palette;
     if (items.isEmpty) return _empty('暂无公告');
-    return AppScrollList(
-      itemCount: items.length,
-      padding: const EdgeInsets.all(16),
-      itemBuilder: (context, i) {
-        final item = items[i];
-        return AppCard(
-          onTap: () => _showContent(item.title, item.content),
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                item.title,
-                style: const TextStyle(
-                  fontSize: AppType.body,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: AppSpace.tight),
-              Text(
-                item.content,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  height: AppType.lineNormal,
-                  color: p.textSecondary,
-                ),
-              ),
-              if (item.attachments.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 8),
-                for (final attachment in item.attachments)
-                  _attachmentRow(attachment),
-              ],
-              if (item.createdAt.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 8),
+    return ListenableBuilder(
+      listenable: _attachments,
+      builder: (context, _) => AppScrollList(
+        itemCount: items.length,
+        padding: const EdgeInsets.all(16),
+        itemBuilder: (context, i) {
+          final item = items[i];
+          return AppCard(
+            onTap: () => _showContent(item.title, item.content),
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
                 Text(
-                  item.createdAt,
+                  item.title,
+                  style: const TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.tight),
+                Text(
+                  item.content,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: AppType.caption2,
+                    fontSize: AppType.footnote,
+                    height: AppType.lineNormal,
                     color: p.textSecondary,
                   ),
                 ),
+                if (item.attachments.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8),
+                  for (final attachment in item.attachments)
+                    _attachmentRow(attachment),
+                ],
+                if (item.createdAt.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    item.createdAt,
+                    style: TextStyle(
+                      fontSize: AppType.caption2,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
               ],
-            ],
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 
   Widget _attachmentRow(TronAttachment attachment) {
     final p = context.palette;
-    final opening = _openingAttachmentId == attachment.id;
+    final opening = _attachments.isOpening(attachment.id);
     return AppPressable(
-      onTap: opening ? null : () => _openAttachment(attachment),
+      onTap: opening
+          ? null
+          : () => _attachments.open(
+              context,
+              id: attachment.id,
+              name: attachment.name,
+              size: attachment.size,
+            ),
       builder: (context, pressed) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: PressScaleContent(
@@ -269,7 +276,8 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               ),
               const SizedBox(width: 8),
               Text(
-                '${attachment.typeLabel} · ${_sizeLabel(attachment.size)}',
+                '${attachment.typeLabel} · '
+                '${FileSizeFmt.format(attachment.size, empty: '未知大小')}',
                 style: TextStyle(
                   fontSize: AppType.caption2,
                   color: p.textSecondary,
@@ -280,11 +288,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 IconButton(
                   tooltip: '取消下载',
                   icon: const Icon(Icons.close, size: 16),
-                  onPressed: () {
-                    if (_downloadKey != null) {
-                      AttachmentCache.cancel(_downloadKey!);
-                    }
-                  },
+                  onPressed: _attachments.cancel,
                 )
               else
                 Icon(Icons.download_outlined, size: 16, color: p.textSecondary),
@@ -293,50 +297,6 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
         ),
       ),
     );
-  }
-
-  Future<void> _openAttachment(TronAttachment attachment) async {
-    if (_openingAttachmentId != null) return;
-    setState(() => _openingAttachmentId = attachment.id);
-    try {
-      await TronclassAuth.instance.ensureLoggedIn();
-      final client = JwglAuth.instance.client;
-      if (client == null) throw Exception('登录已失效');
-      final api = HomeworkApi(client);
-      _downloadKey = api.attachmentKey(attachment.id, size: attachment.size);
-      final path = await api.cachedAttachment(
-        attachment.id,
-        attachment.name,
-        size: attachment.size,
-      );
-      _downloadKey = null;
-      if (!mounted) return;
-      final result = await OpenFilex.open(path);
-      if (!mounted) return;
-      if (result.type != ResultType.done) {
-        AppToast.show(
-          context,
-          '已保存到下载目录：${attachment.name}'
-          '${result.message.isEmpty ? '' : '\n${result.message}'}',
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        AppToast.show(context, '附件下载失败，请稍后重试');
-      }
-    } finally {
-      _downloadKey = null;
-      if (mounted) setState(() => _openingAttachmentId = null);
-    }
-  }
-
-  String _sizeLabel(int bytes) {
-    if (bytes <= 0) return '未知大小';
-    if (bytes >= 1024 * 1024) {
-      return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
-    }
-    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    return '$bytes B';
   }
 
   Widget _homeworkList(List<TronCourseHomework> items) {

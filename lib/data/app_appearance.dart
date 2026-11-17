@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'cache_store.dart';
 
@@ -11,12 +11,6 @@ enum AppearanceMode {
   const AppearanceMode(this.label);
 
   final String label;
-
-  ThemeMode get themeMode => switch (this) {
-    AppearanceMode.system => ThemeMode.system,
-    AppearanceMode.light => ThemeMode.light,
-    AppearanceMode.dark => ThemeMode.dark,
-  };
 
   static AppearanceMode fromName(String? name) {
     for (final mode in AppearanceMode.values) {
@@ -43,8 +37,6 @@ class AppAppearance {
   );
 
   Future<void>? _loading;
-
-  ThemeMode get themeMode => mode.value.themeMode;
 
   /// 读一次配置；重复调用复用同一个 Future。
   Future<void> ensureLoaded() {

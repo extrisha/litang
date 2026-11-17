@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 
 import '../auth/cas_client.dart';
 import '../http/api_client.dart';
+import '../http/cancel_token.dart';
+import '../http/dio_cancel.dart';
 import 'chaoxing_course_detail.dart';
 import 'chaoxing_html.dart';
 
@@ -1307,10 +1309,10 @@ class ChaoxingClient {
   Future<Uri> uploadWorkImage(
     ChaoxingWork work,
     UploadFile file, {
-    CancelToken? cancelToken,
+    RequestCancelToken? cancelToken,
     ProgressCallback? onSendProgress,
   }) async {
-    if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
+    cancelToken?.throwIfCancelled();
     final page = await _send(Uri.parse(work.taskUrl));
     final html = (page.data as String?) ?? '';
     final uid =
@@ -1341,14 +1343,17 @@ class ChaoxingClient {
             );
     final form = FormData();
     form.files.add(MapEntry('upfile', file.multipart()));
-    final response = await _dio.postUri<dynamic>(
-      uri,
-      data: form,
-      cancelToken: cancelToken,
-      onSendProgress: onSendProgress,
-      options: Options(
-        contentType: 'multipart/form-data',
-        headers: <String, String>{'Referer': work.taskUrl},
+    final response = await withDioCancel(
+      cancelToken,
+      (dioToken) => _dio.postUri<dynamic>(
+        uri,
+        data: form,
+        cancelToken: dioToken,
+        onSendProgress: onSendProgress,
+        options: Options(
+          contentType: 'multipart/form-data',
+          headers: <String, String>{'Referer': work.taskUrl},
+        ),
       ),
     );
     final raw = (response.data as String?) ?? '';
@@ -1366,7 +1371,7 @@ class ChaoxingClient {
     ChaoxingQuestion question, {
     String text = '',
     List<ChaoxingAttachment> attachments = const <ChaoxingAttachment>[],
-    CancelToken? cancelToken,
+    RequestCancelToken? cancelToken,
     void Function(double)? onProgress,
     void Function()? onSubmitting,
   }) async {
@@ -1410,7 +1415,7 @@ class ChaoxingClient {
         buffer.write('<p><img src="$url" /></p>');
       }
     }
-    if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
+    cancelToken?.throwIfCancelled();
     onSubmitting?.call();
     await _submitAnswerHtml(work, question, buffer.toString());
   }
