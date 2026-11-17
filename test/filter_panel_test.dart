@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
+import 'package:project_usst/widgets/app_pressable.dart';
 import 'package:project_usst/widgets/filter_panel.dart';
 
 const List<FilterOption> _items = <FilterOption>[
@@ -196,7 +197,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       // 只量两行的高度（面板本身被外层 400 撑满）
-      final rows = find.byType(InkWell);
+      final rows = find.byType(AppPressable);
       final first = tester.getRect(rows.first);
       final last = tester.getRect(rows.last);
       return last.bottom - first.top;
@@ -411,5 +412,45 @@ void main() {
     );
     expect((padded.padding as EdgeInsets).top, AppSpace.xs);
     expect((padded.padding as EdgeInsets).bottom, AppSpace.xs);
+  });
+
+  testWidgets('锚点贴近屏底时 top 自动上抬，面板不溢出底边', (tester) async {
+    tester.view.physicalSize = const Size(390, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: SizedBox(
+                width: 180,
+                height: 40,
+                child: ElevatedButton(
+                  key: key,
+                  onPressed: () => showFilterPanel(
+                    context: key.currentContext!,
+                    anchorKey: key,
+                    items: _items,
+                  ),
+                  child: const Text('靠底触发'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('靠底触发'));
+    await tester.pumpAndSettle();
+
+    final rect = tester.getRect(find.byType(FilterPanel));
+    expect(rect.bottom, lessThanOrEqualTo(600 - 12 + 0.1));
   });
 }

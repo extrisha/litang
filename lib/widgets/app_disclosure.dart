@@ -73,7 +73,7 @@ class _AppDisclosureSectionState extends State<AppDisclosureSection>
 
   /// 高度和透明度共用这条曲线。取 easeInOut：它对"反向播放"是对称的，
   /// 而 easeOut 反过来播就是"先不动、后落下"，那正是"收回比展开慢"的来源。
-  late final Animation<double> _progress = CurvedAnimation(
+  late final CurvedAnimation _progress = CurvedAnimation(
     parent: _panel,
     curve: AppMotion.arrowFlipCurve,
     reverseCurve: AppMotion.arrowFlipCurve,
@@ -95,6 +95,7 @@ class _AppDisclosureSectionState extends State<AppDisclosureSection>
   @override
   void dispose() {
     _panel.removeStatusListener(_onPanelStatus);
+    _progress.dispose();
     _panel.dispose();
     super.dispose();
   }

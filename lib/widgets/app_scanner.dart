@@ -7,6 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import 'app_pressable.dart';
 import 'app_spinner.dart';
 import 'app_toast.dart';
 
@@ -348,8 +349,10 @@ class _ScanAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return AppPressable(
       onTap: onPressed,
+      enabled: onPressed != null,
+      pressedColor: Colors.white.withValues(alpha: 0.25),
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: Padding(
         padding: const EdgeInsets.symmetric(

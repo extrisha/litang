@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import 'app_pressable.dart';
 
 /// 弹窗里的一个按钮。
 ///
@@ -218,7 +219,7 @@ class AppAlertDialog<T> extends StatelessWidget {
         (action.destructive
             ? palette.danger
             : (isCancel ? palette.textSecondary : palette.usstRedText));
-    return InkWell(
+    return AppPressable(
       onTap: () {
         if (action.dismiss) {
           Navigator.of(context).pop(action.result);

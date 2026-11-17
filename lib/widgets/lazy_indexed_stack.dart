@@ -42,12 +42,14 @@ class _LazyIndexedStackState extends State<LazyIndexedStack>
 
   /// 正在淡出的那一页（切换完成后清空）
   int? _outgoing;
+  int _fadeGeneration = 0;
 
   @override
   void didUpdateWidget(covariant LazyIndexedStack oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.index == widget.index) return;
     if (!_visited.contains(oldWidget.index)) return;
+    final gen = ++_fadeGeneration;
     if (AppMotion.reduce(context)) {
       // 系统开了「移除动画」：直接硬切，不启动淡化
       _outgoing = null;
@@ -57,7 +59,7 @@ class _LazyIndexedStackState extends State<LazyIndexedStack>
     // build 紧随 didUpdateWidget 执行，这里直接改字段即可，不需要 setState
     _outgoing = oldWidget.index;
     _fade.forward(from: 0).whenComplete(() {
-      if (mounted) setState(() => _outgoing = null);
+      if (mounted && gen == _fadeGeneration) setState(() => _outgoing = null);
     });
   }
 

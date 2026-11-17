@@ -123,14 +123,17 @@ Future<String?> showFilterPanel({
     removed = true;
     if (reduceMotion) {
       if (entry.mounted) entry.remove();
+      closing.dispose();
       return;
     }
     closing.value = true;
     Future<void>.delayed(AppMotion.quick).then((_) {
       if (entry.mounted) entry.remove();
+      closing.dispose();
     });
   }
 
+  final maxTop = math.max(margin, screenHeight - margin - height);
   entry = OverlayEntry(
     builder: (overlayContext) => ValueListenableBuilder<bool>(
       valueListenable: closing,
@@ -146,7 +149,7 @@ Future<String?> showFilterPanel({
           ),
           Positioned(
             left: topLeft.dx.clamp(margin, screenWidth - width - margin),
-            top: topLeft.dy + size.height + gap,
+            top: math.min(topLeft.dy + size.height + gap, maxTop),
             width: width,
             height: height,
             child: IgnorePointer(
@@ -245,7 +248,7 @@ class _FilterPanelState extends State<FilterPanel> {
 
   /// 一行选项：勾选标记 + 主文案 +（可选）副文案 +（可选）星标。
   Widget _optionTile(BuildContext context, FilterOption option) {
-    return InkWell(
+    return AppPressable(
       onTap: () => widget.onPick(option.value),
       child: Container(
         constraints: BoxConstraints(minHeight: widget.dense ? 38 : 44),
@@ -262,7 +265,7 @@ class _FilterPanelState extends State<FilterPanel> {
                     )
                   : null,
             ),
-            const SizedBox(width: AppRadius.xs),
+            const SizedBox(width: AppSpace.xs),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -361,7 +364,7 @@ class _FilterPanelState extends State<FilterPanel> {
                       size: 16,
                       color: context.palette.iconMuted,
                     ),
-                    const SizedBox(width: AppRadius.xs),
+                    const SizedBox(width: AppSpace.xs),
                     Expanded(
                       child: TextField(
                         controller: _query,
@@ -388,14 +391,18 @@ class _FilterPanelState extends State<FilterPanel> {
                     if (_keyword.isNotEmpty)
                       AppPressable(
                         tooltip: '清空搜索词',
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                         onTap: () {
                           _query.clear();
                           _setKeyword('');
                         },
-                        child: Icon(
-                          Icons.cancel,
-                          size: 15,
-                          color: context.palette.iconMuted,
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpace.xs),
+                          child: Icon(
+                            Icons.cancel,
+                            size: 15,
+                            color: context.palette.iconMuted,
+                          ),
                         ),
                       ),
                   ],

@@ -180,18 +180,40 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (AppMotion.reduce(context) || route.isFirst) return child;
+    // 用 drive 而不是 CurvedAnimation：buildTransitions 会随键盘/环境变化多次重建，
+    // 直接构造 CurvedAnimation 会在 parent animation 上累积监听。
     return FadeTransition(
-      opacity: CurvedAnimation(
-        parent: animation,
-        // 进入用 standard（前段快、收尾稳），退出用 exit（先慢后快），
-        // 和面板、内容切换是同一对曲线。
-        curve: AppMotion.standard,
-        reverseCurve: AppMotion.exit,
+      opacity: animation.drive(
+        _AsymmetricCurveTween(
+          parent: animation,
+          forward: AppMotion.standard,
+          reverse: AppMotion.exit,
+        ),
       ),
       // 淡化结束后不再包一层 offstage：FadeTransition 在 opacity 0/1 时会自己
       // 跳过绘制，多包一层会让 route 的 hit-test 语义变复杂。
       child: child,
     );
+  }
+}
+
+/// 正向/反向分别套不同曲线，但不向 [parent] 注册额外持久监听。
+class _AsymmetricCurveTween extends Animatable<double> {
+  const _AsymmetricCurveTween({
+    required this.parent,
+    required this.forward,
+    required this.reverse,
+  });
+
+  final Animation<double> parent;
+  final Curve forward;
+  final Curve reverse;
+
+  @override
+  double transform(double t) {
+    if (t == 0.0 || t == 1.0) return t;
+    final curve = parent.status == AnimationStatus.reverse ? reverse : forward;
+    return curve.transform(t);
   }
 }
 

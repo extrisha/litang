@@ -108,7 +108,7 @@ class _AppPressableState extends State<AppPressable>
 
   /// 淡入走 easeOutCubic（前段涨得快、收尾慢，像"光晕浮上来"），
   /// 抬手淡出走 `AppMotion.exit`（先快后慢地褪掉）。
-  late final Animation<double> _tintValue = CurvedAnimation(
+  late final CurvedAnimation _tintValue = CurvedAnimation(
     parent: _tint,
     curve: AppMotion.pressTint,
     reverseCurve: AppMotion.exit,
@@ -225,6 +225,7 @@ class _AppPressableState extends State<AppPressable>
 
   @override
   void dispose() {
+    _tintValue.dispose();
     _tint.dispose();
     _geometry.dispose();
     super.dispose();
@@ -235,8 +236,11 @@ class _AppPressableState extends State<AppPressable>
     final p = context.palette;
     final reduce = AppMotion.reduce(context);
     final tintDuration = reduce ? Duration.zero : AppMotion.pressTintIn;
-    if (_tint.duration != tintDuration) {
+    final tintReverse = reduce ? Duration.zero : AppMotion.pressTintOut;
+    if (_tint.duration != tintDuration ||
+        _tint.reverseDuration != tintReverse) {
       _tint.duration = tintDuration;
+      _tint.reverseDuration = tintReverse;
     }
 
     Widget child =

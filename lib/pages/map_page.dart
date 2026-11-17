@@ -222,9 +222,8 @@ class _MapPageState extends State<MapPage>
       vsync: this,
     );
     _flying = controller;
-    final animation = CurvedAnimation(
-      parent: controller,
-      curve: AppMotion.mapFlyCurve,
+    final animation = controller.drive(
+      CurveTween(curve: AppMotion.mapFlyCurve),
     );
 
     controller.addListener(() {

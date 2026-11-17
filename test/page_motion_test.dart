@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/app_navigator_observer.dart';
+import 'package:project_usst/widgets/lazy_indexed_stack.dart';
 
 /// 两条动效约定：
 ///   1. 内页跳转走**淡入淡出**（和底部切 tab 同一套语言），不再是整屏滑动；
@@ -133,6 +134,40 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(searchFocus.hasFocus, isTrue, reason: '搜索页打开就该聚焦');
+    });
+  });
+
+  group('动效竞态与监听泄漏回归', () {
+    testWidgets('LazyIndexedStack 快速连切 Tab 不提前截断正在淡出的页', (tester) async {
+      Widget buildHost(int index) => MaterialApp(
+        theme: AppTheme.light(),
+        home: LazyIndexedStack(
+          index: index,
+          children: const <Widget>[Text('P0'), Text('P1'), Text('P2')],
+        ),
+      );
+
+      await tester.pumpWidget(buildHost(0));
+      await tester.pumpWidget(buildHost(1));
+      await tester.pump(const Duration(milliseconds: 50));
+      // 尚未淡出完成就立刻切去第 3 页：P1 必须作为新 outgoing 留在淡出过程中
+      await tester.pumpWidget(buildHost(2));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final p1Opacity = tester.widget<Opacity>(
+        find
+            .ancestor(of: find.text('P1'), matching: find.byType(Opacity))
+            .first,
+      );
+      expect(p1Opacity.opacity, greaterThan(0));
+
+      await tester.pumpAndSettle();
+      final p1Done = tester.widget<Opacity>(
+        find
+            .ancestor(of: find.text('P1'), matching: find.byType(Opacity))
+            .first,
+      );
+      expect(p1Done.opacity, 0);
     });
   });
 }

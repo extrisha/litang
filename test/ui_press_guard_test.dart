@@ -14,9 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// 清零的文件从表里删掉，全部删完这条守门就变成"零容忍"。
 const Map<String, int> _remaining = <String, int>{
   // 结构性豁免：它们不是"按钮"，用 AppPressable 包反而会出错。
-  'app_alert.dart': 1, // 弹窗背后的关闭遮罩
-  'app_scanner.dart': 2, // 扫码框点击对焦
-  'filter_panel.dart': 2, // 面板关闭遮罩（overlay）+ 面板自身
+  'app_scanner.dart': 1, // 扫码框双指捏合缩放手势
+  'filter_panel.dart': 1, // 面板外层透明关闭遮罩（overlay）
   'app_pressable.dart': 1, // AppPressable 自身实现（Listener + GestureDetector）
   // 地图浮层：拖拽/缩放手势与点击共存。位置随组件拆分挪到了 widgets/，
   // 数量不变（长按定位键进诊断），文件计数因此按文件算。

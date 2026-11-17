@@ -35,7 +35,7 @@ class AppSearchField extends StatelessWidget {
     final p = context.palette;
     return Container(
       constraints: BoxConstraints(minHeight: minHeight),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm + 2),
+      padding: const EdgeInsets.only(left: AppSpace.sm + 2, right: AppSpace.xs),
       decoration: BoxDecoration(
         color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -67,19 +67,27 @@ class AppSearchField extends StatelessWidget {
               onSubmitted: onSubmitted,
             ),
           ),
-          // 有内容才出现清空键：用 ValueListenableBuilder 只重建这一颗按钮，
-          // 输入时不会把整行（含 TextField）重建一遍
+          // 有内容才出现清空键：扩充为 36×40 透明热区，不增高搜索框又减少误触
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: controller,
             builder: (context, value, _) {
-              if (value.text.isEmpty) return const SizedBox(width: 2);
+              if (value.text.isEmpty) {
+                return const SizedBox(width: AppSpace.sm);
+              }
               return AppPressable(
                 tooltip: tooltip,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: () {
                   controller.clear();
                   onChanged?.call('');
                 },
-                child: Icon(Icons.cancel, size: 16, color: p.textMuted),
+                child: SizedBox(
+                  width: 36,
+                  height: minHeight,
+                  child: Center(
+                    child: Icon(Icons.cancel, size: 16, color: p.textMuted),
+                  ),
+                ),
               );
             },
           ),

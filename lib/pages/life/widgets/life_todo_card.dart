@@ -88,7 +88,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     reverseDuration: AppMotion.arrowFlip,
   );
 
-  late final Animation<double> _expandCurve = CurvedAnimation(
+  late final CurvedAnimation _expandCurve = CurvedAnimation(
     parent: _expand,
     curve: AppMotion.arrowFlipCurve,
     reverseCurve: AppMotion.arrowFlipCurve,
@@ -270,6 +270,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   @override
   void dispose() {
     _expand.removeStatusListener(_onExpandStatus);
+    _expandCurve.dispose();
     _scroll.dispose();
     _expand.dispose();
     super.dispose();
@@ -556,9 +557,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           padding: _bodyPadding,
           shrinkWrap: true,
           separator: const SizedBox(height: _rowGap),
-          physics: _animating
-              ? const NeverScrollableScrollPhysics()
-              : _physics,
+          physics: _animating ? const NeverScrollableScrollPhysics() : _physics,
           itemCount: items.length,
           itemBuilder: (context, i) => i == 0
               ? KeyedSubtree(
