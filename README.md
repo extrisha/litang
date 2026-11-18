@@ -26,7 +26,7 @@
 
 - 通知来自学校各二级单位**公开网页**上的公开信息，只保存标题、发布单位、分类、发布日期与原文链接。
 - 本项目**不做加密破解、不逆向登录协议**；页面结构变化可能导致部分功能暂时失效。
-- 地图底图为学校官方发布的校园示意图，仅用于校内信息展示；其经纬度由 [OpenStreetMap](https://www.openstreetmap.org/)（ODbL）的建筑轮廓做控制点配准反推，平均误差约 17 m。配准脚本见 `tools/map/georef_campus_map.py`，参数与精度见 `scratch/georef_report.md`。
+- 地图底图为学校官方发布的校园示意图，仅用于校内信息展示；其经纬度由 [OpenStreetMap](https://www.openstreetmap.org/)（ODbL）的建筑轮廓做控制点配准反推，平均误差约 17 m。配准脚本见 `tools/map/georef_campus_map.py`（轴对齐变换、30 块瓦片共边）。
 
 ## 开发
 
@@ -76,7 +76,7 @@ node tools/release/check-update.mjs
 
 > **为什么不用 GitHub Actions 发版**：正式包用本地密钥签名，且 `update.json` 钉住了 APK 的
 > SHA-256。CI 构建出的包哈希必然不同，没有签名密钥时还会退回 debug 签名，用户装不上也校验不过。
-> 因此 `.github/workflows/release.yml` 已停用，只保留通知同步流水线。
+> 因此已移除自动发版 CI，只保留通知同步流水线。
 
 ## 参考项目
 

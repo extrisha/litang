@@ -62,12 +62,6 @@ android/key.properties
 .env
 .env.*
 
-# Local dev tools / recon scripts
-/tool/
-/tools/usst_card/
-/tools/tronclass_recon/
-/docs/usst-card-api-notes.md
-
 # Python local caches / virtualenvs
 __pycache__/
 .pytest_cache/
@@ -89,24 +83,10 @@ android/local.properties
 /ios/Pods/
 /ios/.symlinks/
 
-# 本地备份目录（不入库）
-Project_USST_backups/
-
-# 本地规划 / 内部文档（不公开）
-/校园服务App_项目规划与讨论纪要.md
-/docs/
-/*App*.md
-
-# 本地打包产物输出目录
-/dist/
-
-# 本地参考仓库克隆（不入库）
-/_ref/
-
-# 本地测试与探测脚本
-/scratch/
-
-# 地图标注离线包与临时工具
+# 本地打包、文档与临时探针目录（不入库）
 *.zip
-/map_remark/
-tools/map/USST_Campus_Editor/
+/docs/
+/dist/
+/scratch/
+/校园服务App_项目规划与讨论纪要.md
+/*App*.md
