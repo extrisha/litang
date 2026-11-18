@@ -41,9 +41,6 @@ class LifePage extends StatefulWidget {
 class _LifePageState extends State<LifePage> {
   late final LifeController _controller;
 
-  /// 隐藏式学习通登录的在飞 future：同一时刻只允许一个，防止叠层卡死。
-  Future<bool>? _hiddenChaoxingLogin;
-
   @override
   void initState() {
     super.initState();
@@ -65,42 +62,19 @@ class _LifePageState extends State<LifePage> {
     setChaoxingBusy: _controller.chaoxing.setBusy,
   );
 
-  /// 打开学习通登录页；优先走 CAS SSO，失败时页面会自动填充教务账号。
-  Future<bool> _promptChaoxingLogin({bool hidden = false}) {
-    if (!hidden) {
-      return _pushChaoxingLogin(hidden: false);
-    }
-    final inFlight = _hiddenChaoxingLogin;
-    if (inFlight != null) {
-      return inFlight;
-    }
-    final future = _pushChaoxingLogin(hidden: true)
-        .whenComplete(() => _hiddenChaoxingLogin = null);
-    _hiddenChaoxingLogin = future;
-    return future;
-  }
-
-  Future<bool> _pushChaoxingLogin({required bool hidden}) async {
+  /// 打开学习通网页登录页（仅 CAS 静默认证不可用时的可见兜底，支持自动填充教务账号）。
+  Future<bool> _promptChaoxingLogin() async {
     final jwgl = JwglAuth.instance;
     final canAuto = jwgl.hasSavedPassword;
     final page = ChaoxingLoginPage(
       username: canAuto ? jwgl.savedUsername : null,
       password: canAuto ? jwgl.savedPassword : null,
-      hidden: hidden,
     );
-    final route = hidden
-        ? PageRouteBuilder<bool>(
-            opaque: false,
-            barrierDismissible: false,
-            barrierColor: Colors.transparent,
-            transitionDuration: Duration.zero,
-            pageBuilder: (_, _, _) => page,
-          )
-        : appRoute<bool>((_) => page);
     if (!mounted) {
       return false;
     }
-    final ok = await Navigator.of(context).push<bool>(route);
+    final ok = await Navigator.of(context)
+        .push<bool>(appRoute<bool>((_) => page));
     return ok == true;
   }
 

@@ -438,4 +438,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('（本周）'), findsNothing, reason: '选完面板要收起');
   });
+
+  testWidgets('冷启动读取缓存期间不闪现未登录占位，且后台恢复会话不打断缓存读取', (tester) async {
+    await SessionStore().save(CasClient(), username: 'A');
+    await CourseRepository.save(_schedule('离线高数'), username: 'A');
+    CacheStore.clearMemory();
+
+    final client = _Client()
+      ..sessionGate = Completer<bool>()
+      ..scheduleGate = Completer<void>()
+      ..offline = false
+      ..courseName = '联网新课表';
+    final auth = JwglAuth.forTesting(
+      SessionStore(),
+      clientFactory: (_) => client,
+    );
+    await auth.preloadSavedAccount();
+    expect(auth.activeAccount, 'A');
+    expect(auth.isLoggedIn, isFalse);
+
+    blockedKey = _indexKey('A');
+    readGate = Completer<void>();
+    readStarted = Completer<void>();
+
+    tester.view.physicalSize = const Size(320, 640) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      auth.dispose();
+    });
+
+    await tester.pumpWidget(MaterialApp(home: TodayPage(auth: auth)));
+    await tester.pump();
+
+    expect(readStarted!.isCompleted, isTrue);
+    expect(find.text('登录教务，一键同步课表'), findsNothing);
+    expect(find.byType(ScheduleGrid), findsNothing);
+
+    // 后台 restore 在读盘结束前先完成，触发 sessionChanged，不能中断在途的本地读盘。
+    final restoring = auth.restore();
+    client.sessionGate!.complete(true);
+    await restoring;
+    await tester.pump();
+    expect(find.text('登录教务，一键同步课表'), findsNothing);
+
+    readGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('离线高数'), findsOneWidget);
+    expect(find.text('登录教务，一键同步课表'), findsNothing);
+
+    client.scheduleGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('联网新课表'), findsOneWidget);
+  });
 }

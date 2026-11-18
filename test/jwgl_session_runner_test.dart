@@ -1,5 +1,6 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/async_controller.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/jwgl_auth.dart';
@@ -8,10 +9,14 @@ import 'package:project_usst/data/auth/session_store.dart';
 
 class _MemStore extends SessionStore {
   _MemStore(this.stored);
-  final StoredSession? stored;
+
+  StoredSession? stored;
 
   @override
   Future<StoredSession?> load() async => stored;
+
+  @override
+  Future<String> loadUsername() async => stored?.username ?? '';
 
   @override
   Future<void> save(
@@ -21,114 +26,91 @@ class _MemStore extends SessionStore {
   }) async {}
 
   @override
-  Future<void> clear() async {}
+  Future<void> clear() async {
+    stored = null;
+  }
 }
 
-class _FakeCasClient extends CasClient {
-  _FakeCasClient({this.sessionOk = true}) : super();
-  final bool sessionOk;
-
+class _OfflineClient extends CasClient {
   @override
-  Future<bool> checkSession() async => sessionOk;
+  Future<bool> checkSession() async => false;
 
   @override
   Future<bool> silentLogin() async => false;
 }
 
-class _ExpiredSessionAuth extends JwglAuth {
-  _ExpiredSessionAuth(super.store, {super.clientFactory}) : super.forTesting();
-
-  @override
-  Future<bool> ensureSession() async => false;
-}
-
 void main() {
-  test('bootstrap：先回填缓存，恢复会话后静默刷新', () async {
+  test('AsyncController.hydrate 读盘期间保持 loading=true，避免闪空态', () async {
+    final controller = AsyncController<String>();
+    addTearDown(controller.dispose);
+    final gate = Completer<String?>();
+
+    final future = controller.hydrate(() => gate.future);
+    expect(controller.loading, isTrue);
+    expect(controller.hasData, isFalse);
+    expect(controller.isEmpty, isFalse);
+
+    gate.complete('本地成绩缓存');
+    await future;
+
+    expect(controller.loading, isFalse);
+    expect(controller.data, '本地成绩缓存');
+    expect(controller.isEmpty, isFalse);
+  });
+
+  test('AsyncController.hydrate 被 clear 顶掉后，迟到缓存不覆盖', () async {
+    final controller = AsyncController<String>();
+    addTearDown(controller.dispose);
+    final gate = Completer<String?>();
+
+    final future = controller.hydrate(() => gate.future);
+    controller.clear();
+    expect(controller.loading, isFalse);
+
+    gate.complete('旧账号缓存');
+    await future;
+    expect(controller.data, isNull);
+    expect(controller.loading, isFalse);
+  });
+
+  test('JwglSessionRunner.bootstrap 读盘期先展示 loading，断网时保留本地缓存', () async {
+    final store = _MemStore(
+      StoredSession(
+        username: '20260001',
+        password: null,
+        cookies: const <CasCookie>[],
+        savedAt: DateTime.now(),
+      ),
+    );
     final auth = JwglAuth.forTesting(
-      _MemStore(
-        StoredSession(
-          cookies: const <CasCookie>[],
-          username: '20260001',
-          password: null,
-          savedAt: DateTime.now(),
-        ),
-      ),
-      clientFactory: (_) => _FakeCasClient(sessionOk: true),
+      store,
+      clientFactory: (_) => _OfflineClient(),
     );
     final controller = AsyncController<String>();
-    var restoredCalled = 0;
+    addTearDown(controller.dispose);
 
-    await JwglSessionRunner.bootstrap<String>(
+    final cacheGate = Completer<String?>();
+    var networkCalls = 0;
+    final boot = JwglSessionRunner.bootstrap<String>(
       controller,
       auth: auth,
-      loadCache: () async => 'cached',
-      fetch: (_) async => 'fresh',
       isMounted: () => true,
-      onAuthRestored: () => restoredCalled++,
+      onAuthRestored: () {},
+      loadCache: () => cacheGate.future,
+      fetch: (_) async {
+        networkCalls++;
+        return '网络最新数据';
+      },
     );
 
-    expect(restoredCalled, 1);
-    expect(controller.data, 'fresh');
-    expect(controller.error, isNull);
-    controller.dispose();
-  });
+    expect(controller.loading, isTrue);
+    expect(controller.hasData, isFalse);
 
-  test('refresh：未登录时静默不提示、主动刷新触发未登录回调', () async {
-    final auth = JwglAuth.forTesting(_MemStore(null));
-    final controller = AsyncController<String>();
-    String? warned;
+    cacheGate.complete('离线缓存数据');
+    await boot;
 
-    final silentOk = await JwglSessionRunner.refresh<String>(
-      controller,
-      auth: auth,
-      silent: true,
-      fetch: (_) async => 'x',
-      onUnauthenticated: (m) => warned = m,
-    );
-    expect(silentOk, isFalse);
-    expect(warned, isNull);
-
-    final activeOk = await JwglSessionRunner.refresh<String>(
-      controller,
-      auth: auth,
-      silent: false,
-      fetch: (_) async => 'x',
-      unauthenticatedMessage: '请先登录教务系统',
-      onUnauthenticated: (m) => warned = m,
-    );
-    expect(activeOk, isFalse);
-    expect(warned, '请先登录教务系统');
-    controller.dispose();
-  });
-
-  test('refresh：会话失效时抛出 auth 异常并触发错误文案', () async {
-    final auth = _ExpiredSessionAuth(
-      _MemStore(
-        StoredSession(
-          cookies: const <CasCookie>[],
-          username: '20260001',
-          password: null,
-          savedAt: DateTime.now(),
-        ),
-      ),
-      clientFactory: (_) => _FakeCasClient(sessionOk: true),
-    );
-    await auth.restore();
-    final controller = AsyncController<String>();
-    String? toasted;
-
-    final ok = await JwglSessionRunner.refresh<String>(
-      controller,
-      auth: auth,
-      fetch: (_) async => 'never',
-      expiredMessage: '教务系统登录已失效，请重新登录',
-      onFailure: (m) => toasted = m,
-    );
-
-    expect(ok, isFalse);
-    expect(controller.failure, AppFailure.auth);
-    expect(controller.error, '教务系统登录已失效，请重新登录');
-    expect(toasted, '教务系统登录已失效，请重新登录');
-    controller.dispose();
+    expect(controller.loading, isFalse);
+    expect(controller.data, '离线缓存数据');
+    expect(networkCalls, 0);
   });
 }

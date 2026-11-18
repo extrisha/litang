@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:html/parser.dart' as html;
 import 'package:path_provider/path_provider.dart';
 
@@ -72,6 +73,11 @@ class TrainingPlanRepository {
 
   static final catalogUrl = Uri.parse('https://jwc.usst.edu.cn/pyjh/list.htm');
   static const _catalogKey = 'jwc_training_plans_v1';
+
+  /// 单测里替换文档根目录用。
+  @visibleForTesting
+  static Future<Directory> Function()? directoryOverride;
+
   final Dio _client;
   final Directory? directory;
 
@@ -259,12 +265,78 @@ class TrainingPlanRepository {
     }
   }
 
+  static Future<Directory?> _existingCacheDir({
+    Directory? baseDirectory,
+  }) async {
+    try {
+      final base =
+          baseDirectory ??
+          await (directoryOverride?.call() ??
+              getApplicationDocumentsDirectory());
+      final folder = Directory('${base.path}/training-plans');
+      return await folder.exists() ? folder : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _isCacheFile(String name, FileStat stat, DateTime now) {
+    if (name.endsWith('.pdf')) return true;
+    if (name.endsWith('.part')) {
+      return now.difference(stat.modified) > const Duration(hours: 1);
+    }
+    return false;
+  }
+
+  /// 统计已缓存培养计划 PDF 的体积（字节）。
+  static Future<int> cacheSize({Directory? directory}) async {
+    final folder = await _existingCacheDir(baseDirectory: directory);
+    if (folder == null) return 0;
+    final now = DateTime.now();
+    var total = 0;
+    try {
+      await for (final entity in folder.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        try {
+          final stat = await entity.stat();
+          if (_isCacheFile(name, stat, now)) total += stat.size;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  /// 清理本地缓存的培养计划 PDF（教务网原文仍存在时可按需重拉）。
+  static Future<int> clearCache({Directory? directory}) async {
+    final folder = await _existingCacheDir(baseDirectory: directory);
+    if (folder == null) return 0;
+    final now = DateTime.now();
+    var deleted = 0;
+    try {
+      await for (final entity in folder.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        try {
+          final stat = await entity.stat();
+          if (_isCacheFile(name, stat, now)) {
+            await entity.delete();
+            deleted++;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return deleted;
+  }
+
   Future<String> download(
     TrainingPlan plan, {
     RequestCancelToken? cancelToken,
     void Function(int received, int total)? onProgress,
   }) async {
-    final base = directory ?? await getApplicationDocumentsDirectory();
+    final base =
+        directory ??
+        await (directoryOverride?.call() ?? getApplicationDocumentsDirectory());
     final folder = Directory('${base.path}/training-plans');
     await folder.create(recursive: true);
     final file = File('${folder.path}/${_id(plan.url)}.pdf');

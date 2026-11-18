@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,50 +6,25 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
-import '../data/auth/cas_client.dart';
-import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_progress.dart';
 
-/// 学习通登录：开内嵌网页，登完把 cookie 读回来。
-///
-/// 优先走学校 CAS 单点登录（超星机构列表里「上海理工大学」的第二个入口），
-/// 把教务 CAS cookie 注入 WebView，页面自己跳 ids6 并完成认证。
-///
-/// [hidden] 为 true 时只渲染 1×1 的 WebView，外面盖一个「正在登录」小提示；
-/// SSO 或验证码超时会返回 false，由调用方切回可见登录页。
+/// 学习通网页登录兜底：仅在 CAS 静默认证不可用（如超星账号未绑定学校 CAS）时，
+/// 打开超星官方机构登录页，登录完成后把 cookie 读回来交给 [ChaoxingAuth]。
 class ChaoxingLoginPage extends StatefulWidget {
-  const ChaoxingLoginPage({
-    super.key,
-    this.username,
-    this.password,
-    this.hidden = false,
-    this.hiddenTimeout = const Duration(seconds: 35),
-  });
+  const ChaoxingLoginPage({super.key, this.username, this.password});
 
-  /// 可选：教务保存的学号 / 密码，SSO 失败且落到超星登录页时自动填表。
+  /// 可选：教务保存的学号 / 密码，落到超星登录页时自动填表。
   final String? username;
   final String? password;
-
-  /// 隐藏 WebView 模式：只跑 SSO，不展示登录页。
-  final bool hidden;
-
-  /// 隐藏模式等待 SSO 的最长时长（弱网下避免过早中断）。
-  final Duration hiddenTimeout;
 
   /// 学校专属的登录页：`fid=207` 是上海理工在超星那边的机构号。
   static const String loginUrl =
       'https://passport2.chaoxing.com/login?fid=207&newversion=true'
       '&refer=https%3A%2F%2Fi.chaoxing.com';
-
-  /// 超星机构列表里第二个「上海理工大学」（schoolid=24960）的 CAS 入口。
-  /// 该入口会 302/JS 跳到 ids6，认证后回到超星并种下 .chaoxing.com cookie。
-  static const String ssoUrl =
-      'https://tyrzfw.chaoxing.com/auth3/usst/cas/init?isLogout=0'
-      '&refer=https%3A%2F%2Fi.chaoxing.com&casinfo=&casenc=&casfrom=login';
 
   /// 判断 URL 是否为超星官方登录页（防止恶意钓鱼 URL 匹配注入密码）。
   @visibleForTesting
@@ -117,7 +91,6 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
   bool _loading = true;
   bool _finishing = false;
   bool _autoLoginAttempted = false;
-  Timer? _hiddenTimeout;
   String? _error;
 
   @override
@@ -161,95 +134,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
           },
         ),
       );
-    _start();
-    if (widget.hidden) {
-      _hiddenTimeout = Timer(widget.hiddenTimeout, _closeHidden);
-    }
-  }
-
-  /// 关闭隐藏模式这一页。
-  ///
-  /// **只有自己还是栈顶时才 pop**：25 秒的定时器可能在用户已经打开别的页面之后
-  /// 才到点，`Navigator.pop()` 弹掉的是"栈顶"而不是"自己"——那就把用户正在看的
-  /// 页面弹掉了（曾经表现为「刷新后页面消失、只剩正在登录提示」）。
-  /// 不是栈顶就等一会儿再试，最多 [_maxCloseRetries] 次。
-  int _closeRetries = 0;
-
-  static const int _maxCloseRetries = 60;
-
-  void _closeHidden() {
-    if (!mounted || _finishing) return;
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) {
-      if (_closeRetries++ >= _maxCloseRetries) {
-        debugPrint('[chaoxing] 隐藏登录页一直不在栈顶，放弃自动关闭');
-        return;
-      }
-      _hiddenTimeout?.cancel();
-      _hiddenTimeout = Timer(const Duration(milliseconds: 800), _closeHidden);
-      return;
-    }
-    _finishing = true;
-    Navigator.of(context).pop(false);
-  }
-
-  @override
-  void dispose() {
-    _hiddenTimeout?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _start() async {
-    final controller = _controller;
-    if (controller == null) return;
-    final cas = JwglAuth.instance.client;
-    if (cas != null && cas.jar.cookies.isNotEmpty) {
-      await _injectCasCookies(cas.jar.cookies);
-      if (!mounted) return;
-      await controller.loadRequest(Uri.parse(ChaoxingLoginPage.ssoUrl));
-      return;
-    }
-    await controller.loadRequest(Uri.parse(ChaoxingLoginPage.loginUrl));
-  }
-
-  /// 把教务 CAS 的 cookie 注入 WebView，让 SSO 页能直接拿到 ids6 登录态。
-  ///
-  /// Android 的 WebViewCookieManager 只能按 host 设 cookie，所以 `.usst.edu.cn`
-  /// 这种域 cookie 要按 CAS 实际使用的 ids6 host 注入。
-  Future<void> _injectCasCookies(List<CasCookie> cookies) async {
-    try {
-      final manager = WebViewCookieManager();
-      for (final cookie in cookies) {
-        final String targetUrl;
-        if (cookie.domain.startsWith('.')) {
-          if (cookie.matchesHost('ids6.usst.edu.cn')) {
-            targetUrl = 'https://ids6.usst.edu.cn/';
-          } else if (cookie.matchesHost('tyrzfw.chaoxing.com')) {
-            targetUrl = 'https://tyrzfw.chaoxing.com/';
-          } else if (cookie.matchesHost('i.chaoxing.com')) {
-            targetUrl = 'https://i.chaoxing.com/';
-          } else {
-            continue;
-          }
-        } else {
-          if (cookie.domain.isEmpty) continue;
-          targetUrl = 'https://${cookie.domain}/';
-        }
-        final domain = defaultTargetPlatform == TargetPlatform.android
-            ? targetUrl
-            : cookie.domain;
-        await manager.setCookie(
-          WebViewCookie(
-            name: cookie.name,
-            value: cookie.value,
-            domain: domain,
-            path: cookie.path,
-          ),
-        );
-      }
-    } catch (_) {
-      // 注入失败就退回普通登录页
-    }
+    _controller!.loadRequest(Uri.parse(ChaoxingLoginPage.loginUrl));
   }
 
   /// 用教务保存的学号/密码填超星官方登录页并提交。
@@ -302,10 +187,6 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     try {
       final cookies = await WebCookieBridge.read();
       if (cookies.isEmpty) {
-        if (widget.hidden) {
-          if (mounted) Navigator.of(context).pop(false);
-          return;
-        }
         if (mounted) {
           setState(() {
             _finishing = false;
@@ -317,10 +198,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       final ok = await ChaoxingAuth.instance.loginWithCookies(cookies);
       if (!mounted) return;
       if (ok) {
-        _hiddenTimeout?.cancel();
         Navigator.of(context).pop(true);
-      } else if (widget.hidden) {
-        Navigator.of(context).pop(false);
       } else {
         setState(() {
           _finishing = false;
@@ -329,10 +207,6 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       }
     } catch (_) {
       if (!mounted) return;
-      if (widget.hidden) {
-        Navigator.of(context).pop(false);
-        return;
-      }
       setState(() {
         _finishing = false;
         _error = '读取登录状态失败，请重试';
@@ -342,9 +216,6 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.hidden) {
-      return _hiddenBuild();
-    }
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.bg,
@@ -396,57 +267,11 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     );
   }
 
-  Widget _hiddenBuild() {
-    if (!_supported) {
-      return const SizedBox.shrink();
-    }
-    final p = context.palette;
-    // 背景必须**透明**：这层是不透明 Scaffold 的话，SSO 期间（最长 25 秒）
-    // 整页会被盖成一块底色 + 中间一个小提示，看起来像「页面消失了」。
-    // 透明之后下面那一页照常可见，只有中间的小胶囊浮在上面。
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: <Widget>[
-          if (_controller != null)
-            Positioned(
-              left: 0,
-              top: 0,
-              width: 1,
-              height: 1,
-              child: WebViewWidget(controller: _controller!),
-            ),
-          Center(
-            child: Material(
-              color: p.card,
-              elevation: 8,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    AppSpinner(),
-                    SizedBox(width: 10),
-                    Text(
-                      '正在登录学习通…',
-                      style: TextStyle(fontSize: AppType.subhead),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _message(String text) {
     final p = context.palette;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpace.xxl),
         child: Text(
           text,
           textAlign: TextAlign.center,

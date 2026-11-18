@@ -42,8 +42,16 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
 
   // 本地账号与网络会话分开；每次加载/账号变化都使旧异步结果失效。
   String? _account;
+  int _localGeneration = 0;
   int _scheduleGeneration = 0;
+  bool _resolvingCache = true;
   CasClient? _sessionClient;
+
+  bool _isLocalCurrent(int generation, String account) =>
+      mounted &&
+      generation == _localGeneration &&
+      _account == account &&
+      (_auth.activeAccount.isEmpty || _auth.activeAccount == account);
 
   bool _isCurrent(int generation, String account) =>
       mounted &&
@@ -151,13 +159,16 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   void _onAuthChanged() {
     if (!mounted) return;
     final account = _auth.activeAccount;
-    final sessionChanged = !identical(_sessionClient, _auth.client);
+    final prevClient = _sessionClient;
+    final sessionChanged = !identical(prevClient, _auth.client);
     _sessionClient = _auth.client;
     if (_account != account) {
+      _localGeneration++;
       _scheduleGeneration++;
       setState(() {
         _account = account;
         _snapshot = null;
+        _resolvingCache = account.isNotEmpty;
         _syncing = false;
         _syncFailed = false;
         _weekMenuOpen = false;
@@ -166,11 +177,22 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       _syncPageToWeek(_selectedWeek);
       if (account.isNotEmpty) _loadCacheAndRefresh(silent: true);
     } else if (sessionChanged) {
-      _scheduleGeneration++;
+      // 只刷新网络会话，不打断冷启动正在读取本地缓存的 _localGeneration。
+      final scheduleGen = ++_scheduleGeneration;
       setState(() => _syncing = false);
-      if (_auth.isLoggedIn) _loadCacheAndRefresh(silent: true);
+      if (_auth.isLoggedIn) {
+        if (_snapshot != null || _resolvingCache) {
+          _refresh(silent: true, generation: scheduleGen);
+        } else {
+          _loadCacheAndRefresh(silent: true);
+        }
+      }
     } else if (_auth.isLoggedIn && !_syncing) {
-      _loadCacheAndRefresh(silent: true);
+      if (_snapshot != null || _resolvingCache) {
+        _refresh(silent: true);
+      } else {
+        _loadCacheAndRefresh(silent: true);
+      }
     } else {
       // 网络校验失败但账号仍在：保留已经显示的本地课表。
       setState(() {});
@@ -184,12 +206,13 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   Future<void> _readUpdatedCache() async {
     final account = _account;
     if (account == null || account.isEmpty) return;
-    final generation = _scheduleGeneration;
+    final localGen = _localGeneration;
     final cached = await CourseRepository.loadCache(username: account);
-    if (!_isCurrent(generation, account) || cached == null) return;
+    if (!_isLocalCurrent(localGen, account) || cached == null) return;
     final wasCurrent = _selectedWeek == _currentWeek;
     setState(() {
       _snapshot = cached;
+      _resolvingCache = false;
       if (wasCurrent) {
         _selectedWeek =
             CalendarService.instance.currentWeek ??
@@ -201,7 +224,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   }
 
   Future<void> _initSchedule() async {
-    final generation = _scheduleGeneration;
+    final localGen = _localGeneration;
     if (_account == null) {
       String account;
       try {
@@ -210,7 +233,14 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       } catch (_) {
         account = '';
       }
-      if (!mounted || generation != _scheduleGeneration) return;
+      if (!mounted || localGen != _localGeneration) return;
+      if (account.isEmpty) {
+        setState(() {
+          _account = '';
+          _resolvingCache = false;
+        });
+        return;
+      }
       _account = account;
     }
     await _loadCacheAndRefresh(silent: true, onlyIfStale: true);
@@ -221,10 +251,16 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     bool onlyIfStale = false,
   }) async {
     final account = _account;
-    if (account == null || account.isEmpty) return;
-    final generation = ++_scheduleGeneration;
+    if (account == null || account.isEmpty) {
+      if (mounted && _resolvingCache) {
+        setState(() => _resolvingCache = false);
+      }
+      return;
+    }
+    final localGen = ++_localGeneration;
+    final scheduleGen = ++_scheduleGeneration;
     final cached = await CourseRepository.loadCache(username: account);
-    if (!_isCurrent(generation, account)) return;
+    if (!_isLocalCurrent(localGen, account)) return;
     if (cached != null) {
       final week =
           CalendarService.instance.currentWeek ??
@@ -233,15 +269,19 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       setState(() {
         _snapshot = cached;
         _selectedWeek = week;
+        _resolvingCache = false;
       });
       _syncPageToWeek(week);
+    } else if (_resolvingCache) {
+      setState(() => _resolvingCache = false);
     }
     if (onlyIfStale &&
         cached != null &&
         DateTime.now().difference(cached.updatedAt) < CourseRepository.ttl) {
       return;
     }
-    await _refresh(silent: silent, generation: generation);
+    if (!_isCurrent(scheduleGen, account)) return;
+    await _refresh(silent: silent, generation: scheduleGen);
   }
 
   Future<void> _refresh({bool silent = false, int? generation}) async {
@@ -272,8 +312,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       final fresh = await CourseRepository.refresh(client, auth: auth);
       if (_isCurrent(requestGeneration, account) &&
           identical(client, auth.client)) {
+        _localGeneration++;
         setState(() {
           _snapshot = fresh;
+          _resolvingCache = false;
           _selectedWeek =
               CalendarService.instance.currentWeek ??
               fresh.currentWeek ??
@@ -447,15 +489,17 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                 // 同步中不再另画一条红进度线：下拉刷新已经有圆环，
                 // 空态按钮自己会变成菊花，两处同时转反而像卡住
                 Expanded(
-                  child: !auth.isLoggedIn && _snapshot == null
+                  child: _snapshot != null
+                      ? _scheduleGrid()
+                      : _resolvingCache
+                      ? const SizedBox.shrink()
+                      : !auth.isLoggedIn
                       ? TodayUnloggedPlaceholder(onLogin: _loginThenReload)
-                      : _snapshot == null
-                      ? TodayEmptyPlaceholder(
+                      : TodayEmptyPlaceholder(
                           failed: _syncFailed,
                           syncing: _syncing,
                           onRetry: () => _refresh(),
-                        )
-                      : _scheduleGrid(),
+                        ),
                 ),
               ],
             ),

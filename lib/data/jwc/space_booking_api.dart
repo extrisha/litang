@@ -100,6 +100,19 @@ class SpaceBookingApi {
     return await login(force: force);
   }
 
+  static bool _isCasRedirect(Uri realUri, String? body) {
+    final host = realUri.host.toLowerCase();
+    final path = realUri.path.toLowerCase();
+    if (host.contains('cas.usst.edu.cn') ||
+        host.contains('ids6.usst.edu.cn') ||
+        path.contains('authserver')) {
+      return true;
+    }
+    return body != null &&
+        body.contains('username') &&
+        body.contains('password');
+  }
+
   /// 获取一个新鲜、未经使用的 authCode（用于免密跳转官方网页端）
   Future<String?> acquireFreshAuthCode({String? redirectPath}) async {
     try {
@@ -122,11 +135,7 @@ class SpaceBookingApi {
 
       // 若未拿到 code，检查是否被 CAS 登录页拦截；若是则自动重登 CAS 恢复
       if (code == null || code.isEmpty) {
-        final isCasIntercepted =
-            realUri.toString().contains('cas.usst.edu.cn') ||
-            (resp.data?.contains('username') == true &&
-                resp.data?.contains('password') == true);
-        if (isCasIntercepted) {
+        if (_isCasRedirect(realUri, resp.data)) {
           final sessionOk = await JwglAuth.instance.ensureSession();
           if (sessionOk) {
             if (JwglAuth.instance.client != null) {
@@ -202,13 +211,9 @@ class SpaceBookingApi {
         }
       }
 
-      // 如果未拿到 code，说明 CAS SSO 会话已过期，被重定向到了 cas.usst.edu.cn/cas/login
+      // 如果未拿到 code，说明 CAS SSO 会话已过期，被重定向到了统一身份认证登录页
       if (code == null || code.isEmpty) {
-        final isCasIntercepted =
-            realUri.toString().contains('cas.usst.edu.cn') ||
-            (resp.data?.contains('username') == true &&
-                resp.data?.contains('password') == true);
-        if (isCasIntercepted) {
+        if (_isCasRedirect(realUri, resp.data)) {
           final sessionOk = await JwglAuth.instance.ensureSession();
           if (sessionOk) {
             if (JwglAuth.instance.client != null) {

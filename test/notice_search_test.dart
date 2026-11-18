@@ -131,5 +131,53 @@ void main() {
     test('空查询返回空', () {
       expect(index.search('   '), isEmpty);
     });
+
+    test('跨词边界消歧：搜“校车”只命中校车不误命中“全校车辆”', () {
+      final busIndex = NoticeSearchIndex.build(<Notice>[
+        const Notice(dept: '后勤处', kind: '通知', title: '关于全校车辆通行的通知'),
+        const Notice(dept: '后勤处', kind: '通知', title: '2026年校车时刻表安排'),
+      ]);
+      final hits = busIndex.search('校车');
+      expect(hits, hasLength(1));
+      expect(hits.single.notice.title, contains('校车时刻表'));
+    });
+
+    test('长中文段（超过 8 字）里的多字词典词仍能通过 bigram 交集命中', () {
+      final longIndex = NoticeSearchIndex.build(<Notice>[
+        const Notice(
+          dept: '教务处',
+          kind: '通知',
+          title: '关于本科生预约空教室使用规则的补充说明',
+        ),
+        const Notice(dept: '信息化', kind: '新闻', title: '智慧教室升级完成'),
+      ]);
+      final hits = longIndex.search('空教室');
+      expect(hits, hasLength(1));
+      expect(hits.single.notice.title, contains('预约空教室'));
+    });
+
+    test('非词典新词与带学院过滤连续多次查询一致', () {
+      final customIndex = NoticeSearchIndex.build(<Notice>[
+        Notice(
+          dept: '光电学院',
+          kind: '教学',
+          title: '2026年人工智能创新实验班选拔通知',
+          publishedAt: DateTime(2026, 9, 1),
+        ),
+        Notice(
+          dept: '理学院',
+          kind: '通知',
+          title: '关于开展全国大学生统计建模大赛报名的通知',
+          publishedAt: DateTime(2026, 9, 2),
+        ),
+      ]);
+      final aiHits = customIndex.search('人工智能', college: '光电学院');
+      expect(aiHits, hasLength(1));
+      expect(aiHits.single.notice.dept, '光电学院');
+
+      final modelHits = customIndex.search('统计建模');
+      expect(modelHits, hasLength(1));
+      expect(modelHits.single.notice.title, contains('统计建模'));
+    });
   });
 }

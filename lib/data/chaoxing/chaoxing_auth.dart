@@ -78,6 +78,8 @@ class ChaoxingAuth extends ChangeNotifier {
   ChaoxingClient? _client;
   bool _restored = false;
   DateTime? _checkedAt;
+  String? _boundUser;
+  Future<bool>? _ensureInFlight;
 
   /// 刷新流程里会多次 ensureSession；15 秒内不重复请求 i.chaoxing.com。
   static const Duration _sessionTtl = Duration(seconds: 15);
@@ -145,26 +147,49 @@ class ChaoxingAuth extends ChangeNotifier {
       }
 
       final initialCas = auth.client;
-      if (initialCas != null && await trySso(initialCas)) return true;
+      if (initialCas != null && await trySso(initialCas)) {
+        _boundUser = auth.studentId;
+        return true;
+      }
       if (!auth.isLoggedIn) return false;
-      // 与一网畅学一致：先恢复/重登教务 CAS 会话，拿到有效 CASTGC 后再重试一次
-      if (!await auth.ensureSession() || identical(auth.client, initialCas)) {
+      // 先走正常 ensureSession（遵守冷却/单飞）；若命中 15s 缓存没换掉旧客户端，
+      // 再做一次强制重登刷新 CASTGC。
+      if (!await auth.ensureSession()) return false;
+      if (identical(auth.client, initialCas)) {
         if (!await auth.reauthenticate()) return false;
       }
       final refreshedCas = auth.client;
       if (refreshedCas == null) return false;
-      return await trySso(refreshedCas);
+      final ok = await trySso(refreshedCas);
+      if (ok) _boundUser = auth.studentId;
+      return ok;
     } catch (e) {
       debugPrint('[ChaoxingAuth] CAS 静默登录失败: $e');
       return false;
     }
   }
 
-  /// 数据页调用：cookie 失效时先试一次本地恢复。
+  /// 数据页调用：cookie 失效时先试一次本地恢复（单飞防并发重登风暴）。
   ///
   /// 失败时要把 `_client` 清掉 —— 否则 UI 里 `isLoggedIn` 一直是 true，
   /// 页面上就只显示「重试」，永远等不到登录按钮。
-  Future<bool> ensureSession() async {
+  Future<bool> ensureSession() {
+    final pending = _ensureInFlight;
+    if (pending != null) return pending;
+    late final Future<bool> op;
+    op = _ensureSessionInner().whenComplete(() {
+      if (identical(_ensureInFlight, op)) _ensureInFlight = null;
+    });
+    return _ensureInFlight = op;
+  }
+
+  Future<bool> _ensureSessionInner() async {
+    final currentUser = JwglAuth.instance.studentId;
+    if (_boundUser != null &&
+        currentUser != null &&
+        _boundUser != currentUser) {
+      await logout();
+    }
     final client = _client;
     if (client != null) {
       final checkedAt = _checkedAt;
@@ -191,8 +216,11 @@ class ChaoxingAuth extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _ensureInFlight = null;
     _client = null;
     _checkedAt = null;
+    _boundUser = null;
+    _restored = true;
     await _store.clear();
     // 一并清掉 WebView 里的登录态，免得下次点登录直接是上一个人的账号
     await WebCookieBridge.clear();

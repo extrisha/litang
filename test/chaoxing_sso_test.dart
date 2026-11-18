@@ -212,5 +212,33 @@ void main() {
       expect(ok, isFalse);
       expect(auth.reauthCalls, 1);
     });
+
+    test('教务 ensureSession 返回 false（如冷却中）时不再绕过冷却强制 reauthenticate', () async {
+      final auth = _CooldownJwglAuth(
+        _MemStore(stored),
+        clientFactory: (_) => _StubCasClient('c1'),
+      );
+      await auth.restore();
+
+      final ok = await ChaoxingAuth.instance.loginWithCas(
+        jwgl: auth,
+        ssoLogin: (_, {forceEntry = false}) async => const [],
+        cookieLogin: (_) async => false,
+      );
+
+      expect(ok, isFalse);
+      expect(auth.ensureCalls, 1);
+      expect(auth.reauthCalls, 0);
+    });
   });
+}
+
+class _CooldownJwglAuth extends _RecoverableJwglAuth {
+  _CooldownJwglAuth(super.store, {super.clientFactory});
+
+  @override
+  Future<bool> ensureSession() async {
+    ensureCalls++;
+    return false;
+  }
 }

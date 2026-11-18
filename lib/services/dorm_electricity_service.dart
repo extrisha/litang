@@ -277,7 +277,26 @@ class DormElectricityService {
     : this(dio: dio, cookies: cookies);
 
   /// 已登录状态下只刷新数据。
-  Future<DormElectricity> refresh() => _fetchElectricity();
+  ///
+  /// 在复用外部 CAS 会话（`withSession`）模式下，`GetDormElectricityFees`
+  /// 未登录时不会 302 跳 CAS，而是直接返回 `Status: 999`；此时需先访问一次
+  /// `$_service` 走完 CAS SSO 种下 `ASP.NET_SessionId` 再查电费。
+  Future<DormElectricity> refresh() async {
+    final cookieHeader = _cookieHeader;
+    if (cookieHeader != null) {
+      final existing = cookieHeader(Uri.parse(_service)) ?? '';
+      if (!existing.contains('ASP.NET_SessionId=')) {
+        await _request(Uri.parse(_service), method: 'GET');
+      }
+      try {
+        return await _fetchElectricity();
+      } on _DormAuthRequiredException {
+        await _request(Uri.parse(_service), method: 'GET');
+        return _fetchElectricity();
+      }
+    }
+    return _fetchElectricity();
+  }
 
   /// 是否已经建立过会话。
   bool get isLoggedIn => _cookies.isNotEmpty;
@@ -351,8 +370,16 @@ class DormElectricityService {
       throw DormElectricityException('电费接口 HTTP ${resp.statusCode}');
     }
     final decoded = jsonDecode(resp.data.toString());
-    if (decoded is! Map || decoded['Success'] != true) {
-      final msg = decoded is Map ? decoded['Message'] : null;
+    if (decoded is! Map) {
+      throw DormElectricityException('电费接口返回格式异常');
+    }
+    if (decoded['Status'] == 999) {
+      throw _DormAuthRequiredException(
+        decoded['Message']?.toString() ?? '身份认证失败，请重新登录',
+      );
+    }
+    if (decoded['Success'] != true) {
+      final msg = decoded['Message'];
       throw DormElectricityException('电费接口返回失败：${msg ?? decoded}');
     }
     final data = decoded['Data'];
@@ -474,4 +501,8 @@ class DormElectricityService {
       .replaceAll('&gt;', '>')
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'");
+}
+
+class _DormAuthRequiredException extends DormElectricityException {
+  const _DormAuthRequiredException(super.message);
 }

@@ -1,0 +1,301 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/data/auth/cas_client.dart';
+import 'package:project_usst/data/auth/jwgl_auth.dart';
+import 'package:project_usst/data/auth/session_store.dart';
+import 'package:project_usst/data/auth/xuegong_auth.dart';
+import 'package:project_usst/data/lms/tronclass_auth.dart';
+import 'package:project_usst/services/dorm_electricity_service.dart';
+
+class _MemStore extends SessionStore {
+  _MemStore(this.stored);
+  StoredSession? stored;
+
+  @override
+  Future<StoredSession?> load() async => stored;
+
+  @override
+  Future<void> save(
+    CasClient client, {
+    required String username,
+    String? password,
+  }) async {}
+
+  @override
+  Future<void> clear() async {
+    stored = null;
+  }
+}
+
+class _StubCasClient extends CasClient {
+  _StubCasClient(this.handler);
+
+  final Future<Response<String>> Function(Uri uri) handler;
+  int loginAtCalls = 0;
+
+  @override
+  Future<bool> checkSession() async => true;
+
+  @override
+  Future<Response<String>> getJson(Uri uri, {Map<String, String>? data}) =>
+      handler(uri);
+
+  @override
+  Future<CasLoginResult> loginAt(Uri entry, String username, String password) {
+    loginAtCalls++;
+    jar.cookies.add(
+      const CasCookie(
+        name: 'ASP.NET_SessionId',
+        value: 'vpn-sid',
+        domain: XuegongAuth.webVpnHost,
+        path: '/',
+      ),
+    );
+    return Future<CasLoginResult>.value(
+      CasLoginResult(
+        body: '<html>学生主页</html>',
+        uri: entry,
+        statusCode: 200,
+      ),
+    );
+  }
+}
+
+class _TestJwglAuth extends JwglAuth {
+  _TestJwglAuth(
+    super.store, {
+    required this.refreshedClient,
+    super.clientFactory,
+  }) : super.forTesting();
+
+  final CasClient refreshedClient;
+  CasClient? _override;
+  int ensureCalls = 0;
+
+  @override
+  CasClient? get client => _override ?? super.client;
+
+  @override
+  Future<bool> ensureSession() async {
+    ensureCalls++;
+    _override = refreshedClient;
+    return true;
+  }
+}
+
+void main() {
+  final stored = StoredSession(
+    username: '20260001',
+    password: 'pwd',
+    cookies: const <CasCookie>[],
+    savedAt: DateTime.now(),
+  );
+
+  test('校内直连可达但未登录时只刷新教务重探直连，不乱切 WebVPN', () async {
+    final hits = <String>[];
+    late _StubCasClient first;
+    late _StubCasClient refreshed;
+
+    first = _StubCasClient((uri) async {
+      hits.add(uri.host);
+      return Response<String>(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+        data: '<html>WeLinkLogOn</html>',
+      );
+    });
+    refreshed = _StubCasClient((uri) async {
+      hits.add('refreshed:${uri.host}');
+      refreshed.jar.cookies.add(
+        const CasCookie(
+          name: 'ASP.NET_SessionId',
+          value: 'direct-sid',
+          domain: XuegongAuth.host,
+          path: '/',
+        ),
+      );
+      return Response<String>(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+        data: '<html>学生主页</html>',
+      );
+    });
+
+    final auth = _TestJwglAuth(
+      _MemStore(stored),
+      clientFactory: (_) => first,
+      refreshedClient: refreshed,
+    );
+    await auth.restore();
+
+    final xuegong = XuegongAuth.forTesting(jwglOverride: auth);
+    expect(await xuegong.ensureLoggedIn(), isTrue);
+    expect(xuegong.homeUrlForSession, XuegongAuth.homeUrl);
+    expect(auth.ensureCalls, 1);
+    expect(hits, [XuegongAuth.host, 'refreshed:${XuegongAuth.host}']);
+  });
+
+  test('校内直连网络不可达时直接切 WebVPN，不重复撞直连', () async {
+    final hits = <String>[];
+    late _StubCasClient directFail;
+    late _StubCasClient vpnClient;
+
+    directFail = _StubCasClient((uri) async {
+      hits.add(uri.host);
+      if (uri.host == XuegongAuth.host) {
+        throw DioException.connectionTimeout(
+          timeout: const Duration(seconds: 6),
+          requestOptions: RequestOptions(path: uri.toString()),
+        );
+      }
+      return Response<String>(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+        data: '<form>authserver/login</form>',
+      );
+    });
+    vpnClient = _StubCasClient((_) async => throw UnimplementedError());
+
+    final auth = _TestJwglAuth(
+      _MemStore(stored),
+      clientFactory: (_) => directFail,
+      refreshedClient: directFail,
+    );
+    await auth.restore();
+
+    final xuegong = XuegongAuth.forTesting(
+      jwglOverride: auth,
+      webVpnClientFactory: () => vpnClient,
+    );
+    expect(await xuegong.ensureLoggedIn(), isTrue);
+    expect(xuegong.homeUrlForSession, XuegongAuth.webVpnHomeUrl);
+    expect(auth.ensureCalls, 0);
+    expect(vpnClient.loginAtCalls, 1);
+    expect(hits, [XuegongAuth.host, XuegongAuth.webVpnHost]);
+  });
+
+  test('并发调用 ensureLoggedIn 共享单飞且 clear 会重置线路与缓存', () async {
+    final gate = Completer<void>();
+    var probes = 0;
+    late _StubCasClient client;
+    client = _StubCasClient((uri) async {
+      probes++;
+      await gate.future;
+      client.jar.cookies.add(
+        const CasCookie(
+          name: 'ASP.NET_SessionId',
+          value: 's1',
+          domain: XuegongAuth.webVpnHost,
+          path: '/',
+        ),
+      );
+      return Response<String>(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+        data: '<html>学生主页</html>',
+      );
+    });
+
+    final auth = _TestJwglAuth(
+      _MemStore(stored),
+      clientFactory: (_) => client,
+      refreshedClient: client,
+    );
+    await auth.restore();
+
+    final xuegong = XuegongAuth.forTesting(
+      jwglOverride: auth,
+      initialViaWebVpn: true,
+    );
+    final f1 = xuegong.ensureLoggedIn();
+    final f2 = xuegong.ensureLoggedIn();
+    gate.complete();
+    expect(await Future.wait([f1, f2]), [true, true]);
+    expect(probes, 1);
+    expect(xuegong.hasFreshSession, isTrue);
+
+    await xuegong.clear();
+    expect(xuegong.hasFreshSession, isFalse);
+    expect(xuegong.cookies, isEmpty);
+    expect(xuegong.homeUrlForSession, XuegongAuth.homeUrl);
+  });
+
+  test('TronclassAuth.clear 会清空内存态 cookie', () async {
+    final tron = TronclassAuth.forTesting(
+      JwglAuth.forTesting(_MemStore(null)),
+    );
+    await tron.clear();
+    expect(tron.cookies, isEmpty);
+  });
+
+  test('DormElectricityService.withSession 在缺少或过期 ssgl cookie 时先走 CAS SSO 再查电费', () async {
+    final jar = CasCookieJar();
+    final requests = <String>[];
+    final dio = Dio(BaseOptions(validateStatus: (_) => true))
+      ..httpClientAdapter = _DormFakeAdapter((req) async {
+        requests.add('${req.uri.host}${req.uri.path}');
+        if (req.uri.path == '/default.aspx') {
+          return ResponseBody.fromString(
+            '<html>ok</html>',
+            200,
+            headers: {
+              'set-cookie': ['ASP.NET_SessionId=sid-1; Path=/'],
+            },
+          );
+        }
+        final cookie = jar.headerFor(req.uri) ?? '';
+        if (!cookie.contains('ASP.NET_SessionId=sid-1')) {
+          return ResponseBody.fromString(
+            jsonEncode({'Status': 999, 'Success': true, 'Data': null}),
+            200,
+          );
+        }
+        return ResponseBody.fromString(
+          jsonEncode({
+            'Status': 200,
+            'Success': true,
+            'Data': {
+              'SSDZ': '二公寓',
+              'SurplusZM': '10 度',
+              'SurplusZMMoney': '6 元',
+              'SurplusKT': '20 度',
+              'SurplusKTMoney': '12 元',
+              'HasKT': true,
+            },
+          }),
+          200,
+        );
+      });
+
+    final service = DormElectricityService.withSession(
+      jar.headerFor,
+      jar.absorbSetCookie,
+      dio: dio,
+    );
+    final info = await service.refresh();
+    expect(info.dormAddress, '二公寓');
+    expect(requests, [
+      'ssgl.usst.edu.cn/default.aspx',
+      'ssgl.usst.edu.cn/api/Voucher/GetDormElectricityFees',
+    ]);
+  });
+}
+
+class _DormFakeAdapter implements HttpClientAdapter {
+  _DormFakeAdapter(this.handler);
+  final Future<ResponseBody> Function(RequestOptions req) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) => handler(options);
+
+  @override
+  void close({bool force = false}) {}
+}

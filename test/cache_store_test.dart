@@ -315,5 +315,55 @@ void main() {
       expect(freshTmp.existsSync(), isTrue, reason: '刚写的临时文件可能正在用');
       expect(other.existsSync(), isTrue, reason: '不是 .json 的不归它管');
     });
+
+    test('cacheSize 与 clearCache 只清临时缓存并保留长驻项和内存安全数据', () async {
+      await CacheStore.write('notice_list_v1', <String>['a', 'b']);
+      await CacheStore.write('usst_appearance', <String, String>{
+        'mode': 'dark',
+      });
+      await CacheStore.write('map.calibration.v1', <String, int>{'x': 1});
+      final staleTmp = await writeFile(
+        'course_info.789.tmp',
+        age: const Duration(hours: 2),
+        body: '123456',
+      );
+      final freshTmp = await writeFile(
+        'course_info.790.tmp',
+        age: const Duration(minutes: 2),
+        body: '123456',
+      );
+      final other = await writeFile(
+        'keep.txt',
+        age: const Duration(days: 10),
+        body: 'keep',
+      );
+
+      final noticeFile = File('${tempDir.path}/cache/notice_list_v1.json');
+      final size = await CacheStore.cacheSize();
+      expect(size, noticeFile.lengthSync() + staleTmp.lengthSync());
+
+      final deleted = await CacheStore.clearCache();
+      expect(deleted, 2);
+      expect(await CacheStore.cacheSize(), 0);
+      expect(noticeFile.existsSync(), isFalse);
+      expect(staleTmp.existsSync(), isFalse);
+      expect(freshTmp.existsSync(), isTrue);
+      expect(other.existsSync(), isTrue);
+      expect(
+        File('${tempDir.path}/cache/usst_appearance.json').existsSync(),
+        isTrue,
+      );
+      expect(
+        File('${tempDir.path}/cache/map.calibration.v1.json').existsSync(),
+        isTrue,
+      );
+
+      // 内存里临时缓存已被清掉，长驻项仍可直接读到
+      expect(await CacheStore.read('notice_list_v1'), isNull);
+      expect(
+        (await CacheStore.read('usst_appearance'))?.data,
+        <String, dynamic>{'mode': 'dark'},
+      );
+    });
   });
 }

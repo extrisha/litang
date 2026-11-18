@@ -48,8 +48,19 @@ class CasTokens {
   /// 解析失败返回 null（例如页面结构变化或被风控拦截）。
   static CasTokens? parse(String html) {
     String? pick(String name) {
-      final match = RegExp('name="$name"[^>]*value="([^"]*)"').firstMatch(html);
-      return match?.group(1);
+      final inputTag = RegExp(r'''<input[^>]*>''', caseSensitive: false);
+      final nameAttr = RegExp('''name=["']$name["']''', caseSensitive: false);
+      final valueAttr = RegExp(
+        r'''value=["']([^"']*)["']''',
+        caseSensitive: false,
+      );
+      for (final m in inputTag.allMatches(html)) {
+        final tag = m.group(0)!;
+        if (!nameAttr.hasMatch(tag)) continue;
+        final v = valueAttr.firstMatch(tag)?.group(1);
+        if (v != null) return v;
+      }
+      return null;
     }
 
     final lt = pick('lt');
@@ -187,16 +198,17 @@ class CasCookieJar {
     }
     final name = pair.substring(0, eq).trim();
     final value = pair.substring(eq + 1).trim();
-    var domain = from.host;
+    var domain = from.host.toLowerCase();
     var path = _defaultPath(from.path);
     var hasExplicitDomain = false;
+    var expired = value.isEmpty;
     String? explicitDomain;
 
     for (final raw in parts.skip(1)) {
       final attr = raw.trim();
       final lower = attr.toLowerCase();
       if (lower.startsWith('domain=')) {
-        var d = attr.substring(7).trim();
+        var d = attr.substring(7).trim().toLowerCase();
         if (d.isNotEmpty) {
           hasExplicitDomain = true;
           explicitDomain = d;
@@ -209,6 +221,20 @@ class CasCookieJar {
         final p = attr.substring(5).trim();
         if (p.startsWith('/')) {
           path = p;
+        }
+      } else if (lower.startsWith('max-age=')) {
+        final secs = int.tryParse(attr.substring(8).trim());
+        if (secs != null && secs <= 0) {
+          expired = true;
+        }
+      } else if (lower.startsWith('expires=')) {
+        final rawDate = attr.substring(8).trim();
+        try {
+          if (HttpDate.parse(rawDate).isBefore(DateTime.now().toUtc())) {
+            expired = true;
+          }
+        } catch (_) {
+          // 非标准日期格式忽略，保留 cookie
         }
       }
     }
@@ -223,6 +249,7 @@ class CasCookieJar {
     cookies.removeWhere(
       (c) => c.name == name && c.domain == domain && c.path == path,
     );
+    if (expired) return;
     cookies.add(
       CasCookie(name: name, value: value, domain: domain, path: path),
     );

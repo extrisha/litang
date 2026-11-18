@@ -142,16 +142,13 @@ void main() {
     });
   });
 
-  group('ChaoxingLoginPage 参数契约', () {
-    test('hiddenTimeout 默认放宽至 35 秒并允许按调用方覆盖', () {
-      const def = ChaoxingLoginPage(hidden: true);
-      expect(def.hiddenTimeout, const Duration(seconds: 35));
-
-      const custom = ChaoxingLoginPage(
-        hidden: true,
-        hiddenTimeout: Duration(seconds: 45),
+  group('ChaoxingLoginPage 登录入口契约', () {
+    test('loginUrl 指向上海理工超星机构登录页', () {
+      expect(
+        ChaoxingLoginPage.isOfficialLoginPage(ChaoxingLoginPage.loginUrl),
+        isTrue,
       );
-      expect(custom.hiddenTimeout, const Duration(seconds: 45));
+      expect(ChaoxingLoginPage.loginUrl, contains('fid=207'));
     });
   });
 }

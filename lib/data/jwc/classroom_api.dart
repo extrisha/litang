@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../app_exception.dart';
 import '../auth/cas_client.dart';
+import '../auth/jwgl_auth.dart';
 import 'classroom_data.dart';
 
 /// 单个教室在某节次下的空闲与占用详情
@@ -326,7 +327,7 @@ class ClassroomApi {
 
   final DateTime Function() now;
 
-  final CasClient client;
+  CasClient client;
 
   static const String _lappBase = 'https://lapp.usst.edu.cn';
   static const String _entryUrl =
@@ -360,18 +361,51 @@ class ClassroomApi {
     '创新创业学院',
   ];
 
+  static bool _isEntryAuthenticated(Response<String> resp) {
+    if (resp.statusCode != 200) return false;
+    final host = resp.realUri.host.toLowerCase();
+    final path = resp.realUri.path.toLowerCase();
+    if (host.contains('ids6') ||
+        path.contains('authserver') ||
+        path.contains('cas/login')) {
+      return false;
+    }
+    final body = resp.data ?? '';
+    if (CasTokens.parse(body) != null ||
+        body.contains('用户登录') ||
+        body.contains('authserver/login')) {
+      return false;
+    }
+    return true;
+  }
+
   /// 确保获取到 lapp.usst.edu.cn 的已登录 SSO 会话
   Future<bool> ensureSession() async {
+    const headers = <String, String>{
+      'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    };
     try {
-      final resp = await client.getApi(
-        Uri.parse(_entryUrl),
-        headers: const <String, String>{
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-              '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        },
-      );
-      return resp.statusCode == 200;
+      final resp = await client.getApi(Uri.parse(_entryUrl), headers: headers);
+      if (_isEntryAuthenticated(resp)) return true;
+      // 若使用全局教务会话且 CAS 已失效，尝试自动恢复后再探测一次
+      if (identical(client, JwglAuth.instance.client)) {
+        final recovered = await JwglAuth.instance.ensureSession();
+        final active = JwglAuth.instance.client;
+        if (recovered && active != null) {
+          final retry = await active.getApi(
+            Uri.parse(_entryUrl),
+            headers: headers,
+          );
+          if (_isEntryAuthenticated(retry)) {
+            client = active;
+            return true;
+          }
+          return false;
+        }
+      }
+      return false;
     } catch (_) {
       return false;
     }

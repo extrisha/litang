@@ -1,13 +1,18 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/jwgl_auth.dart';
 import 'package:project_usst/data/auth/session_store.dart';
+import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
+import 'package:project_usst/data/jwc/course_api.dart';
+import 'package:project_usst/data/life_cache.dart';
 import 'package:project_usst/data/lms/rollcall_model.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
+import 'package:project_usst/data/models.dart';
 import 'package:project_usst/pages/life/life_chaoxing_controller.dart';
 import 'package:project_usst/pages/life/life_controller.dart';
 import 'package:project_usst/pages/life/life_course_controller.dart';
@@ -22,6 +27,9 @@ class _MemStore extends SessionStore {
 
   @override
   Future<StoredSession?> load() async => stored;
+
+  @override
+  Future<String> loadUsername() async => stored?.username ?? '';
 
   @override
   Future<void> save(
@@ -64,7 +72,7 @@ void main() {
       final auth = JwglAuth.forTesting(_MemStore(null));
       final controller = LifeController(
         auth: auth,
-        promptChaoxingLogin: ({bool hidden = false}) async => false,
+        promptChaoxingLogin: () async => false,
         ensureTronLoggedInOverride: () async => false,
         ensureChaoxingSessionOverride: () async => false,
         loadCourseCacheOverride: () async => null,
@@ -94,7 +102,7 @@ void main() {
       var tronOk = false;
       final controller = LifeController(
         auth: auth,
-        promptChaoxingLogin: ({bool hidden = false}) async => false,
+        promptChaoxingLogin: () async => false,
         ensureTronLoggedInOverride: () async => tronOk,
         ensureChaoxingSessionOverride: () async => false,
         fetchRollcallsOverride: (_) async => tronOk
@@ -141,7 +149,7 @@ void main() {
       var shouldFail = false;
       final controller = LifeController(
         auth: auth,
-        promptChaoxingLogin: ({bool hidden = false}) async => false,
+        promptChaoxingLogin: () async => false,
         ensureTronLoggedInOverride: () async => true,
         ensureChaoxingSessionOverride: () async => false,
         fetchRollcallsOverride: (_) async {
@@ -228,7 +236,7 @@ void main() {
 
       final controller = LifeController(
         auth: auth,
-        promptChaoxingLogin: ({bool hidden = false}) async => false,
+        promptChaoxingLogin: () async => false,
         ensureTronLoggedInOverride: () async => true,
         ensureChaoxingSessionOverride: () async => false,
         fetchRollcallsOverride: (_) async => const <Rollcall>[],
@@ -409,7 +417,7 @@ void main() {
       expect(cx.error, isNull);
     });
 
-    test('LifeChaoxingController 在 CAS 缺 CASTGC 时先恢复教务会话再标记过期', () async {
+    test('LifeChaoxingController 统一走纯 CAS 认证：静默失败时不弹隐藏 WebView 并标记过期', () async {
       final store = _MemStore(
         StoredSession(
           username: '20260001',
@@ -418,18 +426,18 @@ void main() {
           savedAt: DateTime.now(),
         ),
       );
-      var ensureCalls = 0;
-      var reauthCalls = 0;
-      final auth = _CountingAuth(
+      var promptCalls = 0;
+      final auth = _MutableAuth(
         store,
         clientFactory: (_) => _FakeCasClient(),
-        onEnsure: () => ensureCalls++,
-        onReauth: () => reauthCalls++,
       );
       await auth.restore();
       final cx = LifeChaoxingController(
         auth: auth,
-        promptLogin: ({bool hidden = false}) async => false,
+        promptLogin: () async {
+          promptCalls++;
+          return false;
+        },
         ensureCurrentCourseNames: () async {},
         timetableNamesGetter: () => const <String>{},
         ensureSessionOverride: () async => false,
@@ -437,33 +445,109 @@ void main() {
       addTearDown(cx.dispose);
 
       await cx.refresh(autoLogin: true, allowVisibleFallback: false);
-      expect(ensureCalls, greaterThanOrEqualTo(1));
-      expect(reauthCalls, greaterThanOrEqualTo(1));
+      expect(promptCalls, 0);
       expect(cx.error, AuthGate.chaoxing.expiredMessage);
+
+      await cx.refresh(autoLogin: true, allowVisibleFallback: true);
+      expect(promptCalls, 1);
+      expect(cx.error, AuthGate.chaoxing.expiredMessage);
+    });
+
+    test('bootstrap 在 _auth.restore 完成前先展示本地待办与课表缓存', () async {
+      final tempDir = await Directory.systemTemp.createTemp('life_ctrl_test_');
+      CacheStore.directoryOverride = () async => tempDir;
+      CacheStore.clearMemory();
+      addTearDown(() async {
+        CacheStore.directoryOverride = null;
+        CacheStore.clearMemory();
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+      });
+
+      await LifeCache.writeTodos(const <LmsTodo>[
+        LmsTodo(
+          id: 9,
+          courseId: 100,
+          title: '本地缓存作业',
+          courseName: '离散数学',
+          type: 'homework',
+          deadline: null,
+        ),
+      ], username: '20260001');
+
+      final sessionGate = Completer<bool>();
+      final store = _MemStore(
+        StoredSession(
+          username: '20260001',
+          password: 'pwd',
+          cookies: const <CasCookie>[],
+          savedAt: DateTime.now(),
+        ),
+      );
+      final auth = _MutableAuth(
+        store,
+        clientFactory: (_) => _GatedCasClient(sessionGate.future),
+      );
+
+      final controller = LifeController(
+        auth: auth,
+        promptChaoxingLogin: () async => false,
+        ensureTronLoggedInOverride: () async => false,
+        ensureChaoxingSessionOverride: () async => false,
+        loadCourseCacheOverride: () async => CourseSnapshot(
+          termLabel: '2026-1',
+          xnm: '2026',
+          xqm: '3',
+          currentWeek: 1,
+          updatedAt: DateTime.now(),
+          courses: const <Course>[
+            Course(
+              name: '离散数学',
+              day: 0,
+              start: 0,
+              span: 2,
+              room: '一教101',
+              weeks: <int>[1],
+              weeksText: '1周',
+            ),
+          ],
+        ),
+        fetchTronCoursesOverride: () async => const <LmsCourseInfo>[],
+        dormController: LifeDormController(
+          auth: auth,
+          fetchOverride: (_, _) async => throw DormElectricityException('skip'),
+        ),
+      );
+      addTearDown(controller.dispose);
+
+      final booting = controller.bootstrap();
+      for (var i = 0;
+          i < 40 && (controller.todos.isEmpty || controller.timetableNames.isEmpty);
+          i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect(sessionGate.isCompleted, isFalse);
+      expect(controller.todos, hasLength(1));
+      expect(controller.todos.single.title, '本地缓存作业');
+      expect(controller.timetableNames, contains('离散数学'));
+      expect(controller.authError, isNull);
+
+      sessionGate.complete(false);
+      await booting;
+
+      expect(controller.todos.single.title, '本地缓存作业');
     });
   });
 }
 
-class _CountingAuth extends _MutableAuth {
-  _CountingAuth(
-    super.store, {
-    super.clientFactory,
-    required this.onEnsure,
-    required this.onReauth,
-  });
+class _GatedCasClient extends CasClient {
+  _GatedCasClient(this._sessionFuture);
 
-  final void Function() onEnsure;
-  final void Function() onReauth;
+  final Future<bool> _sessionFuture;
 
   @override
-  Future<bool> ensureSession() {
-    onEnsure();
-    return super.ensureSession();
-  }
+  Future<bool> checkSession() => _sessionFuture;
 
   @override
-  Future<bool> reauthenticate() {
-    onReauth();
-    return super.reauthenticate();
-  }
+  Future<bool> silentLogin() async => false;
 }

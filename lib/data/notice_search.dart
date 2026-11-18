@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'models.dart';
 
@@ -49,21 +50,28 @@ class SearchHit {
 class NoticeSearchIndex {
   NoticeSearchIndex._({
     required this._notices,
-    required this._termFreqs,
-    required this._docLengths,
-    required this._avgdl,
-    required this._docFreq,
+    required this._postings,
+    required this._docNorm,
     required this._normalizedTitles,
     required this._looseTitles,
-  });
+  }) : _seenEpoch = Int32List(_notices.length),
+       _docScores = Float64List(_notices.length),
+       _docCovered = Int32List(_notices.length),
+       _docSynMatched = Int8List(_notices.length);
 
   final List<Notice> _notices;
-  final List<Map<String, int>> _termFreqs;
-  final List<int> _docLengths;
-  final double _avgdl;
-  final Map<String, int> _docFreq;
+  final Map<String, Uint32List> _postings;
+  final Float64List _docNorm;
   final List<String> _normalizedTitles;
   final List<String> _looseTitles;
+
+  // 单次搜索内复用的按文档暂存缓冲（仅同步调用，通过 _epoch 递增零成本重置）。
+  final Int32List _seenEpoch;
+  final Float64List _docScores;
+  final Int32List _docCovered;
+  final Int8List _docSynMatched;
+  int _epoch = 0;
+  final List<int> _candidates = <int>[];
 
   static const double _k1 = 1.2;
   static const double _b = 0.75;
@@ -318,8 +326,49 @@ class NoticeSearchIndex {
     '车辆',
   };
 
-  static final RegExp _runs = RegExp(r'[a-z0-9]+|[\u4e00-\u9fff]+');
   static final RegExp _brackets = RegExp(r'[（(【\[][^）)】\]]*[）)】\]]');
+
+  static final Map<String, List<String>> _normalizedSynonyms =
+      <String, List<String>>{
+        for (final entry in _synonyms.entries)
+          entry.key: <String>[
+            for (final synonym in entry.value) normalize(synonym),
+          ],
+      };
+
+  static final Map<String, List<String>> _synonymTokens =
+      <String, List<String>>{
+        for (final entry in _normalizedSynonyms.entries)
+          entry.key: <String>[
+            for (final synonym in entry.value) ...tokenize(synonym),
+          ],
+      };
+
+  static bool _hasBracket(String text) {
+    for (var i = 0; i < text.length; i++) {
+      final c = text.codeUnitAt(i);
+      if (c == 0x28 /* ( */ ||
+          c == 0x5B /* [ */ ||
+          c == 0xFF08 /* （ */ ||
+          c == 0x3010 /* 【 */ ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool _isAsciiAlnum(int code) =>
+      (code >= 0x30 && code <= 0x39) || (code >= 0x61 && code <= 0x7A);
+
+  static bool _isCjk(int code) => code >= 0x4E00 && code <= 0x9FFF;
+
+  static bool _isPureCjk(String text) {
+    if (text.isEmpty) return false;
+    for (var i = 0; i < text.length; i++) {
+      if (!_isCjk(text.codeUnitAt(i))) return false;
+    }
+    return true;
+  }
 
   /// 把标题/查询归一化成只含中文 + 小写英文 + 数字的串。
   ///
@@ -327,64 +376,103 @@ class NoticeSearchIndex {
   /// 去标点后也更容易做整句匹配。
   static String normalize(String input, {bool dropBrackets = false}) {
     var text = input;
-    if (dropBrackets) {
+    if (dropBrackets && _hasBracket(text)) {
       text = text.replaceAll(_brackets, '');
     }
-    final buffer = StringBuffer();
-    for (final rune in text.runes) {
-      var code = rune;
+    final len = text.length;
+    if (len == 0) return '';
+    final out = Uint16List(len);
+    var write = 0;
+    for (var i = 0; i < len; i++) {
+      var code = text.codeUnitAt(i);
       // 全角 ASCII -> 半角
       if (code >= 0xFF01 && code <= 0xFF5E) {
         code -= 0xFEE0;
-      }
-      if (code == 0x3000) {
+      } else if (code == 0x3000) {
         code = 0x20;
       }
       // 大写 -> 小写
       if (code >= 0x41 && code <= 0x5A) {
         code += 0x20;
       }
-      final isDigit = code >= 0x30 && code <= 0x39;
-      final isLower = code >= 0x61 && code <= 0x7A;
-      final isChinese = code >= 0x4E00 && code <= 0x9FFF;
-      if (isDigit || isLower || isChinese) {
-        buffer.writeCharCode(code);
+      if (_isAsciiAlnum(code) || _isCjk(code)) {
+        out[write++] = code;
       }
     }
-    return buffer.toString();
+    return String.fromCharCodes(out, 0, write);
   }
 
   /// 中文没有空格：这里用 bigram 切（“奖学金” -> 奖学 / 学金），
   /// 再补上整段短词。这样不需要 jieba，也能匹配大部分校园词。
   static List<String> tokenize(String normalized) {
     final out = <String>[];
-    for (final match in _runs.allMatches(normalized)) {
-      final run = match[0]!;
-      if (_isAscii(run)) {
-        out.add(run);
-        continue;
-      }
-      if (run.length <= 8) {
-        out.add(run);
-      }
-      if (run.length == 1) {
-        out.add(run);
-        continue;
-      }
-      for (var i = 0; i + 1 < run.length; i++) {
-        out.add(run.substring(i, i + 2));
+    final length = normalized.length;
+    var i = 0;
+    while (i < length) {
+      final code = normalized.codeUnitAt(i);
+      if (_isAsciiAlnum(code)) {
+        var j = i + 1;
+        while (j < length && _isAsciiAlnum(normalized.codeUnitAt(j))) {
+          j++;
+        }
+        out.add(normalized.substring(i, j));
+        i = j;
+      } else if (_isCjk(code)) {
+        var j = i + 1;
+        while (j < length && _isCjk(normalized.codeUnitAt(j))) {
+          j++;
+        }
+        final runLen = j - i;
+        if (runLen <= 8) {
+          out.add(normalized.substring(i, j));
+        }
+        if (runLen == 1) {
+          out.add(normalized.substring(i, j));
+        } else {
+          for (var k = i; k + 1 < j; k++) {
+            out.add(normalized.substring(k, k + 2));
+          }
+        }
+        i = j;
+      } else {
+        i++;
       }
     }
     return out;
   }
 
-  static bool _isAscii(String text) {
-    for (final code in text.codeUnits) {
-      if (code > 0x7F) {
-        return false;
+  /// 建索引专用：直接把切词写进去重集合，避免 RegExp 与临时列表分配。
+  static void _collectTokens(String normalized, Set<String> out) {
+    final length = normalized.length;
+    var i = 0;
+    while (i < length) {
+      final code = normalized.codeUnitAt(i);
+      if (_isAsciiAlnum(code)) {
+        var j = i + 1;
+        while (j < length && _isAsciiAlnum(normalized.codeUnitAt(j))) {
+          j++;
+        }
+        out.add(normalized.substring(i, j));
+        i = j;
+      } else if (_isCjk(code)) {
+        var j = i + 1;
+        while (j < length && _isCjk(normalized.codeUnitAt(j))) {
+          j++;
+        }
+        final runLen = j - i;
+        if (runLen <= 8) {
+          out.add(normalized.substring(i, j));
+        }
+        if (runLen > 1) {
+          for (var k = i; k + 1 < j; k++) {
+            out.add(normalized.substring(k, k + 2));
+          }
+        }
+        i = j;
+      } else {
+        i++;
       }
     }
-    return true;
   }
 
   static String _cleanQuery(String normalized) {
@@ -434,16 +522,11 @@ class NoticeSearchIndex {
     return out;
   }
 
-  /// 上一次建好的索引。搜索页每次打开都会重建索引（7631 条实测 111ms，
-  /// 手机端更慢），而同一份通知列表反复打开时索引内容完全一样。
-  /// 只要传进来的还是同一个 List 实例（相同 feed 未刷新），就直接复用。
+  /// 上一次建好的索引。同一份通知列表（identical）反复打开搜索页时直接复用。
   static NoticeSearchIndex? _cached;
   static List<Notice>? _cachedSource;
 
   /// 取索引：同一份通知列表只构建一次。
-  ///
-  /// 用 `identical` 判断而不是比较内容——`Notice` 没有实现 `==`，
-  /// 且通知数量上千，逐条比对本身就不便宜；列表换新实例就说明数据变了。
   static NoticeSearchIndex forNotices(List<Notice> notices) {
     final cached = _cached;
     if (cached != null && identical(_cachedSource, notices)) {
@@ -462,44 +545,113 @@ class NoticeSearchIndex {
   }
 
   static NoticeSearchIndex build(List<Notice> notices) {
-    final termFreqs = <Map<String, int>>[];
-    final docLengths = <int>[];
-    final docFreq = <String, int>{};
-    final normalizedTitles = <String>[];
-    final looseTitles = <String>[];
+    final count = notices.length;
+    final postingsBuilder = <String, List<int>>{};
+    final docLengths = Int32List(count);
+    final normalizedTitles = List<String>.filled(count, '', growable: false);
+    final looseTitles = List<String>.filled(count, '', growable: false);
+    final seen = <String>{};
     var totalLength = 0;
 
-    for (final notice in notices) {
-      final full = normalize(notice.title);
-      final loose = normalize(notice.title, dropBrackets: true);
-      normalizedTitles.add(full);
-      looseTitles.add(loose);
-
-      // 同一篇标题的完整版和“去括号版”合并成一份词频，
-      // 避免同一篇文档被算两遍长度。
-      final tokens = <String>{...tokenize(full), ...tokenize(loose)};
-      final tf = <String, int>{};
-      for (final token in tokens) {
-        tf[token] = 1;
+    for (var i = 0; i < count; i++) {
+      final rawTitle = notices[i].title;
+      final full = normalize(rawTitle);
+      final String loose;
+      if (!_hasBracket(rawTitle)) {
+        loose = full;
+      } else {
+        final candidate = normalize(rawTitle, dropBrackets: true);
+        loose = candidate == full ? full : candidate;
       }
-      termFreqs.add(tf);
-      docLengths.add(tokens.length);
-      totalLength += tokens.length;
-      for (final token in tokens) {
-        docFreq[token] = (docFreq[token] ?? 0) + 1;
+      normalizedTitles[i] = full;
+      looseTitles[i] = loose;
+
+      seen.clear();
+      _collectTokens(full, seen);
+      if (!identical(full, loose)) {
+        _collectTokens(loose, seen);
+      }
+      final docLen = seen.length;
+      docLengths[i] = docLen;
+      totalLength += docLen;
+      for (final token in seen) {
+        (postingsBuilder[token] ??= <int>[]).add(i);
       }
     }
 
-    final avgdl = notices.isEmpty ? 0.0 : totalLength / notices.length;
+    final avgdl = count == 0 ? 0.0 : totalLength / count;
+    final denomAvg = avgdl <= 0 ? 1.0 : avgdl;
+    final docNorm = Float64List(count);
+    for (var i = 0; i < count; i++) {
+      docNorm[i] =
+          (_k1 + 1) / (1 + _k1 * (1 - _b + _b * docLengths[i] / denomAvg));
+    }
+    final postings = <String, Uint32List>{
+      for (final entry in postingsBuilder.entries)
+        entry.key: Uint32List.fromList(entry.value),
+    };
+
     return NoticeSearchIndex._(
       notices: notices,
-      termFreqs: termFreqs,
-      docLengths: docLengths,
-      avgdl: avgdl,
-      docFreq: docFreq,
+      postings: postings,
+      docNorm: docNorm,
       normalizedTitles: normalizedTitles,
       looseTitles: looseTitles,
     );
+  }
+
+  static bool _binaryContains(Uint32List sorted, int target) {
+    var low = 0;
+    var high = sorted.length - 1;
+    while (low <= high) {
+      final mid = (low + high) >> 1;
+      final value = sorted[mid];
+      if (value == target) return true;
+      if (value < target) {
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return false;
+  }
+
+  bool _titleHasAnchor(int docId, String anchorValue, int anchorDf) {
+    final titleFull = _normalizedTitles[docId];
+    final titleLoose = _looseTitles[docId];
+    final hasAnchorText =
+        titleFull.contains(anchorValue) ||
+        (!identical(titleFull, titleLoose) && titleLoose.contains(anchorValue));
+    if (!hasAnchorText) return false;
+    if (anchorDf > 200) return true;
+    // 稀有词可能是更长词的一部分（“校车” vs “全校车辆”），
+    // 只在候选很少时才做一次词典切分，避免建索引时切 7000 条。
+    final fullSegments = _segment(titleFull);
+    for (final segment in fullSegments) {
+      if (segment == anchorValue ||
+          segment.startsWith(anchorValue) ||
+          segment.endsWith(anchorValue)) {
+        return true;
+      }
+    }
+    if (!identical(titleFull, titleLoose)) {
+      for (final segment in _segment(titleLoose)) {
+        if (segment == anchorValue ||
+            segment.startsWith(anchorValue) ||
+            segment.endsWith(anchorValue)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  int _nextEpoch() {
+    if (_epoch >= 0x7FFFFFF0) {
+      _seenEpoch.fillRange(0, _seenEpoch.length, 0);
+      _epoch = 0;
+    }
+    return ++_epoch;
   }
 
   List<SearchHit> search(
@@ -513,11 +665,6 @@ class NoticeSearchIndex {
       return const <SearchHit>[];
     }
 
-    final now = DateTime.now();
-    final scored = <SearchHit>[];
-    final n = _notices.length.toDouble();
-    final avgdl = _avgdl <= 0 ? 1.0 : _avgdl;
-
     // 词典切出来的概念里，挑“最稀有且真的出现过”的一个当锚点。
     // 如果所有概念都没出现过，就留一个当兜底（通常会返回空，
     // 比如“空教室”“学生证”这种库里没有的词）。
@@ -525,7 +672,7 @@ class NoticeSearchIndex {
     String? missingAnchor;
     var anchorDf = 1 << 30;
     for (final segment in query.segments) {
-      final df = _docFreq[segment] ?? 0;
+      final df = _postings[segment]?.length ?? 0;
       if (df > 0 && df < anchorDf) {
         anchorDf = df;
         anchor = segment;
@@ -535,109 +682,195 @@ class NoticeSearchIndex {
     }
     anchor ??= missingAnchor;
 
-    for (var i = 0; i < _notices.length; i++) {
-      final notice = _notices[i];
-      if (filter != null && !filter.matches(notice)) {
-        continue;
-      }
-      final titleFull = _normalizedTitles[i];
-      final titleLoose = _looseTitles[i];
+    final epoch = _nextEpoch();
+    _candidates.clear();
+    final n = _notices.length.toDouble();
 
-      var anchorOk = anchor == null;
-      if (anchor != null) {
-        final anchorValue = anchor;
-        final hasAnchorText =
-            titleFull.contains(anchorValue) || titleLoose.contains(anchorValue);
-        if (hasAnchorText) {
-          if (anchorDf <= 200) {
-            // 稀有词可能是更长词的一部分（“校车” vs “全校车辆”），
-            // 只在候选很少时才做一次词典切分，避免建索引时切 7000 条。
-            final titleSegments = <String>{
-              ..._segment(titleFull),
-              ..._segment(titleLoose),
-            };
-            anchorOk = titleSegments.any(
-              (segment) =>
-                  segment == anchorValue ||
-                  segment.startsWith(anchorValue) ||
-                  segment.endsWith(anchorValue),
-            );
-          } else {
-            anchorOk = true;
+    // 当存在确定且无同义词兜底的纯中文锚点时，先用锚点的 bigram 倒排交集锁住极小候选集，
+    // 避免再遍历“通知 / 安排”这类高频词的数千条记录。
+    final canNarrowByAnchor =
+        anchor != null &&
+        _isPureCjk(anchor) &&
+        anchor.length >= 2 &&
+        !(query.segments.length == 1 &&
+            _normalizedSynonyms.containsKey(anchor));
+
+    var anchorAlreadyChecked = false;
+    if (canNarrowByAnchor) {
+      final anchorLists = <Uint32List>[];
+      var shortestIdx = 0;
+      var shortestLen = 0x7fffffff;
+      for (var k = 0; k + 1 < anchor.length; k++) {
+        final list = _postings[anchor.substring(k, k + 2)];
+        if (list == null || list.isEmpty) {
+          return const <SearchHit>[];
+        }
+        if (list.length < shortestLen) {
+          shortestLen = list.length;
+          shortestIdx = anchorLists.length;
+        }
+        anchorLists.add(list);
+      }
+      final base = anchorLists[shortestIdx];
+      // 两字纯中文且 df > 200 时，出现在 _postings[anchor] 中即必然命中标题且无需切分校验
+      final needTitleAnchorCheck = !(anchor.length == 2 && anchorDf > 200);
+      for (var j = 0; j < base.length; j++) {
+        final docId = base[j];
+        if (anchorLists.length > 1) {
+          var ok = true;
+          for (var l = 0; l < anchorLists.length; l++) {
+            if (l == shortestIdx) continue;
+            if (!_binaryContains(anchorLists[l], docId)) {
+              ok = false;
+              break;
+            }
+          }
+          if (!ok) continue;
+        }
+        if (filter != null && !filter.matches(_notices[docId])) continue;
+        if (needTitleAnchorCheck && !_titleHasAnchor(docId, anchor, anchorDf)) {
+          continue;
+        }
+        _seenEpoch[docId] = epoch;
+        _docScores[docId] = 0.0;
+        _docCovered[docId] = 0;
+        _docSynMatched[docId] = 0;
+        _candidates.add(docId);
+      }
+      if (_candidates.isEmpty) {
+        return const <SearchHit>[];
+      }
+      anchorAlreadyChecked = true;
+
+      final m = _candidates.length;
+      for (final entry in query.terms.entries) {
+        final list = _postings[entry.key];
+        if (list == null) continue;
+        final df = list.length;
+        final idf = math.log(1 + (n - df + 0.5) / (df + 0.5));
+        final contrib = entry.value * idf;
+        final isOriginal = query.originalTerms.contains(entry.key) ? 1 : 0;
+        final isSynonym = entry.value < 1.0 ? 1 : 0;
+
+        if (list.length <= m * 6) {
+          for (var j = 0; j < list.length; j++) {
+            final docId = list[j];
+            if (_seenEpoch[docId] == epoch) {
+              _docScores[docId] += contrib;
+              _docCovered[docId] += isOriginal;
+              if (isSynonym != 0) _docSynMatched[docId] = 1;
+            }
+          }
+        } else {
+          for (var j = 0; j < m; j++) {
+            final docId = _candidates[j];
+            if (_binaryContains(list, docId)) {
+              _docScores[docId] += contrib;
+              _docCovered[docId] += isOriginal;
+              if (isSynonym != 0) _docSynMatched[docId] = 1;
+            }
           }
         }
+      }
+    } else {
+      for (final entry in query.terms.entries) {
+        final list = _postings[entry.key];
+        if (list == null) continue;
+        final df = list.length;
+        final idf = math.log(1 + (n - df + 0.5) / (df + 0.5));
+        final contrib = entry.value * idf;
+        final isOriginal = query.originalTerms.contains(entry.key) ? 1 : 0;
+        final isSynonym = entry.value < 1.0 ? 1 : 0;
+
+        for (var j = 0; j < list.length; j++) {
+          final docId = list[j];
+          if (_seenEpoch[docId] != epoch) {
+            _seenEpoch[docId] = epoch;
+            if (filter != null && !filter.matches(_notices[docId])) {
+              _docScores[docId] = -1.0;
+              continue;
+            }
+            _candidates.add(docId);
+            _docScores[docId] = contrib;
+            _docCovered[docId] = isOriginal;
+            _docSynMatched[docId] = isSynonym;
+          } else if (_docScores[docId] >= 0) {
+            _docScores[docId] += contrib;
+            _docCovered[docId] += isOriginal;
+            if (isSynonym != 0) _docSynMatched[docId] = 1;
+          }
+        }
+      }
+    }
+
+    if (_candidates.isEmpty) {
+      return const <SearchHit>[];
+    }
+
+    final nowUs = DateTime.now().microsecondsSinceEpoch;
+    final scored = <SearchHit>[];
+    final originalTermCount = query.originalTerms.length;
+    final segmentCount = query.segments.length;
+    final singleSegmentSynonyms = anchor != null && segmentCount == 1
+        ? (_normalizedSynonyms[anchor] ?? const <String>[])
+        : const <String>[];
+
+    for (var k = 0; k < _candidates.length; k++) {
+      final i = _candidates[k];
+      final rawScore = _docScores[i];
+      if (rawScore <= 0) continue;
+
+      final titleFull = _normalizedTitles[i];
+      final titleLoose = _looseTitles[i];
+      final sameTitles = identical(titleFull, titleLoose);
+
+      if (!anchorAlreadyChecked && anchor != null) {
+        var anchorOk = _titleHasAnchor(i, anchor, anchorDf);
         // 只有一个概念时允许走同义词，比如“放假” -> 寒假/暑假/校历。
-        if (!anchorOk && query.segments.length == 1) {
-          for (final synonym in _synonyms[anchorValue] ?? const <String>[]) {
-            final normalizedSynonym = normalize(synonym);
+        if (!anchorOk && singleSegmentSynonyms.isNotEmpty) {
+          for (final normalizedSynonym in singleSegmentSynonyms) {
             if (titleFull.contains(normalizedSynonym) ||
-                titleLoose.contains(normalizedSynonym)) {
+                (!sameTitles && titleLoose.contains(normalizedSynonym))) {
               anchorOk = true;
               break;
             }
           }
         }
-      }
-      if (!anchorOk) {
-        continue;
+        if (!anchorOk) continue;
       }
 
-      var matchedSegments = 0;
-      for (final segment in query.segments) {
-        if (titleFull.contains(segment) || titleLoose.contains(segment)) {
-          matchedSegments++;
-        }
-      }
-      final segmentCoverage = query.segments.isEmpty
-          ? 0.0
-          : matchedSegments / query.segments.length;
-
-      final tf = _termFreqs[i];
-      var score = 0.0;
-      var synonymMatched = false;
-
-      for (final entry in query.terms.entries) {
-        final freq = tf[entry.key];
-        if (freq == null) {
-          continue;
-        }
-        if (entry.value < 1.0) {
-          synonymMatched = true;
-        }
-        final df = _docFreq[entry.key] ?? 1;
-        final idf = math.log(1 + (n - df + 0.5) / (df + 0.5));
-        final dl = _docLengths[i].toDouble();
-        score +=
-            entry.value *
-            idf *
-            freq *
-            (_k1 + 1) /
-            (freq + _k1 * (1 - _b + _b * dl / avgdl));
-      }
-
-      if (score <= 0) {
-        continue;
-      }
-
+      var score = rawScore * _docNorm[i];
       final exact =
-          (query.core.isNotEmpty && titleFull.contains(query.core)) ||
-          (query.core.isNotEmpty && titleLoose.contains(query.core));
+          query.core.isNotEmpty &&
+          (titleFull.contains(query.core) ||
+              (!sameTitles && titleLoose.contains(query.core)));
 
-      var covered = 0;
-      for (final term in query.originalTerms) {
-        if (tf.containsKey(term)) {
-          covered++;
-        }
-      }
-      final coverage = query.originalTerms.isEmpty
+      final coverage = originalTermCount == 0
           ? 0.0
-          : covered / query.originalTerms.length;
+          : _docCovered[i] / originalTermCount;
+      final synonymMatched = _docSynMatched[i] != 0;
 
       // 没有词典锚点的 query（生词、缩写）才用覆盖率兜底。
       if (anchor == null && !exact && coverage < 0.5) {
         if (!(coverage == 0 && synonymMatched)) {
           continue;
         }
+      }
+
+      final double segmentCoverage;
+      if (segmentCount == 0) {
+        segmentCoverage = 0.0;
+      } else if (segmentCount == 1 && anchorAlreadyChecked) {
+        segmentCoverage = 1.0;
+      } else {
+        var matchedSegments = 0;
+        for (final segment in query.segments) {
+          if (titleFull.contains(segment) ||
+              (!sameTitles && titleLoose.contains(segment))) {
+            matchedSegments++;
+          }
+        }
+        segmentCoverage = matchedSegments / segmentCount;
       }
 
       if (exact) {
@@ -652,14 +885,15 @@ class NoticeSearchIndex {
 
       // 查询里带了“安排/公示/报名”这类文体词，标题里也有，
       // 说明文档类型对得上。
-      for (final typeWord in _typeWords) {
-        if (query.core.contains(typeWord) &&
-            (titleFull.contains(typeWord) || titleLoose.contains(typeWord))) {
+      for (final typeWord in query.typeWords) {
+        if (titleFull.contains(typeWord) ||
+            (!sameTitles && titleLoose.contains(typeWord))) {
           score += 6;
           break;
         }
       }
 
+      final notice = _notices[i];
       final boost = _kindBoost[notice.kind];
       if (boost != null) {
         score += boost;
@@ -669,7 +903,10 @@ class NoticeSearchIndex {
       }
       final date = notice.publishedAt;
       if (date != null) {
-        final days = now.difference(date).inHours / 24.0;
+        final hours =
+            (nowUs - date.microsecondsSinceEpoch) ~/
+            Duration.microsecondsPerHour;
+        final days = hours / 24.0;
         if (days >= 0) {
           score += 0.8 * math.exp(-days / 365);
         }
@@ -724,27 +961,33 @@ class NoticeSearchIndex {
     }
 
     final fullTokens = tokenize(core);
-    final looseTokens = tokenize(normalize(core, dropBrackets: true));
+    final looseTokens = _hasBracket(core)
+        ? tokenize(normalize(core, dropBrackets: true))
+        : fullTokens;
     for (final token in fullTokens) {
       add(token, 1.0);
     }
-    for (final token in looseTokens) {
-      add(token, 1.0);
+    if (!identical(looseTokens, fullTokens)) {
+      for (final token in looseTokens) {
+        add(token, 1.0);
+      }
     }
 
-    for (final entry in _synonyms.entries) {
+    for (final entry in _synonymTokens.entries) {
       if (!core.contains(entry.key)) {
         continue;
       }
-      for (final synonym in entry.value) {
-        for (final token in tokenize(normalize(synonym))) {
-          add(token, 0.35);
-        }
+      for (final token in entry.value) {
+        add(token, 0.35);
       }
     }
 
     final originalTerms = <String>{...fullTokens, ...looseTokens};
     final segments = _segment(core);
+    final typeWords = <String>[
+      for (final typeWord in _typeWords)
+        if (core.contains(typeWord)) typeWord,
+    ];
     final highlight = <String>[
       if (core.length >= 2) core,
       ...segments,
@@ -768,6 +1011,7 @@ class NoticeSearchIndex {
       terms: terms,
       originalTerms: originalTerms,
       segments: segments,
+      typeWords: typeWords,
       highlightTerms: highlightTerms,
     );
   }
@@ -779,6 +1023,7 @@ class _Query {
     required this.terms,
     required this.originalTerms,
     required this.segments,
+    required this.typeWords,
     required this.highlightTerms,
   });
 
@@ -786,5 +1031,6 @@ class _Query {
   final Map<String, double> terms;
   final Set<String> originalTerms;
   final List<String> segments;
+  final List<String> typeWords;
   final List<String> highlightTerms;
 }

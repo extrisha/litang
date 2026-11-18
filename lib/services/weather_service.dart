@@ -90,14 +90,16 @@ class WeatherService {
   WeatherSummary? _cachedSummary;
   DateTime? _lastFetchTime;
 
-  /// 获取今日天气概况（带 30 分钟内存缓存）
-  Future<WeatherSummary> getTodayWeather({bool forceRefresh = false}) async {
+  /// 抓取今日天气并附带错误原因（供设置页主动刷新与同步复用）。
+  Future<({WeatherSummary summary, String? error})> fetchTodayStatus({
+    bool forceRefresh = true,
+  }) async {
     final now = DateTime.now();
     if (!forceRefresh &&
         _cachedSummary != null &&
         _lastFetchTime != null &&
         now.difference(_lastFetchTime!).inMinutes < 30) {
-      return _cachedSummary!;
+      return (summary: _cachedSummary!, error: null);
     }
 
     try {
@@ -105,12 +107,19 @@ class WeatherService {
       final summary = parseCma(resp.data ?? const <String, dynamic>{});
       _cachedSummary = summary;
       _lastFetchTime = now;
-      return summary;
+      return (summary: summary, error: null);
     } catch (e, stack) {
       debugPrint('[WeatherService] 天气抓取失败: $e\n$stack');
-      return _cachedSummary ?? WeatherSummary.fallback();
+      return (
+        summary: _cachedSummary ?? WeatherSummary.fallback(),
+        error: '$e',
+      );
     }
   }
+
+  /// 获取今日天气概况（带 30 分钟内存缓存）
+  Future<WeatherSummary> getTodayWeather({bool forceRefresh = false}) async =>
+      (await fetchTodayStatus(forceRefresh: forceRefresh)).summary;
 
   /// 解析中国天气网的响应。
   ///

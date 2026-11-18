@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../cache_store.dart';
@@ -7,19 +10,33 @@ import '../cache_store.dart';
 import 'cas_client.dart';
 import 'jwgl_auth.dart';
 
+enum _RouteProbe { authenticated, needsAuth, unreachable }
+
 /// 学工一体化（new2017）静默登录。
 ///
 /// 学工首页接的是学校 CAS：用教务已登录的会话访问
 /// `https://new2017.usst.edu.cn/default.aspx` 会自动完成 SSO，
 /// 拿到 new2017 的 cookie 后注入 WebView 即可免登录进入。
 ///
-/// 速度上做了三层优化：
-///   1. 成功登录后缓存 cookie + 登录方式（校内 / WebVPN），10 分钟内直接复用；
-///   2. 校外优先走已缓存的 WebVPN 地址，避免每次都先等校内地址失败；
-///   3. 先直接用当前教务会话试，失效了才做一次 ensureSession，
-///      不再在页面层重复 reauthenticate + 重试。
+/// 校内直连 / 校外 WebVPN 切换原则：
+///   1. 优先走上次成功的线路（默认校内直连）；
+///   2. 当前线路**网络不可达**（超时 / 连接失败）才切换另一条线路，
+///      若服务器已响应但未登录，只在当前线路刷新 CAS 会话，不乱跳 WebVPN；
+///   3. 并发调用共享同一份单飞 Future，短窗口内复用已验证会话。
 class XuegongAuth {
-  XuegongAuth._();
+  XuegongAuth._()
+    : jwglOverride = null,
+      webVpnClientFactory = null,
+      _skipStorage = false;
+
+  @visibleForTesting
+  XuegongAuth.forTesting({
+    this.jwglOverride,
+    this.webVpnClientFactory,
+    bool initialViaWebVpn = false,
+  }) : _skipStorage = true,
+       _viaWebVpn = initialViaWebVpn,
+       _restored = true;
 
   static final XuegongAuth instance = XuegongAuth._();
 
@@ -32,16 +49,25 @@ class XuegongAuth {
       'https://new2017.webvpn.usst.edu.cn/default.aspx';
   static const FlutterSecureStorage _storage = kDefaultSecureStorage;
 
-  /// 缓存多久可以直接复用。学工会话本身比这长；超过就重新验一次。
-  static const Duration _freshTtl = Duration(minutes: 10);
+  /// 缓存多久可以直接复用。短窗口防止切网后长时间锁死在旧线路上。
+  static const Duration _freshTtl = Duration(minutes: 3);
 
   /// 单次探测（校内 / WebVPN）最多等多久，避免校外直连卡 30 秒。
   static const Duration _probeTimeout = Duration(seconds: 6);
+
+  @visibleForTesting
+  final JwglAuth? jwglOverride;
+  @visibleForTesting
+  final CasClient Function()? webVpnClientFactory;
+  final bool _skipStorage;
 
   List<CasCookie> _cookies = <CasCookie>[];
   bool _viaWebVpn = false;
   DateTime? _savedAt;
   bool _restored = false;
+  Future<bool>? _inFlight;
+
+  JwglAuth get _auth => jwglOverride ?? JwglAuth.instance;
 
   List<CasCookie> get cookies => List<CasCookie>.unmodifiable(_cookies);
 
@@ -58,63 +84,87 @@ class XuegongAuth {
         DateTime.now().difference(at) < _freshTtl;
   }
 
-  /// 用当前教务会话尝试静默登录学工；成功返回 true 并缓存 cookie。
+  /// 用当前教务会话尝试静默登录学工；成功返回 true 并缓存 cookie（单飞）。
   ///
-  /// [force] 为 true 时跳过 10 分钟缓存，强制验一次。
-  Future<bool> ensureLoggedIn({bool force = false}) async {
+  /// [force] 为 true 时跳过短时缓存，强制重新探测一次。
+  Future<bool> ensureLoggedIn({bool force = false}) {
+    final pending = _inFlight;
+    if (pending != null) return pending;
+    late final Future<bool> op;
+    op = _ensureLoggedIn(force: force).whenComplete(() {
+      if (identical(_inFlight, op)) _inFlight = null;
+    });
+    return _inFlight = op;
+  }
+
+  Future<bool> _ensureLoggedIn({required bool force}) async {
     await _restore();
     if (!force && _isFresh) {
       return true;
     }
 
-    final jwgl = JwglAuth.instance;
-    if (!jwgl.isLoggedIn) {
-      return false;
-    }
-    final client = jwgl.client;
-    if (client == null) {
+    final jwgl = _auth;
+    if (!jwgl.isLoggedIn || jwgl.client == null) {
       return false;
     }
 
-    // 1) 先用现有会话试一次。校内直连，校外优先走上次成功的 WebVPN。
-    if (await _tryCurrentRoute(client)) {
-      return true;
-    }
-
-    // 2) 教务会话可能半失效：只刷新一次，再试一次。
-    var refreshed = false;
-    try {
-      refreshed = await jwgl.ensureSession().timeout(
-        const Duration(seconds: 12),
-      );
-    } catch (_) {
-      refreshed = false;
-    }
-    final refreshedClient = jwgl.client;
-    if (refreshed && refreshedClient != null) {
-      if (await _tryCurrentRoute(refreshedClient)) {
-        return true;
-      }
-    }
-
-    // 3) 最后才用保存的密码完整登一次 WebVPN。
-    return _loginViaWebVpn();
-  }
-
-  Future<bool> _tryCurrentRoute(CasClient client) async {
     if (_viaWebVpn) {
-      if (await _tryWebVpnSso(client)) {
-        return true;
-      }
-      return _tryDirect(client);
+      final vpn = await _authenticateWebVpn();
+      if (vpn == _RouteProbe.authenticated) return true;
+      if (vpn == _RouteProbe.needsAuth) return false;
+      return (await _authenticateDirect()) == _RouteProbe.authenticated;
     }
-    if (await _tryDirect(client)) {
-      return true;
-    }
-    return _tryWebVpnSso(client);
+
+    final direct = await _authenticateDirect();
+    if (direct == _RouteProbe.authenticated) return true;
+    if (direct == _RouteProbe.needsAuth) return false;
+    return (await _authenticateWebVpn()) == _RouteProbe.authenticated;
   }
 
-  Future<bool> _tryDirect(CasClient client) async {
+  Future<_RouteProbe> _authenticateDirect() async {
+    final jwgl = _auth;
+    final client = jwgl.client;
+    if (client == null) return _RouteProbe.needsAuth;
+
+    final first = await _probeDirect(client);
+    if (first != _RouteProbe.needsAuth) return first;
+
+    // 校内地址可达但未放行：只刷新一次教务 CAS 后重探直连，不切 WebVPN。
+    if (!await _refreshJwglSession()) return _RouteProbe.needsAuth;
+    final refreshed = jwgl.client;
+    if (refreshed == null) return _RouteProbe.needsAuth;
+    return _probeDirect(refreshed);
+  }
+
+  Future<_RouteProbe> _authenticateWebVpn() async {
+    final jwgl = _auth;
+    final client = jwgl.client;
+    if (client == null) return _RouteProbe.needsAuth;
+
+    final first = await _probeWebVpn(client);
+    if (first != _RouteProbe.needsAuth) return first;
+
+    // WebVPN 可达但 CAS 未放行：有保存密码直接走 WebVPN 登录，否则刷新一次教务再试。
+    if (jwgl.hasSavedPassword) {
+      return (await _loginViaWebVpn())
+          ? _RouteProbe.authenticated
+          : _RouteProbe.needsAuth;
+    }
+    if (!await _refreshJwglSession()) return _RouteProbe.needsAuth;
+    final refreshed = jwgl.client;
+    if (refreshed == null) return _RouteProbe.needsAuth;
+    return _probeWebVpn(refreshed);
+  }
+
+  Future<bool> _refreshJwglSession() async {
+    try {
+      return await _auth.ensureSession().timeout(const Duration(seconds: 12));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<_RouteProbe> _probeDirect(CasClient client) async {
     try {
       final resp = await client
           .getJson(Uri.parse('https://$host/default.aspx'))
@@ -122,53 +172,65 @@ class XuegongAuth {
       final body = resp.data ?? '';
       final finalUrl = resp.realUri.toString();
       if (finalUrl.contains('WeLinkLogOn') || !body.contains('学生主页')) {
-        return false;
+        return _RouteProbe.needsAuth;
       }
       final cookies = client.jar.cookiesForHost(host);
       if (cookies.isEmpty) {
-        return false;
+        return _RouteProbe.needsAuth;
       }
       _cookies = cookies;
       _viaWebVpn = false;
       await _save();
-      return true;
+      return _RouteProbe.authenticated;
+    } on DioException catch (e) {
+      return e.response != null
+          ? _RouteProbe.needsAuth
+          : _RouteProbe.unreachable;
+    } on TimeoutException {
+      return _RouteProbe.unreachable;
     } catch (_) {
-      return false;
+      return _RouteProbe.unreachable;
     }
   }
 
   /// 校外：先复用当前 CAS 会话走 WebVPN SSO，通常比重新输密码快很多。
-  Future<bool> _tryWebVpnSso(CasClient client) async {
+  Future<_RouteProbe> _probeWebVpn(CasClient client) async {
     try {
       final resp = await client
           .getJson(Uri.parse(webVpnHomeUrl))
           .timeout(_probeTimeout);
       if (!(resp.data ?? '').contains('学生主页')) {
-        return false;
+        return _RouteProbe.needsAuth;
       }
       final cookies = client.jar.cookiesForHost(webVpnHost);
       if (cookies.isEmpty) {
-        return false;
+        return _RouteProbe.needsAuth;
       }
       _cookies = cookies;
       _viaWebVpn = true;
       await _save();
-      return true;
+      return _RouteProbe.authenticated;
+    } on DioException catch (e) {
+      return e.response != null
+          ? _RouteProbe.needsAuth
+          : _RouteProbe.unreachable;
+    } on TimeoutException {
+      return _RouteProbe.unreachable;
     } catch (_) {
-      return false;
+      return _RouteProbe.unreachable;
     }
   }
 
   /// 校外兜底：WebVPN 会先跳 ids6-443 登录，登录后直接回到目标页。
   Future<bool> _loginViaWebVpn() async {
-    final jwgl = JwglAuth.instance;
+    final jwgl = _auth;
     final username = jwgl.savedUsername;
     final password = jwgl.savedPassword;
     if (username.isEmpty || password == null || password.isEmpty) {
       return false;
     }
     try {
-      final client = CasClient();
+      final client = webVpnClientFactory?.call() ?? CasClient();
       final result = await client
           .loginAt(Uri.parse(webVpnHomeUrl), username, password)
           .timeout(const Duration(seconds: 18));
@@ -199,6 +261,7 @@ class XuegongAuth {
       return;
     }
     _restored = true;
+    if (_skipStorage) return;
     try {
       final raw = await _storage.read(key: _key);
       if (raw != null && raw.isNotEmpty) {
@@ -245,10 +308,12 @@ class XuegongAuth {
   }
 
   Future<void> clear() async {
+    _inFlight = null;
     _cookies = <CasCookie>[];
     _viaWebVpn = false;
     _savedAt = null;
     _restored = true;
+    if (_skipStorage) return;
     try {
       await _storage.delete(key: _key);
       await _storage.delete(key: _legacyKey);
@@ -259,6 +324,7 @@ class XuegongAuth {
 
   Future<void> _save() async {
     _savedAt = DateTime.now();
+    if (_skipStorage) return;
     try {
       await _storage.write(
         key: _key,

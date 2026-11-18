@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -66,6 +67,60 @@ class UpdateInfo {
 /// 自动更新：Gitee 优先（国内快），GitHub 兜底。
 class UpdateService {
   UpdateService._();
+
+  /// 单测里替换临时目录用。
+  @visibleForTesting
+  static Future<Directory> Function()? tempDirectoryOverride;
+
+  static Future<Directory?> _existingTempDir() async {
+    try {
+      final dir =
+          await (tempDirectoryOverride?.call() ?? getTemporaryDirectory());
+      return await dir.exists() ? dir : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _isCachedApk(String name) =>
+      name.startsWith('litang-') && name.endsWith('.apk');
+
+  /// 统计临时目录里残留安装包体积（字节）。
+  static Future<int> cachedApkSize() async {
+    final dir = await _existingTempDir();
+    if (dir == null) return 0;
+    var total = 0;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        if (!_isCachedApk(name)) continue;
+        try {
+          total += (await entity.stat()).size;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  /// 清理临时目录里残留的更新安装包。
+  static Future<int> clearCachedApks() async {
+    final dir = await _existingTempDir();
+    if (dir == null) return 0;
+    var deleted = 0;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        if (!_isCachedApk(name)) continue;
+        try {
+          await entity.delete();
+          deleted++;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return deleted;
+  }
 
   static const String githubManifest =
       'https://raw.githubusercontent.com/extrisha/litang/main/update.json';
@@ -229,7 +284,8 @@ class UpdateService {
       if ((response.statusCode ?? 0) != 200 || response.data == null) {
         throw Exception('HTTP ${response.statusCode}');
       }
-      final dir = await getTemporaryDirectory();
+      final dir =
+          await (tempDirectoryOverride?.call() ?? getTemporaryDirectory());
       // 防范路径穿越 (Path Traversal)
       final safeVersion = version.replaceAll(RegExp(r'[^0-9A-Za-z_.-]'), '_');
       final file = File('${dir.path}/litang-$safeVersion.apk');

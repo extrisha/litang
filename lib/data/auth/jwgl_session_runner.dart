@@ -19,7 +19,7 @@ class JwglSessionRunner {
     JwglAuth? auth,
     String expiredMessage = '教务系统登录已失效，请重新登录',
   }) async {
-    controller.seed(await loadCache());
+    await controller.hydrate(loadCache);
     final jwgl = auth ?? JwglAuth.instance;
     if (!jwgl.isLoggedIn) {
       await jwgl.restore();

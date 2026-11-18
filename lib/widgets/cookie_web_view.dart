@@ -171,70 +171,8 @@ class CookieWebViewState extends State<CookieWebView> {
     await controller.loadRequest(target);
   }
 
-  /// 把 [cookies] 注入 WebView。
-  ///
-  /// 优先走原生 `CookieManager`（`litang/web_cookies` 通道的 `write`），因为
-  /// 只有它能写 `Domain` 属性 —— `.usst.edu.cn` 这类父域 cookie 才能被
-  /// `ids6.usst.edu.cn` 的 CAS 那一跳带上。
-  ///
-  /// 没有原生通道时（iOS/桌面）退回 `webview_flutter`，它只能写 host-only
-  /// cookie，于是按 cookie 自己的域逐个主机注入：`ids6` 的 CASTGC 至少能
-  /// 落在 `ids6` 上，CAS 那一跳仍然是登录态。
-  Future<int> _injectCookies(List<CasCookie> cookies, String host) async {
-    final plan = WebCookieBridge.buildInjection(cookies, 'https://$host/');
-    final written = await WebCookieBridge.writeAll(plan);
-    if (written >= 0) return written;
-
-    try {
-      final manager = WebViewCookieManager();
-      var count = 0;
-      for (final cookie in plan) {
-        // plan 里的 url 形如 https://ids6.usst.edu.cn/，取回主机名
-        final cookieHost = Uri.tryParse(cookie.url)?.host ?? '';
-        if (cookieHost.isEmpty) continue;
-        // iOS 的 WebViewCookie domain 参数要的是「域」而不是 URL
-        final domain = defaultTargetPlatform == TargetPlatform.android
-            ? cookie.url
-            : cookieHost;
-        await manager.setCookie(
-          WebViewCookie(
-            name: _nameOf(cookie.cookie),
-            value: _valueOf(cookie.cookie),
-            domain: domain,
-            path: _pathOf(cookie.cookie),
-          ),
-        );
-        count++;
-      }
-      return count;
-    } catch (_) {
-      // 注入失败也继续打开
-      return 0;
-    }
-  }
-
-  static String _nameOf(String setCookie) {
-    final pair = setCookie.split(';').first;
-    final eq = pair.indexOf('=');
-    return eq <= 0 ? '' : pair.substring(0, eq).trim();
-  }
-
-  static String _valueOf(String setCookie) {
-    final pair = setCookie.split(';').first;
-    final eq = pair.indexOf('=');
-    return eq <= 0 ? '' : pair.substring(eq + 1).trim();
-  }
-
-  static String _pathOf(String setCookie) {
-    for (final part in setCookie.split(';').skip(1)) {
-      final text = part.trim();
-      if (text.toLowerCase().startsWith('path=')) {
-        final value = text.substring(5).trim();
-        return value.isEmpty ? '/' : value;
-      }
-    }
-    return '/';
-  }
+  Future<int> _injectCookies(List<CasCookie> cookies, String host) =>
+      injectWebViewCookies(cookies, 'https://$host/');
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +180,7 @@ class CookieWebViewState extends State<CookieWebView> {
     if (!_supported) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpace.xxl),
           child: Text(
             '该页面只能在手机 App 内打开',
             textAlign: TextAlign.center,
@@ -261,7 +199,7 @@ class CookieWebViewState extends State<CookieWebView> {
               color: p.card,
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(AppSpace.xxl),
                   child: Text(
                     _error!,
                     textAlign: TextAlign.center,
@@ -277,4 +215,68 @@ class CookieWebViewState extends State<CookieWebView> {
       ],
     );
   }
+}
+
+/// 把 [cookies] 注入平台 WebView。
+///
+/// 优先走原生 `CookieManager`（`litang/web_cookies` 通道的 `write`），支持父域
+/// `Domain=` 属性；无通道时（iOS/桌面）退回 `WebViewCookieManager` 按宿主注入。
+Future<int> injectWebViewCookies(
+  List<CasCookie> cookies,
+  String targetUrl,
+) async {
+  if (cookies.isEmpty) return 0;
+  final plan = WebCookieBridge.buildInjection(cookies, targetUrl);
+  if (plan.isEmpty) return 0;
+  final written = await WebCookieBridge.writeAll(plan);
+  if (written >= 0) return written;
+
+  try {
+    final manager = WebViewCookieManager();
+    var count = 0;
+    for (final cookie in plan) {
+      final cookieHost = Uri.tryParse(cookie.url)?.host ?? '';
+      if (cookieHost.isEmpty) continue;
+      // Android 侧 plugin 把 domain 当 URL 参数；iOS 要主机名。
+      final domain = defaultTargetPlatform == TargetPlatform.android
+          ? cookie.url
+          : cookieHost;
+      await manager.setCookie(
+        WebViewCookie(
+          name: _cookieNameOf(cookie.cookie),
+          value: _cookieValueOf(cookie.cookie),
+          domain: domain,
+          path: _cookiePathOf(cookie.cookie),
+        ),
+      );
+      count++;
+    }
+    return count;
+  } catch (_) {
+    // 注入失败也继续打开
+    return 0;
+  }
+}
+
+String _cookieNameOf(String setCookie) {
+  final pair = setCookie.split(';').first;
+  final eq = pair.indexOf('=');
+  return eq <= 0 ? '' : pair.substring(0, eq).trim();
+}
+
+String _cookieValueOf(String setCookie) {
+  final pair = setCookie.split(';').first;
+  final eq = pair.indexOf('=');
+  return eq <= 0 ? '' : pair.substring(eq + 1).trim();
+}
+
+String _cookiePathOf(String setCookie) {
+  for (final part in setCookie.split(';').skip(1)) {
+    final text = part.trim();
+    if (text.toLowerCase().startsWith('path=')) {
+      final value = text.substring(5).trim();
+      return value.isEmpty ? '/' : value;
+    }
+  }
+  return '/';
 }

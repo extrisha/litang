@@ -45,6 +45,18 @@ void main() {
     test('缺字段返回 null', () {
       expect(CasTokens.parse('<input name="lt" value="x"/>'), isNull);
     });
+
+    test('value 在 name 前或使用单引号也能解析', () {
+      const html =
+          "<input value='LT-2' type='hidden' name='lt'/>"
+          "<input value='e2s1' name='execution' type='hidden'/>"
+          "<input value='submit' name='_eventId'/>";
+      final tokens = CasTokens.parse(html);
+      expect(tokens, isNotNull);
+      expect(tokens!.lt, 'LT-2');
+      expect(tokens.execution, 'e2s1');
+      expect(tokens.eventId, 'submit');
+    });
   });
 
   group('CasCookieJar', () {
@@ -164,6 +176,27 @@ void main() {
         jar.headerFor(Uri.parse('https://jwgl.usst.edu.cn/')),
         contains('CASTGC=valid_tgt'),
       );
+    });
+
+    test('Max-Age=0 / 过期 Expires / 空值会移除旧 cookie 而不是保留空串', () {
+      final jar = CasCookieJar();
+      final casUri = Uri.parse('https://ids6.usst.edu.cn/authserver/login');
+      jar.absorbSetCookie(casUri, 'CASTGC=TGT-1; Path=/');
+      expect(jar.headerFor(casUri), contains('CASTGC=TGT-1'));
+
+      jar.absorbSetCookie(casUri, 'CASTGC=deleted; Max-Age=0; Path=/');
+      expect(jar.headerFor(casUri), isNull);
+
+      jar.absorbSetCookie(casUri, 'CASTGC=TGT-2; Path=/');
+      jar.absorbSetCookie(
+        casUri,
+        'CASTGC=old; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/',
+      );
+      expect(jar.headerFor(casUri), isNull);
+
+      jar.absorbSetCookie(casUri, 'CASTGC=TGT-3; Path=/');
+      jar.absorbSetCookie(casUri, 'CASTGC=; Path=/');
+      expect(jar.headerFor(casUri), isNull);
     });
   });
 

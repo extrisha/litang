@@ -6,6 +6,7 @@ import '../../data/app_exception.dart';
 import '../../data/auth/cas_client.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/calendar/calendar_service.dart';
+import '../../data/chaoxing/chaoxing_auth.dart';
 import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/course_name.dart';
 import '../../data/jwc/course_api.dart';
@@ -32,7 +33,7 @@ enum LifeSlice { rollcalls, todos, exams }
 class LifeController extends ChangeNotifier {
   LifeController({
     JwglAuth? auth,
-    required Future<bool> Function({bool hidden}) promptChaoxingLogin,
+    required Future<bool> Function() promptChaoxingLogin,
     Future<bool> Function()? ensureTronLoggedInOverride,
     Future<bool> Function()? ensureChaoxingSessionOverride,
     ChaoxingClient? Function()? cxClientOverride,
@@ -191,11 +192,18 @@ class LifeController extends ChangeNotifier {
 
   /// 换教务账号或登出时清空上个账号的状态并使所有在途请求失效。
   void _onAuthChanged() {
+    final prev = _lastAuthStudentId;
     final id = _auth.studentId;
-    if (id == _lastAuthStudentId) {
+    if (id == prev) {
       return;
     }
     _lastAuthStudentId = id;
+    if (prev != null &&
+        prev.isNotEmpty &&
+        identical(_auth, JwglAuth.instance)) {
+      unawaited(TronclassAuth.instance.clear());
+      unawaited(ChaoxingAuth.instance.logout());
+    }
     _lifeGuard.invalidate();
     _rollcallsGuard.invalidate();
     _todosGuard.invalidate();
@@ -230,13 +238,34 @@ class LifeController extends ChangeNotifier {
     final snapshotFuture =
         _loadCourseCacheOverride?.call() ?? CourseRepository.loadCache();
 
+    // 先读本地账号与缓存再联网恢复会话，断网或弱网启动时首帧就能看到旧数据。
+    var username = _auth.activeAccount;
+    if (username.isEmpty) {
+      username = await _auth.resolveLocalAccount();
+      if (_disposed) return;
+    }
+    if (username.isNotEmpty) {
+      await restoreCachedLifeData(username);
+      if (_disposed) return;
+    }
+
+    final snapshot = await snapshotFuture;
+    if (_disposed) {
+      return;
+    }
+    _applyTimetableSnapshot(snapshot);
+
     if (!_auth.isLoggedIn) {
       await _auth.restore();
+      if (_disposed) return;
     }
-    final username = _auth.savedUsername;
-    if (username.isNotEmpty) {
-      unawaited(restoreCachedLifeData(username));
+    final restoredUser = _auth.savedUsername;
+    if (restoredUser.isNotEmpty && restoredUser != username) {
+      username = restoredUser;
+      await restoreCachedLifeData(username);
+      if (_disposed) return;
     }
+
     var ok =
         await (_ensureTronLoggedInOverride?.call() ??
             TronclassAuth.instance.ensureLoggedIn());
@@ -246,12 +275,10 @@ class LifeController extends ChangeNotifier {
           await (_ensureTronLoggedInOverride?.call() ??
               TronclassAuth.instance.ensureLoggedIn());
     }
-
-    final snapshot = await snapshotFuture;
     if (_disposed) {
       return;
     }
-    _applyTimetableSnapshot(snapshot);
+
     if (!ok) {
       if (!_auth.isLoggedIn) {
         _authError = AuthGate.jwgl.message;
@@ -271,8 +298,11 @@ class LifeController extends ChangeNotifier {
       return;
     }
 
+    final dormUser = _auth.savedUsername.isNotEmpty
+        ? _auth.savedUsername
+        : username;
     await dorm.restoreOnBootstrap(
-      username,
+      dormUser,
       canFetch: _auth.client != null || _auth.hasSavedPassword,
     );
   }
@@ -368,12 +398,16 @@ class LifeController extends ChangeNotifier {
 
   /// 冷启动贴缓存（仅在对应列表仍为空时填充，避免覆盖已经拿到的实时数据）。
   Future<void> restoreCachedLifeData(String username) async {
+    final authGen = _auth.generation;
     final results = await Future.wait<Object?>(<Future<Object?>>[
       LifeCache.readTodos(username: username),
       LifeCache.readExams(username: username, termId: _lifeTermId),
       LifeCache.readRollcalls(username: username),
     ]);
-    if (_disposed || _auth.savedUsername != username) {
+    final current = _auth.activeAccount;
+    if (_disposed ||
+        _auth.generation != authGen ||
+        (current.isNotEmpty && current != username)) {
       return;
     }
     final todos = results[0] as List<LmsTodo>?;

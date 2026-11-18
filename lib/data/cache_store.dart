@@ -87,10 +87,25 @@ class CacheStore {
     return dir;
   }
 
+  static Future<Directory?> _existingDir() async {
+    try {
+      final override = directoryOverride;
+      final base = override != null
+          ? await override()
+          : await getApplicationDocumentsDirectory();
+      final dir = Directory('${base.path}/cache');
+      return await dir.exists() ? dir : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _safeKey(String key) =>
+      key.replaceAll(RegExp(r'[^0-9A-Za-z_.-]'), '_');
+
   static Future<File> _file(String key) async {
     final dir = await _dir();
-    final safe = key.replaceAll(RegExp(r'[^0-9A-Za-z_.-]'), '_');
-    return File('${dir.path}/$safe.json');
+    return File('${dir.path}/${_safeKey(key)}.json');
   }
 
   static String _memoryKey(String key, bool secure) =>
@@ -247,11 +262,81 @@ class CacheStore {
     'map.', // 地图校准 / 轨迹 / 草稿
   ];
 
+  static const Duration _staleTmpAge = Duration(hours: 1);
+
   static bool _durable(String fileName) {
     final name = fileName.endsWith('.json')
         ? fileName.substring(0, fileName.length - 5)
         : fileName;
     return _durablePrefixes.any(name.startsWith);
+  }
+
+  static bool _isEphemeralMemoryKey(String mKey) =>
+      mKey.startsWith('f:') && !_durable(_safeKey(mKey.substring(2)));
+
+  static bool _isEphemeralDiskFile(String name, FileStat stat, DateTime now) {
+    if (name.endsWith('.tmp')) {
+      return now.difference(stat.modified) > _staleTmpAge;
+    }
+    if (name.endsWith('.json')) {
+      return !_durable(name);
+    }
+    return false;
+  }
+
+  /// 统计可清理的临时缓存体积（字节）：仅包含非长驻 `.json` 与过期 `.tmp`，
+  /// 跳过 [_durablePrefixes]（外观/偏好/地图等）与加密安全存储。
+  static Future<int> cacheSize() async {
+    final dir = await _existingDir();
+    if (dir == null) return 0;
+    final now = DateTime.now();
+    var total = 0;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        try {
+          final stat = await entity.stat();
+          if (_isEphemeralDiskFile(name, stat, now)) {
+            total += stat.size;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  /// 手动清理可再生的临时缓存（内存一级缓存 + 磁盘 `<文档目录>/cache/*.json`），
+  /// 严格保留 [_durablePrefixes] 长驻项与 `secure: true` 的安全存储数据。
+  static Future<int> clearCache() async {
+    final pending = _writes.entries
+        .where((e) => _isEphemeralMemoryKey(e.key))
+        .map((e) => e.value.catchError((Object _) {}))
+        .toList();
+    if (pending.isNotEmpty) {
+      await Future.wait(pending);
+    }
+    _memory.removeWhere((mKey, _) => _isEphemeralMemoryKey(mKey));
+    _reads.removeWhere((mKey, _) => _isEphemeralMemoryKey(mKey));
+
+    final dir = await _existingDir();
+    if (dir == null) return 0;
+    final now = DateTime.now();
+    var deleted = 0;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        try {
+          final stat = await entity.stat();
+          if (_isEphemeralDiskFile(name, stat, now)) {
+            await entity.delete();
+            deleted++;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return deleted;
   }
 
   /// 清理磁盘上的过期缓存。
@@ -293,7 +378,7 @@ class CacheStore {
       }
       // 半途崩溃留下的临时文件
       if (name.endsWith('.tmp')) {
-        if (now.difference(stat.modified) > const Duration(hours: 1)) {
+        if (now.difference(stat.modified) > _staleTmpAge) {
           try {
             await entity.delete();
             deleted++;

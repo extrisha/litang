@@ -192,7 +192,6 @@ class JwglAuth extends ChangeNotifier {
 
   void _applyLogin(CasClient client, String username, String? password) {
     client.studentId = username;
-    _sessionInFlight = null;
     _recoveryCooldownUntil = null;
     _client = client;
     _studentId = username;
@@ -200,6 +199,41 @@ class JwglAuth extends ChangeNotifier {
     _savedPassword = password;
     _restored = true;
     _sessionCheckedAt = DateTime.now();
+  }
+
+  /// 在首帧之前预读本地已保存的学号，避免启动瞬间各页把未恢复误判成未登录。
+  Future<void> preloadSavedAccount() async {
+    if (activeAccount.isNotEmpty) return;
+    final generation = _generation;
+    String username;
+    try {
+      username = await _store.loadUsername().timeout(
+        const Duration(milliseconds: 500),
+        onTimeout: () => '',
+      );
+    } catch (_) {
+      return;
+    }
+    if (generation != _generation) return;
+    final trimmed = username.trim();
+    if (trimmed.isEmpty || activeAccount.isNotEmpty) return;
+    _savedUsername = trimmed;
+    _studentId ??= trimmed;
+  }
+
+  /// 返回当前可感知的本地学号；内存还没有时读持久化记录（不会触发网络）。
+  Future<String> resolveLocalAccount() async {
+    final active = activeAccount;
+    if (active.isNotEmpty) return active;
+    final generation = _generation;
+    String username;
+    try {
+      username = await _store.loadUsername();
+    } catch (_) {
+      return '';
+    }
+    if (generation != _generation) return '';
+    return username.trim();
   }
 
   /// 启动时恢复登录：cookie → CAS 静默 → 保存的密码，逐级降级。

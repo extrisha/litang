@@ -271,4 +271,34 @@ void main() {
     expect(store.value, isNull);
     expect(succeeded, isFalse);
   });
+
+  test('reauthenticate 保存会话期间并发再次调用不重复触发 CAS 登录', () async {
+    final initial = _Client()..check.complete(true);
+    final reauthClient = _Client()..loginResult.complete();
+    final store = _Store()
+      ..saveStarted = Completer<void>()
+      ..saveGate = Completer<void>();
+    var created = 0;
+    final auth = JwglAuth.forTesting(
+      store,
+      clientFactory: (_) {
+        created++;
+        return created == 1 ? initial : reauthClient;
+      },
+    );
+    _cleanUp(auth, [initial, reauthClient], store: store);
+    await auth.restore();
+    expect(auth.isLoggedIn, isTrue);
+
+    final first = auth.reauthenticate();
+    await store.saveStarted!.future.timeout(const Duration(seconds: 2));
+    final second = auth.reauthenticate();
+    await Future<void>.delayed(Duration.zero);
+    expect(reauthClient.logins, 1);
+    expect(created, 2);
+
+    store.saveGate!.complete();
+    expect(await Future.wait([first, second]), [true, true]);
+    expect(reauthClient.logins, 1);
+  });
 }

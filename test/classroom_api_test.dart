@@ -235,5 +235,28 @@ void main() {
       expect(colleges, contains('光电信息与计算机工程学院'));
       expect(colleges, contains('机械工程学院'));
     });
+
+    test('ensureSession 重定向到 CAS 登录页 200 HTML 时判为未登录', () async {
+      final client = _CasRedirectFakeClient();
+      final api = ClassroomApi(client);
+      expect(await api.ensureSession(), isFalse);
+    });
   });
+}
+
+class _CasRedirectFakeClient extends CasClient {
+  @override
+  Future<Response<String>> getApi(
+    Uri uri, {
+    Map<String, String>? headers,
+  }) async {
+    return Response<String>(
+      requestOptions: RequestOptions(
+        path: 'https://ids6.usst.edu.cn/authserver/login',
+      ),
+      statusCode: 200,
+      data: '<input type="hidden" name="lt" value="LT-1"/>'
+          '<input type="hidden" name="execution" value="e1s1"/>',
+    );
+  }
 }

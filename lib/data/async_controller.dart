@@ -98,6 +98,33 @@ class AsyncController<T extends Object> extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 异步读取本地缓存并覆盖到状态：读盘期间先置 `loading = true`，避免首帧闪空态。
+  Future<void> hydrate(Future<T?> Function() loadCache) async {
+    if (_disposed) return;
+    final token = ++_seq;
+    _loading = true;
+    _error = null;
+    _failure = null;
+    _empty = false;
+    notifyListeners();
+
+    try {
+      final cached = await loadCache();
+      if (!_isCurrent(token)) return;
+      if (cached != null) {
+        _data = cached;
+        _revision++;
+      }
+    } catch (_) {
+      // 本地缓存读取失败不影响后续网络刷新
+    } finally {
+      if (_isCurrent(token)) {
+        _loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
   /// 有数据时原地更新（详情补充、分页追加）。
   ///
   /// 返回 false 表示没数据或 transform 原样返回了同一个对象（不必要地通知）。

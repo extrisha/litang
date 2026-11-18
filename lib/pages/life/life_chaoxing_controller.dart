@@ -8,7 +8,6 @@ import '../../data/chaoxing/chaoxing_auth.dart';
 import '../../data/chaoxing/chaoxing_cache.dart';
 import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/chaoxing/chaoxing_course_detail.dart';
-import '../../data/chaoxing/chaoxing_sso.dart';
 import '../../data/course_name.dart';
 import '../../data/request_guard.dart';
 import '../../services/reminder_service.dart';
@@ -16,7 +15,7 @@ import '../../widgets/auth_gate.dart';
 
 /// 校园服务页「学习通」数据切片：签到活动 / 作业 / 考试。
 ///
-/// 与页面 UI 解耦，网页登录弹窗（可见或隐藏 WebView）通过 [promptLogin] 回调注入。
+/// 与页面 UI 解耦，未绑定 CAS 时的可见超星登录页通过 [promptLogin] 回调注入。
 class LifeChaoxingController extends ChangeNotifier {
   LifeChaoxingController({
     JwglAuth? auth,
@@ -29,7 +28,7 @@ class LifeChaoxingController extends ChangeNotifier {
   }) : _auth = auth ?? JwglAuth.instance;
 
   final JwglAuth _auth;
-  final Future<bool> Function({bool hidden}) _promptLogin;
+  final Future<bool> Function() _promptLogin;
   final Future<void> Function() _ensureCurrentCourseNames;
   final Set<String> Function() _timetableNamesGetter;
   final VoidCallback? _onAutoLoginCompleted;
@@ -139,24 +138,8 @@ class LifeChaoxingController extends ChangeNotifier {
       if (!current()) {
         return;
       }
-      var cas = _auth.client;
-      if (!ready && autoLogin && (cas != null || _auth.isLoggedIn)) {
-        // 没有 CASTGC 时先走一次教务会话恢复/重登，与一网畅学保持同口径
-        if (!ChaoxingSso.hasCastgc(cas) && _auth.isLoggedIn) {
-          if (!await _auth.ensureSession() ||
-              !ChaoxingSso.hasCastgc(_auth.client)) {
-            await _auth.reauthenticate();
-          }
-          cas = _auth.client;
-        }
-        // 仍然没有 CASTGC 时隐藏 WebView 同样换不到 SSO，直接走可见页，避免白等
-        var ok = false;
-        if (ChaoxingSso.hasCastgc(cas)) {
-          ok = await _promptLogin(hidden: true);
-        }
-        if (!ok && allowVisibleFallback) {
-          ok = await _promptLogin();
-        }
+      if (!ready && autoLogin && allowVisibleFallback && _auth.isLoggedIn) {
+        final ok = await _promptLogin();
         ready = ok && (_clientOverride != null || cxAuth.isLoggedIn);
       }
       if (!ready || !current()) {

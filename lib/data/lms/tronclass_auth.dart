@@ -179,4 +179,17 @@ class TronclassAuth {
       // ignore
     }
   }
+
+  /// 退出或切换账号时清空内存与持久化的 1906 会话。
+  Future<void> clear() async {
+    _cookies = <CasCookie>[];
+    _validatedAt = null;
+    _validatedUser = null;
+    _validatedClient = null;
+    try {
+      await _storage.delete(key: _key);
+    } catch (_) {
+      // ignore
+    }
+  }
 }
