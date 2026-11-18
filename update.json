@@ -1,9 +1,9 @@
 {
-  "version": "0.8.0",
-  "versionCode": 94,
-  "minVersionCode": 0,
-  "notes": "① 滑动不再「锁死」：待办卡、签到列表滑到两头后，拖动与松手惯性交给整页——手指落在卡片上也能继续滚页面，展开态待办卡不再是死区；② 全站滑条收口成同一根细滑条（3px、圆头、滚动时出现、手机端也有），章节面板贴卡片内框、待办卡只覆盖中部滚动区、页面列表到顶到底；③ 待办卡折叠态改为「封顶视口 + 第 4 条露一截」，拖动就能看完剩下的，右上角箭头一次展开，展开后溢出归零、滑条自然消失；④ 学习通与一网畅学的作业 / 考试 / 讨论统一成一张卡（标题 / 副标题 / 状态·时间），去掉每张卡都一样的前置图标；⑤ 章节行加高、分组间距拉开，展开 / 收起两个方向同速（240ms、easeInOut），长按箭头不再被 Tooltip 抢走点击。",
-  "apk_github": "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
-  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.8.0/app-release.apk",
-  "sha256": "05dd27bb4d2f968a1b18fc2f8630e5299546fa241b95cdf89711283478dbdb5e"
+    "version":  "0.8.1",
+    "versionCode":  95,
+    "minVersionCode":  0,
+    "notes":  "① 新增设置页「界面字体」切换（系统默认 / 黑体 / 宋体）；② 优化色彩语义与无障碍：品牌红与危险红分离、色相偏移、等宽数字、按钮与选中态语义；③ 统一留白 Token 规范，优化桌面小组件双主题样式与同步容错，完善认证兜底与检索性能。",
+    "apk_github":  "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
+    "apk_gitee":  "https://gitee.com/extrisha/litang/releases/download/0.8.1/app-release.apk",
+    "sha256":  "43f2428c7e13f48f47a0010bc90aa623d3ed377e59a2130766fa50fe0d414093"
 }
