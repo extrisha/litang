@@ -1,9 +1,9 @@
 {
-    "version":  "0.8.1",
-    "versionCode":  95,
-    "minVersionCode":  0,
-    "notes":  "① 新增设置页「界面字体」切换（系统默认 / 黑体 / 宋体）；② 优化色彩语义与无障碍：品牌红与危险红分离、色相偏移、等宽数字、按钮与选中态语义；③ 统一留白 Token 规范，优化桌面小组件双主题样式与同步容错，完善认证兜底与检索性能。",
-    "apk_github":  "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
-    "apk_gitee":  "https://gitee.com/extrisha/litang/releases/download/0.8.1/app-release.apk",
-    "sha256":  "43f2428c7e13f48f47a0010bc90aa623d3ed377e59a2130766fa50fe0d414093"
+  "version": "0.8.2",
+  "versionCode": 96,
+  "minVersionCode": 0,
+  "notes": "① 修复今日页跨周及「回到本周」切换动画，优化过渡层性能与表头/按钮衔接；② 重构「教室与排课」页：修复分页与节次筛选缺陷，新增全校课表本地持久缓存与静默刷新并统一交互；③ 清理待办卡片中已逾期及已结束/已截止考试，修复分钟级与无时间项的排序错乱并补齐冷启动学习通考试拉取；④ 优化桌面小组件设置、自定义主题色及多处交互与防错细节。",
+  "apk_github": "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
+  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.8.2/app-release.apk",
+  "sha256": "456f0475065c87a6e64ba8d65ef3c836078af07872fe4f17e88e5fa4cb1984cc"
 }
