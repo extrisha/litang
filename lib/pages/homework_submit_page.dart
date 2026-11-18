@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/app_tile.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/file_size.dart';
@@ -114,14 +115,15 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             const SizedBox(height: AppSpace.sm),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('拍照'),
+            AppTile(
+              icon: Icons.photo_camera_outlined,
+              title: '拍照',
               onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('从相册选择'),
+            const AppInsetDivider(indent: AppSpace.lg),
+            AppTile(
+              icon: Icons.photo_library_outlined,
+              title: '从相册选择',
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
             ),
             const SizedBox(height: AppSpace.sm),

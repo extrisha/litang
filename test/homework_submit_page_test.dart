@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/http/cancel_token.dart';
 import 'package:project_usst/pages/homework_submit_page.dart';
+import 'package:project_usst/widgets/app_tile.dart';
 
 void main() {
   Widget host(Widget child) =>
@@ -31,6 +32,13 @@ void main() {
     expect(find.text('添加视频'), findsOneWidget);
     expect(find.text('添加文件'), findsOneWidget);
     expect(find.text('单个附件上限 50MB、总计 100MB；大视频或大文件建议在网页端提交'), findsOneWidget);
+
+    await tester.tap(find.text('添加图片'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppTile, '拍照'), findsOneWidget);
+    expect(find.widgetWithText(AppTile, '从相册选择'), findsOneWidget);
+    Navigator.of(tester.element(find.text('拍照'))).pop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('文字与附件都为空时阻止提交并弹轻提示', (tester) async {

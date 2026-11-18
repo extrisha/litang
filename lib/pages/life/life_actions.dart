@@ -16,6 +16,7 @@ import '../../data/sign/sign_target.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/app_surfaces.dart';
+import '../../widgets/app_tile.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/auth_gate.dart';
 import '../chaoxing_homework_page.dart';
@@ -97,21 +98,25 @@ class LifeActions {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            ListTile(
-              leading: const Icon(Icons.pin_outlined),
-              title: const Text('输入数字口令'),
+            const SizedBox(height: AppSpace.sm),
+            AppTile(
+              icon: Icons.pin_outlined,
+              title: '输入数字口令',
               onTap: () => Navigator.pop(sheetContext, 'number'),
             ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner),
-              title: const Text('扫二维码'),
+            const AppInsetDivider(indent: AppSpace.lg),
+            AppTile(
+              icon: Icons.qr_code_scanner,
+              title: '扫二维码',
               onTap: () => Navigator.pop(sheetContext, 'qr'),
             ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('打开一网畅学网页'),
+            const AppInsetDivider(indent: AppSpace.lg),
+            AppTile(
+              icon: Icons.open_in_new,
+              title: '打开一网畅学网页',
               onTap: () => Navigator.pop(sheetContext, 'web'),
             ),
+            const SizedBox(height: AppSpace.sm),
           ],
         ),
       ),
@@ -297,12 +302,17 @@ class LifeActions {
       context: context,
       builder: (ctx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                padding: const EdgeInsets.only(
+                  left: AppSpace.lg,
+                  top: AppSpace.xs,
+                  right: AppSpace.lg,
+                  bottom: AppSpace.md,
+                ),
                 child: Row(
                   children: <Widget>[
                     Icon(
@@ -310,7 +320,7 @@ class LifeActions {
                       color: p.usstRedText,
                       size: 20,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: Text(
                         '${activity.courseName} · 签到',
@@ -326,26 +336,17 @@ class LifeActions {
                 ),
               ),
               const AppInsetDivider(indent: 0, height: 1),
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: p.redWash,
-                  child: Icon(Icons.camera_alt_outlined, color: p.usstRedText),
-                ),
-                title: const Text(
-                  '拍照 / 直接签到',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+              AppTile(
+                icon: Icons.camera_alt_outlined,
+                iconColor: p.usstRedText,
+                title: '拍照 / 直接签到',
                 onTap: () => Navigator.of(ctx).pop('web'),
               ),
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: p.infoBg,
-                  child: Icon(Icons.qr_code_scanner, color: p.info),
-                ),
-                title: const Text(
-                  '扫描二维码签到',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+              const AppInsetDivider(indent: AppSpace.lg),
+              AppTile(
+                icon: Icons.qr_code_scanner,
+                iconColor: p.info,
+                title: '扫描二维码签到',
                 onTap: () => Navigator.of(ctx).pop('qr'),
               ),
             ],

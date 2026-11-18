@@ -2,13 +2,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/auth/cas_client.dart';
+import 'package:project_usst/data/auth/jwgl_auth.dart';
+import 'package:project_usst/data/auth/session_store.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_course_detail.dart';
+import 'package:project_usst/data/lms/todo_api.dart';
+import 'package:project_usst/data/sign/sign_target.dart';
 import 'package:project_usst/pages/about_page.dart';
+import 'package:project_usst/pages/chaoxing_exam_detail_page.dart';
+import 'package:project_usst/pages/homework_submit_page.dart';
 import 'package:project_usst/pages/internal/widgets/section_card.dart';
+import 'package:project_usst/pages/life/widgets/life_exam_card.dart';
+import 'package:project_usst/pages/life/widgets/life_todo_card.dart';
+import 'package:project_usst/pages/life/widgets/rollcall_card.dart';
+import 'package:project_usst/pages/login_page.dart';
 import 'package:project_usst/pages/settings_page.dart';
 import 'package:project_usst/widgets/app_surfaces.dart';
 import 'package:project_usst/widgets/app_tile.dart';
 
 void _noop() {}
+
+class _MemSessionStore extends SessionStore {
+  @override
+  Future<StoredSession?> load() async => null;
+
+  @override
+  Future<void> save(
+    CasClient client, {
+    required String username,
+    String? password,
+  }) async {}
+
+  @override
+  Future<void> clear() async {}
+}
 
 /// 深色适配的"白底漏网"检查。
 ///
@@ -109,5 +137,90 @@ void main() {
     final cardWidth = tester.getSize(find.byType(AppCard)).width;
     final rowWidth = tester.getSize(find.byType(AppTile)).width;
     expect(rowWidth, cardWidth, reason: '行比卡片窄，按下时的变暗层就盖不满，左右会漏竖边');
+  });
+
+  testWidgets('登录页、作业提交页与学习通考试详情页在深色下没有白色面', (tester) async {
+    await pumpDark(
+      tester,
+      LoginPage(auth: JwglAuth.forTesting(_MemSessionStore())),
+    );
+    expect(whiteSurfaces(tester), isEmpty);
+
+    await pumpDark(
+      tester,
+      HomeworkSubmitPage(
+        title: '实验报告',
+        subtitle: '大学物理',
+        onSubmit: (_) async {},
+      ),
+    );
+    expect(whiteSurfaces(tester), isEmpty);
+
+    await pumpDark(
+      tester,
+      const ChaoxingExamDetailPage(
+        course: ChaoxingCourse(
+          courseId: '1',
+          classId: '2',
+          cpi: '3',
+          name: '高等数学',
+        ),
+        exam: ChaoxingExam(
+          id: '10',
+          title: '期中测验',
+          status: '待考',
+          remaining: '剩余 2 天',
+        ),
+      ),
+    );
+    expect(whiteSurfaces(tester), isEmpty);
+  });
+
+  testWidgets('校园服务核心卡片在深色下没有白色面', (tester) async {
+    await pumpDark(
+      tester,
+      Scaffold(
+        backgroundColor: AppPalette.dark.bg,
+        body: ListView(
+          children: <Widget>[
+            RollcallCard(
+              targets: const <SignTarget>[],
+              error: null,
+              refreshing: false,
+              onRetry: _noop,
+              onSign: (_) {},
+            ),
+            const LifeExamCard(
+              exams: <LmsExam>[
+                LmsExam(
+                  courseName: '线性代数',
+                  examName: '期末考试',
+                  termLabel: '2026-1',
+                  timeText: '2026-01-10 09:00',
+                  location: '一教 101',
+                  teacher: '张老师',
+                ),
+              ],
+            ),
+            LifeTodoCard(
+              todos: <LmsTodo>[
+                LmsTodo(
+                  id: 1,
+                  courseId: 100,
+                  title: '第一次作业',
+                  courseName: '高等数学',
+                  type: '作业',
+                  deadline: DateTime(2026, 12, 1),
+                ),
+              ],
+              cxWorks: const <ChaoxingWork>[],
+              onOpenTodo: (_) {},
+              onOpenCxWork: (_) {},
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(whiteSurfaces(tester), isEmpty);
   });
 }
