@@ -81,17 +81,22 @@ class CampusApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
         AppAppearance.instance.mode,
-        AppAppearance.instance.font,
+        AppAppearance.instance.lightAccent,
+        AppAppearance.instance.darkAccent,
       ]),
       builder: (context, _) {
-        final mode = AppAppearance.instance.mode.value;
-        final font = AppAppearance.instance.font.value;
+        final appearance = AppAppearance.instance;
+        final mode = appearance.mode.value;
         return MaterialApp(
           title: '理堂',
           debugShowCheckedModeBanner: false,
           navigatorKey: appNavigatorKey,
-          theme: AppTheme.light(font: font),
-          darkTheme: AppTheme.dark(font: font),
+          theme: AppTheme.light(
+            palette: AppPalette.lightWithAccent(appearance.lightAccent.value),
+          ),
+          darkTheme: AppTheme.dark(
+            palette: AppPalette.darkWithAccent(appearance.darkAccent.value),
+          ),
           themeMode: mode.themeMode,
           scrollBehavior: AppTheme.scrollBehavior(),
           // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、

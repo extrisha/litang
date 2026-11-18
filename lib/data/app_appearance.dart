@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 
 import 'cache_store.dart';
@@ -20,54 +22,10 @@ enum AppearanceMode {
   }
 }
 
-/// 界面字体：只给「字体族优先级」，**不内置字体文件**。
+/// 主题外观的全局入口（和 `InternalMode` 同一套写法：ValueNotifier + 幂等加载）。
 ///
-/// 各平台预装的中文字体不同，写死一个族名在没有它的设备上会静默回退，反而
-/// 出现同一页混用两种字体。所以这里给的是一串按平台排好的候选
-/// （ontFamilyFallback）：设备上有哪个就用哪个，都没有再回到系统默认。
-enum AppFontStyle {
-  /// 系统默认：不做任何覆盖，各平台用自己的字体。
-  system('系统默认', null),
-
-  /// 黑体 / 无衬线
-  sans('黑体', <String>[
-    'PingFang SC',
-    'HarmonyOS Sans SC',
-    'MiSans',
-    'Noto Sans SC',
-    'Noto Sans CJK SC',
-    'Source Han Sans SC',
-    'Microsoft YaHei',
-  ]),
-
-  /// 宋体 / 衬线
-  serif('宋体', <String>[
-    'Songti SC',
-    'Noto Serif SC',
-    'Noto Serif CJK SC',
-    'Source Han Serif SC',
-    'SimSun',
-    'serif',
-  ]);
-
-  const AppFontStyle(this.label, this.fallback);
-
-  final String label;
-
-  /// 候选字体族；`null` 表示不覆盖。
-  final List<String>? fallback;
-
-  static AppFontStyle fromName(String? name) {
-    for (final f in AppFontStyle.values) {
-      if (f.name == name) return f;
-    }
-    return AppFontStyle.system;
-  }
-}
-
-/// 主题模式的全局入口（和 `InternalMode` 同一套写法：ValueNotifier + 幂等加载）。
-///
-/// 默认跟随系统（`AppearanceMode.system`）；用户在「设置 → 深色模式」可手动覆盖。
+/// 默认跟随系统（`AppearanceMode.system`），浅/深主题色默认上理红（`null`）；
+/// 用户在「设置 → 外观」可手动覆盖。
 class AppAppearance {
   AppAppearance._();
 
@@ -79,9 +37,11 @@ class AppAppearance {
     AppearanceMode.system,
   );
 
-  final ValueNotifier<AppFontStyle> font = ValueNotifier<AppFontStyle>(
-    AppFontStyle.system,
-  );
+  /// 浅色模式自定义主题色；`null` 表示默认上理红。
+  final ValueNotifier<Color?> lightAccent = ValueNotifier<Color?>(null);
+
+  /// 深色模式自定义主题色；`null` 表示默认上理红。
+  final ValueNotifier<Color?> darkAccent = ValueNotifier<Color?>(null);
 
   Future<void>? _loading;
 
@@ -97,14 +57,21 @@ class AppAppearance {
     try {
       final entry = await CacheStore.read(storageKey);
       final data = entry?.data;
-      if (data is Map && data['mode'] is String) {
-        mode.value = AppearanceMode.fromName(data['mode'] as String);
-      }
-      if (data is Map && data['font'] is String) {
-        font.value = AppFontStyle.fromName(data['font'] as String);
+      if (data is Map) {
+        if (data['mode'] is String) {
+          mode.value = AppearanceMode.fromName(data['mode'] as String);
+        }
+        final lightRaw = data['lightAccent'];
+        if (lightRaw is int) {
+          lightAccent.value = Color(lightRaw);
+        }
+        final darkRaw = data['darkAccent'];
+        if (darkRaw is int) {
+          darkAccent.value = Color(darkRaw);
+        }
       }
     } catch (_) {
-      // 读失败就用默认值（跟随系统），不影响正常使用
+      // 读失败就用默认值（跟随系统 + 默认上理红），不影响正常使用
     }
   }
 
@@ -113,8 +80,13 @@ class AppAppearance {
     await _save();
   }
 
-  Future<void> setFont(AppFontStyle next) async {
-    font.value = next;
+  Future<void> setLightAccent(Color? next) async {
+    lightAccent.value = next;
+    await _save();
+  }
+
+  Future<void> setDarkAccent(Color? next) async {
+    darkAccent.value = next;
     await _save();
   }
 
@@ -122,7 +94,8 @@ class AppAppearance {
     try {
       await CacheStore.write(storageKey, <String, dynamic>{
         'mode': mode.value.name,
-        'font': font.value.name,
+        'lightAccent': lightAccent.value?.toARGB32(),
+        'darkAccent': darkAccent.value?.toARGB32(),
       });
     } catch (_) {
       // 存不下来只影响下次启动，本次会话仍然生效
@@ -136,6 +109,7 @@ class AppAppearance {
   void debugReset() {
     _loading = null;
     mode.value = AppearanceMode.system;
-    font.value = AppFontStyle.system;
+    lightAccent.value = null;
+    darkAccent.value = null;
   }
 }

@@ -365,6 +365,88 @@ class AppPalette extends ThemeExtension<AppPalette> {
     );
   }
 
+  /// 用自定义主色派生浅色色板；传 `null` 返回默认上理红。
+  ///
+  /// 实心底（`usstRed`）配白字、文字色（`usstRedText`）压白卡与浅底均钳制到
+  /// WCAG AA（≥ 4.5:1），防止用户选到过亮的颜色后按钮或文字不可读。
+  static AppPalette lightWithAccent(Color? accent) {
+    if (accent == null) return light;
+    final solid = _fitContrast(accent, Colors.white, lighten: false);
+    final tintBg = Color.lerp(Colors.white, solid, 0.065)!;
+    final wash = Color.lerp(Colors.white, solid, 0.045)!;
+    final text = _fitContrast(
+      _fitContrast(accent, AppColors.bg, lighten: false),
+      tintBg,
+      lighten: false,
+    );
+    return light.copyWith(
+      usstRed: solid,
+      usstRedText: text,
+      redTint: solid.withValues(alpha: 0.12),
+      redTintBg: tintBg,
+      redWash: wash,
+    );
+  }
+
+  /// 用自定义主色派生深色色板；传 `null` 返回默认上理红。
+  static AppPalette darkWithAccent(Color? accent) {
+    if (accent == null) return dark;
+    final solid = _fitContrast(accent, Colors.white, lighten: false);
+    final tintBg = Color.lerp(dark.card, accent, 0.18)!;
+    final wash = Color.lerp(dark.card, accent, 0.13)!;
+    final text = _fitContrast(
+      _fitContrast(accent, dark.card, lighten: true),
+      tintBg,
+      lighten: true,
+    );
+    return dark.copyWith(
+      usstRed: solid,
+      usstRedText: text,
+      redTint: solid.withValues(alpha: 0.22),
+      redTintBg: tintBg,
+      redWash: wash,
+    );
+  }
+
+  static double _contrastRatio(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final lighter = la > lb ? la : lb;
+    final darker = la > lb ? lb : la;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  static Color _fitContrast(
+    Color seed,
+    Color bg, {
+    required bool lighten,
+    double minRatio = 4.5,
+  }) {
+    if (_contrastRatio(seed, bg) >= minRatio) return seed;
+    final hsl = HSLColor.fromColor(seed);
+    var lo = lighten ? hsl.lightness : 0.0;
+    var hi = lighten ? 1.0 : hsl.lightness;
+    for (var i = 0; i < 16; i++) {
+      final mid = (lo + hi) / 2;
+      final candidate = hsl.withLightness(mid).toColor();
+      final ok = _contrastRatio(candidate, bg) >= minRatio;
+      if (lighten) {
+        if (ok) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
+      } else {
+        if (ok) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+    }
+    return hsl.withLightness(lighten ? hi : lo).toColor();
+  }
+
   /// 主题切换不做插值：`MaterialApp` 换 ThemeData 是一次性的，
   /// 没有 `AnimatedTheme` 包着，所以这里按 t 直接取整套（避免逐色 lerp
   /// 产生"半深半浅"的过渡帧）。

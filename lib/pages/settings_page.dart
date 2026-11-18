@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../widgets/app_alert.dart';
+import '../widgets/app_choice_chip.dart';
+import '../widgets/app_pressable.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/filter_panel.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/app_appearance.dart';
@@ -19,8 +22,9 @@ import '../data/jwc/training_plan_repository.dart';
 import '../services/update_service.dart';
 import 'update_page.dart';
 import 'internal_mode_page.dart';
-import 'widget_settings_page.dart';
+import 'widget/widget_settings_section.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_slider.dart';
 
 /// 设置页：外观 / 存储 / 更新 / 内部，全部收在一处（iOS 风格分组列表）。
 ///
@@ -46,6 +50,9 @@ class _SettingsPageState extends State<SettingsPage> {
   int? _cacheBytes;
   bool _clearingDownloads = false;
   bool _clearingCache = false;
+
+  final GlobalKey _appearancePillKey = GlobalKey();
+  bool _pickingAppearance = false;
 
   @override
   void initState() {
@@ -86,18 +93,9 @@ class _SettingsPageState extends State<SettingsPage> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: <Widget>[
           const AppGroupHeader('外观'),
-          AppListGroup(
-            children: <Widget>[
-              _appearanceTile(),
-              _fontTile(),
-              _tile(
-                icon: Icons.widgets_outlined,
-                title: '桌面小组件',
-                onTap: () => Navigator.of(context)
-                    .push(appRoute<void>((_) => const WidgetSettingsPage())),
-              ),
-            ],
-          ),
+          _appearanceGroup(),
+          const AppGroupHeader('桌面小组件'),
+          const WidgetSettingsSection(),
           const AppGroupHeader('存储'),
           AppListGroup(children: <Widget>[_downloadsTile(), _cacheTile()]),
           const AppGroupHeader('更新'),
@@ -150,126 +148,176 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 深色模式：三选一（跟随系统 / 浅色 / 深色）。
-  Widget _appearanceTile() {
-    return ValueListenableBuilder<AppearanceMode>(
-      valueListenable: AppAppearance.instance.mode,
-      builder: (context, mode, _) {
-        final p = context.palette;
-        return _tile(
-          icon: Icons.dark_mode_outlined,
-          title: '深色模式',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                mode.label,
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  color: p.textSecondary,
-                ),
-              ),
-              Icon(Icons.chevron_right, size: 18, color: p.textMuted),
-            ],
-          ),
+  /// 外观分组：深色模式（胶囊下拉菜单）+ 按当前模式按需展示浅/深主题色。
+  Widget _appearanceGroup() {
+    final appearance = AppAppearance.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        appearance.mode,
+        appearance.lightAccent,
+        appearance.darkAccent,
+      ]),
+      builder: (context, _) {
+        final mode = appearance.mode.value;
+        final showLight =
+            mode == AppearanceMode.system || mode == AppearanceMode.light;
+        final showDark =
+            mode == AppearanceMode.system || mode == AppearanceMode.dark;
+        return AppListGroup(
+          children: <Widget>[
+            _appearanceTile(mode),
+            if (showLight)
+              _accentTile(isDark: false, custom: appearance.lightAccent.value),
+            if (showDark)
+              _accentTile(isDark: true, custom: appearance.darkAccent.value),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 深色模式：三选一（跟随系统 / 浅色 / 深色），点击弹出就地下拉浮层。
+  Widget _appearanceTile(AppearanceMode mode) {
+    return _tile(
+      icon: Icons.dark_mode_outlined,
+      title: '深色模式',
+      trailing: KeyedSubtree(
+        key: _appearancePillKey,
+        child: AppChoiceChip(
+          label: mode.label,
+          selected: false,
+          pill: true,
+          dense: true,
+          open: _pickingAppearance,
+          trailingIcon: Icons.keyboard_arrow_down_rounded,
           onTap: _pickAppearance,
-        );
-      },
+        ),
+      ),
+      onTap: _pickAppearance,
     );
   }
 
-  /// 界面字体：系统默认 / 黑体 / 宋体（候选字体族，设备上没有会自动回退）。
-  Widget _fontTile() {
-    return ValueListenableBuilder<AppFontStyle>(
-      valueListenable: AppAppearance.instance.font,
-      builder: (context, font, _) {
-        final p = context.palette;
-        return _tile(
-          icon: Icons.text_fields_outlined,
-          title: '界面字体',
-          subtitle: '字体取决于设备已安装的字体，缺失时自动回退',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                font.label,
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  color: p.textSecondary,
+  Widget _accentTile({required bool isDark, required Color? custom}) {
+    final p = context.palette;
+    final resolved = isDark
+        ? AppPalette.darkWithAccent(custom).usstRed
+        : AppPalette.lightWithAccent(custom).usstRed;
+    final hex = _formatHex(resolved);
+    return _tile(
+      icon: Icons.palette_outlined,
+      title: isDark ? '深色主题色' : '浅色主题色',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (custom != null) ...<Widget>[
+            AppPressable(
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              onTap: () => isDark
+                  ? AppAppearance.instance.setDarkAccent(null)
+                  : AppAppearance.instance.setLightAccent(null),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.sm,
+                  vertical: AppSpace.xs,
+                ),
+                child: Text(
+                  '重置',
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    color: p.textSecondary,
+                  ),
                 ),
               ),
-              Icon(Icons.chevron_right, size: 18, color: p.textMuted),
-            ],
+            ),
+            const SizedBox(width: AppSpace.xs),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm,
+              vertical: AppSpace.xs,
+            ),
+            decoration: BoxDecoration(
+              color: p.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: resolved,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.borderStrong, width: 0.5),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.tight),
+                Text(
+                  custom == null ? '默认' : hex,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    color: p.textSecondary,
+                    fontFeatures: AppType.numeric,
+                  ),
+                ),
+              ],
+            ),
           ),
-          onTap: _pickFont,
-        );
-      },
+        ],
+      ),
+      onTap: () => _pickAccentColor(isDark: isDark, current: custom),
     );
   }
 
-  Future<void> _pickFont() async {
-    final current = AppAppearance.instance.font.value;
-    final picked = await showAppSheet<AppFontStyle>(
-      context: context,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              for (final f in AppFontStyle.values)
-                AppTile(
-                  title: f.label,
-                  trailing: f == current
-                      ? Icon(
-                          Icons.check,
-                          size: 18,
-                          color: context.palette.usstRedText,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(f),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-    if (picked == null || picked == current) return;
-    await AppAppearance.instance.setFont(picked);
+  static String _formatHex(Color color) {
+    final rgb = color.toARGB32() & 0x00FFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
   Future<void> _pickAppearance() async {
+    if (_pickingAppearance) return;
     final current = AppAppearance.instance.mode.value;
-    final picked = await showAppSheet<AppearanceMode>(
+    setState(() => _pickingAppearance = true);
+    final pickedName = await showFilterPanel(
       context: context,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              for (final mode in AppearanceMode.values)
-                AppTile(
-                  title: mode.label,
-                  icon: switch (mode) {
-                    AppearanceMode.system => Icons.brightness_auto_outlined,
-                    AppearanceMode.light => Icons.light_mode_outlined,
-                    AppearanceMode.dark => Icons.dark_mode_outlined,
-                  },
-                  trailing: mode == current
-                      ? Icon(
-                          Icons.check,
-                          size: 18,
-                          color: context.palette.usstRedText,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(mode),
-                ),
-            ],
+      anchorKey: _appearancePillKey,
+      dense: true,
+      minWidth: 136,
+      items: <FilterOption>[
+        for (final mode in AppearanceMode.values)
+          FilterOption(
+            value: mode.name,
+            label: mode.label,
+            selected: mode == current,
           ),
-        );
-      },
+      ],
     );
-    if (picked == null || picked == current) return;
+    if (mounted) {
+      setState(() => _pickingAppearance = false);
+    }
+    if (pickedName == null) return;
+    final picked = AppearanceMode.fromName(pickedName);
+    if (picked == current) return;
     await AppAppearance.instance.setMode(picked);
+  }
+
+  Future<void> _pickAccentColor({
+    required bool isDark,
+    required Color? current,
+  }) async {
+    final result = await showAppDialog<_AccentDialogResult>(
+      context: context,
+      builder: (dialogContext) =>
+          _AccentColorDialog(isDark: isDark, initial: current),
+    );
+    if (result == null) return;
+    if (isDark) {
+      await AppAppearance.instance.setDarkAccent(result.color);
+    } else {
+      await AppAppearance.instance.setLightAccent(result.color);
+    }
   }
 
   String _formatBytes(int bytes, {required String emptyLabel}) {
@@ -485,5 +533,231 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     setState(() {});
     AppToast.show(context, '已开启内部模式');
+  }
+}
+
+class _AccentDialogResult {
+  const _AccentDialogResult(this.color);
+
+  final Color? color;
+}
+
+class _AccentColorDialog extends StatefulWidget {
+  const _AccentColorDialog({required this.isDark, required this.initial});
+
+  final bool isDark;
+  final Color? initial;
+
+  @override
+  State<_AccentColorDialog> createState() => _AccentColorDialogState();
+}
+
+class _AccentColorDialogState extends State<_AccentColorDialog> {
+  late HSLColor _hsl;
+  late final TextEditingController _hexCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final seed =
+        widget.initial ??
+        (widget.isDark ? AppPalette.dark.usstRed : AppPalette.light.usstRed);
+    _hsl = HSLColor.fromColor(seed);
+    _hexCtrl = TextEditingController(text: _toHex(_hsl.toColor()));
+  }
+
+  @override
+  void dispose() {
+    _hexCtrl.dispose();
+    super.dispose();
+  }
+
+  static String _toHex(Color color) {
+    final rgb = color.toARGB32() & 0x00FFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+  }
+
+  void _updateHsl(HSLColor next) {
+    setState(() {
+      _hsl = next;
+      _hexCtrl.text = _toHex(next.toColor());
+    });
+  }
+
+  void _onHexChanged(String raw) {
+    final cleaned = raw.trim().replaceFirst('#', '');
+    if (cleaned.length != 6) return;
+    final value = int.tryParse(cleaned, radix: 16);
+    if (value == null) return;
+    setState(() {
+      _hsl = HSLColor.fromColor(Color(0xFF000000 | value));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rawColor = _hsl.toColor();
+    final preview = widget.isDark
+        ? AppPalette.darkWithAccent(rawColor)
+        : AppPalette.lightWithAccent(rawColor);
+
+    return Dialog(
+      backgroundColor: p.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              widget.isDark ? '自定义深色主题色' : '自定义浅色主题色',
+              style: TextStyle(
+                fontSize: AppType.headline,
+                fontWeight: FontWeight.w700,
+                color: p.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpace.md),
+              decoration: BoxDecoration(
+                color: preview.card,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: preview.border),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.md,
+                      vertical: AppSpace.tight,
+                    ),
+                    decoration: BoxDecoration(
+                      color: preview.usstRed,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: const Text(
+                      '主按钮',
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm,
+                      vertical: AppSpace.tight,
+                    ),
+                    decoration: BoxDecoration(
+                      color: preview.redTintBg,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(color: preview.usstRed),
+                    ),
+                    child: Text(
+                      '选中态',
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        fontWeight: FontWeight.w600,
+                        color: preview.usstRedText,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '文字',
+                    style: TextStyle(
+                      fontSize: AppType.subhead,
+                      fontWeight: FontWeight.w600,
+                      color: preview.usstRedText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            AppSliderRow(
+              label: '色相',
+              value: _hsl.hue,
+              min: 0,
+              max: 360,
+              activeColor: rawColor,
+              onChanged: (v) => _updateHsl(_hsl.withHue(v)),
+            ),
+            AppSliderRow(
+              label: '饱和',
+              value: _hsl.saturation,
+              min: 0,
+              max: 1,
+              activeColor: rawColor,
+              onChanged: (v) => _updateHsl(_hsl.withSaturation(v)),
+            ),
+            AppSliderRow(
+              label: '亮度',
+              value: _hsl.lightness.clamp(0.12, 0.85),
+              min: 0.12,
+              max: 0.85,
+              activeColor: rawColor,
+              onChanged: (v) => _updateHsl(_hsl.withLightness(v)),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            TextField(
+              controller: _hexCtrl,
+              onChanged: _onHexChanged,
+              style: TextStyle(
+                fontSize: AppType.subhead,
+                color: p.textPrimary,
+                fontFeatures: AppType.numeric,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Hex 色值',
+                hintText: '#A31C1C',
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.lg),
+            Row(
+              children: <Widget>[
+                if (widget.initial != null)
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .pop(const _AccentDialogResult(null)),
+                    child: Text(
+                      '恢复默认',
+                      style: TextStyle(color: p.textSecondary),
+                    ),
+                  ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text('取消', style: TextStyle(color: p.textSecondary)),
+                ),
+                const SizedBox(width: AppSpace.xs),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: preview.usstRed,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                  onPressed: () =>
+                      Navigator.of(context).pop(_AccentDialogResult(rawColor)),
+                  child: const Text('确定'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -110,14 +110,15 @@ void main() {
   // 这里把「容器色 × 文字色」的组合钉住，以后改色值会立刻失败，而不是等真机
   // 上看不出来才发现。
   // -------------------------------------------------------------------------
+  double contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
   group('对比度 ≥ 4.5:1（AA 正文）', () {
-    double contrast(Color a, Color b) {
-      final la = a.computeLuminance();
-      final lb = b.computeLuminance();
-      final hi = la > lb ? la : lb;
-      final lo = la > lb ? lb : la;
-      return (hi + 0.05) / (lo + 0.05);
-    }
 
     test('浅色：正文/次要/三级文字在各层底色上都达标', () {
       const p = AppPalette.light;
@@ -276,6 +277,50 @@ void main() {
     expect(AppearanceMode.fromName('unknown'), AppearanceMode.system);
     expect(AppearanceMode.fromName('dark'), AppearanceMode.dark);
     expect(AppearanceMode.fromName('light'), AppearanceMode.light);
+    expect(AppAppearance.instance.lightAccent.value, isNull);
+    expect(AppAppearance.instance.darkAccent.value, isNull);
+  });
+
+  group('自定义主题色对比度兜底', () {
+    test('传 null 返回默认色板', () {
+      expect(AppPalette.lightWithAccent(null), AppPalette.light);
+      expect(AppPalette.darkWithAccent(null), AppPalette.dark);
+    });
+
+    test('浅色与深色在极端种子色下仍满足 AA (≥ 4.5:1)', () {
+      const seeds = <Color>[
+        Color(0xFFFFFF00), // 极亮黄
+        Color(0xFF00FFFF), // 极亮青
+        Color(0xFF0A1033), // 极暗蓝
+        Color(0xFF2563EB), // 普通蓝
+      ];
+      for (final seed in seeds) {
+        final light = AppPalette.lightWithAccent(seed);
+        expect(
+          contrast(Colors.white, light.usstRed),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(light.usstRedText, light.card),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(light.usstRedText, light.redTintBg),
+          greaterThanOrEqualTo(4.5),
+        );
+
+        final dark = AppPalette.darkWithAccent(seed);
+        expect(contrast(Colors.white, dark.usstRed), greaterThanOrEqualTo(4.5));
+        expect(
+          contrast(dark.usstRedText, dark.card),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(dark.usstRedText, dark.redTintBg),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    });
   });
 
   // -------------------------------------------------------------------------

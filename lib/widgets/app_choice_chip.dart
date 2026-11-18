@@ -230,29 +230,37 @@ class AppChoiceChip extends StatelessWidget {
           ),
           child: PressScaleContent(
             pressed: pressed,
-            child: Row(
-              mainAxisSize: centered ? MainAxisSize.max : MainAxisSize.min,
-              mainAxisAlignment: centered
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
-              children: <Widget>[
-                if (icon != null) ...<Widget>[
-                  Icon(icon, size: dense ? 14 : 15, color: fg),
-                  SizedBox(width: dense ? AppSpace.xs : AppSpace.xs + 2),
-                ],
-                if (centered) Flexible(child: labelBlock) else labelBlock,
-                if (trailingIcon != null) ...<Widget>[
-                  const SizedBox(width: AppSpace.xxs + 2),
-                  // 下拉箭头：面板开着时翻 180°，和「课表周次」「待办展开」同一颗
-                  // 动画（AppChevronFlip）。调用方点开面板时把 open 置 true 即可。
-                  AppChevronFlip(
-                    open: open,
-                    size: 20,
-                    color: fg,
-                    icon: trailingIcon!,
-                  ),
-                ],
-              ],
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: fg),
+              duration: quick,
+              curve: AppMotion.standard,
+              builder: (context, animatedFg, _) {
+                final effectiveFg = animatedFg ?? fg;
+                return Row(
+                  mainAxisSize: centered ? MainAxisSize.max : MainAxisSize.min,
+                  mainAxisAlignment: centered
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.start,
+                  children: <Widget>[
+                    if (icon != null) ...<Widget>[
+                      Icon(icon, size: dense ? 14 : 15, color: effectiveFg),
+                      SizedBox(width: dense ? AppSpace.xs : AppSpace.xs + 2),
+                    ],
+                    if (centered) Flexible(child: labelBlock) else labelBlock,
+                    if (trailingIcon != null) ...<Widget>[
+                      const SizedBox(width: AppSpace.xxs + 2),
+                      // 下拉箭头：面板开着时翻 180°，和「课表周次」「待办展开」同一颗
+                      // 动画（AppChevronFlip）。调用方点开面板时把 open 置 true 即可。
+                      AppChevronFlip(
+                        open: open,
+                        size: 20,
+                        color: effectiveFg,
+                        icon: trailingIcon!,
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
         ),

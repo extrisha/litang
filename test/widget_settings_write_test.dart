@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/cache_store.dart';
-import 'package:project_usst/pages/widget_settings_page.dart';
+import 'package:project_usst/pages/widget/widget_settings_section.dart';
 import 'package:project_usst/services/weather_service.dart';
 import 'package:project_usst/services/widget_settings_store.dart';
 
@@ -64,12 +64,35 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light(), home: const WidgetSettingsPage()),
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: WidgetSettingsSection(),
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }
 
-  /// 点一个设置项：先滚到可见再点（页面是长列表，主题项在折叠线以下）。
+  /// 点开胶囊下拉菜单并选择一项。
+  Future<void> pickDropdown(
+    WidgetTester tester,
+    String triggerLabel,
+    String optionLabel,
+  ) async {
+    final trigger = find.text(triggerLabel);
+    await tester.ensureVisible(trigger);
+    await tester.pumpAndSettle();
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(optionLabel).last);
+    await tester.pumpAndSettle();
+  }
+
+  /// 点一个普通选项（例如分段按钮）。
   Future<void> tapTile(WidgetTester tester, String label) async {
     final target = find.text(label);
     await tester.ensureVisible(target);
@@ -82,7 +105,7 @@ void main() {
     await pumpPage(tester);
     calls.clear();
 
-    await tapTile(tester, '深色');
+    await pickDropdown(tester, '跟随系统', '深色');
 
     final keys = writes().map((w) => w.$1).toList();
     expect(keys, contains('widget_theme'));
@@ -102,7 +125,7 @@ void main() {
     await pumpPage(tester);
     calls.clear();
 
-    await tapTile(tester, '待办作业');
+    await tapTile(tester, '作业');
 
     final byKey = <String, Object?>{for (final w in writes()) w.$1: w.$2};
     expect(byKey['widget_view_mode_default'], 'todo');
@@ -113,7 +136,7 @@ void main() {
     await pumpPage(tester);
     calls.clear();
 
-    await tapTile(tester, '实心卡片');
+    await pickDropdown(tester, '磨砂玻璃', '实心卡片');
 
     expect(
       calls.where((c) => c.method == 'updateWidget'),
@@ -122,9 +145,10 @@ void main() {
     );
   });
 
-  testWidgets('滑杆：读屏念百分比，禁用态有自己的配色', (tester) async {
+  testWidgets('滑杆：读屏念百分比，非磨砂玻璃时隐藏不透明度', (tester) async {
     await pumpPage(tester);
-    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(find.byType(Slider), findsNWidgets(2));
+    final slider = tester.widget<Slider>(find.byType(Slider).first);
 
     expect(
       slider.semanticFormatterCallback?.call(slider.value),
@@ -141,18 +165,20 @@ void main() {
     );
     expect(theme.disabledInactiveTrackColor, isNotNull);
     expect(theme.disabledThumbColor, isNotNull);
+
+    await pickDropdown(tester, '磨砂玻璃', '实心卡片');
+    expect(find.byType(Slider), findsOneWidget);
   });
 
   testWidgets('保存后会同时通知 4×2 与 4×1 两个原生小组件', (tester) async {
     await pumpPage(tester);
     calls.clear();
 
-    await tapTile(tester, '实心卡片');
+    await pickDropdown(tester, '磨砂玻璃', '实心卡片');
 
     final updatedNames = <Object?>[
       for (final call in calls)
-        if (call.method == 'updateWidget')
-          (call.arguments as Map)['android'],
+        if (call.method == 'updateWidget') (call.arguments as Map)['android'],
     ];
     expect(
       updatedNames,
@@ -183,10 +209,8 @@ void main() {
         });
 
     final failed = await WidgetSettingsStore.refreshWeatherStatus(
-      fetcher: () async => (
-        summary: WeatherSummary.fallback(),
-        error: 'timeout',
-      ),
+      fetcher: () async =>
+          (summary: WeatherSummary.fallback(), error: 'timeout'),
     );
     expect(failed.syncedAt, 1700000000000, reason: '失败时应保留上次成功时间');
     expect(failed.error, 'timeout');
@@ -214,10 +238,7 @@ void main() {
     expect(ok.syncedAt, greaterThan(1700000000000));
     expect(store['weather_time_window'], '今日全天无雨');
     expect(store['weather_last_error'], '');
-    expect(
-      calls.where((c) => c.method == 'updateWidget'),
-      hasLength(2),
-    );
+    expect(calls.where((c) => c.method == 'updateWidget'), hasLength(2));
   });
 
   testWidgets('预览卡片实时跟随主题深浅色与默认显示模式变化', (tester) async {
@@ -227,8 +248,8 @@ void main() {
     final lightSample = tester.widget<Text>(find.text('11月14日 周五'));
     expect(lightSample.style?.color, AppPalette.light.textPrimary);
 
-    await tapTile(tester, '深色');
-    await tapTile(tester, '待办作业');
+    await pickDropdown(tester, '跟随系统', '深色');
+    await tapTile(tester, '作业');
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 800));
     await tester.pumpAndSettle();
 

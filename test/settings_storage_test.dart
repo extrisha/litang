@@ -159,6 +159,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(theme: AppTheme.light(), home: const SettingsPage()),
       );
+      await tester.scrollUntilVisible(
+        find.text('清理下载'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await waitUntilFound(tester, find.textContaining('临时缓存：'));
       await tester.pumpAndSettle();
 

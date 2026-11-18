@@ -102,9 +102,9 @@ void main() {
 
   testWidgets('深色下设置页的分组卡片用的是 palette.card', (tester) async {
     await pumpDark(tester, const SettingsPage());
-    // 「桌面小组件」这一行所在的祖先链里应该有一层是深色卡片底
+    // 「深色模式」这一行所在的祖先链里应该有一层是深色卡片底
     final materials = tester.widgetList<Material>(
-      find.ancestor(of: find.text('桌面小组件'), matching: find.byType(Material)),
+      find.ancestor(of: find.text('深色模式'), matching: find.byType(Material)),
     );
     expect(
       materials.any((m) => m.color == AppPalette.dark.card),
