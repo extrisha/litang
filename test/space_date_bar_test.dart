@@ -33,7 +33,7 @@ void main() {
     expect(find.text(DateFmt.md(today)), findsOneWidget);
     expect(find.text(DateFmt.md(tomorrow)), findsNothing);
 
-    // 选中的 chip 用 dangerBg（浅红底）
+    // 选中的 chip 用 redTintBg（浅红底）
     final selected = tester.widget<AnimatedContainer>(
       find
           .ancestor(
@@ -44,7 +44,7 @@ void main() {
     );
     expect(
       (selected.decoration! as BoxDecoration).color,
-      AppPalette.light.dangerBg,
+      AppPalette.light.redTintBg,
     );
   });
 

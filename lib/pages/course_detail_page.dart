@@ -193,7 +193,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       listenable: _attachments,
       builder: (context, _) => AppScrollList(
         itemCount: items.length,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpace.lg),
         itemBuilder: (context, i) {
           final item = items[i];
           return AppCard(
@@ -221,12 +221,12 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   ),
                 ),
                 if (item.attachments.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.sm),
                   for (final attachment in item.attachments)
                     _attachmentRow(attachment),
                 ],
                 if (item.createdAt.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.sm),
                   Text(
                     item.createdAt,
                     style: TextStyle(
@@ -256,13 +256,13 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               size: attachment.size,
             ),
       builder: (context, pressed) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.tight),
         child: PressScaleContent(
           pressed: pressed,
           child: Row(
             children: <Widget>[
               Icon(Icons.attach_file, size: 16, color: p.textSecondary),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.tight),
               Expanded(
                 child: Text(
                   attachment.name,
@@ -274,7 +274,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               Text(
                 '${attachment.typeLabel} · '
                 '${FileSizeFmt.format(attachment.size, empty: '未知大小')}',
@@ -283,7 +283,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   color: p.textSecondary,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.tight),
               if (opening)
                 IconButton(
                   tooltip: '取消下载',
@@ -343,7 +343,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     final p = context.palette;
     if (deadline == null) return p.textSecondary;
     final diff = deadline.difference(DateTime.now());
-    if (diff.isNegative || diff.inHours < 24) return p.usstRedText;
+    if (diff.isNegative || diff.inHours < 24) return p.danger;
     if (diff.inDays < 3) return p.warning;
     return p.textSecondary;
   }
@@ -444,7 +444,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             Text(
               content,
               style: const TextStyle(

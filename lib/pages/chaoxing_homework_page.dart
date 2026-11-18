@@ -163,14 +163,14 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               if (widget.work.score.isNotEmpty)
                 AppTag(
                   '得分 ${widget.work.score}',
-                  color: p.success,
+                  color: p.successText,
                   background: p.successFaint,
                   dense: true,
                 ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         if (!widget.work.finished &&
             !widget.work.expired &&
             ReminderService.parseRemaining(widget.work.deadline) !=
@@ -181,11 +181,11 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             onSchedule: () =>
                 ReminderService.instance.scheduleChaoxingOne(widget.work),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
         ],
         if (detail.questions.isEmpty)
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Text(
               '没有解析到题目，可点右上角「网页版」查看',
               style: TextStyle(
@@ -197,16 +197,16 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         else
           for (var i = 0; i < detail.questions.length; i++) ...<Widget>[
             _questionCard(i + 1, detail.questions[i]),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
           ],
         if (detail.hasAnswer) ...<Widget>[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           _answerCard(detail),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         if (widget.work.expired)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
             child: Text(
               '该作业已截止，无法提交',
               style: TextStyle(
@@ -225,7 +225,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               minimumSize: const Size.fromHeight(46),
             ),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpace.sm),
         Center(
           child: TextButton(
             onPressed: _openWeb,
@@ -249,7 +249,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
           Row(
             children: <Widget>[
               Icon(Icons.check_circle_outline, size: 18, color: p.success),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.tight),
               const Text(
                 '我的提交',
                 style: TextStyle(
@@ -268,7 +268,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             ],
           ),
           if (detail.answerText.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             Text(
               detail.answerText,
               style: const TextStyle(
@@ -316,7 +316,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
             ),
           ],
           if (detail.answerFiles.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             for (final file in detail.answerFiles)
               Text(
                 file,
@@ -335,7 +335,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
       context: context,
       builder: (context) => Dialog(
         backgroundColor: Colors.black,
-        insetPadding: const EdgeInsets.all(12),
+        insetPadding: const EdgeInsets.all(AppSpace.md),
         child: InteractiveViewer(
           child: Image.network(
             url,
@@ -374,11 +374,11 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                 ),
               ),
               if (question.type.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+                    horizontal: AppSpace.tight,
+                    vertical: AppSpace.xxs,
                   ),
                   decoration: BoxDecoration(
                     color: p.redTint,
@@ -395,7 +395,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
               ],
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           Text(
             question.text,
             style: const TextStyle(

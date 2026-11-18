@@ -44,7 +44,7 @@ class MonitorLogCard extends StatelessWidget {
                   separator: const SizedBox.shrink(),
                   itemCount: items.length,
                   itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
                     child: Text(
                       items[index],
                       style: TextStyle(

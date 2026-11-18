@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_overlays.dart';
-import '../../app_theme.dart';
+import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/cache_store.dart';
 import '../../data/lms/qr_diagnosis.dart';
@@ -169,17 +169,17 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        const Icon(
+                        Icon(
                           Icons.visibility_off,
                           size: 14,
-                          color: AppColors.successText,
+                          color: AppPalette.dark.successText,
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: AppSpace.tight),
                         Expanded(
                           child: Text(
                             '只读诊断：本页不发送任何请求',
                             style: TextStyle(
-                              color: AppColors.successText,
+                              color: AppPalette.dark.successText,
                               fontSize: AppType.caption1,
                               fontWeight: FontWeight.w600,
                             ),
@@ -218,7 +218,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                         previous: _previousOf(current),
                       ),
                     if (_samples.length > 1) ...<Widget>[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpace.md),
                       const Text(
                         '最近样本',
                         style: TextStyle(
@@ -226,10 +226,10 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                           fontSize: AppType.caption1,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpace.xs),
                       for (final sample in _samples.take(4))
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
+                          padding: const EdgeInsets.only(bottom: AppSpace.xxs),
                           child: Text(
                             sample.summaryLine,
                             style: const TextStyle(
@@ -291,7 +291,7 @@ class _DiagnosisCard extends StatelessWidget {
                   child: Text(
                     row.$2,
                     style: TextStyle(
-                      color: row.$3 ? AppColors.danger : Colors.white,
+                      color: row.$3 ? AppPalette.dark.danger : Colors.white,
                       fontSize: AppType.caption1,
                       fontFeatures: const <FontFeature>[
                         FontFeature.tabularFigures(),

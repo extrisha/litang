@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/app_appearance.dart';
 import 'package:project_usst/pages/today/models/course_theme.dart';
 
 Widget _host(Widget child, {required ThemeData theme}) {
@@ -216,6 +217,65 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
     });
+
+    test('深色：状态浅底比卡片亮一档且不糊，上面文字全部 ≥ 4.5:1', () {
+      const p = AppPalette.dark;
+      final cardLum = p.card.computeLuminance();
+      for (final entry in <String, Color>{
+        'successFaint': p.successFaint,
+        'successBg': p.successBg,
+        'warningFaint': p.warningFaint,
+        'warningBg': p.warningBg,
+        'dangerBg': p.dangerBg,
+        'infoBg': p.infoBg,
+        'redTintBg': p.redTintBg,
+      }.entries) {
+        expect(
+          entry.value.computeLuminance(),
+          greaterThan(cardLum),
+          reason: '${entry.key} 不能比 card 更暗，否则会糊进卡片里',
+        );
+      }
+      final pairs = <String, (Color, Color)>{
+        'success / successFaint': (p.success, p.successFaint),
+        'successText / successFaint': (p.successText, p.successFaint),
+        'successText / successBg': (p.successText, p.successBg),
+        'warning / warningFaint': (p.warning, p.warningFaint),
+        'warningText / warningFaint': (p.warningText, p.warningFaint),
+        'warningText / warningBg': (p.warningText, p.warningBg),
+        'danger / dangerBg': (p.danger, p.dangerBg),
+        'info / infoBg': (p.info, p.infoBg),
+        'usstRedText / redTintBg': (p.usstRedText, p.redTintBg),
+      };
+      pairs.forEach((name, pair) {
+        expect(
+          contrast(pair.$1, pair.$2),
+          greaterThanOrEqualTo(4.5),
+          reason: name,
+        );
+      });
+    });
+
+    test('深色：通知分类色在暗卡片上全部 ≥ 4.5:1', () {
+      const p = AppPalette.dark;
+      expect(p.noticeKind.keys, AppPalette.light.noticeKind.keys);
+      p.noticeKind.forEach((kind, color) {
+        expect(
+          contrast(color, p.card),
+          greaterThanOrEqualTo(4.5),
+          reason: 'noticeKind[$kind]',
+        );
+      });
+    });
+  });
+
+  test('外观模式默认跟随系统', () {
+    AppAppearance.instance.debugReset();
+    expect(AppAppearance.instance.mode.value, AppearanceMode.system);
+    expect(AppearanceMode.fromName(null), AppearanceMode.system);
+    expect(AppearanceMode.fromName('unknown'), AppearanceMode.system);
+    expect(AppearanceMode.fromName('dark'), AppearanceMode.dark);
+    expect(AppearanceMode.fromName('light'), AppearanceMode.light);
   });
 
   // -------------------------------------------------------------------------

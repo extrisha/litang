@@ -138,9 +138,9 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: <Widget>[
                 _questionCard(),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _filterBar(visible.length),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.xs),
                 if (visible.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 40),
@@ -153,7 +153,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                   )
                 else
                   for (final topic in visible) ...<Widget>[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpace.sm),
                     _topicCard(topic),
                   ],
               ],
@@ -175,7 +175,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
           ],
           Text(
             widget.description.isEmpty ? '（这个问题没有补充说明）' : widget.description,
@@ -207,7 +207,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           selected: true,
           onTap: () => setState(() => _newestFirst = !_newestFirst),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpace.sm),
         _chip(
           '仅我的发言',
           icon: Icons.person_outline,
@@ -278,7 +278,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           Row(
             children: <Widget>[
               Icon(Icons.person_outline, size: 13, color: p.textSecondary),
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: Text(
                   <String>[
@@ -323,7 +323,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                         height: AppType.lineLoose,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: AppSpace.xxs),
                     Text(
                       <String>[
                         if (reply.author.isNotEmpty) reply.author,

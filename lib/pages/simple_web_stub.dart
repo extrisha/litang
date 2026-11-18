@@ -25,7 +25,7 @@ class SimpleWebPage extends StatelessWidget {
       appBar: AppBar(title: Text(title)),
       body: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpace.xxl),
           child: Text(
             '该页面只能在手机 App 内打开。',
             textAlign: TextAlign.center,

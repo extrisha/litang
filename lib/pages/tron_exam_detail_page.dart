@@ -117,10 +117,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       padding: AppSpace.listInsets,
       children: <Widget>[
         _header(detail),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         _infoCard(detail),
         if (detail.description.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           AppCard(
             child: Text(
               detail.description,
@@ -132,10 +132,10 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
           ),
         ],
         if (detail.submissions.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           _submissionCard(detail),
         ],
-        const SizedBox(height: 20),
+        const SizedBox(height: AppSpace.xl),
         FilledButton.icon(
           onPressed: _openWeb,
           icon: const Icon(Icons.open_in_new, size: 18),
@@ -234,7 +234,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
                     color: p.textSecondary,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpace.snug),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,7 +276,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
   Widget _row(String label, String value) {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

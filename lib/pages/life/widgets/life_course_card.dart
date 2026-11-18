@@ -73,7 +73,8 @@ class LifeCourseCard extends StatelessWidget {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: courseInfos.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpace.snug),
                 itemBuilder: (context, i) =>
                     _buildCourseTile(context, courseInfos[i]),
               ),
@@ -145,7 +146,10 @@ class LifeCourseCard extends StatelessWidget {
         duration: duration,
         curve: AppMotion.standard,
         constraints: const BoxConstraints(minHeight: 26),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.snug,
+          vertical: AppSpace.xs,
+        ),
         decoration: BoxDecoration(
           // 换源时底色在红/蓝之间过渡，不是"啪"地跳一下
           color: isCx ? p.redTint : p.infoBg,
@@ -168,7 +172,7 @@ class LifeCourseCard extends StatelessWidget {
                 isCx,
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: AppSpace.xs),
             // 文字槽按**较长的那个文案**占位：宽度用 TextPainter 量出来，
             // 切到「学习通」时胶囊宽度不变，只剩内容淡换。
             // （不塞透明 Text 占位——那会让 `find.text('一网畅学')` 同时命中
@@ -182,7 +186,7 @@ class LifeCourseCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: AppSpace.xxs),
             Icon(Icons.swap_horiz, size: 13, color: color),
           ],
         ),

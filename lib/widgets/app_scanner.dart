@@ -194,7 +194,7 @@ class _AppScannerViewState extends State<AppScannerView>
           // 相机权限被拒 / 没有可用相机时默认是黑屏，用户不知道该怎么办
           errorBuilder: (context, error) => Center(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpace.xxl),
               child: Text(
                 '无法使用相机：${error.errorCode.name}\n'
                 '请到系统设置里允许「理堂」使用相机，或改用相册里的图片。',
@@ -368,7 +368,7 @@ class _ScanAction extends StatelessWidget {
                   ? const Center(child: AppSpinner.onBrand())
                   : Icon(icon, size: 26, color: Colors.white),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: AppSpace.xxs),
             Text(
               label,
               style: const TextStyle(

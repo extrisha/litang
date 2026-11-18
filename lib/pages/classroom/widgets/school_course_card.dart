@@ -67,7 +67,7 @@ class SchoolCourseCard extends StatelessWidget {
                 dense: true,
               ),
               if (course.courseType.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 4),
+                const SizedBox(width: AppSpace.xs),
                 AppTag(course.courseType, dense: true),
               ],
             ],

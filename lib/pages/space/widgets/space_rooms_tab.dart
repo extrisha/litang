@@ -155,7 +155,7 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
                         color: p.textSecondary,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     Text(
                       '可预约 $availableCount 间',
                       style: TextStyle(
@@ -194,7 +194,10 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg,
+                vertical: AppSpace.sm,
+              ),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate((ctx, i) {
                   final room = filtered[i];
@@ -205,7 +208,7 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
                 }, childCount: filtered.length),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          const SliverToBoxAdapter(child: SizedBox(height: AppSpace.xxxl)),
         ],
       ),
     );

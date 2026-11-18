@@ -360,7 +360,7 @@ class _TrainingPlanPageState extends State<TrainingPlanPage> {
           : SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
                 child: Row(
                   children: [
                     Expanded(child: AppProgressBar(value: _downloadProgress)),

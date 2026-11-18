@@ -41,7 +41,7 @@ Future<void> showUpdateDialog(
                   height: AppType.lineLoose,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               Text(
                 force
                     ? '当前版本 ${info.version} 已停止支持，更新完成前无法使用。'

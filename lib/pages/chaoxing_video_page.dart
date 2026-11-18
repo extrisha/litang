@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../app_tokens.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
@@ -76,7 +79,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(_error!, style: TextStyle(color: p.textSecondary)),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.sm),
                   TextButton(
                     onPressed: () async {
                       try {
@@ -106,7 +109,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
                 VideoProgressIndicator(
                   controller,
                   allowScrubbing: true,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,

@@ -252,8 +252,8 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
             else
               SliverPadding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
+                  horizontal: AppSpace.lg,
+                  vertical: AppSpace.sm,
                 ),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
@@ -265,7 +265,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                   ),
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.xxxl)),
           ],
         );
       },
@@ -287,14 +287,14 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
               onSubmitted: (_) => _searchSchoolCourses(),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpace.snug),
           // 高度交给按钮自己的内边距：固定 42 在大字号下会把「查询」裁掉
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: p.usstRed,
               foregroundColor: Colors.white,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
@@ -531,7 +531,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
     ];
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -547,7 +547,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
                       color: p.usstRedText,
                       size: 20,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     Text(
                       '全校课表搜索说明',
                       style: TextStyle(
@@ -572,7 +572,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.lg),
           Text(
             '快捷热门检索',
             style: TextStyle(

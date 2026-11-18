@@ -53,7 +53,7 @@ void main() {
       host(const AppChoiceChip(label: '全部', selected: true)),
     );
     await tester.pumpAndSettle();
-    expect(deco(tester).color, p.dangerBg);
+    expect(deco(tester).color, p.redTintBg);
     expect(styleOf(tester).color, p.usstRedText);
     expect(styleOf(tester).fontWeight, FontWeight.w600);
   });
@@ -205,6 +205,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(deco(tester).color, AppPalette.dark.dangerBg);
+    expect(deco(tester).color, AppPalette.dark.redTintBg);
   });
 }

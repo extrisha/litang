@@ -191,9 +191,9 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
               ),
             )
           : AppScrollList(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpace.lg),
               itemCount: items.length,
-              separator: const SizedBox(height: 8),
+              separator: const SizedBox(height: AppSpace.sm),
               itemBuilder: (context, i) {
                 final item = items[i];
                 final opening = _openingObjectId == item.objectId;

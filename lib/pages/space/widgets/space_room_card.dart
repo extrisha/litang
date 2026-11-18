@@ -43,12 +43,15 @@ class SpaceRoomCard extends StatelessWidget {
     final devList = room.deviceList;
 
     return AppCard(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: AppSpace.snug),
       bordered: true,
       // 内边距直接交给 AppCard：卡片自带跟手柔光 + 内容内收，
       // 不用再套 Material/InkWell（那层水波被卡片底色盖住，等于没有反馈）。
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: AppSpace.md,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
@@ -71,7 +74,7 @@ class SpaceRoomCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     // 状态徽章：走 AppTag，和别的页面的「已截止/必修」同一张脸
                     AppTag(
                       room.statusDesc,
@@ -99,7 +102,7 @@ class SpaceRoomCard extends StatelessWidget {
                           color: p.textSecondary,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: AppSpace.snug),
                     ],
                     Icon(
                       Icons.people_outline,
@@ -115,7 +118,7 @@ class SpaceRoomCard extends StatelessWidget {
                       ),
                     ),
                     if (room.roomType.isNotEmpty) ...<Widget>[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpace.sm),
                       AppTag(
                         room.roomType,
                         color: p.textSecondary,
@@ -143,7 +146,7 @@ class SpaceRoomCard extends StatelessWidget {
                       ),
                     ),
                     if (room.isAvailable && room.spaceTime > 0) ...<Widget>[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpace.sm),
                       AppTag(
                         room.freeTimeDesc,
                         color: p.successText,
@@ -154,7 +157,7 @@ class SpaceRoomCard extends StatelessWidget {
                       ),
                     ],
                     if (room.verify == 1) ...<Widget>[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: AppSpace.tight),
                       AppTag(
                         '须审核',
                         color: p.warningText,
@@ -183,7 +186,7 @@ class SpaceRoomCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           // 右侧箭头指示符
           Icon(Icons.chevron_right_rounded, size: 22, color: p.borderStrong),
         ],

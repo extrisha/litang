@@ -65,7 +65,7 @@ class SpaceReservationCard extends StatelessWidget {
         res.signInTime.isNotEmpty || res.signOutTime.isNotEmpty;
 
     return AppCard(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpace.md),
       padding: const EdgeInsets.all(AppSpace.md),
       bordered: true,
       // 整块可点开操作面板：卡片只承载"看"，动作在面板里
@@ -89,7 +89,7 @@ class SpaceReservationCard extends StatelessWidget {
                 ),
               ),
               if (!res.isLeader) ...<Widget>[
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpace.tight),
                 AppTag(
                   '同行成员',
                   color: p.textSecondary,
@@ -97,7 +97,7 @@ class SpaceReservationCard extends StatelessWidget {
                   dense: true,
                 ),
               ],
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.tight),
               AppTag(
                 res.statusDesc,
                 color: badgeText,
@@ -106,12 +106,12 @@ class SpaceReservationCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           // 日期与时段
           Row(
             children: <Widget>[
               Icon(Icons.date_range_outlined, size: 14, color: p.textSecondary),
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpace.xs),
               Text(
                 res.date,
                 style: TextStyle(
@@ -119,13 +119,13 @@ class SpaceReservationCard extends StatelessWidget {
                   color: p.textPrimary,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpace.md),
               Icon(
                 Icons.access_time_outlined,
                 size: 14,
                 color: p.textSecondary,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpace.xs),
               Text(
                 res.timeRange,
                 style: TextStyle(
@@ -144,7 +144,7 @@ class SpaceReservationCard extends StatelessWidget {
             Row(
               children: <Widget>[
                 Icon(Icons.pin_outlined, size: 14, color: p.warning),
-                const SizedBox(width: 4),
+                const SizedBox(width: AppSpace.xs),
                 Text(
                   '签到窗口：${res.minSignTime} - ${res.maxSignTime}',
                   style: TextStyle(
@@ -164,7 +164,7 @@ class SpaceReservationCard extends StatelessWidget {
                   size: 14,
                   color: p.textSecondary,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: AppSpace.xs),
                 Expanded(
                   child: Text(
                     <String>[
@@ -191,7 +191,7 @@ class SpaceReservationCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           const AppInsetDivider(indent: 0, height: 1),
           const SizedBox(height: AppSpace.snug),
           Row(
@@ -250,7 +250,10 @@ class _PrimaryAction extends StatelessWidget {
         backgroundColor: background,
         foregroundColor: Colors.white,
         elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md,
+          vertical: AppSpace.sm,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),

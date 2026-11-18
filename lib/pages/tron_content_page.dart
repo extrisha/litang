@@ -92,11 +92,11 @@ class _TronContentPageState extends State<TronContentPage> {
           : ListenableBuilder(
               listenable: _attachments,
               builder: (context, _) => AppScrollList.children(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpace.lg),
                 children: <Widget>[
                   for (final text in _blocks)
                     AppCard(
-                      margin: const EdgeInsets.only(bottom: 12),
+                      margin: const EdgeInsets.only(bottom: AppSpace.md),
                       padding: const EdgeInsets.all(AppSpace.md),
                       child: Text(
                         text,
@@ -117,7 +117,7 @@ class _TronContentPageState extends State<TronContentPage> {
                   else
                     for (final attachment in detail.attachments)
                       AppCard(
-                        margin: const EdgeInsets.only(bottom: 8),
+                        margin: const EdgeInsets.only(bottom: AppSpace.sm),
                         // ListTile 自带行内边距，卡片再给 16 会双重内缩
                         padding: EdgeInsets.zero,
                         child: ListTile(

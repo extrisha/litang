@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/jwc/grade_api.dart';
 
@@ -152,16 +153,28 @@ void main() {
       expect(GradeTier.of(2.99999999), GradeTier.g30);
     });
 
-    test('每一档都能当文字色用：白底对比度 ≥ 4.4', () {
+    test('每一档都能当文字色用：白底对比度 ≥ 4.4，深色卡片底 ≥ 4.5', () {
       for (final tier in GradeTier.values) {
         final ratio = _contrastOnWhite(tier.color);
         expect(
           ratio,
           greaterThanOrEqualTo(4.4),
           reason:
-              '${tier.name} (${tier.label}) 对比度只有 ${ratio.toStringAsFixed(2)}',
+              '${tier.name} (${tier.label}) 浅色对比度只有 ${ratio.toStringAsFixed(2)}',
+        );
+        final darkRatio = _contrast(tier.darkColor, AppPalette.dark.card);
+        expect(
+          darkRatio,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              '${tier.name} (${tier.label}) 深色对比度只有 '
+              '${darkRatio.toStringAsFixed(2)}',
         );
       }
+      expect(
+        AppGrade.color(4.5, brightness: Brightness.dark),
+        GradeTier.g45.darkColor,
+      );
     });
 
     test('相邻档可辨：色相/明度/饱和度至少有一项拉开', () {
@@ -229,3 +242,11 @@ double _luminance(Color c) =>
     0.2126 * _linear(c.r) + 0.7152 * _linear(c.g) + 0.0722 * _linear(c.b);
 
 double _contrastOnWhite(Color c) => 1.05 / (_luminance(c) + 0.05);
+
+double _contrast(Color a, Color b) {
+  final la = _luminance(a);
+  final lb = _luminance(b);
+  final hi = la > lb ? la : lb;
+  final lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}

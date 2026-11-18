@@ -162,7 +162,7 @@ class _SheetDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: AppSpace.tight),
       child: Row(
         children: <Widget>[
           Icon(icon, size: 14, color: p.textSecondary),

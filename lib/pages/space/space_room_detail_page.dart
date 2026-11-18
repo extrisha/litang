@@ -181,7 +181,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
         _selectedEndTime = null;
         _error = e is SpaceBookingException
             ? e.message
-            : '获取房间时段详情失败，请检查网络或登录 WebVPN 后重试';
+            : '获取房间时段详情失败，请检查网络连接或稍后重试';
         _loading = false;
       });
     }
@@ -453,7 +453,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             Icon(Icons.check_circle_rounded, color: p.success, size: 28),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpace.snug),
             const Text(
               '预约成功',
               style: TextStyle(
@@ -476,7 +476,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                 color: p.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             Text(
               '日期：${DateFmt.ymd(_selectedDate)}\n时段：$start - $end',
               style: TextStyle(
@@ -485,7 +485,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                 height: AppType.lineNormal,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             AppNoticeBlock(
               tone: AppNoticeTone.warning,
               icon: Icons.access_time_filled,
@@ -552,7 +552,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                         loading: _loading,
                         detailLoaded: _detail != null,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpace.md),
                       // 时段选择是主操作，放在设施/规则之前，避免用户先滚一屏才看到。
                       KeyedSubtree(
                         key: _slotsKey,
@@ -582,10 +582,10 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                                 ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpace.md),
                       if (currentRoom.deviceList.isNotEmpty) ...<Widget>[
                         SpaceDevicesCard(room: currentRoom),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpace.md),
                       ],
                       SpaceRulesCard(room: currentRoom),
                     ],
@@ -711,7 +711,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                     color: p.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: AppSpace.xxs),
                 Text(
                   hint,
                   maxLines: 2,
@@ -724,14 +724,17 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: p.usstRed,
               foregroundColor: Colors.white,
               disabledBackgroundColor: p.surfaceMuted,
               disabledForegroundColor: p.textMuted,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: AppSpace.md,
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),

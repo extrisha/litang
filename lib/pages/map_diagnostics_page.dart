@@ -222,7 +222,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('定位诊断')),
       body: AppScrollList.children(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpace.lg),
         children: <Widget>[
           Text(
             '站在一个固定的位置别动，点“开始采样”，30 秒后把报告发出来。\n'
@@ -234,7 +234,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               color: p.textSecondary,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.lg),
           if (_error != null) Text(_error!, style: TextStyle(color: p.danger)),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
@@ -252,7 +252,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     const Expanded(
                       child: Text(
                         '纯 GPS（forceLocationManager）',
@@ -281,7 +281,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpace.xs),
                   Text(
                     '精度 ±${_gps!.accuracy.toStringAsFixed(1)} m · '
                     '${DateTime.now().difference(_gps!.timestamp).inSeconds} 秒前',
@@ -294,7 +294,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
             bordered: true,
@@ -311,7 +311,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     const Expanded(
                       child: Text(
                         '系统融合定位（GPS+Wi-Fi+基站）',
@@ -340,7 +340,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpace.xs),
                   Text(
                     '精度 ±${_fused!.accuracy.toStringAsFixed(1)} m · '
                     '${DateTime.now().difference(_fused!.timestamp).inSeconds} 秒前',
@@ -353,7 +353,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpace.xl),
           FilledButton(
             onPressed: _sampling ? null : _startSampling,
             style: FilledButton.styleFrom(
@@ -365,7 +365,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               style: const TextStyle(fontSize: AppType.callout),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpace.xl),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
             bordered: true,
@@ -388,7 +388,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                     color: p.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.xs),
                 Text(
                   '在地图页长按你所在的真实位置即可校准（需室外、精度 ≤25 m）。',
                   style: TextStyle(
@@ -397,7 +397,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                   ),
                 ),
                 if (MapCalibration.active) ...<Widget>[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.sm),
                   for (var i = 0; i < MapCalibration.samples.length; i++)
                     _calibrationRow(i, MapCalibration.samples[i]),
                   Row(
@@ -437,7 +437,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpace.xl),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
             bordered: true,
@@ -488,7 +488,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             ),
           ),
           if (_report.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpace.xl),
             AppCard(
               padding: const EdgeInsets.all(AppSpace.md),
               bordered: true,
@@ -500,7 +500,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             OutlinedButton.icon(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: _report));

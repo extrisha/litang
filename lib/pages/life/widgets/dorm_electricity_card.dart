@@ -113,7 +113,7 @@ class DormElectricityCard extends StatelessWidget {
               ],
             ),
             if (info != null) ...<Widget>[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               _electricityRow(
                 context,
                 '照明',
@@ -158,7 +158,7 @@ class DormElectricityCard extends StatelessWidget {
   ) {
     final p = context.palette;
     final arrears = moneyValue != null && moneyValue < 0;
-    final color = arrears ? p.usstRedText : p.textPrimary;
+    final color = arrears ? p.danger : p.textPrimary;
     return Row(
       children: <Widget>[
         SizedBox(
@@ -177,6 +177,7 @@ class DormElectricityCard extends StatelessWidget {
             style: TextStyle(
               fontSize: AppType.subhead,
               fontWeight: FontWeight.w600,
+              fontFeatures: AppType.numeric,
               color: color,
             ),
           ),
@@ -186,6 +187,7 @@ class DormElectricityCard extends StatelessWidget {
           style: TextStyle(
             fontSize: AppType.subhead,
             fontWeight: FontWeight.w700,
+            fontFeatures: AppType.numeric,
             color: color,
           ),
         ),

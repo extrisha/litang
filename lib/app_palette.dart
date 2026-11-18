@@ -75,6 +75,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.infoBg,
     required this.star,
     required this.mapAccent,
+    required this.noticeKind,
   });
 
   // 主色：深色下要提亮一档，#A31C1C 压在 #121214 上对比度不够
@@ -161,6 +162,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// `#1565C0` 在暗底上几乎看不见。
   final Color mapAccent;
 
+  /// 通知 / 资讯类型 → 强调色（按明暗主题区分，深色下提亮以保证卡片上 ≥ 4.5:1）。
+  final Map<String, Color> noticeKind;
+
   /// 浅色：**就是** [AppColors] 的值，直接引用，不复制色值。
   static const AppPalette light = AppPalette(
     usstRed: AppColors.usstRed,
@@ -205,14 +209,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     infoBg: AppColors.infoBg,
     star: AppColors.star,
     mapAccent: AppColors.mapAccent,
+    noticeKind: AppColors.noticeKind,
   );
 
   /// 深色。取值思路：底色用 iOS 的 systemGroupedBackground 系（近黑但不纯黑，
   /// 让卡片靠"略亮一档"浮起来），文字不做到纯白（#F2F2F4，纯白在 OLED 上刺眼），
-  /// 主色与状态色统一提亮一档保证对比度。
-  ///
-  /// 这些值是按对比度调的初版，**需要真机再看一遍**：尤其深色下的
-  /// successFaint / warningFaint 这类浅底标签，容易"糊在卡片上"。
+  /// 主色、状态浅底与分类色统一提亮，保证压在卡片上既不糊成一团也满足对比度。
   static const AppPalette dark = AppPalette(
     usstRed: Color(0xFFCE4540),
     usstRedText: Color(0xFFE4695F),
@@ -228,8 +230,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surfaceSubtle: Color(0xFF232326),
     surfaceFaint: Color(0xFF1A1A1C),
     redTint: Color(0x33D64A44),
-    redTintBg: Color(0xFF2A1A1A),
-    redWash: Color(0xFF241717),
+    redTintBg: Color(0xFF2E1C1C),
+    redWash: Color(0xFF291A1A),
     fill: Color(0xFF767680),
     label: Color(0xFFC9C9CF),
     iconMuted: Color(0xFF9A9AA2),
@@ -240,22 +242,34 @@ class AppPalette extends ThemeExtension<AppPalette> {
     hud: Color(0xF0292A2E),
     success: Color(0xFF4FA97A),
     successText: Color(0xFF6FD3A0),
-    successBg: Color(0xFF17251C),
-    successFaint: Color(0xFF14201A),
+    successBg: Color(0xFF1D3528),
+    successFaint: Color(0xFF1A2C22),
     successBorder: Color(0xFF2F5540),
     successBorderSoft: Color(0xFF37624A),
     warning: Color(0xFFD9A253),
     warningText: Color(0xFFEFC07C),
-    warningBg: Color(0xFF2A2216),
-    warningFaint: Color(0xFF221C12),
+    warningBg: Color(0xFF342A18),
+    warningFaint: Color(0xFF2C2416),
     warningBorder: Color(0xFF57452A),
-    danger: Color(0xFFF0716D),
-    dangerBg: Color(0xFF2E1A1A),
+    danger: Color(0xFFF27458),
+    dangerBg: Color(0xFF351E1E),
     dangerBorder: Color(0xFF55302F),
     info: Color(0xFF7E9CF5),
-    infoBg: Color(0xFF1A2138),
+    infoBg: Color(0xFF1E2640),
     star: Color(0xFFE2B45E),
     mapAccent: Color(0xFF5AA0E6),
+    noticeKind: <String, Color>{
+      '竞赛': Color(0xFFFF6B66),
+      '教学': Color(0xFF58A6FF),
+      '通知': Color(0xFFF5A642),
+      '讲座': Color(0xFFA98AE8),
+      '学工': Color(0xFF4FD1C5),
+      '就业': Color(0xFF66C76A),
+      '科研': Color(0xFF7E93F8),
+      '招生': Color(0xFF4DD0E1),
+      '新闻': Color(0xFFA6A6AD),
+      '党群': Color(0xFF90909A),
+    },
   );
 
   @override
@@ -302,6 +316,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? infoBg,
     Color? star,
     Color? mapAccent,
+    Map<String, Color>? noticeKind,
   }) {
     return AppPalette(
       usstRed: usstRed ?? this.usstRed,
@@ -346,6 +361,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       infoBg: infoBg ?? this.infoBg,
       star: star ?? this.star,
       mapAccent: mapAccent ?? this.mapAccent,
+      noticeKind: noticeKind ?? this.noticeKind,
     );
   }
 

@@ -93,7 +93,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                 color: p.textSecondary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
@@ -136,7 +136,7 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             SizedBox(
               width: double.infinity,
               child: FilledButton(

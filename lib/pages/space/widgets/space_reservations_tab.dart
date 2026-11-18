@@ -197,7 +197,7 @@ class _SpaceReservationsTabState extends State<SpaceReservationsTab> {
     final p = context.palette;
     final Widget child;
     if (_c.historyError != null) {
-      child = const SizedBox(height: 8);
+      child = const SizedBox(height: AppSpace.sm);
     } else if (_c.historyLoading) {
       child = Row(
         mainAxisAlignment: MainAxisAlignment.center,

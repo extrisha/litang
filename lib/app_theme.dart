@@ -19,7 +19,7 @@ extension AppearanceModeTheme on AppearanceMode {
 ///
 /// ## 谁是颜色的唯一真值
 ///
-/// **这里是**。页面代码一律直接取 `AppColors.xxx`，不要为了"尊重主题"改写
+/// **这里是**。页面代码取色请用 `context.palette.xxx`（随明暗主题切换）；`AppColors` 只是浅色基准常量，不要直接在页面里用，也不要为了"尊重主题"改写
 /// 成 `Theme.of(context).colorScheme.xxx`：全库 `Theme.of(context)` 只被读过
 /// 1 次，而 `ColorScheme` 是从 seed 派生出来的，`secondary` / `surface` 这些
 /// 槽位拿到的是 M3 算出来的紫灰，不是校色。散点改造成 Theme 读取只会让
@@ -32,11 +32,8 @@ extension AppearanceModeTheme on AppearanceMode {
 ///
 /// ## 深色模式
 ///
-/// 当前没有，也**不要**用"把静态常量改成 Theme 读取"的方式做。`AppColors`
-/// 是编译期常量，真要支持深色，正确路线是把它变成一份 `ThemeExtension`
-/// （例如 `AppPalette`）并提供 light/dark 两份实例，页面照旧写
-/// `AppColors.x` → 改成 `context.palette.x`。那是独立一轮工程，不要和
-/// 日常改样式混在一起做。
+/// 走「两套常量 + `ThemeExtension`」方案（见 [AppPalette]）：[AppColors]
+/// 作为浅色基准常量，页面代码通过 `context.palette.x` 取当前明暗主题下的颜色。
 class AppColors {
   static const Color usstRed = Color(0xFFA31C1C);
   static const Color bg = Color(0xFFF6F6F8);
@@ -97,10 +94,10 @@ class AppColors {
 
   /// 危险 / 错误 / 欠费 / 已截止
   ///
-  /// 取 `#C81E1E`（Tailwind red-700 附近）而不是 `#DC2626`：后者压在 [dangerBg]
+  /// 取 `#BE3A1A`：色相向橙红偏了约 13°，和品牌红 `#A31C1C`（0°）拉开，避免\r\n  /// "选中/品牌"与"出错"读成同一种红；同时对比度仍达 AA。比 `#DC2626` 好：后者压在 [dangerBg]
   /// 上只有 3.95:1，而危险标签基本都是 11~13pt 的小字，要按 AA 正文的 4.5:1
-  /// 取值。现在 dangerBg 上 4.70:1、白底 5.74:1。
-  static const Color danger = Color(0xFFC81E1E);
+  /// 取值。现在 dangerBg 上 4.51:1、白底 5.51:1。
+  static const Color danger = Color(0xFFBE3A1A);
   static const Color dangerBg = Color(0xFFFEE2E2);
   static const Color dangerBorder = Color(0xFFFECACA);
 
@@ -187,32 +184,39 @@ class AppColors {
 ///   2. **整体有序**：色相单向从暖走到冷，到及格段收成中性灰，不再出现
 ///      紫、珊瑚红这类"跳色"，一列扫下来是渐变而不是彩虹；
 ///   3. **低分不报警**：1.0 档是石板灰，只有 0 分（不及格）才用灰红；
-///   4. 全部颜色在白底上对比度 ≥ 4.4:1，任何字号都能当文字色直接用。
+///   4. 全部颜色在各自主题卡片底色上对比度 ≥ 4.4:1，任何字号都能当文字色直接用。
 ///
 /// 档位不再在界面上显示文字标签（用户只需要"绩点数字 + 颜色"），
 /// [label] 仅用于无障碍语义。
 enum GradeTier {
-  g45('4.5', Color(0xFF7E5715)),
-  g40('4.0', Color(0xFF9C6E1B)),
-  g35('3.5', Color(0xFF4F7F3C)),
-  g30('3.0', Color(0xFF2F7A55)),
-  g25('2.5', Color(0xFF2C7480)),
-  g20('2.0', Color(0xFF3C6B9E)),
-  g15('1.5', Color(0xFF4A5478)),
-  g10('1.0', Color(0xFF6E767D)),
+  g45('4.5', Color(0xFF7E5715), Color(0xFFE5B55A)),
+  g40('4.0', Color(0xFF9C6E1B), Color(0xFFCCA14E)),
+  g35('3.5', Color(0xFF4F7F3C), Color(0xFF8CC870)),
+  g30('3.0', Color(0xFF2F7A55), Color(0xFF67C695)),
+  g25('2.5', Color(0xFF2C7480), Color(0xFF64BECA)),
+  g20('2.0', Color(0xFF3C6B9E), Color(0xFF7AB0EA)),
+  g15('1.5', Color(0xFF4A5478), Color(0xFF909CD0)),
+  g10('1.0', Color(0xFF6E767D), Color(0xFFA6AEB5)),
 
   /// 不及格（绩点 0）
-  g00('0', Color(0xFF96564F)),
+  g00('0', Color(0xFF96564F), Color(0xFFE08D85)),
 
   /// 没有绩点数据
-  unknown('--', Color(0xFF6F7378));
+  unknown('--', Color(0xFF6F7378), Color(0xFFA3A8AE));
 
-  const GradeTier(this.label, this.color);
+  const GradeTier(this.label, this.color, this.darkColor);
 
   /// 档位名（仅无障碍语义，界面不展示）
   final String label;
 
+  /// 浅色卡片底上的文字色。
   final Color color;
+
+  /// 深色卡片底（`AppPalette.dark.card`）上的文字色，保持同一降温色序并提亮至 ≥ 6:1。
+  final Color darkColor;
+
+  Color colorFor(Brightness brightness) =>
+      brightness == Brightness.dark ? darkColor : color;
 
   /// 浅底：9% 主色，用于分数背景条
   Color get background => color.withValues(alpha: 0.09);
@@ -243,7 +247,8 @@ class AppGrade {
 
   static GradeTier tier(double? gpa) => GradeTier.of(gpa);
 
-  static Color color(double? gpa) => GradeTier.of(gpa).color;
+  static Color color(double? gpa, {Brightness brightness = Brightness.light}) =>
+      GradeTier.of(gpa).colorFor(brightness);
 }
 
 class AppTheme {
@@ -252,17 +257,23 @@ class AppTheme {
   static ScrollBehavior scrollBehavior() => const _AppScrollBehavior();
 
   /// 浅色主题。等价于 [build] 传 [AppPalette.light]。
-  static ThemeData light() => build(AppPalette.light, Brightness.light);
+  static ThemeData light({AppFontStyle font = AppFontStyle.system}) =>
+      build(AppPalette.light, Brightness.light, font: font);
 
   /// 深色主题。
   ///
   /// 注意：**页面是否真的变深取决于迁移进度**。`AppColors` 仍是浅色常量，
   /// 页面里没换成 `context.palette` 的地方在深色下依然是浅色块；主题层
   /// （框架组件、弹层、卡片壳）已经全部走 palette。
-  static ThemeData dark() => build(AppPalette.dark, Brightness.dark);
+  static ThemeData dark({AppFontStyle font = AppFontStyle.system}) =>
+      build(AppPalette.dark, Brightness.dark, font: font);
 
   /// 两套主题唯一的区别是 [AppPalette] 与 [Brightness]，其余皮肤参数共用。
-  static ThemeData build(AppPalette p, Brightness brightness) {
+  static ThemeData build(
+    AppPalette p,
+    Brightness brightness, {
+    AppFontStyle font = AppFontStyle.system,
+  }) {
     final scheme = ColorScheme.fromSeed(
       seedColor: p.usstRed,
       brightness: brightness,
@@ -270,6 +281,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamilyFallback: font.fallback,
       colorScheme: scheme,
       extensions: <ThemeExtension<dynamic>>[p],
       scaffoldBackgroundColor: p.bg,
@@ -379,7 +391,7 @@ class AppTheme {
         dividerColor: Colors.transparent,
         // 横向内边距收到 6：默认 16×2 在 3~5 个 Tab 平分屏宽时太奢侈，
         // 「章节 55」这种带计数的标签会被挤到淡出（最后一个字只剩一半）。
-        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+        labelPadding: const EdgeInsets.symmetric(horizontal: AppSpace.tight),
         labelStyle: const TextStyle(
           fontSize: AppType.subhead,
           fontWeight: FontWeight.w600,
@@ -453,7 +465,10 @@ class AppTheme {
           backgroundColor: p.usstRed,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: AppSpace.md,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
@@ -469,7 +484,10 @@ class AppTheme {
           foregroundColor: Colors.white,
           elevation: 0,
           shadowColor: Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: AppSpace.md,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
@@ -483,7 +501,10 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: p.usstRed,
           side: BorderSide(color: p.border),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: AppSpace.md,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),

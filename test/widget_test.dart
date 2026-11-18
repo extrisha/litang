@@ -207,12 +207,12 @@ void main() {
       expect(chipColor('学院'), Colors.white);
       expect(chipColor('全部'), Colors.white);
 
-      // 选学院 → 只有学院那块变（选中色 = dangerBg，全站 chip 统一这一档）
+      // 选学院 → 只有学院那块变（选中色 = redTintBg，全站 chip 统一这一档）
       await tester.tap(find.text('学院'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('A学院').last);
       await tester.pumpAndSettle();
-      expect(chipColor('A学院'), AppPalette.light.dangerBg);
+      expect(chipColor('A学院'), AppPalette.light.redTintBg);
       expect(chipColor('全部'), Colors.white);
 
       // 再选类型 → 两块都亮（它们是叠加关系，不是二选一）
@@ -220,8 +220,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('竞赛').last);
       await tester.pumpAndSettle();
-      expect(chipColor('A学院'), AppPalette.light.dangerBg);
-      expect(chipColor('竞赛'), AppPalette.light.dangerBg);
+      expect(chipColor('A学院'), AppPalette.light.redTintBg);
+      expect(chipColor('竞赛'), AppPalette.light.redTintBg);
     });
 
     testWidgets('学院可以反复选，选完标签变成学院名', (tester) async {

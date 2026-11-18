@@ -88,7 +88,7 @@ class SpaceSlotGridCard extends StatelessWidget {
                 size: 16,
                 color: p.usstRedText,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpace.tight),
               Text(
                 '当日时段预约',
                 style: TextStyle(
@@ -112,7 +112,7 @@ class SpaceSlotGridCard extends StatelessWidget {
                         text: p.successText,
                         label: '可预约',
                       ),
-                      _Legend(bg: p.dangerBg, text: p.usstRed, label: '已选'),
+                      _Legend(bg: p.redTintBg, text: p.usstRedText, label: '已选'),
                       _Legend(
                         bg: p.surfaceMuted,
                         text: p.textMuted,
@@ -191,7 +191,7 @@ class SpaceSlotGridCard extends StatelessWidget {
                     size: 14,
                     color: p.textSecondary,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpace.tight),
                   Expanded(
                     child: Text(
                       '点选时段开始预约；再点一次已选中的时段可取消',
@@ -279,7 +279,7 @@ class SpacePurposeSelector extends StatelessWidget {
             centered: true,
             radius: AppRadius.sm,
             minHeight: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.snug),
             onTap: onTap,
           ),
         ),
@@ -325,9 +325,9 @@ class _HourSlotTile extends StatelessWidget {
     final IconData icon;
 
     if (selected) {
-      bg = p.dangerBg;
+      bg = p.redTintBg;
       border = p.usstRed;
-      textColor = p.usstRed;
+      textColor = p.usstRedText;
       statusText = '已选中';
       icon = Icons.check_circle_rounded;
     } else if (occupied) {
@@ -425,7 +425,7 @@ class _SelectionBar extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Icon(Icons.touch_app_outlined, size: 16, color: p.usstRedText),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpace.tight),
           Expanded(
             child: Text(
               '已选：${selection.startLabel} - ${selection.endLabel}'
@@ -468,7 +468,7 @@ class _BookedSegmentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      margin: const EdgeInsets.only(bottom: 4),
+      margin: const EdgeInsets.only(bottom: AppSpace.xs),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.snug,
         vertical: AppSpace.tight,
@@ -481,7 +481,7 @@ class _BookedSegmentRow extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Icon(Icons.event_busy, size: 14, color: p.danger),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpace.tight),
           // 时长文本可压缩：大字号下「08:00 - 10:00 + 状态标签」放不下一行时，
           // 优先让时间省略，而不是整行溢出（实测 2x 溢出 117px）
           Expanded(
@@ -530,7 +530,7 @@ class _Legend extends StatelessWidget {
             border: Border.all(color: text.withValues(alpha: 0.4), width: 0.5),
           ),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: AppSpace.xs),
         Text(
           label,
           style: TextStyle(fontSize: AppType.caption1, color: text),

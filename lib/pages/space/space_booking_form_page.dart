@@ -369,7 +369,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                   minimumSize: const Size(44, 32),
                 ),
                 child: const Text(
@@ -437,8 +437,8 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
                     color: p.textMuted,
                   ),
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
+                    horizontal: AppSpace.snug,
+                    vertical: AppSpace.snug,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -455,7 +455,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 12,
+                  vertical: AppSpace.md,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -504,7 +504,10 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
     InputDecoration decoration(String hint) => InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(fontSize: AppType.footnote, color: p.textMuted),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.snug,
+        vertical: AppSpace.snug,
+      ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadius.xs),
         borderSide: BorderSide(color: p.borderStrong),
@@ -582,7 +585,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
                 backgroundColor: p.usstRed,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),

@@ -89,8 +89,8 @@ void showCourseDetailModal(
                       if (activeInThisWeek)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
+                            horizontal: AppSpace.sm,
+                            vertical: AppSpace.xxs,
                           ),
                           decoration: BoxDecoration(
                             color: theme.bg,
@@ -108,7 +108,7 @@ void showCourseDetailModal(
                         ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpace.lg),
                   _buildDetailTile(
                     modalContext,
                     icon: Icons.access_time_rounded,
@@ -138,7 +138,7 @@ void showCourseDetailModal(
                         ? course.weeksText
                         : '全学期',
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpace.lg),
                   Row(
                     children: <Widget>[
                       if (place != null || course.room.isNotEmpty)
@@ -147,7 +147,9 @@ void showCourseDetailModal(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: p.usstRed,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppSpace.md,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.md,
@@ -209,7 +211,7 @@ Widget _buildDetailTile(
                 ),
               ),
               if (subtitle != null) ...<Widget>[
-                const SizedBox(height: 2),
+                const SizedBox(height: AppSpace.xxs),
                 Text(
                   subtitle,
                   style: TextStyle(

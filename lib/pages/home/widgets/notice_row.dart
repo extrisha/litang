@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
-import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/models.dart';
 import '../../../widgets/app_motion.dart';
@@ -27,7 +26,7 @@ class NoticeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final color = AppColors.noticeKind[notice.kind] ?? p.textMuted;
+    final color = p.noticeKind[notice.kind] ?? p.textMuted;
     final radius = BorderRadius.circular(AppRadius.lg);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -58,7 +57,7 @@ class NoticeRow extends StatelessWidget {
                       children: <Widget>[
                         Row(
                           children: <Widget>[
-                            // 类型色是"数据"（AppColors.noticeKind），底色按它派生成
+                            // 类型色取自当前主题的 noticeKind，底色按它派生成
                             // 12%；标签本体的内边距/字号/圆角仍走 AppTag 的紧凑档
                             AppTag(
                               notice.kind,

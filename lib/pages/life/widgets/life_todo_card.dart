@@ -371,7 +371,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   static Color _urgencyColor(BuildContext context, Duration? diff) {
     final p = context.palette;
     if (diff == null) return p.textSecondary;
-    if (diff.isNegative || diff.inHours < 24) return p.usstRedText;
+    if (diff.isNegative || diff.inHours < 24) return p.danger;
     if (diff.inDays < 3) return p.warning;
     return p.textSecondary;
   }
@@ -706,7 +706,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                           // 「考试」单独标出来：它比作业更该被看见。
                           // 作业不标——来源 + 课程名已经够，多一个标签反而挤。
                           if (isExam) ...<Widget>[
-                            const SizedBox(width: 4),
+                            const SizedBox(width: AppSpace.xs),
                             AppTag(
                               '考试',
                               color: p.warningText,

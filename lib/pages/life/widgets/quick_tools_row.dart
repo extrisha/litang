@@ -31,7 +31,7 @@ class QuickToolsRow extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpace.snug),
         Expanded(
           child: _quickToolTile(
             context: context,
@@ -95,7 +95,7 @@ class QuickToolsRow extends StatelessWidget {
                     color: p.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: AppSpace.xxs),
                 Text(
                   desc,
                   maxLines: 1,

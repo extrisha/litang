@@ -242,6 +242,7 @@ class _GradesPageState extends State<GradesPage> {
 
   Widget _summaryCard(GradeSummary summary, {required String label}) {
     final p = context.palette;
+    final brightness = Theme.of(context).brightness;
     final gpa = summary.weightedGpa;
     final tier = AppGrade.tier(gpa);
     return AppCard(
@@ -293,7 +294,8 @@ class _GradesPageState extends State<GradesPage> {
                             fontSize: AppType.title1,
                             height: 1,
                             fontWeight: FontWeight.w700,
-                            color: tier.color,
+                            fontFeatures: AppType.numeric,
+                            color: tier.colorFor(brightness),
                           ),
                         ),
                       ],
@@ -358,6 +360,7 @@ class _GradesPageState extends State<GradesPage> {
 
   Widget _gradeCard(Grade grade) {
     final p = context.palette;
+    final brightness = Theme.of(context).brightness;
     final gpa = grade.gradePoint;
     final tier = AppGrade.tier(gpa);
     final breakdown = <Widget>[
@@ -423,6 +426,7 @@ class _GradesPageState extends State<GradesPage> {
                 style: TextStyle(
                   fontSize: AppType.title3,
                   fontWeight: FontWeight.w700,
+                  fontFeatures: AppType.numeric,
                   color: p.textPrimary,
                 ),
               ),
@@ -433,7 +437,8 @@ class _GradesPageState extends State<GradesPage> {
                 style: TextStyle(
                   fontSize: AppType.caption1,
                   fontWeight: FontWeight.w700,
-                  color: tier.color,
+                  fontFeatures: AppType.numeric,
+                  color: tier.colorFor(brightness),
                 ),
               ),
             ],

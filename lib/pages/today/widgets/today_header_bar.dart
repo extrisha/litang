@@ -71,8 +71,8 @@ class TodayHeaderBar extends StatelessWidget {
                   onTap: onOpenWeekMenu,
                   builder: (context, pressed) => Padding(
                     padding: const EdgeInsets.symmetric(
-                      vertical: 2,
-                      horizontal: 4,
+                      vertical: AppSpace.xxs,
+                      horizontal: AppSpace.xs,
                     ),
                     child: PressScaleContent(
                       pressed: pressed,
@@ -105,7 +105,7 @@ class TodayHeaderBar extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(left: 4),
+                  padding: const EdgeInsets.only(left: AppSpace.xs),
                   child: Text(
                     termLabel,
                     style: TextStyle(

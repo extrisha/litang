@@ -263,8 +263,8 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
               else
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.sm,
                   ),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
@@ -276,7 +276,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                     ),
                   ),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpace.xxxl)),
             ],
           ),
         );
@@ -306,7 +306,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                       setState(() => _classroomKeyword = value.trim()),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpace.snug),
               // 开关型 chip：打开就是"绿灯"，所以走 success 语气
               AppChoiceChip(
                 label: '隐藏占用',
@@ -317,7 +317,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 tone: AppChoiceTone.success,
                 radius: AppRadius.md,
                 minHeight: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.snug),
                 onTap: () => setState(() => _onlyFree = !_onlyFree),
               ),
             ],
@@ -333,7 +333,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 open: _openMenu == 'building',
                 onTap: _openBuildingMenu,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               AppFilterPill(
                 key: _sectionPillKey,
                 icon: Icons.access_time_outlined,
@@ -344,7 +344,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           Row(
             children: <Widget>[
               AppFilterPill(
@@ -355,7 +355,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 open: _openMenu == 'day',
                 onTap: _openDayMenu,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               AppFilterPill(
                 key: _weekPillKey,
                 icon: Icons.date_range_outlined,
@@ -526,7 +526,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
             TextButton(
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.tight),
                 minimumSize: const Size(0, 32),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 foregroundColor: p.usstRedText,

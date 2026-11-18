@@ -24,7 +24,7 @@ Future<void> showSpaceSignCodeDialog(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
           Icon(Icons.qr_code_2_rounded, color: p.usstRedText, size: 24),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           const Text(
             '签到凭证与核验码',
             style: TextStyle(
@@ -45,7 +45,7 @@ Future<void> showSpaceSignCodeDialog(
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpace.xs),
           Text(
             '${res.date} ${res.timeRange}',
             style: TextStyle(
@@ -53,9 +53,12 @@ Future<void> showSpaceSignCodeDialog(
               color: p.textSecondary,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.lg),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xl,
+              vertical: 14,
+            ),
             decoration: BoxDecoration(
               color: p.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -100,7 +103,7 @@ Future<void> showSpaceSignCodeDialog(
               },
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           Text(
             '提示：到达研修室门口平板时，输入此核验码或直接刷实体校园卡即可完成快速签到。',
             style: TextStyle(

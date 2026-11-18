@@ -108,7 +108,7 @@ class AsyncStateView extends StatelessWidget {
       child: Padding(
         key: ValueKey<String>('msg:$message'),
         padding: EdgeInsets.symmetric(
-          horizontal: 24,
+          horizontal: AppSpace.xxl,
           vertical: compact ? 16 : 40,
         ),
         child: Column(

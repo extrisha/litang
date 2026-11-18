@@ -274,16 +274,21 @@ class _AppPressableState extends State<AppPressable>
 
     if (!_interactive) return content;
 
-    final pressable = Listener(
-      onPointerDown: _handleDown,
-      onPointerMove: _handleMove,
-      onPointerUp: (_) => _handleUp(),
-      onPointerCancel: (_) => _handleUp(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        child: content,
+    final pressable = Semantics(
+      // 补上「按钮」角色：GestureDetector 只给点击动作，读屏不会说这是按钮。
+      button: true,
+      enabled: true,
+      child: Listener(
+        onPointerDown: _handleDown,
+        onPointerMove: _handleMove,
+        onPointerUp: (_) => _handleUp(),
+        onPointerCancel: (_) => _handleUp(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          child: content,
+        ),
       ),
     );
 

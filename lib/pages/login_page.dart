@@ -119,7 +119,7 @@ class _LoginPageState extends State<LoginPage> {
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         children: <Widget>[
           Icon(Icons.school_outlined, size: 56, color: p.usstRedText),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           const Text(
             '使用统一身份认证登录',
             textAlign: TextAlign.center,
@@ -183,7 +183,7 @@ class _LoginPageState extends State<LoginPage> {
                           gaplessPlayback: true,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: AppSpace.md),
                       Expanded(
                         child: TextField(
                           controller: _captchaController,
@@ -232,7 +232,7 @@ class _LoginPageState extends State<LoginPage> {
               message: _error!,
             ),
           ],
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.xxl),
           // 最小高度 48（iOS 的主按钮档位），大字号下跟着文案长高
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
@@ -242,7 +242,7 @@ class _LoginPageState extends State<LoginPage> {
               child: _busy ? const AppSpinner.onBrand() : const Text('登录'),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpace.xl),
           Text(
             '非官方项目。账号密码只在本机使用：未勾选记住登录时只保存登录状态；'
             '勾选后密码会加密保存在系统密钥库（Android Keystore / iOS Keychain），'

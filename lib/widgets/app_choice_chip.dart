@@ -135,7 +135,7 @@ class AppChoiceChip extends StatelessWidget {
     ) = switch (tone) {
       AppChoiceTone.brand =>
         selected
-            ? (p.dangerBg, p.usstRed, p.usstRedText, FontWeight.w600)
+            ? (p.redTintBg, p.usstRed, p.usstRedText, FontWeight.w600)
             : (
                 p.card,
                 p.border,
@@ -193,62 +193,67 @@ class AppChoiceChip extends StatelessWidget {
       labelBlock = FittedBox(fit: BoxFit.scaleDown, child: labelBlock);
     }
 
-    return AppPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(
-        radius ?? (pill ? AppRadius.xxl : AppRadius.sm),
-      ),
-      builder: (context, pressed) => AnimatedContainer(
-        duration: quick,
-        curve: AppMotion.standard,
-        constraints: BoxConstraints(minHeight: minHeight ?? (dense ? 34 : 40)),
-        padding:
-            padding ??
-            EdgeInsets.symmetric(
-              horizontal: dense ? AppSpace.sm + 2 : AppSpace.md,
-              vertical: dense ? AppSpace.xs + 1 : AppSpace.xs + 2,
-            ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(
-            radius ?? (pill ? AppRadius.xxl : AppRadius.sm),
-          ),
-          border: border == null ? null : Border.all(color: border),
-          boxShadow: tone == AppChoiceTone.segment && selected
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: p.shadow,
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-              : null,
+    return Semantics(
+      selected: selected,
+      child: AppPressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(
+          radius ?? (pill ? AppRadius.xxl : AppRadius.sm),
         ),
-        child: PressScaleContent(
-          pressed: pressed,
-          child: Row(
-            mainAxisSize: centered ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: centered
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.start,
-            children: <Widget>[
-              if (icon != null) ...<Widget>[
-                Icon(icon, size: dense ? 14 : 15, color: fg),
-                SizedBox(width: dense ? AppSpace.xs : AppSpace.xs + 2),
+        builder: (context, pressed) => AnimatedContainer(
+          duration: quick,
+          curve: AppMotion.standard,
+          constraints: BoxConstraints(
+            minHeight: minHeight ?? (dense ? 34 : 40),
+          ),
+          padding:
+              padding ??
+              EdgeInsets.symmetric(
+                horizontal: dense ? AppSpace.sm + 2 : AppSpace.md,
+                vertical: dense ? AppSpace.xs + 1 : AppSpace.xs + 2,
+              ),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(
+              radius ?? (pill ? AppRadius.xxl : AppRadius.sm),
+            ),
+            border: border == null ? null : Border.all(color: border),
+            boxShadow: tone == AppChoiceTone.segment && selected
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: p.shadow,
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                : null,
+          ),
+          child: PressScaleContent(
+            pressed: pressed,
+            child: Row(
+              mainAxisSize: centered ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: centered
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(icon, size: dense ? 14 : 15, color: fg),
+                  SizedBox(width: dense ? AppSpace.xs : AppSpace.xs + 2),
+                ],
+                if (centered) Flexible(child: labelBlock) else labelBlock,
+                if (trailingIcon != null) ...<Widget>[
+                  const SizedBox(width: AppSpace.xxs + 2),
+                  // 下拉箭头：面板开着时翻 180°，和「课表周次」「待办展开」同一颗
+                  // 动画（AppChevronFlip）。调用方点开面板时把 open 置 true 即可。
+                  AppChevronFlip(
+                    open: open,
+                    size: 20,
+                    color: fg,
+                    icon: trailingIcon!,
+                  ),
+                ],
               ],
-              if (centered) Flexible(child: labelBlock) else labelBlock,
-              if (trailingIcon != null) ...<Widget>[
-                const SizedBox(width: AppSpace.xxs + 2),
-                // 下拉箭头：面板开着时翻 180°，和「课表周次」「待办展开」同一颗
-                // 动画（AppChevronFlip）。调用方点开面板时把 open 置 true 即可。
-                AppChevronFlip(
-                  open: open,
-                  size: 20,
-                  color: fg,
-                  icon: trailingIcon!,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

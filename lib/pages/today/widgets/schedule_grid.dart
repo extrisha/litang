@@ -387,7 +387,7 @@ class ScheduleGrid extends StatelessWidget {
     return Container(
       width: dayWidth,
       height: cellHeight,
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
       decoration: BoxDecoration(
         color: isT ? p.redWash : p.card,
         border: Border(
@@ -491,7 +491,10 @@ class ScheduleGrid extends StatelessWidget {
           AnimatedContainer(
             duration: quick,
             curve: AppMotion.standard,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xs,
+              vertical: 0.5,
+            ),
             decoration: BoxDecoration(
               color: isActive ? p.usstRed : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadius.micro),

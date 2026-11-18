@@ -59,6 +59,15 @@ class AppType {
   /// 超大数字（单字级展示）
   static const double hero = 52;
 
+  /// 等宽数字：数字位数会变、或要上下对齐的地方（成绩、排名、电费）。
+  ///
+  /// 只加在**不带省略号、不限宽**的数字文本上：等宽会让 `1` 等窄数字变宽，
+  /// 在 `maxLines`/`ellipsis` 的窄容器里可能把本来放得下的数字挤成"1 2 3…"。
+  /// 需要限宽的地方请不要用，或外面套 `FittedBox(fit: BoxFit.scaleDown)`。
+  static const List<FontFeature> numeric = <FontFeature>[
+    FontFeature.tabularFigures(),
+  ];
+
   // -------------------------------------------------------------- 行高
   //
   // 只给中文正文用整数倍行高；标题类走 [_lineTight] 免得顶出双倍行距。

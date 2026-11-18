@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/app_progress.dart';
+import '../widgets/cookie_web_view.dart';
 import '../data/auth/jwgl_auth.dart';
 
 /// 免密进入教务系统网页版：先注入当前会话 cookie，再打开 jwglxt 首页。
@@ -94,21 +95,7 @@ class _JwglWebPageState extends State<JwglWebPage> {
       });
       return;
     }
-    try {
-      final manager = WebViewCookieManager();
-      for (final cookie in client.jar.cookiesForHost('jwgl.usst.edu.cn')) {
-        await manager.setCookie(
-          WebViewCookie(
-            name: cookie.name,
-            value: cookie.value,
-            domain: 'jwgl.usst.edu.cn',
-            path: cookie.path,
-          ),
-        );
-      }
-    } catch (_) {
-      // 注入失败也继续尝试，CAS 可能仍能静默跳转
-    }
+    await injectWebViewCookies(client.jar.cookies, JwglWebPage.homeUrl);
     await controller.loadRequest(Uri.parse(JwglWebPage.homeUrl));
   }
 
@@ -148,7 +135,7 @@ class _JwglWebPageState extends State<JwglWebPage> {
     final p = context.palette;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpace.xxl),
         child: Text(
           text,
           textAlign: TextAlign.center,

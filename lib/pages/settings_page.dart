@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../widgets/app_alert.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
@@ -11,8 +12,10 @@ import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/app_appearance.dart';
+import '../data/cache_store.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
+import '../data/jwc/training_plan_repository.dart';
 import '../services/update_service.dart';
 import 'update_page.dart';
 import 'internal_mode_page.dart';
@@ -40,6 +43,32 @@ class _SettingsPageState extends State<SettingsPage> {
   /// 正在检查更新（两个镜像各 10 秒超时，期间要给出可见状态）
   bool _checkingUpdate = false;
 
+  int? _cacheBytes;
+  bool _clearingDownloads = false;
+  bool _clearingCache = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refreshStorageSizes());
+  }
+
+  Future<void> _refreshStorageSizes() async {
+    unawaited(AttachmentCache.refreshSize());
+    final bytes = await _measureCacheBytes();
+    if (!mounted) return;
+    setState(() => _cacheBytes = bytes);
+  }
+
+  Future<int> _measureCacheBytes() async {
+    final sizes = await Future.wait<int>(<Future<int>>[
+      CacheStore.cacheSize(),
+      TrainingPlanRepository.cacheSize(),
+      UpdateService.cachedApkSize(),
+    ]);
+    return sizes.fold<int>(0, (sum, value) => sum + value);
+  }
+
   @override
   void dispose() {
     _versionTapTimer?.cancel();
@@ -60,6 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
           AppListGroup(
             children: <Widget>[
               _appearanceTile(),
+              _fontTile(),
               _tile(
                 icon: Icons.widgets_outlined,
                 title: '桌面小组件',
@@ -69,7 +99,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
           const AppGroupHeader('存储'),
-          AppListGroup(children: <Widget>[_cacheTile()]),
+          AppListGroup(children: <Widget>[_downloadsTile(), _cacheTile()]),
           const AppGroupHeader('更新'),
           AppListGroup(children: <Widget>[_updateTile()]),
           ValueListenableBuilder<InternalSettings>(
@@ -121,9 +151,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// 深色模式：三选一（跟随系统 / 浅色 / 深色）。
-  ///
-  /// 副标题写明"仍在适配中"是有意为之：`AppColors` 还是浅色常量，深色下
-  /// 只有换成 `context.palette` 的界面才会变深。
   Widget _appearanceTile() {
     return ValueListenableBuilder<AppearanceMode>(
       valueListenable: AppAppearance.instance.mode,
@@ -132,7 +159,6 @@ class _SettingsPageState extends State<SettingsPage> {
         return _tile(
           icon: Icons.dark_mode_outlined,
           title: '深色模式',
-          subtitle: mode == AppearanceMode.dark ? '页面仍在校准，部分界面还是浅色' : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -150,6 +176,65 @@ class _SettingsPageState extends State<SettingsPage> {
         );
       },
     );
+  }
+
+  /// 界面字体：系统默认 / 黑体 / 宋体（候选字体族，设备上没有会自动回退）。
+  Widget _fontTile() {
+    return ValueListenableBuilder<AppFontStyle>(
+      valueListenable: AppAppearance.instance.font,
+      builder: (context, font, _) {
+        final p = context.palette;
+        return _tile(
+          icon: Icons.text_fields_outlined,
+          title: '界面字体',
+          subtitle: '字体取决于设备已安装的字体，缺失时自动回退',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                font.label,
+                style: TextStyle(
+                  fontSize: AppType.footnote,
+                  color: p.textSecondary,
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+            ],
+          ),
+          onTap: _pickFont,
+        );
+      },
+    );
+  }
+
+  Future<void> _pickFont() async {
+    final current = AppAppearance.instance.font.value;
+    final picked = await showAppSheet<AppFontStyle>(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final f in AppFontStyle.values)
+                AppTile(
+                  title: f.label,
+                  trailing: f == current
+                      ? Icon(
+                          Icons.check,
+                          size: 18,
+                          color: context.palette.usstRedText,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(f),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || picked == current) return;
+    await AppAppearance.instance.setFont(picked);
   }
 
   Future<void> _pickAppearance() async {
@@ -187,36 +272,73 @@ class _SettingsPageState extends State<SettingsPage> {
     await AppAppearance.instance.setMode(picked);
   }
 
-  Widget _cacheTile() {
+  String _formatBytes(int bytes, {required String emptyLabel}) {
+    if (bytes <= 0) return emptyLabel;
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    }
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+
+  Widget _storageTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool hasData,
+    required bool busy,
+    required VoidCallback onTap,
+  }) {
+    final p = context.palette;
+    return AppTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      busy: busy,
+      onTap: busy ? null : onTap,
+      trailing: TextButton(
+        onPressed: busy ? null : onTap,
+        child: Text(
+          busy
+              ? '清理中'
+              : hasData
+              ? '清理'
+              : '无需清理',
+          style: TextStyle(
+            fontSize: AppType.footnote,
+            color: busy || !hasData ? p.textMuted : p.usstRedText,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _downloadsTile() {
     return ValueListenableBuilder<int>(
       valueListenable: AttachmentCache.sizeNotifier,
-      builder: (context, bytes, _) {
-        final label = bytes <= 0
-            ? '暂无文件'
-            : bytes < 1024 * 1024
-            ? '${(bytes / 1024).toStringAsFixed(0)} KB'
-            : '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
-        // 整行可点：之前只有右侧那个小「清理」能点，点行本身没反应
-        return AppTile(
-          icon: Icons.cleaning_services_outlined,
-          title: '清理下载文件',
-          subtitle: '下载文件夹：$label',
-          onTap: _clearCache,
-          // 右侧做成真正的按钮：整行能点，但这里也是明确的点击热区
-          trailing: TextButton(
-            onPressed: _clearCache,
-            child: Text(
-              bytes <= 0 ? '无需清理' : '清理',
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                color: bytes <= 0
-                    ? context.palette.textMuted
-                    : context.palette.usstRedText,
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (context, bytes, _) => _storageTile(
+        icon: Icons.file_download_outlined,
+        title: '清理下载',
+        subtitle: '已下载附件：${_formatBytes(bytes, emptyLabel: '暂无文件')}',
+        hasData: bytes > 0,
+        busy: _clearingDownloads,
+        onTap: () => _clearDownloads(bytes),
+      ),
+    );
+  }
+
+  Widget _cacheTile() {
+    final bytes = _cacheBytes;
+    final subtitle = bytes == null
+        ? '正在统计…'
+        : '临时缓存：${_formatBytes(bytes, emptyLabel: '暂无缓存')}';
+    return _storageTile(
+      icon: Icons.cleaning_services_outlined,
+      title: '清理缓存',
+      subtitle: subtitle,
+      hasData: (bytes ?? 0) > 0,
+      busy: _clearingCache,
+      onTap: _clearCache,
     );
   }
 
@@ -253,10 +375,74 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Future<void> _clearCache() async {
-    await AttachmentCache.clear();
+  Future<bool> _confirmClear({
+    required String title,
+    required String message,
+  }) async {
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (_) => AppAlertDialog<bool>(
+        title: title,
+        message: message,
+        actions: const <AppAlertAction<bool>>[
+          AppAlertAction<bool>(label: '取消', result: false),
+          AppAlertAction<bool>(label: '清理', result: true, destructive: true),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _clearDownloads(int bytes) async {
+    if (_clearingDownloads) return;
+    if (bytes > 0) {
+      final ok = await _confirmClear(
+        title: '清理下载文件？',
+        message: '将删除已下载的课程资料与附件，不会影响设置与登录状态。',
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _clearingDownloads = true);
+    try {
+      await AttachmentCache.clear();
+    } finally {
+      if (mounted) setState(() => _clearingDownloads = false);
+    }
     if (!mounted) return;
     AppToast.show(context, '下载文件已清理');
+  }
+
+  Future<void> _clearCache() async {
+    if (_clearingCache) return;
+    final current = _cacheBytes ?? await _measureCacheBytes();
+    if (!mounted) return;
+    if (current > 0) {
+      final ok = await _confirmClear(
+        title: '清理缓存？',
+        message: '将清理通知、课程与培养计划等临时缓存；登录状态、设置与地图数据会保留。',
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _clearingCache = true);
+    var remaining = 0;
+    try {
+      await Future.wait<Object>(<Future<Object>>[
+        CacheStore.clearCache(),
+        TrainingPlanRepository.clearCache(),
+        UpdateService.clearCachedApks(),
+      ]);
+      PaintingBinding.instance.imageCache.clear();
+      remaining = await _measureCacheBytes();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _cacheBytes = remaining;
+          _clearingCache = false;
+        });
+      }
+    }
+    if (!mounted) return;
+    AppToast.show(context, '缓存已清理');
   }
 
   Future<void> _checkUpdate() async {

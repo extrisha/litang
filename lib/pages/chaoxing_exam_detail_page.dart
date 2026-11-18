@@ -143,7 +143,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpace.xs),
                         Text(
                           <String>[
                             widget.course.name,
@@ -216,12 +216,12 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             ),
           ),
           if (exam.remaining.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             AppCard(
               child: Row(
                 children: <Widget>[
                   Icon(Icons.schedule, size: 16, color: p.textSecondary),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpace.sm),
                   Text(
                     exam.remaining,
                     style: TextStyle(
@@ -233,12 +233,12 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           AppCard(
             child: Row(
               children: <Widget>[
                 Icon(Icons.info_outline, size: 16, color: p.textSecondary),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
                     _finished
@@ -253,7 +253,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.lg),
           FilledButton.icon(
             onPressed: () => _openWebExam(context),
             icon: const Icon(Icons.open_in_new, size: 18),

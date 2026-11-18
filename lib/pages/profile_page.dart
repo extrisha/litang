@@ -20,7 +20,9 @@ import '../data/jwc/course_repository.dart';
 import '../data/jwc/academic_repository.dart';
 import '../data/jwc/grade_repository.dart';
 import '../data/jwc/rank_repository.dart';
+import '../data/lms/tronclass_auth.dart';
 import '../data/profile_store.dart';
+import '../services/dorm_electricity_service.dart';
 import 'academic_page.dart';
 import 'grades_page.dart';
 import 'jwgl_web.dart';
@@ -277,6 +279,8 @@ class _ProfilePageState extends State<ProfilePage> {
       await AcademicRepository.clear();
       await RankRepository.clear();
       await XuegongAuth.instance.clear();
+      await TronclassAuth.instance.clear();
+      await DormElectricityCache.clear();
       // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
       await ChaoxingAuth.instance.logout();
       if (mounted && _auth.activeAccount.isEmpty) {
@@ -365,7 +369,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpace.lg),
             const AppSectionTitle(
               '网页入口',
               padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
@@ -389,7 +393,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpace.lg),
             const AppSectionTitle(
               '其他',
               padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),

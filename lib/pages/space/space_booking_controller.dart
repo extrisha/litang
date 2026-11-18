@@ -166,7 +166,7 @@ class SpaceBookingController extends ChangeNotifier {
       final ok = await _api!.ensureAuthenticated();
       if (_disposed || !_initGuard.isCurrent(requestId)) return;
       if (!ok) {
-        _handleInitFailure('统一身份认证（CAS）免密登录空间预约失败，请检查网络或登录 WebVPN 后重试');
+        _handleInitFailure('统一身份认证（CAS）免密登录空间预约失败，请检查网络连接或稍后重试');
         return;
       }
       await Future.wait<void>(<Future<void>>[
@@ -229,7 +229,7 @@ class SpaceBookingController extends ChangeNotifier {
       _rooms = const <SpaceRoom>[];
       _roomsError = e is SpaceBookingException
           ? e.message
-          : '获取空间预约数据失败，请检查网络或登录 WebVPN 后重试';
+          : '获取空间预约数据失败，请检查网络连接或稍后重试';
       _loading = false;
       _notify();
     }

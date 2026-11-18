@@ -42,9 +42,9 @@ Future<UserProfile?> showProfileEditDialog(
                   border: OutlineInputBorder(),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpace.sm),
               const Text('头像', style: TextStyle(fontSize: AppType.subhead)),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpace.sm),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

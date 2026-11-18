@@ -62,7 +62,7 @@ class _AboutPageState extends State<AboutPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 const Text(
                   '理堂',
                   style: TextStyle(
@@ -70,7 +70,7 @@ class _AboutPageState extends State<AboutPage> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.xs),
                 FutureBuilder<PackageInfo>(
                   future: _packageInfo,
                   builder: (context, snap) => Text(
@@ -83,7 +83,7 @@ class _AboutPageState extends State<AboutPage> {
                 ),
                 // 同版本号重打包时靠这行区分：装的到底是哪一次构建
                 if (BuildInfo.hasStamp) ...<Widget>[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppSpace.xxs),
                   Text(
                     '构建于 ${BuildInfo.label}',
                     style: TextStyle(

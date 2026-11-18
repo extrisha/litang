@@ -39,7 +39,7 @@ class MapTopBar extends StatelessWidget {
       padding: const EdgeInsets.only(
         left: 14,
         top: AppSpace.sm,
-        right: 10,
+        right: AppSpace.snug,
         bottom: AppSpace.sm,
       ),
       child: Column(
@@ -131,7 +131,7 @@ class MapTraceStatusBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md,
-            vertical: 6,
+            vertical: AppSpace.tight,
           ),
           decoration: BoxDecoration(
             color: p.usstRed.withValues(alpha: 0.92),

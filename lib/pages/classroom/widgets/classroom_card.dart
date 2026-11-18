@@ -104,7 +104,7 @@ class ClassroomCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.xs),
                 Text(
                   statusLine,
                   maxLines: 1,

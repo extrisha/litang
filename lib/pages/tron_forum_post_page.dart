@@ -142,7 +142,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.lg),
           FilledButton(
             onPressed: (_submitting || !_canSubmit) ? null : _submit,
             style: FilledButton.styleFrom(
@@ -172,7 +172,10 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
   }) {
     final p = context.palette;
     return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: AppSpace.xs,
+      ),
       child: TextField(
         controller: controller,
         maxLines: maxLines,

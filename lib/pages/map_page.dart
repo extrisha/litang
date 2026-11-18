@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import '../app_tokens.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -32,9 +35,9 @@ const bool kMapFeatureEnabled = true;
 
 /// 顶部搜索栏会盖住地图，适配视野时留出 padding。
 const EdgeInsets _fitPadding = EdgeInsets.only(
-  left: 16,
+  left: AppSpace.lg,
   top: 128,
-  right: 16,
+  right: AppSpace.lg,
   bottom: 40,
 );
 

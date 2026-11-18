@@ -57,6 +57,8 @@ Future<void> main() async {
   await InternalMode.instance.ensureLoaded();
   // 主题模式同理：首帧就读好，避免先按浅色画一帧再跳成深色
   await AppAppearance.instance.ensureLoaded();
+  // 本地学号首帧前预读，避免课表/校园页在 restore() 返回前闪「未登录」
+  await JwglAuth.instance.preloadSavedAccount();
   runApp(const CampusApp());
   // 启动后在后台静默同步一次作业提醒（不阻塞首屏，6 小时内不会重复跑）
   unawaited(ReminderService.instance.syncInBackground());
@@ -76,15 +78,20 @@ class CampusApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // 主题模式变化时整棵树重建：MaterialApp 的 themeMode 是构造参数，
     // 不重建不会切换。
-    return ValueListenableBuilder<AppearanceMode>(
-      valueListenable: AppAppearance.instance.mode,
-      builder: (context, mode, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        AppAppearance.instance.mode,
+        AppAppearance.instance.font,
+      ]),
+      builder: (context, _) {
+        final mode = AppAppearance.instance.mode.value;
+        final font = AppAppearance.instance.font.value;
         return MaterialApp(
           title: '理堂',
           debugShowCheckedModeBanner: false,
           navigatorKey: appNavigatorKey,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
+          theme: AppTheme.light(font: font),
+          darkTheme: AppTheme.dark(font: font),
           themeMode: mode.themeMode,
           scrollBehavior: AppTheme.scrollBehavior(),
           // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、

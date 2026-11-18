@@ -15,7 +15,7 @@ class JwglWebPage extends StatelessWidget {
       appBar: AppBar(title: const Text('教务系统')),
       body: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpace.xxl),
           child: Text(
             '网页版教务系统只能在手机 App 内打开。',
             textAlign: TextAlign.center,

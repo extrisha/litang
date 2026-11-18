@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/app_appearance.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/jwgl_auth.dart';
 import 'package:project_usst/data/auth/session_store.dart';
@@ -79,13 +80,16 @@ void main() {
     return found;
   }
 
-  testWidgets('设置页在深色下没有白色面', (tester) async {
+  testWidgets('设置页在深色下没有白色面，且不展示未完成校准提示', (tester) async {
+    AppAppearance.instance.debugSet(AppearanceMode.dark);
+    addTearDown(AppAppearance.instance.debugReset);
     await pumpDark(tester, const SettingsPage());
     expect(
       whiteSurfaces(tester),
       isEmpty,
       reason: '深色下还有白底块，说明某处仍写死 Colors.white（应改成 context.palette.card）',
     );
+    expect(find.textContaining('仍在校准'), findsNothing);
     // 顺带确认页面底色确实是深色主题的 bg
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.backgroundColor, AppPalette.dark.bg);

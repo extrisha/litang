@@ -136,6 +136,7 @@ class _RankPageState extends State<RankPage> {
                   fontSize: AppType.hero,
                   height: 1,
                   fontWeight: FontWeight.w700,
+                  fontFeatures: AppType.numeric,
                   color: p.usstRedText,
                 ),
               ),

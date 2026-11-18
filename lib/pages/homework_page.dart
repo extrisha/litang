@@ -174,7 +174,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
           if (_loaded.error != null || detail == null) {
             return Center(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxl),
                 child: AsyncStateView(
                   error: _loaded.error ?? '没取到作业详情，请点重试',
                   onRetry: _load,
@@ -188,13 +188,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
             padding: AppSpace.listInsets,
             children: <Widget>[
               _header(detail),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               AppCard(
                 padding: const EdgeInsets.all(AppSpace.md),
                 child: Row(
                   children: <Widget>[
                     Icon(Icons.schedule, size: 16, color: p.textSecondary),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpace.sm),
                     Text(
                       detail.deadline == null
                           ? '截止时间未公布'
@@ -208,7 +208,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 ),
               ),
               if (_deadline != null && !detail.closed) ...<Widget>[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 DeadlineReminderCard(
                   reminderKey: 'tron:${widget.todo.id}',
                   subtitle: '截止前 1 天和 2 小时各提醒一次',
@@ -226,18 +226,18 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 ),
               ],
               if (detail.description.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _descriptionCard(detail.description),
               ],
               if (detail.attachments.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _attachmentCard(detail.attachments),
               ],
               if (_submissions.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _submissionCard(),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpace.xl),
               if (detail.closed)
                 AppCard(
                   padding: const EdgeInsets.all(AppSpace.md),
@@ -248,7 +248,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                         size: 16,
                         color: p.textSecondary,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpace.sm),
                       Expanded(
                         child: Text(
                           '作业已截止，不能再提交了。',
@@ -287,7 +287,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         tags: <Widget>[
           AppTag(
             detail.submitted ? '已提交' : '未提交',
-            color: detail.submitted ? p.success : p.usstRedText,
+            color: detail.submitted ? p.success : p.warningText,
           ),
           AppTag(detail.typeLabel, color: p.textSecondary),
           if (detail.closed) AppTag('已截止', color: p.danger),
@@ -309,7 +309,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           Text(
             text,
             style: const TextStyle(
@@ -342,11 +342,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
               AppPressable(
                 onTap: () => _openAttachment(file),
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Row(
                     children: <Widget>[
                       Icon(Icons.attach_file, size: 15, color: p.usstRedText),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: AppSpace.tight),
                       Expanded(
                         child: Text(
                           file.name,
@@ -427,7 +427,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
             Row(
               children: <Widget>[
                 Icon(Icons.history, size: 16, color: p.usstRedText),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpace.tight),
                 const Text(
                   '我的提交',
                   style: TextStyle(
@@ -447,7 +447,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
             ),
             for (var i = 0; i < _submissions.length; i++) ...<Widget>[
               if (i > 0) const AppInsetDivider(indent: 0, height: 20),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpace.sm),
               Row(
                 children: <Widget>[
                   Expanded(

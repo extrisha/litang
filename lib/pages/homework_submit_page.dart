@@ -263,7 +263,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     ),
                   ),
                   if (widget.subtitle.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpace.xs),
                     Text(
                       widget.subtitle,
                       style: TextStyle(
@@ -275,7 +275,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             AppCard(
               padding: const EdgeInsets.all(AppSpace.md),
               child: TextField(
@@ -292,7 +292,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             Row(
               children: <Widget>[
                 Expanded(
@@ -306,7 +306,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                       style: TextStyle(fontSize: AppType.caption1),
                     ),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.xxs,
+                      ),
                     ),
                   ),
                 ),
@@ -322,7 +324,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                       style: TextStyle(fontSize: AppType.caption1),
                     ),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.xxs,
+                      ),
                     ),
                   ),
                 ),
@@ -338,7 +342,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                       style: TextStyle(fontSize: AppType.caption1),
                     ),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.xxs,
+                      ),
                     ),
                   ),
                 ),
@@ -356,10 +362,10 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
               const SizedBox(height: AppSpace.snug),
               for (var i = 0; i < _attachments.length; i++)
                 AppCard(
-                  margin: const EdgeInsets.only(bottom: 6),
+                  margin: const EdgeInsets.only(bottom: AppSpace.tight),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
+                    horizontal: AppSpace.snug,
+                    vertical: AppSpace.sm,
                   ),
                   child: Row(
                     children: <Widget>[
@@ -372,7 +378,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                         size: 16,
                         color: p.usstRed,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpace.sm),
                       Expanded(
                         child: Text(
                           _attachments[i].name,

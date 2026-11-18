@@ -80,6 +80,7 @@ class _SearchPageState extends State<SearchPage> {
 
   NoticeSearchIndex? _index;
   List<Notice> _notices = const <Notice>[];
+  List<String> _availableKinds = const <String>[];
   List<SearchHit> _hits = const <SearchHit>[];
   String _query = '';
   String _kind = '全部';
@@ -135,14 +136,26 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
+  static List<String> _computeKinds(List<Notice> notices) {
+    final present = <String>{for (final notice in notices) notice.kind};
+    return <String>[
+      for (final kind in _kindOrder)
+        if (present.contains(kind)) kind,
+      for (final kind in present)
+        if (!_kindOrder.contains(kind)) kind,
+    ];
+  }
+
   void _buildIndex(List<Notice> notices, DateTime? fetchedAt) {
     // forNotices 会复用上一次的索引：同一份通知列表重复打开搜索页不再重建
     final index = NoticeSearchIndex.forNotices(notices);
+    final kinds = _computeKinds(notices);
     if (!mounted) {
       return;
     }
     setState(() {
       _notices = notices;
+      _availableKinds = kinds;
       _index = index;
       _fetchedAt = fetchedAt;
       _loading = false;
@@ -154,9 +167,18 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _onChanged(String value) {
-    setState(() => _query = value);
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 180), () {
+    if (value.trim().isEmpty) {
+      if (_query.isNotEmpty || _hits.isNotEmpty) {
+        setState(() {
+          _query = '';
+          _hits = const <SearchHit>[];
+        });
+      }
+      return;
+    }
+    _query = value;
+    _debounce = Timer(const Duration(milliseconds: 120), () {
       if (!mounted) {
         return;
       }
@@ -292,24 +314,18 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _filterBar() {
-    final present = <String>{for (final notice in _notices) notice.kind};
-    final kinds = <String>[
-      for (final kind in _kindOrder)
-        if (present.contains(kind)) kind,
-      for (final kind in present)
-        if (!_kindOrder.contains(kind)) kind,
-    ];
+    final kinds = _availableKinds;
     return SizedBox(
       // 横向 ListView 的视口高度必须是有界值，不能换成 minHeight 约束；
       // 跟着系统字号等比放大，chip 才不会在大字号下被视口切掉
       height: MediaQuery.textScalerOf(context).scale(38),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
         children: <Widget>[
           _kindChip('全部'),
           for (final kind in kinds) ...<Widget>[
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpace.tight),
             _kindChip(kind),
           ],
         ],
@@ -400,7 +416,7 @@ class _SearchPageState extends State<SearchPage> {
           children: <Widget>[for (final word in _hotSearches) _wordChip(word)],
         ),
         if (_recentSearches.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.xxl),
           const AppSectionTitle(
             '最近搜索',
             padding: EdgeInsets.only(bottom: AppSpace.sm),
@@ -433,7 +449,7 @@ class _SearchPageState extends State<SearchPage> {
       padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
       children: <Widget>[
         Icon(Icons.search_off, size: 48, color: p.textSecondary),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         const Text(
           '没有找到相关通知',
           textAlign: TextAlign.center,
@@ -448,7 +464,7 @@ class _SearchPageState extends State<SearchPage> {
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: AppType.footnote, color: p.textSecondary),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpace.xxl),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 8,
@@ -494,9 +510,9 @@ class _SearchPageState extends State<SearchPage> {
             children: <Widget>[
               AppTag(
                 notice.kind,
-                color: AppColors.noticeKind[notice.kind] ?? p.textSecondary,
+                color: p.noticeKind[notice.kind] ?? p.textSecondary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
                   '${notice.dept} · ${notice.timeLabel}',

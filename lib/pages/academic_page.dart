@@ -610,7 +610,7 @@ class _AcademicPageState extends State<AcademicPage> {
       child: Row(
         children: <Widget>[
           for (var i = 0; i < children.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 2),
+            if (i > 0) const SizedBox(width: AppSpace.xxs),
             Expanded(child: _segmentBar(children[i])),
           ],
         ],

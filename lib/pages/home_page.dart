@@ -69,6 +69,7 @@ class _HomePageState extends State<HomePage> {
   /// （`notice_parse_bench_test` 实测），逐字符输入就是每键排一遍。
   /// 这里按「feed 实例 + 三个筛选条件」缓存，打字时只剩一次线性过滤。
   List<Notice>? _rankedSource;
+  List<({String title, String dept, String kind})>? _rankedSearchKeys;
   NoticeFeed? _rankedFeed;
   String _rankedKey = '';
 
@@ -155,23 +156,37 @@ class _HomePageState extends State<HomePage> {
         filterCollege: _selectedCollege,
         kind: _kind,
       );
+      _rankedSearchKeys = null;
       _rankedFeed = feed;
       _rankedKey = key;
     }
     final ranked = _rankedSource!;
-    // 关键词和「学院 / 类型」筛选叠加生效。查询词先转小写一次——之前是在
-    // `where` 里对每条通知各转一遍（7000 条 = 7000 次 toLowerCase）。
+    // 关键词和「学院 / 类型」筛选叠加生效：为当前 ranked 结果懒构建一次小写索引，
+    // 后续逐字符打字零 String 分配。
     final query = _query.toLowerCase();
-    _ranked = query.isEmpty
-        ? ranked
-        : ranked
-              .where(
-                (n) =>
-                    n.title.toLowerCase().contains(query) ||
-                    n.dept.toLowerCase().contains(query) ||
-                    n.kind.toLowerCase().contains(query),
-              )
-              .toList(growable: false);
+    if (query.isEmpty) {
+      _ranked = ranked;
+      return;
+    }
+    final searchKeys = _rankedSearchKeys ??=
+        <({String title, String dept, String kind})>[
+          for (final n in ranked)
+            (
+              title: n.title.toLowerCase(),
+              dept: n.dept.toLowerCase(),
+              kind: n.kind.toLowerCase(),
+            ),
+        ];
+    final filtered = <Notice>[];
+    for (var i = 0; i < ranked.length; i++) {
+      final entry = searchKeys[i];
+      if (entry.title.contains(query) ||
+          entry.dept.contains(query) ||
+          entry.kind.contains(query)) {
+        filtered.add(ranked[i]);
+      }
+    }
+    _ranked = filtered;
   }
 
   @override
@@ -224,7 +239,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             Text(message, style: TextStyle(color: p.textSecondary)),
             if (hasFilter || _query.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               TextButton.icon(
                 onPressed: () {
                   setState(() {

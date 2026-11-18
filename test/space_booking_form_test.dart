@@ -71,7 +71,8 @@ class _FakeApi extends SpaceBookingApi {
 }
 
 void main() {
-  final date = DateTime(2026, 11, 18);
+  final now = DateTime.now();
+  final date = DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
   const selection = SpaceSlotSelection(startHour: 10, endHour: 12);
 
   Future<_FakeApi> open(

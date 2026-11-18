@@ -16,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// 用 `Colors.` 那类语义色，不要新写 `Color(0x…)` 字面量。
 const int _colorBaseline = 87;
 const int _insetBaseline = 75;
-const int _colorsBaseline = 61;
+const int _colorsBaseline = 56;
 
 void main() {
   final counts = _scanPages();

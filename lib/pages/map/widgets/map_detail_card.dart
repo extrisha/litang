@@ -60,7 +60,7 @@ class MapDetailCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               AppIconBadge(icon: Icons.place),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpace.snug),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -72,7 +72,7 @@ class MapDetailCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: AppSpace.xxs),
                     Text(
                       distanceText == null
                           ? mapCategoryOf(label.name)
@@ -101,7 +101,7 @@ class MapDetailCard extends StatelessWidget {
             Row(
               children: <Widget>[
                 Icon(Icons.directions_walk, size: 15, color: p.usstRedText),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpace.tight),
                 Text(
                   routeText!,
                   style: TextStyle(
@@ -130,7 +130,7 @@ class MapDetailCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
           ],
           Row(
             children: <Widget>[
@@ -147,11 +147,13 @@ class MapDetailCard extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpace.snug,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpace.snug),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: onNavigateExternal,
@@ -166,7 +168,9 @@ class MapDetailCard extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpace.snug,
+                    ),
                   ),
                 ),
               ),

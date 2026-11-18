@@ -37,7 +37,7 @@ class SectionCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpace.xs),
           ...children,
         ],
       ),

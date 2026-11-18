@@ -53,8 +53,8 @@ class MapSearchBar extends StatelessWidget {
           border: InputBorder.none,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
+            horizontal: AppSpace.md,
+            vertical: AppSpace.md,
           ),
         ),
         onChanged: onChanged,

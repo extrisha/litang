@@ -56,7 +56,7 @@ class SpaceRoomOverviewCard extends StatelessWidget {
                         color: p.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpace.xs),
                     Text(
                       room.locationDesc.isNotEmpty
                           ? room.locationDesc
@@ -81,7 +81,7 @@ class SpaceRoomOverviewCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           const AppInsetDivider(indent: 0, height: 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -182,25 +182,25 @@ class SpaceRulesCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           _CardHeading(icon: Icons.rule_outlined, text: '预约与使用规则'),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           _RuleRow(
             Icons.access_time_outlined,
             '开放时段',
             '${room.openStartTime} - ${room.openEndTime}',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           _RuleRow(
             Icons.timelapse_outlined,
             '预约时长',
             '单次 $minHours ~ $maxHours 小时（按小时整点预约）',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           _RuleRow(
             Icons.pin_outlined,
             '签到规则',
             '开场前 ${room.minSignTime} 分钟至开场后 ${room.maxSignTime} 分钟内须签到',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           _RuleRow(
             Icons.pause_circle_outline,
             '暂离规则',
@@ -233,7 +233,7 @@ class _CardHeading extends StatelessWidget {
     return Row(
       children: <Widget>[
         Icon(icon, size: 16, color: p.usstRedText),
-        const SizedBox(width: 6),
+        const SizedBox(width: AppSpace.tight),
         Text(
           text,
           style: TextStyle(
@@ -262,7 +262,7 @@ class _RuleRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Icon(icon, size: 14, color: p.textSecondary),
-        const SizedBox(width: 6),
+        const SizedBox(width: AppSpace.tight),
         SizedBox(
           width: 68,
           child: Text(
