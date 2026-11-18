@@ -14,18 +14,25 @@ import '../data/async_controller.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/jwgl_session_runner.dart';
 import '../data/date_format.dart';
+import '../data/http/cancel_token.dart';
 import '../data/jwc/academic_api.dart';
 import '../data/jwc/academic_repository.dart';
 import '../data/jwc/course_repository.dart';
+import '../data/jwc/pdf_trim_service.dart';
+import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_surfaces.dart';
-import 'training_plan_page.dart';
+import 'pdf_preview_page.dart';
+import 'simple_web_page.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_scroll_list.dart';
 
 /// 学业情况：专业培养计划与学分要求完成情况。
 class AcademicPage extends StatefulWidget {
-  const AcademicPage({super.key});
+  const AcademicPage({super.key, this.planRepository, this.auth});
+
+  final TrainingPlanRepository? planRepository;
+  final JwglAuth? auth;
 
   @override
   State<AcademicPage> createState() => _AcademicPageState();
@@ -48,14 +55,49 @@ class _AcademicPageState extends State<AcademicPage> {
   final Set<String> _courseLoading = <String>{};
   final Set<String> _courseError = <String>{};
 
+  late final TrainingPlanRepository _planRepo =
+      widget.planRepository ?? TrainingPlanRepository();
+  JwglAuth get _auth => widget.auth ?? JwglAuth.instance;
+  String _cachedMajor = '';
+  int? _accountCohort;
+  bool _planBusy = false;
+  String? _planStage;
+  double? _planProgress;
+  String? _planError;
+  RequestCancelToken? _planCancel;
+
+  String get _effectiveMajor {
+    if (_cachedMajor.isNotEmpty) return _cachedMajor;
+    return (_progress?.majorName ?? '').trim();
+  }
+
+  int? get _effectiveCohort =>
+      _accountCohort ?? PdfTrimService.cohortFromStudentId(_auth.activeAccount);
+
   @override
   void initState() {
     super.initState();
+    _initPlanIdentity();
     _bootstrap();
+  }
+
+  Future<void> _initPlanIdentity() async {
+    final snapshot = await CourseRepository.loadCache();
+    final account = await _auth.resolveLocalAccount();
+    if (!mounted) return;
+    final major = snapshot?.majorName.trim() ?? '';
+    final cohort = PdfTrimService.cohortFromStudentId(account);
+    if (major != _cachedMajor || cohort != _accountCohort) {
+      setState(() {
+        _cachedMajor = major;
+        _accountCohort = cohort;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _planCancel?.cancel();
     _academic.dispose();
     super.dispose();
   }
@@ -67,6 +109,7 @@ class _AcademicPageState extends State<AcademicPage> {
     isMounted: () => mounted,
     // 登录态决定空态文案（「登录后自动同步学业情况」）
     onAuthRestored: () => setState(() {}),
+    auth: _auth,
     expiredMessage: AuthGate.jwgl.expiredMessage,
   );
 
@@ -77,6 +120,7 @@ class _AcademicPageState extends State<AcademicPage> {
     onUnauthenticated: _toast,
     // 静默刷新失败只落 error，界面不会把「取不到」显示成「还没有数据」
     onFailure: _toast,
+    auth: _auth,
     unauthenticatedMessage: AuthGate.jwgl.message,
     expiredMessage: AuthGate.jwgl.expiredMessage,
   );
@@ -116,7 +160,7 @@ class _AcademicPageState extends State<AcademicPage> {
                           compact: true,
                         )
                       : _hintCard(
-                          JwglAuth.instance.isLoggedIn
+                          _auth.isLoggedIn
                               ? '还没有数据，下拉刷新试试'
                               : '登录后自动同步学业情况',
                         )
@@ -146,48 +190,350 @@ class _AcademicPageState extends State<AcademicPage> {
 
   Widget _planCard() {
     final p = context.palette;
+    final major = _effectiveMajor;
+    final cohort = _effectiveCohort;
+    final isBroad = major.isNotEmpty && PdfTrimService.isBroadCategory(major);
+    final title = cohort == null ? '培养计划' : '$cohort 级培养计划';
+    final subtitle = major.isEmpty
+        ? '同步课表或学业情况后自动匹配，也可直接查看网页'
+        : isBroad
+        ? '$major · 招生大类'
+        : major;
+
     return AppCard(
-      child: Row(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: p.redTint,
-            child: Icon(Icons.description_outlined, color: p.usstRedText),
+          Row(
+            children: <Widget>[
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: p.redTint,
+                child: Icon(Icons.description_outlined, color: p.usstRedText),
+              ),
+              const SizedBox(width: AppSpace.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: AppType.callout,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                        height: AppType.lineSnug,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.tight),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!_planBusy)
+                major.isEmpty
+                    ? TextButton(
+                        onPressed: _openPlanWeb,
+                        child: const Text('查看网页'),
+                      )
+                    : TextButton(onPressed: _openPlan, child: const Text('查看')),
+            ],
           ),
-          const SizedBox(width: AppSpace.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (_planBusy) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            Row(
               children: <Widget>[
-                Text(
-                  '查看培养计划',
-                  style: TextStyle(
-                    fontSize: AppType.callout,
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
-                    height: AppType.lineSnug,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (_planStage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpace.tight,
+                          ),
+                          child: Text(
+                            _planStage!,
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ),
+                      AppProgressBar(value: _planProgress),
+                    ],
                   ),
+                ),
+                TextButton(
+                  onPressed: () => _planCancel?.cancel(),
+                  child: const Text('取消'),
                 ),
               ],
             ),
-          ),
-          TextButton(onPressed: _openPlan, child: const Text('查看')),
+          ] else if (_planError != null) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              _planError!,
+              style: TextStyle(fontSize: AppType.caption1, color: p.danger),
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Wrap(
+              spacing: AppSpace.sm,
+              children: <Widget>[
+                if (major.isNotEmpty)
+                  TextButton(onPressed: _openPlan, child: const Text('重试')),
+                TextButton(
+                  onPressed: _openPlanWeb,
+                  child: const Text('查看网页'),
+                ),
+              ],
+            ),
+          ],
+          if (isBroad && !_planBusy) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            const AppInsetDivider(indent: 0),
+            const SizedBox(height: AppSpace.xs),
+            AppPressable(
+              onTap: _openCohortVolumes,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppSpace.xs,
+                  horizontal: AppSpace.xs,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.menu_book_outlined,
+                      size: 18,
+                      color: p.usstRedText,
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Text(
+                        '查看完整培养计划（上、下册）',
+                        style: TextStyle(
+                          fontSize: AppType.footnote,
+                          fontWeight: FontWeight.w500,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Future<void> _openPlan() async {
-    final snapshot = await CourseRepository.loadCache();
-    if (!mounted) return;
-    final major = snapshot?.majorName.trim() ?? '';
-    await Navigator.of(context).push(
-      appRoute<void>(
-        (_) => TrainingPlanPage(
-          major: major.isNotEmpty ? major : _progress?.majorName ?? '',
-        ),
+  void _openPlanWeb() => Navigator.of(context).push(
+    appRoute<void>(
+      (_) => SimpleWebPage(
+        title: '学校培养计划',
+        url: TrainingPlanRepository.catalogUrl.toString(),
       ),
-    );
+    ),
+  );
+
+  String? _formatTrimBanner(PdfTrimMeta? meta) {
+    if (meta == null || !meta.trimmed) return null;
+    final rangeText = meta.ranges.map((r) => r.toString()).join('、');
+    if (meta.sourcePageCount > 0 && rangeText.isNotEmpty) {
+      return '已精简裁切（$rangeText，共 ${meta.pageCount}/${meta.sourcePageCount} 页）';
+    }
+    return '已精简裁切（共 ${meta.pageCount} 页）';
+  }
+
+  Future<void> _openPlan() async {
+    if (_planBusy) return;
+    var major = _effectiveMajor;
+    if (major.isEmpty) {
+      final snapshot = await CourseRepository.loadCache();
+      if (!mounted) return;
+      major = (snapshot?.majorName ?? _progress?.majorName ?? '').trim();
+    }
+    if (major.isEmpty) {
+      _openPlanWeb();
+      return;
+    }
+    final cancel = RequestCancelToken();
+    _planCancel = cancel;
+    setState(() {
+      _planBusy = true;
+      _planStage = '正在匹配培养计划…';
+      _planProgress = null;
+      _planError = null;
+    });
+    try {
+      final cohort =
+          _effectiveCohort ??
+          PdfTrimService.cohortFromStudentId(
+            await _auth.resolveLocalAccount(),
+          );
+      final result = await _planRepo.resolveMyPlan(
+        major: major,
+        cohort: cohort,
+        cancelToken: cancel,
+        onProgress: (stage, progress) {
+          if (!mounted || cancel.isCancelled) return;
+          setState(() {
+            _planStage = stage;
+            _planProgress = progress;
+          });
+        },
+      );
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _planBusy = false;
+        _planStage = null;
+        _planProgress = null;
+      });
+      await Navigator.of(context).push(
+        appRoute<void>(
+          (_) => PdfPreviewPage(
+            title: result.title,
+            path: result.path,
+            trimBanner: _formatTrimBanner(result.meta),
+            onOpenFull: result.fullDocument == null
+                ? null
+                : () {
+                    Navigator.of(context).pop();
+                    _openFullDocument(result.fullDocument!);
+                  },
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _planError = e is TrainingPlanException
+            ? e.message
+            : '培养计划获取失败，请检查网络或查看学校网页';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _planBusy = false;
+          _planStage = null;
+          _planProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _openCohortVolumes() async {
+    if (_planBusy) return;
+    final cancel = RequestCancelToken();
+    _planCancel = cancel;
+    setState(() {
+      _planBusy = true;
+      _planStage = '正在拼接本年级完整培养计划…';
+      _planProgress = null;
+      _planError = null;
+    });
+    try {
+      final cohort =
+          _effectiveCohort ??
+          PdfTrimService.cohortFromStudentId(
+            await _auth.resolveLocalAccount(),
+          );
+      final result = await _planRepo.openMergedVolumes(
+        cohort: cohort,
+        cancelToken: cancel,
+        onProgress: (stage, progress) {
+          if (!mounted || cancel.isCancelled) return;
+          setState(() {
+            _planStage = stage;
+            _planProgress = progress;
+          });
+        },
+      );
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _planBusy = false;
+        _planStage = null;
+        _planProgress = null;
+      });
+      await Navigator.of(context).push(
+        appRoute<void>(
+          (_) => PdfPreviewPage(title: result.title, path: result.path),
+        ),
+      );
+    } catch (e) {
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _planError = e is TrainingPlanException
+            ? e.message
+            : '完整培养计划获取失败，请检查网络或查看学校网页';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _planBusy = false;
+          _planStage = null;
+          _planProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _openFullDocument(TrainingPlan doc) async {
+    if (_planBusy) return;
+    final cancel = RequestCancelToken();
+    _planCancel = cancel;
+    setState(() {
+      _planBusy = true;
+      _planStage = '正在打开 ${doc.title}…';
+      _planProgress = null;
+      _planError = null;
+    });
+    try {
+      final path = await _planRepo.download(
+        doc,
+        cancelToken: cancel,
+        onProgress: (r, t) {
+          if (!mounted || cancel.isCancelled) return;
+          setState(() {
+            _planProgress = t > 0 ? r / t : null;
+          });
+        },
+      );
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _planBusy = false;
+        _planStage = null;
+        _planProgress = null;
+      });
+      await Navigator.of(context).push(
+        appRoute<void>((_) => PdfPreviewPage(title: doc.title, path: path)),
+      );
+    } catch (e) {
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _planError = e is TrainingPlanException
+            ? e.message
+            : '完整原件获取失败，请检查网络或查看学校网页';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _planBusy = false;
+          _planStage = null;
+          _planProgress = null;
+        });
+      }
+    }
   }
 
   Widget _overallCard(AcademicProgress progress) {
@@ -287,7 +633,7 @@ class _AcademicPageState extends State<AcademicPage> {
         _courseLoading.contains(category.id)) {
       return;
     }
-    final auth = JwglAuth.instance;
+    final auth = _auth;
     final client = auth.client;
     final xh = auth.studentId ?? '';
     if (client == null || xh.isEmpty) {

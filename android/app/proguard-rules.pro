@@ -25,3 +25,10 @@
 -keep class com.example.project_usst.TodayScheduleWidgetService { *; }
 -keep class com.example.project_usst.TodayScheduleRemoteViewsFactory { *; }
 -keep class es.antonborri.home_widget.** { *; }
+
+# PDFBox-Android (培养计划 PDF 书签解析、文本兜底扫描与无损按页裁切)
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn com.tom_roush.fontbox.**
+-dontwarn org.bouncycastle.**

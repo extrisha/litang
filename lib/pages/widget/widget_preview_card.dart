@@ -189,16 +189,18 @@ class WidgetPreviewCard extends StatelessWidget {
                                 color: wp.textSecondary,
                               ),
                             ),
-                            const SizedBox(height: AppSpace.xxs),
-                            Text(
-                              isTodo ? '待办 3 项' : '今日 3 节',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: AppType.caption2,
-                                color: wp.textMuted,
+                            if (!isTodo) ...<Widget>[
+                              const SizedBox(height: AppSpace.xxs),
+                              Text(
+                                '今日 3 节',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.caption2,
+                                  color: wp.textMuted,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -226,7 +228,7 @@ class WidgetPreviewCard extends StatelessWidget {
                                 children: <Widget>[
                                   Expanded(
                                     child: Text(
-                                      isTodo ? '近期截止' : '下一节 08:00',
+                                      '今日全天无雨',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -242,19 +244,21 @@ class WidgetPreviewCard extends StatelessWidget {
                               _scheduleItem(
                                 wp,
                                 title: isTodo ? '高数第四章习题' : '高等数学 (下)',
+                                time: isTodo ? '剩 5 小时' : '08:00-09:25',
                                 sub: isTodo
-                                    ? '剩 5 小时 · 高数'
-                                    : '08:00-09:25 · 卓越楼 405',
-                                accent: wp.usstRedText,
+                                    ? '高等数学 · 一网畅学 · 作业'
+                                    : '卓越楼 405 · 张老师',
+                                accent: isTodo ? wp.info : wp.usstRedText,
                               ),
                               const SizedBox(height: AppSpace.xs),
                               _scheduleItem(
                                 wp,
                                 title: isTodo ? '大学物理实验报告' : '大学物理 B',
+                                time: isTodo ? '剩 2 天' : '10:00-11:35',
                                 sub: isTodo
-                                    ? '剩 2 天 · 物实'
-                                    : '10:00-11:35 · 一教 204',
-                                accent: wp.info,
+                                    ? '大学物理 · 学习通 · 作业'
+                                    : '一教 204 · 李老师',
+                                accent: isTodo ? wp.usstRedText : wp.info,
                               ),
                             ],
                           ),
@@ -308,7 +312,7 @@ class WidgetPreviewCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
                             Text(
-                              isTodo ? '高数第四章习题' : '08:00 高等数学 (下)',
+                              '08:00 高等数学 (下)',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -319,7 +323,7 @@ class WidgetPreviewCard extends StatelessWidget {
                             ),
                             const SizedBox(height: AppSpace.xxs),
                             Text(
-                              isTodo ? '剩 5 小时 · 作业' : '卓越楼 405 · 张老师',
+                              '卓越楼 405 · 张老师',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -331,7 +335,28 @@ class WidgetPreviewCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: AppSpace.sm),
-                      Center(child: _switchPill(wp, isTodo ? '课表' : '待办')),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            '12°~19°',
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              fontWeight: FontWeight.w600,
+                              color: wp.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '全天无雨',
+                            style: TextStyle(
+                              fontSize: AppType.micro,
+                              color: wp.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -385,6 +410,7 @@ class WidgetPreviewCard extends StatelessWidget {
   Widget _scheduleItem(
     AppPalette wp, {
     required String title,
+    required String time,
     required String sub,
     required Color accent,
   }) => Row(
@@ -402,15 +428,29 @@ class WidgetPreviewCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                fontWeight: FontWeight.w600,
-                color: wp.textPrimary,
-              ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      fontWeight: FontWeight.w600,
+                      color: wp.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.xs),
+                Text(
+                  time,
+                  style: TextStyle(
+                    fontSize: AppType.micro,
+                    color: wp.textMuted,
+                  ),
+                ),
+              ],
             ),
             Text(
               sub,

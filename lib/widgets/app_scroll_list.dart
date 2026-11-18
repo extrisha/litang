@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
+import 'app_scroll_to_top.dart';
 
 /// 外层页面那个滚动视图（卡片上方第一个 `Scrollable`）。
 ///
@@ -146,6 +147,7 @@ class AppScrollList extends StatefulWidget {
     this.shrinkWrap = false,
     this.barInset = AppScrollbar.inset,
     this.showBar = false,
+    this.scrollToTop = false,
   }) : assert(children == null, '要传 children 就用 AppScrollList.children');
 
   /// 现成的一串子控件：等价于 `ListView(children: [...])`，只是换成统一滑条
@@ -161,6 +163,7 @@ class AppScrollList extends StatefulWidget {
     this.shrinkWrap = false,
     this.barInset = AppScrollbar.inset,
     this.showBar = false,
+    this.scrollToTop = false,
   }) : itemCount = 0,
        itemBuilder = null,
        separator = null;
@@ -202,6 +205,9 @@ class AppScrollList extends StatefulWidget {
   /// 判断"有没有溢出"，否则内容装得下时也会竖一根没意义的轨道。
   final bool showBar;
 
+  /// 是否在滚动超过一屏多后于右下角展示「返回顶部」圆钮（页面级长列表用）。
+  final bool scrollToTop;
+
   @override
   State<AppScrollList> createState() => _AppScrollListState();
 }
@@ -242,6 +248,8 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
 
   bool get shellShowBar;
 
+  bool get shellScrollToTop;
+
   ScrollController get resolvedController =>
       shellController ?? (_own ??= ScrollController());
 
@@ -266,7 +274,7 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
     // `RawScrollbar` **不读** `ScrollbarTheme`（只有 `Scrollbar` 会读），外观参数
     // 必须显式传：不传就回落成 6px + `onSurface` 半透明灰——就是"滑条突然变粗变灰"。
     final thumbColor = skin.thumbColor?.resolve(<WidgetState>{});
-    return ScrollConfiguration(
+    final shell = ScrollConfiguration(
       // didChangeDependencies 里一定会赋值；这里给个兜底只是为了非空类型
       behavior: _behavior ?? const ScrollBehavior(),
       child: ScrollbarTheme(
@@ -289,6 +297,8 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
         ),
       ),
     );
+    if (!shellScrollToTop) return shell;
+    return AppScrollToTop(controller: controller, child: shell);
   }
 }
 
@@ -308,6 +318,9 @@ class _AppScrollListState extends State<AppScrollList>
 
   @override
   bool get shellShowBar => widget.showBar;
+
+  @override
+  bool get shellScrollToTop => widget.scrollToTop;
 
   @override
   Widget build(BuildContext context) {
@@ -366,6 +379,7 @@ class AppScrollView extends StatefulWidget {
     this.barInset = AppScrollbar.inset,
     this.barTopInset = 0,
     this.showBar = false,
+    this.scrollToTop = false,
   });
 
   final List<Widget> slivers;
@@ -387,6 +401,9 @@ class AppScrollView extends StatefulWidget {
   /// 滑条是否常显（面板这类"很小、很可能还有更多"的地方用）
   final bool showBar;
 
+  /// 是否在滚动超过一屏多后于右下角展示「返回顶部」圆钮（页面级长列表用）。
+  final bool scrollToTop;
+
   @override
   State<AppScrollView> createState() => _AppScrollViewState();
 }
@@ -404,6 +421,9 @@ class _AppScrollViewState extends State<AppScrollView>
 
   @override
   bool get shellShowBar => widget.showBar;
+
+  @override
+  bool get shellScrollToTop => widget.scrollToTop;
 
   @override
   Widget build(BuildContext context) {

@@ -139,6 +139,7 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
     return AppRefreshView(
       onRefresh: widget.onRefresh,
       child: AppScrollView(
+        scrollToTop: true,
         physics: kAppListPhysics,
         slivers: <Widget>[
           SliverToBoxAdapter(child: _controlsBar),

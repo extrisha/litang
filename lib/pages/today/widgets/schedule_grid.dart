@@ -44,7 +44,7 @@ class ScheduleGrid extends StatelessWidget {
     super.key,
     required this.weekCount,
     required this.pageOf,
-    required this.pageController,
+    this.pageController,
     required this.onPageChanged,
     required this.activePeriod,
     required this.dateForDay,
@@ -66,7 +66,7 @@ class ScheduleGrid extends StatelessWidget {
 
   /// 按周取数据；只对实际构建的页调用。
   final WeekPage Function(int week) pageOf;
-  final PageController pageController;
+  final PageController? pageController;
   final ValueChanged<int> onPageChanged;
 
   /// 跨多周跳转时的双向滑入淡入动画（由 `TodayPage` 驱动）。
@@ -342,70 +342,79 @@ class ScheduleGrid extends StatelessWidget {
     required double rowHeight,
     required Brightness brightness,
   }) {
-    final pageView = PageView.builder(
-      key: GlobalObjectKey(pageController),
-      controller: pageController,
-      itemCount: weekCount,
-      onPageChanged: onPageChanged,
-      itemBuilder: (context, index) => _buildWeekLayer(
-        context,
-        page: pageOf(index + 1),
-        availableWidth: availableWidth,
-        columnWidth: columnWidth,
-        rowHeight: rowHeight,
-        brightness: brightness,
-      ),
+    final currentLayer = _buildWeekLayer(
+      context,
+      page: pageOf(displayedWeek),
+      availableWidth: availableWidth,
+      columnWidth: columnWidth,
+      rowHeight: rowHeight,
+      brightness: brightness,
     );
 
     final anim = jumpAnimation;
     final fromWeek = jumpFromWeek;
+    final Widget content;
     if (anim == null || fromWeek == null || jumpDirection == 0) {
-      return pageView;
-    }
+      content = currentLayer;
+    } else {
+      final outgoingLayer = anim.isCompleted
+          ? null
+          : _buildWeekLayer(
+              context,
+              page: pageOf(fromWeek),
+              availableWidth: availableWidth,
+              columnWidth: columnWidth,
+              rowHeight: rowHeight,
+              brightness: brightness,
+            );
 
-    final outgoingLayer = anim.isCompleted
-        ? null
-        : _buildWeekLayer(
-            context,
-            page: pageOf(fromWeek),
-            availableWidth: availableWidth,
-            columnWidth: columnWidth,
-            rowHeight: rowHeight,
-            brightness: brightness,
-          );
-
-    return ClipRect(
-      child: AnimatedBuilder(
-        animation: anim,
-        child: pageView,
-        builder: (context, incoming) {
-          final t = AppMotion.standard.transform(anim.value).clamp(0.0, 1.0);
-          final outShift = -jumpDirection * 0.25 * t;
-          final inShift = jumpDirection * 0.25 * (1 - t);
-          return Stack(
-            children: <Widget>[
-              if (t < 1 && outgoingLayer != null)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: FractionalTranslation(
-                      translation: Offset(outShift, 0),
-                      child: Opacity(
-                        opacity: (1 - t).clamp(0.0, 1.0),
-                        child: outgoingLayer,
+      content = ClipRect(
+        child: AnimatedBuilder(
+          animation: anim,
+          child: currentLayer,
+          builder: (context, incoming) {
+            final t = AppMotion.standard.transform(anim.value).clamp(0.0, 1.0);
+            final outShift = -jumpDirection * 0.25 * t;
+            final inShift = jumpDirection * 0.25 * (1 - t);
+            return Stack(
+              children: <Widget>[
+                if (t < 1 && outgoingLayer != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: FractionalTranslation(
+                        translation: Offset(outShift, 0),
+                        child: Opacity(
+                          opacity: (1 - t).clamp(0.0, 1.0),
+                          child: outgoingLayer,
+                        ),
                       ),
                     ),
                   ),
+                Positioned.fill(
+                  child: FractionalTranslation(
+                    translation: Offset(inShift, 0),
+                    child: Opacity(opacity: t, child: incoming),
+                  ),
                 ),
-              Positioned.fill(
-                child: FractionalTranslation(
-                  translation: Offset(inShift, 0),
-                  child: Opacity(opacity: t, child: incoming),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
+    return _HorizontalSwipeDetector(
+      onSwipeLeft: () {
+        if (displayedWeek < weekCount) {
+          onPageChanged(displayedWeek);
+        }
+      },
+      onSwipeRight: () {
+        if (displayedWeek > 1) {
+          onPageChanged(displayedWeek - 2);
+        }
+      },
+      child: content,
     );
   }
 
@@ -854,5 +863,59 @@ class GridPainter extends CustomPainter {
         oldDelegate.rowHeight != rowHeight ||
         oldDelegate.dividerColor != dividerColor ||
         oldDelegate.accentColor != accentColor;
+  }
+}
+
+class _HorizontalSwipeDetector extends StatefulWidget {
+  const _HorizontalSwipeDetector({
+    required this.onSwipeLeft,
+    required this.onSwipeRight,
+    required this.child,
+  });
+
+  final VoidCallback onSwipeLeft;
+  final VoidCallback onSwipeRight;
+  final Widget child;
+
+  @override
+  State<_HorizontalSwipeDetector> createState() =>
+      _HorizontalSwipeDetectorState();
+}
+
+class _HorizontalSwipeDetectorState extends State<_HorizontalSwipeDetector> {
+  static const double _minVelocity = 220.0;
+  static const double _minDistance = 48.0;
+
+  double _dragDx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) => _dragDx = 0,
+      onHorizontalDragUpdate: (details) => _dragDx += details.delta.dx,
+      onHorizontalDragCancel: () => _dragDx = 0,
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        final dx = _dragDx;
+        _dragDx = 0;
+        if (v.abs() >= _minVelocity) {
+          if (v < 0) {
+            widget.onSwipeLeft();
+          } else {
+            widget.onSwipeRight();
+          }
+          return;
+        }
+        if (dx.abs() >= _minDistance) {
+          if (dx < 0) {
+            widget.onSwipeLeft();
+          } else {
+            widget.onSwipeRight();
+          }
+        }
+      },
+      child: widget.child,
+    );
   }
 }

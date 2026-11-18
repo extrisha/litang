@@ -6,6 +6,7 @@ import 'app_chevron.dart';
 import 'app_motion.dart';
 import 'app_pressable.dart';
 import 'app_scroll_list.dart';
+import 'app_scroll_to_top.dart';
 import 'app_surfaces.dart';
 
 /// 课程详情里的「折叠分区」：单元 / 模块 → 章节 / 内容行。
@@ -384,16 +385,19 @@ class AppDisclosureRow extends StatelessWidget {
 ///
 /// 所以"标准算法"的前提只有一条：**轨道 == 卡片内框**。上面的三件事就是为它服务的。
 /// 内容装得下（`maxScrollExtent == 0`）时桌面端不画滑条。
-class AppDisclosureList extends StatelessWidget {
+class AppDisclosureList extends StatefulWidget {
   const AppDisclosureList({
     super.key,
     required this.itemCount,
     required this.itemBuilder,
+    this.scrollToTop = false,
   });
 
   final int itemCount;
 
   final Widget Function(BuildContext context, int index) itemBuilder;
+
+  final bool scrollToTop;
 
   /// 面板的四边留白（页面底色上那圈缝）
   static const EdgeInsets pageInsets = EdgeInsets.fromLTRB(
@@ -404,10 +408,23 @@ class AppDisclosureList extends StatelessWidget {
   );
 
   @override
+  State<AppDisclosureList> createState() => _AppDisclosureListState();
+}
+
+class _AppDisclosureListState extends State<AppDisclosureList> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Padding(
-      padding: pageInsets,
+    final content = Padding(
+      padding: AppDisclosureList.pageInsets,
       child: Align(
         // TabBarView 给子页的是**紧约束**（整屏高），不套一层 Align 的话下面那个
         // Material 会被拉满一屏——`shrinkWrap` 白写，章节少的课就是"一整块白纸 +
@@ -422,6 +439,7 @@ class AppDisclosureList extends StatelessWidget {
           //   * `barInset`：滑条上下各缩 12，头尾不被圆角切掉、和首尾行文字对齐；
           //   * `separator`：分区之间一条通栏细线。
           child: AppScrollList(
+            controller: _controller,
             padding: EdgeInsets.zero,
             shrinkWrap: true,
             barInset: AppScrollbar.cardInset,
@@ -430,11 +448,13 @@ class AppDisclosureList extends StatelessWidget {
               height: AppSpace.md,
               color: p.borderStrong,
             ),
-            itemCount: itemCount,
-            itemBuilder: itemBuilder,
+            itemCount: widget.itemCount,
+            itemBuilder: widget.itemBuilder,
           ),
         ),
       ),
     );
+    if (!widget.scrollToTop) return content;
+    return AppScrollToTop(controller: _controller, child: content);
   }
 }

@@ -913,6 +913,15 @@ class CasClient {
     );
   }
 
+  /// 带登录态 GET 一个 HTML 页面（会带上 cookie 与处理跳转）。
+  Future<Response<String>> getHtml(Uri uri, {CancelToken? cancelToken}) {
+    return _send(
+      uri,
+      cancelToken: cancelToken,
+      accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    );
+  }
+
   /// 带登录态 GET 一个 JSON API（会带上 cookie，不设 jwgl 的 Referer）。
   Future<Response<String>> getApi(Uri uri, {Map<String, String>? headers}) {
     return _send(

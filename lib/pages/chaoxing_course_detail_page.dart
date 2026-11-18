@@ -173,6 +173,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       );
     }
     return AppDisclosureList(
+      scrollToTop: true,
       itemCount: units.length,
       itemBuilder: (context, i) {
         final unit = units[i];
@@ -222,6 +223,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       );
     }
     return AppScrollList(
+      scrollToTop: true,
       itemCount: _homeworks.length,
       padding: const EdgeInsets.all(AppSpace.lg),
       itemBuilder: (context, i) {
@@ -252,6 +254,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       );
     }
     return AppScrollList(
+      scrollToTop: true,
       itemCount: _exams.length,
       padding: const EdgeInsets.all(AppSpace.lg),
       itemBuilder: (context, i) {

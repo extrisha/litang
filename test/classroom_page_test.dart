@@ -324,7 +324,9 @@ void main() {
 
     await tester.tap(find.text('全校课表'));
     await tester.pumpAndSettle();
-    expect(find.text('全校课表搜索说明'), findsOneWidget);
+    expect(find.text('仅看本周'), findsOneWidget);
+    expect(find.text('全校课表搜索说明'), findsNothing);
+    expect(find.text('快捷热门检索'), findsNothing);
 
     await tester.tap(find.text('空教室'));
     await tester.pumpAndSettle();
@@ -475,12 +477,14 @@ void main() {
     expect(find.byType(SchoolCourseCard), findsNothing);
     expect(find.text('本周（第1周）'), findsOneWidget);
 
-    // 清空关键词后按学院点「机械工程学院」
+    // 清空关键词后通过学院下拉筛选「机械工程学院」
     await tester.tap(find.text('仅看本周'));
     await tester.pump();
     await tester.enterText(find.byType(TextField), '');
     await tester.pump();
-    await tester.tap(find.text('机械工程学院'));
+    await tester.tap(find.text('全部学院'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('机械工程学院').last);
     await tester.pumpAndSettle();
     expect(find.byType(SchoolCourseCard), findsOneWidget);
     expect(find.text('大学物理'), findsOneWidget);
@@ -496,11 +500,11 @@ void main() {
     expect(widths[0], closeTo(widths[2], 0.1));
     expect(widths[1], closeTo(widths[3], 0.1));
 
-    // 点重置筛选：回到初始说明页，不额外请求网络
+    // 点重置筛选：清空结果，不额外请求网络，也不再展示说明页
     await tester.tap(find.text('重置筛选'));
     await tester.pumpAndSettle();
     expect(api.fetchAllCalls, 1);
-    expect(find.text('全校课表搜索说明'), findsOneWidget);
+    expect(find.text('全校课表搜索说明'), findsNothing);
     expect(find.byType(SchoolCourseCard), findsNothing);
   });
 

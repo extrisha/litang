@@ -376,6 +376,7 @@ class _SearchPageState extends State<SearchPage> {
       return _emptyResult();
     }
     return AppScrollList(
+      scrollToTop: true,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       // 原来是 ListView.builder（无间隔），别吃进 AppScrollList 默认的 10px
       separator: const SizedBox.shrink(),

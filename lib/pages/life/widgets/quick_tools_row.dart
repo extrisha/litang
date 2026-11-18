@@ -22,7 +22,6 @@ class QuickToolsRow extends StatelessWidget {
             context: context,
             icon: Icons.event_seat_outlined,
             title: '空间预约',
-            desc: '图书馆 · 研讨间/静音舱',
             color: p.info,
             bgColor: p.infoBg,
             onTap: () {
@@ -37,7 +36,6 @@ class QuickToolsRow extends StatelessWidget {
             context: context,
             icon: Icons.meeting_room_outlined,
             title: '教室与排课',
-            desc: '空教室 · 全校课表',
             color: p.usstRed,
             bgColor: p.redTintBg,
             onTap: () {
@@ -54,7 +52,7 @@ class QuickToolsRow extends StatelessWidget {
     required BuildContext context,
     required IconData icon,
     required String title,
-    required String desc,
+    String? desc,
     required Color color,
     required Color bgColor,
     required VoidCallback onTap,
@@ -95,16 +93,18 @@ class QuickToolsRow extends StatelessWidget {
                     color: p.textPrimary,
                   ),
                 ),
-                const SizedBox(height: AppSpace.xxs),
-                Text(
-                  desc,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.caption2,
-                    color: p.textSecondary,
+                if (desc != null && desc.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(
+                    desc,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.caption2,
+                      color: p.textSecondary,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

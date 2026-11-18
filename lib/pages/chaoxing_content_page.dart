@@ -191,6 +191,7 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
               ),
             )
           : AppScrollList(
+              scrollToTop: true,
               padding: const EdgeInsets.all(AppSpace.lg),
               itemCount: items.length,
               separator: const SizedBox(height: AppSpace.sm),

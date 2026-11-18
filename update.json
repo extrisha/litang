@@ -1,9 +1,9 @@
 {
-  "version": "0.8.2",
-  "versionCode": 96,
+  "version": "0.8.3",
+  "versionCode": 97,
   "minVersionCode": 0,
-  "notes": "① 修复今日页跨周及「回到本周」切换动画，优化过渡层性能与表头/按钮衔接；② 重构「教室与排课」页：修复分页与节次筛选缺陷，新增全校课表本地持久缓存与静默刷新并统一交互；③ 清理待办卡片中已逾期及已结束/已截止考试，修复分钟级与无时间项的排序错乱并补齐冷启动学习通考试拉取；④ 优化桌面小组件设置、自定义主题色及多处交互与防错细节。",
+  "notes": "① 培养计划 PDF 按专业/大类自动裁切与内嵌预览；② 新增列表「返回顶部」悬浮按钮并统一今日页课表左右滑动与「回到本周」过渡动画；③ 精简教室与排课、校园快捷入口提示文案，统一空间预约校园网错误提示；④ 修复桌面小组件待办色条与预览差异，更新极简版「理堂」应用图标。",
   "apk_github": "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
-  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.8.2/app-release.apk",
-  "sha256": "456f0475065c87a6e64ba8d65ef3c836078af07872fe4f17e88e5fa4cb1984cc"
+  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.8.3/app-release.apk",
+  "sha256": "8ff5ee3aff466d3186f5aeb93f69c4f9a05355fa55349df7dca018aa9fee4840"
 }

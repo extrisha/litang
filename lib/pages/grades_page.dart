@@ -139,6 +139,7 @@ class _GradesPageState extends State<GradesPage> {
     return AppRefreshView(
       onRefresh: () => _refresh(),
       child: AppScrollList.children(
+        scrollToTop: true,
         physics: kAppListPhysics,
         padding: const EdgeInsets.fromLTRB(
           AppSpace.pageH,

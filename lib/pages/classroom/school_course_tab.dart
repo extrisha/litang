@@ -11,7 +11,6 @@ import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_refresh.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/app_scroll_list.dart';
-import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/auth_gate.dart';
@@ -173,6 +172,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
         return AppRefreshView(
           onRefresh: () => _refresh(forceRefresh: true),
           child: AppScrollView(
+            scrollToTop: true,
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: Column(
@@ -226,9 +226,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
                     ),
                   ),
                 )
-              else if (!hasData || !_hasQueryOrFilter)
-                SliverToBoxAdapter(child: _buildInitialGuide(hasData: hasData))
-              else if (filtered.isEmpty)
+              else if (hasData && _hasQueryOrFilter && filtered.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(
@@ -238,7 +236,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
                     ),
                   ),
                 )
-              else
+              else if (hasData && _hasQueryOrFilter)
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.lg,
@@ -276,7 +274,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
           Expanded(
             child: AppSearchField(
               controller: _searchController,
-              hintText: '搜索课程名、教师或8位课程代码',
+              hintText: '',
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => FocusScope.of(context).unfocus(),
             ),
@@ -533,119 +531,6 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
               SchoolScheduleRepository.formatSyncTime(_repo.savedAt!),
               style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInitialGuide({required bool hasData}) {
-    final p = context.palette;
-    final tags = <String>[
-      '高等数学',
-      '大学物理',
-      '线性代数',
-      '微积分',
-      '程序设计',
-      '大学英语',
-      '管理学院',
-      '机械工程学院',
-      '光电信息与计算机工程学院',
-      '体育教学部',
-    ];
-
-    final statusSummary = hasData
-        ? '已缓存本学期 ${_repo.courses.length} 个教学班排课'
-              '${_repo.savedAt != null ? '（${SchoolScheduleRepository.formatSyncTime(_repo.savedAt!)}）' : ''}，输入即出结果，下拉可刷新。'
-        : '首次同步后将整学期排课缓存在本地，后续离线也能即时检索。';
-
-    return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          AppCard(
-            bordered: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.tips_and_updates_outlined,
-                      color: p.usstRedText,
-                      size: 20,
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    Text(
-                      '全校课表搜索说明',
-                      style: TextStyle(
-                        fontSize: AppType.callout,
-                        fontWeight: FontWeight.bold,
-                        color: p.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.snug),
-                Text(
-                  '• 支持按课程名称模糊检索（如“高等数学”）、任课老师姓名（如“张老师”）或 8 位教务课程代码。\n'
-                  '• 支持按开课学院、本科生/研究生层级、星期几与教学周即时筛选。\n'
-                  '• $statusSummary',
-                  style: TextStyle(
-                    fontSize: AppType.subhead,
-                    height: AppType.lineLoose,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpace.lg),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '快捷热门检索',
-                  style: TextStyle(
-                    fontSize: AppType.body,
-                    fontWeight: FontWeight.bold,
-                    color: p.textPrimary,
-                  ),
-                ),
-              ),
-              if (_hasActiveFilters) _resetButton(),
-            ],
-          ),
-          const SizedBox(height: AppSpace.snug),
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
-            children: tags.map((t) {
-              return AppChoiceChip(
-                label: t,
-                selected: false,
-                dense: true,
-                pill: true,
-                onTap: () {
-                  FocusScope.of(context).unfocus();
-                  if (!hasData &&
-                      JwglAuth.instance.client == null &&
-                      widget.api == null &&
-                      widget.repository == null) {
-                    openAuthLogin(context, AuthGate.jwgl);
-                    return;
-                  }
-                  if (t.contains('学院') || t.contains('部')) {
-                    setState(() => _selectedCollege = t);
-                    _searchController.clear();
-                  } else {
-                    _searchController.text = t;
-                  }
-                  setState(() {});
-                },
-              );
-            }).toList(),
-          ),
         ],
       ),
     );

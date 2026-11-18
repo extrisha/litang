@@ -10,6 +10,7 @@ import 'package:project_usst/data/calendar/calendar_service.dart';
 import 'package:project_usst/data/jwc/course_api.dart';
 import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/models.dart';
+import 'package:project_usst/pages/today/widgets/schedule_grid.dart';
 import 'package:project_usst/pages/today_page.dart';
 
 void main() {
@@ -120,6 +121,41 @@ void main() {
     expect(find.text('第5周概率论'), findsNothing);
     expect(find.text('回到本周'), findsNothing);
     expect(tester.takeException(), isNull);
+
+    // 相邻周（第1周 -> 第2周 -> 回到本周）也统一走同一套平滑过渡
+    await tester.tap(find.text('第1周 (本周)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第2周').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(FractionalTranslation), findsWidgets);
+    await tester.pumpAndSettle();
+
+    expect(find.text('回到本周'), findsOneWidget);
+    await tester.tap(find.text('回到本周'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(FractionalTranslation), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.text('本周离散数学'), findsOneWidget);
+    expect(find.text('回到本周'), findsNothing);
+
+    // 左右滑动切周同样走「回到本周」的方向性滑入淡入动画
+    await tester.drag(find.byType(ScheduleGrid), const Offset(-200, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(FractionalTranslation), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.text('第2周'), findsWidgets);
+    expect(find.text('回到本周'), findsOneWidget);
+
+    await tester.drag(find.byType(ScheduleGrid), const Offset(200, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(FractionalTranslation), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.text('本周离散数学'), findsOneWidget);
+    expect(find.text('回到本周'), findsNothing);
   });
 
   testWidgets('移除动画开启时跨周跳转不插播过渡动画，直接落位', (tester) async {

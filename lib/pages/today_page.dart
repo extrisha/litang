@@ -100,10 +100,6 @@ class _TodayPageState extends State<TodayPage>
   final Map<int, Map<String, CourseTheme>> _themeByWeek =
       <int, Map<String, CourseTheme>>{};
 
-  /// 周次翻页控制器。第一帧就用 `_selectedWeek` 建，避免加载缓存后页面
-  /// 还停在第 1 周、而顶栏已经显示第 8 周。
-  PageController? _pageController;
-
   /// 跨多周跳转（如下拉直跳或「回到本周」）的滑入淡入动画，避免从远周硬切或滚过十多页。
   late final AnimationController _jumpController;
   int? _jumpFromWeek;
@@ -165,7 +161,6 @@ class _TodayPageState extends State<TodayPage>
   void dispose() {
     _minuteTimer?.cancel();
     _jumpController.dispose();
-    _pageController?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_onAuthChanged);
     CourseRepository.changes.removeListener(_onCoursesChanged);
@@ -190,7 +185,6 @@ class _TodayPageState extends State<TodayPage>
         _weekMenuOpen = false;
         _selectedWeek = CalendarService.instance.currentWeek ?? 1;
       });
-      _syncPageToWeek(_selectedWeek);
       if (account.isNotEmpty) _loadCacheAndRefresh(silent: true);
     } else if (sessionChanged) {
       // 只刷新网络会话，不打断冷启动正在读取本地缓存的 _localGeneration。
@@ -236,7 +230,6 @@ class _TodayPageState extends State<TodayPage>
             _selectedWeek;
       }
     });
-    if (wasCurrent) _syncPageToWeek(_selectedWeek);
   }
 
   Future<void> _initSchedule() async {
@@ -287,7 +280,6 @@ class _TodayPageState extends State<TodayPage>
         _selectedWeek = week;
         _resolvingCache = false;
       });
-      _syncPageToWeek(week);
     } else if (_resolvingCache) {
       setState(() => _resolvingCache = false);
     }
@@ -358,93 +350,33 @@ class _TodayPageState extends State<TodayPage>
 
   int get _maxWeek => 20;
 
-  /// 切换周次的唯一入口（下拉面板、「回到本周」按钮都走这里）。
-  /// 左右滑动不经过它——拖拽由 PageView 自己处理，停下后回调 `_onPageChanged`。
+  /// 切换周次的唯一入口（左右滑动、下拉面板、「回到本周」按钮统一走这里）。
   void _goWeek(int week) {
     if (week < 1 || week > _maxWeek || week == _selectedWeek) return;
     final prev = _selectedWeek;
-    final distance = (week - prev).abs();
     HapticFeedback.selectionClick();
-    final reduceMotion = AppMotion.reduce(context);
-    if (distance == 1 || reduceMotion) {
+    if (AppMotion.reduce(context)) {
       _jumpController.stop();
       setState(() {
         _jumpFromWeek = null;
         _jumpDirection = 0;
         _selectedWeek = week;
       });
-      // 相邻周平滑滑过去；移除动画模式下直接跳转
-      final shouldAnimate = distance == 1 && !reduceMotion;
-      _syncPageToWeek(
-        week,
-        animate: shouldAnimate,
-        immediateIfReady: !shouldAnimate,
-      );
       return;
     }
 
-    // 跨多周跳转（如下拉直跳或「回到本周」）：PageView 直接切到目标页避免滚过中间各周，
-    // 同时叠加一层方向性滑入淡入过渡，消除切回本周时的生硬硬切感。
+    // 无论是左右滑动、相邻周还是跨多周，统一使用同一套方向性滑入淡入过渡。
     _jumpController.duration = AppMotion.of(context, AppMotion.base);
     setState(() {
       _jumpFromWeek = prev;
       _jumpDirection = week > prev ? 1 : -1;
       _selectedWeek = week;
     });
-    _syncPageToWeek(week, animate: false, immediateIfReady: true);
     _jumpController.forward(from: 0);
   }
 
-  PageController get _page =>
-      _pageController ??= PageController(initialPage: _selectedWeek - 1);
-
-  /// 让翻页视图对齐到指定周（controller 还没挂载时延后一帧再对）。
-  void _syncPageToWeek(
-    int week, {
-    bool animate = false,
-    bool immediateIfReady = false,
-  }) {
-    final target = (week - 1).clamp(0, _maxWeek - 1);
-    final ready = _pageController;
-    if (immediateIfReady && ready != null && ready.hasClients && !animate) {
-      final current = ready.page?.round() ?? target;
-      if (current != target) {
-        ready.jumpToPage(target);
-      }
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final controller = _pageController;
-      if (controller == null || !controller.hasClients) return;
-      final current = controller.page?.round() ?? target;
-      if (current == target) return;
-      if (animate) {
-        controller.animateToPage(
-          target,
-          duration: AppMotion.of(context, AppMotion.base),
-          curve: AppMotion.standard,
-        );
-      } else {
-        controller.jumpToPage(target);
-      }
-    });
-  }
-
-  /// 拖拽翻页停下后，把顶栏与状态切到目标周。
-  void _onPageChanged(int index) {
-    final week = index + 1;
-    if (week == _selectedWeek) return;
-    HapticFeedback.selectionClick();
-    if (_jumpFromWeek != null) {
-      _jumpController.stop();
-    }
-    setState(() {
-      _jumpFromWeek = null;
-      _jumpDirection = 0;
-      _selectedWeek = week;
-    });
-  }
+  /// 左右滑动翻页后，走同一套周次切换动画。
+  void _onPageChanged(int index) => _goWeek(index + 1);
 
   int get _currentWeek =>
       CalendarService.instance.currentWeek ?? _snapshot?.currentWeek ?? 1;
@@ -608,7 +540,6 @@ class _TodayPageState extends State<TodayPage>
     return ScheduleGrid(
       weekCount: _maxWeek,
       pageOf: _pageOf,
-      pageController: _page,
       onPageChanged: _onPageChanged,
       activePeriod: _activePeriod(),
       // 周末列由每一页按自己那周的课程决定（见 ScheduleGrid.visibleDaysOf）

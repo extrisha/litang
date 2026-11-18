@@ -214,7 +214,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _body() {
     final p = context.palette;
-    if (_loading) {
+    if (_loading && _feed == null) {
       return const Center(child: AppSpinner());
     }
     if (_feed == null) {
@@ -226,48 +226,60 @@ class _HomePageState extends State<HomePage> {
         onRetry: () => _load(force: true),
       );
     }
-    if (_ranked.isEmpty) {
-      final hasFilter = _kind != '全部' || _selectedCollege != null;
-      final message = _query.isNotEmpty
-          ? '没有找到「$_query」相关的通知'
-          : (_selectedCollege != null
-                ? '$_selectedCollege 暂时没有「$_kind」'
-                : '暂时没有「$_kind」的通知');
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(message, style: TextStyle(color: p.textSecondary)),
-            if (hasFilter || _query.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.md),
-              TextButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _kind = '全部';
-                    _selectedCollege = null;
-                    _query = '';
-                    _searchController.clear();
-                    _recompute();
-                  });
-                },
-                icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
-                label: const Text('清除搜索与筛选'),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
     return AppRefreshView(
       onRefresh: () => _load(force: true),
-      child: AppScrollList(
-        physics: kAppListPhysics,
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-        // 原来是 ListView.builder（行与行之间没有间隔，间距由通知卡自己的
-        // 外边距给），换成 AppScrollList 时不能吃进默认的 10px 空行
-        separator: const SizedBox.shrink(),
-        itemCount: _ranked.length,
-        itemBuilder: (context, i) => _noticeRow(_ranked[i]),
+      child: _ranked.isEmpty
+          ? AppScrollView(
+              physics: kAppListPhysics,
+              slivers: <Widget>[
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _emptyFilterBody(p),
+                ),
+              ],
+            )
+          : AppScrollList(
+              physics: kAppListPhysics,
+              scrollToTop: true,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+              // 原来是 ListView.builder（行与行之间没有间隔，间距由通知卡自己的
+              // 外边距给），换成 AppScrollList 时不能吃进默认的 10px 空行
+              separator: const SizedBox.shrink(),
+              itemCount: _ranked.length,
+              itemBuilder: (context, i) => _noticeRow(_ranked[i]),
+            ),
+    );
+  }
+
+  Widget _emptyFilterBody(AppPalette p) {
+    final hasFilter = _kind != '全部' || _selectedCollege != null;
+    final message = _query.isNotEmpty
+        ? '没有找到「$_query」相关的通知'
+        : (_selectedCollege != null
+              ? '$_selectedCollege 暂时没有「$_kind」'
+              : '暂时没有「$_kind」的通知');
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(message, style: TextStyle(color: p.textSecondary)),
+          if (hasFilter || _query.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.md),
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _kind = '全部';
+                  _selectedCollege = null;
+                  _query = '';
+                  _searchController.clear();
+                  _recompute();
+                });
+              },
+              icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+              label: const Text('清除搜索与筛选'),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -179,4 +179,70 @@ void main() {
     expect(find.text('最新通知'), findsOneWidget);
     expect(find.text('迟到通知'), findsNothing);
   });
+
+  test('fetchUpdates(force: true) 不重复吐出旧缓存', () async {
+    await cache(DateTime.now().subtract(const Duration(days: 5)));
+    final source = RemoteNoticeSource(
+      dio: Dio()
+        ..httpClientAdapter = _Adapter((_) async {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'updatedAt': DateTime.now().toIso8601String(),
+              'notices': [
+                {'dept': '教务处', 'kind': '通知', 'title': '远端最新'},
+              ],
+            }),
+            200,
+          );
+        }),
+    );
+    final forced = await source.fetchUpdates(force: true).toList();
+    expect(forced, hasLength(1));
+    expect(forced.single.notices.single.title, '远端最新');
+    expect(forced.single.origin, isNot(NoticeOrigin.cache));
+    await source.flushCacheWrites();
+  });
+
+  testWidgets('下拉刷新期间保留旧列表与 AppRefreshView（不闪成居中转圈），空筛选也可下拉刷新', (tester) async {
+    final source = _Source();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: HomePage(source: source),
+      ),
+    );
+    source.controllers.single.add(_feed('现有通知'));
+    await source.controllers.single.close();
+    await tester.pumpAndSettle();
+    expect(find.text('现有通知'), findsOneWidget);
+
+    final refreshBefore = tester.state<State>(find.byType(AppRefreshView));
+    final pending = tester
+        .widget<AppRefreshView>(find.byType(AppRefreshView))
+        .onRefresh();
+    await tester.pump();
+
+    // 刷新途中：列表仍在、AppRefreshView 未被重建销毁
+    expect(find.text('现有通知'), findsOneWidget);
+    expect(find.byType(AppRefreshView), findsOneWidget);
+    expect(
+      identical(
+        tester.state<State>(find.byType(AppRefreshView)),
+        refreshBefore,
+      ),
+      isTrue,
+    );
+
+    source.controllers[1].add(_feed('刷新后通知'));
+    await source.controllers[1].close();
+    await pending;
+    await tester.pumpAndSettle();
+    expect(find.text('刷新后通知'), findsOneWidget);
+
+    // 筛选出空结果时依然保留 AppRefreshView 可下拉刷新
+    await tester.enterText(find.byType(TextField), '不存在的关键词');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('没有找到'), findsOneWidget);
+    expect(find.byType(AppRefreshView), findsOneWidget);
+  });
 }

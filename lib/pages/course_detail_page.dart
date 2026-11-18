@@ -147,6 +147,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     // 分区卡、行、列表壳都和学习通课程详情共用（app_disclosure.dart）：
     // 同一个"课程 → 模块 → 章节"在两个平台得是同一个长相。
     return AppDisclosureList(
+      scrollToTop: true,
       itemCount: entries.length,
       itemBuilder: (context, i) {
         final list = entries[i].value;
@@ -192,6 +193,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return ListenableBuilder(
       listenable: _attachments,
       builder: (context, _) => AppScrollList(
+        scrollToTop: true,
         itemCount: items.length,
         padding: const EdgeInsets.all(AppSpace.lg),
         itemBuilder: (context, i) {
@@ -302,6 +304,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _homeworkList(List<TronCourseHomework> items) {
     if (items.isEmpty) return _empty('暂无作业');
     return AppScrollList(
+      scrollToTop: true,
       itemCount: items.length,
       padding: const EdgeInsets.all(AppSpace.lg),
       itemBuilder: (context, i) {
@@ -351,6 +354,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _examList(List<TronCourseExam> items) {
     if (items.isEmpty) return _empty('暂无测试');
     return AppScrollList(
+      scrollToTop: true,
       itemCount: items.length,
       padding: const EdgeInsets.all(AppSpace.lg),
       itemBuilder: (context, i) {
@@ -391,6 +395,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _discussionList(List<TronCourseDiscussion> items) {
     if (items.isEmpty) return _empty('暂无讨论');
     return AppScrollList(
+      scrollToTop: true,
       itemCount: items.length,
       padding: const EdgeInsets.all(AppSpace.lg),
       itemBuilder: (context, i) {

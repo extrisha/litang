@@ -2,16 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:pdfx/pdfx.dart';
 
-import '../widgets/app_toast.dart';
 import '../app_palette.dart';
+import '../app_tokens.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/app_toast.dart';
 
 /// 本地 PDF 预览（支持双指缩放）。
 class PdfPreviewPage extends StatefulWidget {
-  const PdfPreviewPage({super.key, required this.title, required this.path});
+  const PdfPreviewPage({
+    super.key,
+    required this.title,
+    required this.path,
+    this.trimBanner,
+    this.onOpenFull,
+  });
 
   final String title;
   final String path;
+  final String? trimBanner;
+  final VoidCallback? onOpenFull;
 
   @override
   State<PdfPreviewPage> createState() => _PdfPreviewPageState();
@@ -82,7 +91,47 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
             )
           : _controller == null
           ? const Center(child: AppSpinner())
-          : PdfViewPinch(controller: _controller!),
+          : Column(
+              children: <Widget>[
+                if (widget.trimBanner != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.lg,
+                      vertical: AppSpace.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.card,
+                      border: Border(bottom: BorderSide(color: p.divider)),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.content_cut_rounded,
+                          size: 16,
+                          color: p.usstRedText,
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Text(
+                            widget.trimBanner!,
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ),
+                        if (widget.onOpenFull != null)
+                          TextButton(
+                            onPressed: widget.onOpenFull,
+                            child: const Text('查看完整原件'),
+                          ),
+                      ],
+                    ),
+                  ),
+                Expanded(child: PdfViewPinch(controller: _controller!)),
+              ],
+            ),
     );
   }
 }

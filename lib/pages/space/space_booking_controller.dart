@@ -166,7 +166,7 @@ class SpaceBookingController extends ChangeNotifier {
       final ok = await _api!.ensureAuthenticated();
       if (_disposed || !_initGuard.isCurrent(requestId)) return;
       if (!ok) {
-        _handleInitFailure('统一身份认证（CAS）免密登录空间预约失败，请检查网络连接或稍后重试');
+        _handleInitFailure('统一身份认证（CAS）免密登录空间预约失败，请使用校园网访问');
         return;
       }
       await Future.wait<void>(<Future<void>>[
@@ -176,7 +176,7 @@ class SpaceBookingController extends ChangeNotifier {
       ]);
     } catch (e) {
       if (_disposed || !_initGuard.isCurrent(requestId)) return;
-      _handleInitFailure(_message(e, '空间预约加载失败，请重试'));
+      _handleInitFailure(_message(e, '空间预约加载失败，请使用校园网访问'));
     }
   }
 
@@ -229,7 +229,7 @@ class SpaceBookingController extends ChangeNotifier {
       _rooms = const <SpaceRoom>[];
       _roomsError = e is SpaceBookingException
           ? e.message
-          : '获取空间预约数据失败，请检查网络连接或稍后重试';
+          : '获取空间预约数据失败，请使用校园网访问';
       _loading = false;
       _notify();
     }
@@ -248,7 +248,7 @@ class SpaceBookingController extends ChangeNotifier {
       _currentReservations = items;
     } catch (e) {
       if (_disposed || !_currentGuard.isCurrent(requestId)) return;
-      _reservationsError = _message(e, '当前预约加载失败');
+      _reservationsError = _message(e, '当前预约加载失败，请使用校园网访问');
     } finally {
       if (!_disposed && _currentGuard.isCurrent(requestId)) {
         _currentLoading = false;
@@ -279,7 +279,7 @@ class SpaceBookingController extends ChangeNotifier {
       _hasMoreHistory = result.hasMore;
     } catch (e) {
       if (_disposed || !_historyGuard.isCurrent(requestId)) return;
-      _historyError = _message(e, '历史预约加载失败');
+      _historyError = _message(e, '历史预约加载失败，请使用校园网访问');
       _historyResetFailed = reset;
     } finally {
       if (!_disposed && _historyGuard.isCurrent(requestId)) {

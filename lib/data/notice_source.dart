@@ -113,7 +113,7 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
   @override
   Stream<NoticeFeed> fetchUpdates({bool force = false}) async* {
     final cached = await _readCache();
-    if (cached != null) yield cached.feed;
+    if (!force && cached != null) yield cached.feed;
     if (force || cached == null || cached.age >= cacheTtl) {
       yield await _refresh(cached);
     }

@@ -244,7 +244,7 @@ void main() {
   testWidgets('预览卡片实时跟随主题深浅色与默认显示模式变化', (tester) async {
     await pumpPage(tester);
     expect(find.text('查待办'), findsOneWidget);
-    expect(find.text('待办'), findsOneWidget);
+    expect(find.text('今日 3 节'), findsOneWidget);
     expect(find.textContaining('高等数学 (下)'), findsNWidgets(2));
     final lightSample = tester.widget<Text>(find.text('11月14日'));
     expect(lightSample.style?.color, AppPalette.light.textPrimary);
@@ -257,7 +257,11 @@ void main() {
     final darkSample = tester.widget<Text>(find.text('11月14日'));
     expect(darkSample.style?.color, AppPalette.dark.textPrimary);
     expect(find.text('查课表'), findsOneWidget);
-    expect(find.text('课表').last, findsOneWidget);
-    expect(find.textContaining('高数第四章习题'), findsNWidgets(2));
+    expect(find.text('今日 3 节'), findsNothing);
+    expect(find.text('高数第四章习题'), findsOneWidget);
+    expect(find.textContaining('一网畅学'), findsOneWidget);
+    expect(find.textContaining('学习通'), findsOneWidget);
+    // 4×1 紧凑小组件始终展示下一节课与天气
+    expect(find.text('08:00 高等数学 (下)'), findsOneWidget);
   });
 }

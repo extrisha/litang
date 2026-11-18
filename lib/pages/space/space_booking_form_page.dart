@@ -164,7 +164,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
       user = await widget.api.searchUser(input);
     } catch (e) {
       if (!mounted) return;
-      _setError(e is SpaceBookingException ? e.message : '查询同学信息失败，请稍后重试');
+      _setError(e is SpaceBookingException ? e.message : '查询同学信息失败，请使用校园网访问');
       return;
     }
     if (!mounted) return;
@@ -249,7 +249,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      _setError('无法提交预约，请检查登录状态和网络后重试');
+      _setError('无法提交预约，请使用校园网访问');
       return;
     }
     if (!mounted) return;

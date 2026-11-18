@@ -88,7 +88,7 @@ void main() {
 
   test('校内限制与无法识别的目录不能覆盖缓存', () async {
     final adapter = _Adapter()
-      ..bodies['/pyjh/list.htm'] = utf8.encode(catalog)
+      ..bodies['/pyjh/list.psp'] = utf8.encode(catalog)
       ..bodies['/pyjh/list2.htm'] = utf8.encode(
         '<ul class="wp_article_list"><a href="/_upload/m.pdf">机械培养计划</a></ul>',
       );
@@ -97,8 +97,8 @@ void main() {
       directory: directory,
     );
     expect(await repository.fetchCatalog(), hasLength(3));
-    expect(adapter.calls, ['/pyjh/list.htm', '/pyjh/list2.htm']);
-    adapter.bodies['/pyjh/list.htm'] = utf8.encode(
+    expect(adapter.calls, ['/pyjh/list.psp', '/pyjh/list2.htm']);
+    adapter.bodies['/pyjh/list.psp'] = utf8.encode(
       '<p>当前ip并非校内地址，该信息仅允许校内地址访问</p>',
     );
     await expectLater(
@@ -106,7 +106,7 @@ void main() {
       throwsA(isA<TrainingPlanException>()),
     );
     expect(await repository.loadCached(), hasLength(3));
-    adapter.bodies['/pyjh/list.htm'] = utf8.encode('<html>临时维护</html>');
+    adapter.bodies['/pyjh/list.psp'] = utf8.encode('<html>临时维护</html>');
     await expectLater(
       repository.fetchCatalog(),
       throwsA(isA<TrainingPlanException>()),

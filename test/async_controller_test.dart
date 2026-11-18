@@ -285,7 +285,6 @@ void main() {
       'lib/pages/rank_page.dart',
       'lib/pages/grades_page.dart',
       'lib/pages/tron_exam_detail_page.dart',
-      'lib/pages/training_plan_page.dart',
       'lib/pages/chaoxing_homework_page.dart',
       'lib/pages/forum/forum_detail_page.dart',
       'lib/pages/course_detail_page.dart',

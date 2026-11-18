@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color;
 import 'package:home_widget/home_widget.dart';
+
+import '../app_theme.dart';
 
 import '../data/auth/session_store.dart';
 import '../data/cache_store.dart';
@@ -368,7 +371,7 @@ class WidgetSyncService {
           'time': ddlText,
           'room': CourseName.clean(t.courseName),
           'teacher': '一网畅学 · ${t.typeLabel}',
-          'accentColor': '#1967D2', // 一网畅学经典蓝
+          'accentColor': _colorHex(AppColors.info),
           'status': isPast
               ? 'past'
               : (isUrgent ? 'urgent' : (isNear ? 'near' : 'normal')),
@@ -410,7 +413,7 @@ class WidgetSyncService {
           'time': ddlText,
           'room': CourseName.clean(w.courseName),
           'teacher': '学习通 · 作业',
-          'accentColor': '#F26722', // 学习通品牌橙，和上理红区分开
+          'accentColor': _colorHex(AppColors.usstRed),
           'status': isPast
               ? 'past'
               : (isUrgent ? 'urgent' : (isNear ? 'near' : 'normal')),
@@ -506,6 +509,9 @@ class WidgetSyncService {
       debugPrint('[WidgetSyncService] 刷新小组件失败: $e\n$stack');
     }
   }
+
+  static String _colorHex(Color color) =>
+      '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
 
   @visibleForTesting
   static ({String status, String tag}) computeCourseStatus(

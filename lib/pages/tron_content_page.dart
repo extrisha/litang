@@ -92,6 +92,7 @@ class _TronContentPageState extends State<TronContentPage> {
           : ListenableBuilder(
               listenable: _attachments,
               builder: (context, _) => AppScrollList.children(
+                scrollToTop: true,
                 padding: const EdgeInsets.all(AppSpace.lg),
                 children: <Widget>[
                   for (final text in _blocks)

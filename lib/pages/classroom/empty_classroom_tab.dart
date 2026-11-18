@@ -317,6 +317,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
           onRefresh: () => _refresh(forceRefresh: true),
           // 全站那一个滚动壳的 sliver 版：手机端也有滑条，皮肤走 AppScrollbar
           child: AppScrollView(
+            scrollToTop: true,
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: Column(
@@ -426,7 +427,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
               Expanded(
                 child: AppSearchField(
                   controller: _searchController,
-                  hintText: '搜索教室名或占用课程',
+                  hintText: '',
                   onChanged: (value) =>
                       setState(() => _classroomKeyword = value.trim()),
                 ),
