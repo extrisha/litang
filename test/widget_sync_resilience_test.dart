@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/session_store.dart';
 import 'package:project_usst/data/cache_store.dart';
+import 'package:project_usst/data/calendar/academic_calendar.dart';
+import 'package:project_usst/data/calendar/calendar_service.dart';
 import 'package:project_usst/data/jwc/course_api.dart';
 import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/life_cache.dart';
@@ -187,5 +189,119 @@ void main() {
     // 第 1-2 节：08:00 – 09:25
     expect(items.first['startMin'], 8 * 60);
     expect(items.first['endMin'], 9 * 60 + 25);
+  });
+
+  test('computeCourseStatus 按 upcomingMinutes 与分钟边界生效', () {
+    // 第 1-2 节：08:00 – 09:25
+    final at730 = DateTime(2026, 11, 18, 7, 30);
+    expect(
+      WidgetSyncService.computeCourseStatus(at730, 0, 2, upcomingMinutes: 0).tag,
+      '',
+    );
+    expect(
+      WidgetSyncService.computeCourseStatus(at730, 0, 2, upcomingMinutes: 15).tag,
+      '',
+    );
+    expect(
+      WidgetSyncService.computeCourseStatus(at730, 0, 2, upcomingMinutes: 45).tag,
+      '距上课30m',
+    );
+    final at705 = DateTime(2026, 11, 18, 7, 5);
+    expect(
+      WidgetSyncService.computeCourseStatus(at705, 0, 2, upcomingMinutes: 60).tag,
+      '距上课55m',
+    );
+    // 整点开课 / 整点结课（与原生 WidgetData 左闭右闭分钟边界对齐）
+    final at800 = DateTime(2026, 11, 18, 8, 0);
+    expect(
+      WidgetSyncService.computeCourseStatus(at800, 0, 2),
+      (status: 'ongoing', tag: '进行中 (剩85m)'),
+    );
+    final at925 = DateTime(2026, 11, 18, 9, 25);
+    expect(
+      WidgetSyncService.computeCourseStatus(at925, 0, 2),
+      (status: 'ongoing', tag: '进行中 (剩0m)'),
+    );
+    final at926 = DateTime(2026, 11, 18, 9, 26);
+    expect(
+      WidgetSyncService.computeCourseStatus(at926, 0, 2),
+      (status: 'past', tag: '已结课'),
+    );
+  });
+
+  test('未登录 / 退出登录后清空跨天推演课表快照，不残留旧账号数据', () async {
+    final writes = <String, Object?>{
+      'semester_week1_monday': '2026-09-07',
+      'semester_all_courses_json': '[{"name":"旧账号课程"}]',
+    };
+    final service = WidgetSyncService(
+      identityLoader: () async => '',
+      weatherLoader: (_) async => WeatherSummary.fallback(),
+      saveData: (key, value) async {
+        writes[key] = value;
+      },
+      notifyWidget: () async {},
+    );
+    await service.syncTodayWidget();
+    expect(writes['semester_week1_monday'], '');
+    expect(writes['semester_all_courses_json'], '[]');
+    expect(writes['courses_json'], '[]');
+    expect(writes['todos_json'], '[]');
+  });
+
+  test('学期结束处于假期中时不按第 1 周兜底显示课表', () async {
+    final prevCal = CalendarService.instance.calendar;
+    CalendarService.instance.notifier.value = AcademicCalendar(
+      schemaVersion: 1,
+      academicYear: '2020-2021',
+      currentTermId: '2020-1',
+      terms: <AcademicTerm>[
+        AcademicTerm(
+          id: '2020-1',
+          label: '2020秋',
+          week1Monday: DateTime(2020, 9, 7),
+          totalWeeks: 20,
+          weekTypes: const <CalendarWeekType>[],
+        ),
+      ],
+    );
+    try {
+      await SessionStore().save(CasClient(), username: 'A');
+      final today = DateTime.now().weekday - 1;
+      await CourseRepository.save(
+        CourseSnapshot(
+          termLabel: '测试学期',
+          xnm: '2026',
+          xqm: '3',
+          currentWeek: 1,
+          updatedAt: DateTime.now(),
+          courses: <Course>[
+            Course(
+              name: '不该出现在假期的课',
+              day: today,
+              start: 0,
+              span: 2,
+              room: '一教101',
+              weeks: List<int>.generate(20, (i) => i + 1),
+              weeksText: '1-20周',
+            ),
+          ],
+        ),
+        username: 'A',
+      );
+      final writes = <String, Object?>{};
+      final service = WidgetSyncService(
+        weatherLoader: (_) async => WeatherSummary.fallback(),
+        saveData: (key, value) async {
+          writes[key] = value;
+        },
+        notifyWidget: () async {},
+      );
+      await service.syncTodayWidget();
+      expect(writes['today_week_text'], '假期中');
+      expect(writes['courses_json'], '[]');
+    } finally {
+      CalendarService.instance.notifier.value = prevCal;
+    }
   });
 }

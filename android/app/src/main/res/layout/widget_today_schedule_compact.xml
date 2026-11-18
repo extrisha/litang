@@ -62,11 +62,12 @@
         </LinearLayout>
 
         <ImageView
+            android:id="@+id/compact_divider"
             android:layout_width="1dp"
             android:layout_height="match_parent"
             android:layout_marginStart="10dp"
             android:layout_marginEnd="10dp"
-            android:background="#33FFFFFF"
+            android:background="#33808080"
             android:contentDescription="@null" />
 
         <!-- 中：时间 + 课程名 / 教室 + 教师 -->

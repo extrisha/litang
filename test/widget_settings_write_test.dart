@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/pages/widget_settings_page.dart';
+import 'package:project_usst/services/weather_service.dart';
+import 'package:project_usst/services/widget_settings_store.dart';
 
 /// 小组件设置页写盘行为的回归测试。
 ///
@@ -138,5 +141,100 @@ void main() {
     );
     expect(theme.disabledInactiveTrackColor, isNotNull);
     expect(theme.disabledThumbColor, isNotNull);
+  });
+
+  testWidgets('保存后会同时通知 4×2 与 4×1 两个原生小组件', (tester) async {
+    await pumpPage(tester);
+    calls.clear();
+
+    await tapTile(tester, '实心卡片');
+
+    final updatedNames = <Object?>[
+      for (final call in calls)
+        if (call.method == 'updateWidget')
+          (call.arguments as Map)['android'],
+    ];
+    expect(
+      updatedNames,
+      containsAll(<String>[
+        'TodayScheduleWidgetProvider',
+        'TodayCompactWidgetProvider',
+      ]),
+    );
+  });
+
+  test('refreshWeatherStatus 成功直接写天气与时间戳；失败时不擦掉原有成功时间', () async {
+    final store = <String, Object?>{
+      'weather_synced_at': 1700000000000,
+      'weather_source': '中国天气网',
+    };
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          final args = (call.arguments as Map?) ?? const <Object?, Object?>{};
+          if (call.method == 'getWidgetData') {
+            return store[args['id'] as String];
+          }
+          if (call.method == 'saveWidgetData') {
+            store[args['id'] as String] = args['data'];
+            return true;
+          }
+          return null;
+        });
+
+    final failed = await WidgetSettingsStore.refreshWeatherStatus(
+      fetcher: () async => (
+        summary: WeatherSummary.fallback(),
+        error: 'timeout',
+      ),
+    );
+    expect(failed.syncedAt, 1700000000000, reason: '失败时应保留上次成功时间');
+    expect(failed.error, 'timeout');
+    expect(store['weather_synced_at'], 1700000000000);
+    expect(store['weather_last_error'], 'timeout');
+
+    calls.clear();
+    final ok = await WidgetSettingsStore.refreshWeatherStatus(
+      fetcher: () async => (
+        summary: WeatherSummary(
+          hasRainOrSnow: false,
+          weatherStatus: '晴',
+          rainTimeWindow: '今日全天无雨',
+          probabilityText: '全天干爽',
+          umbrellaAdvice: '',
+          tempRange: '12° ~ 20°C',
+          iconType: 'sunny',
+          updatedAt: DateTime(2026, 11, 18, 10),
+        ),
+        error: null,
+      ),
+    );
+    expect(ok.error, isNull);
+    expect(ok.source, '中国天气网');
+    expect(ok.syncedAt, greaterThan(1700000000000));
+    expect(store['weather_time_window'], '今日全天无雨');
+    expect(store['weather_last_error'], '');
+    expect(
+      calls.where((c) => c.method == 'updateWidget'),
+      hasLength(2),
+    );
+  });
+
+  testWidgets('预览卡片实时跟随主题深浅色与默认显示模式变化', (tester) async {
+    await pumpPage(tester);
+    expect(find.text('查待办'), findsOneWidget);
+    expect(find.textContaining('高等数学 (下)'), findsOneWidget);
+    final lightSample = tester.widget<Text>(find.text('11月14日 周五'));
+    expect(lightSample.style?.color, AppPalette.light.textPrimary);
+
+    await tapTile(tester, '深色');
+    await tapTile(tester, '待办作业');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 800));
+    await tester.pumpAndSettle();
+
+    final darkSample = tester.widget<Text>(find.text('11月14日 周五'));
+    expect(darkSample.style?.color, AppPalette.dark.textPrimary);
+    expect(find.text('查课表'), findsOneWidget);
+    expect(find.textContaining('高数第四章习题'), findsOneWidget);
   });
 }

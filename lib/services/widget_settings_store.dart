@@ -3,6 +3,7 @@ import 'package:home_widget/home_widget.dart';
 
 import '../data/cache_store.dart';
 import '../data/widget_appearance.dart';
+import 'weather_service.dart';
 import 'widget_sync_service.dart';
 
 /// 小组件设置页读取到的当前外观与天气抓取状态。
@@ -112,36 +113,57 @@ class WidgetSettingsStore {
         next.effectiveUpcoming,
       );
       await HomeWidget.saveWidgetData<String>('widget_theme', next.theme.name);
-      await HomeWidget.updateWidget(
-        name: WidgetSyncService.androidWidgetProvider,
-        androidName: WidgetSyncService.androidWidgetProvider,
-      );
+      await WidgetSyncService.notifyAndroidWidgets();
     } catch (error) {
       debugPrint('[widget] 同步小组件失败: $error');
     }
   }
 
-  /// 清零上次成功时间戳并请求原生 Provider 刷新天气，等待结果回读。
+  /// 直接抓取最新天气并写回共享存储、通知 4×2 / 4×1 小组件重绘；
+  /// 失败时保留原有 `weather_synced_at`，只更新最近一次错误原因。
   static Future<({int? syncedAt, String? error, String? source})>
-  refreshWeatherStatus() async {
+  refreshWeatherStatus({
+    Future<({WeatherSummary summary, String? error})> Function()? fetcher,
+  }) async {
+    int? prevSyncedAt;
+    String? prevSource;
     try {
-      await HomeWidget.saveWidgetData<int>('weather_synced_at', 0);
-      await HomeWidget.updateWidget(
-        name: WidgetSyncService.androidWidgetProvider,
-        androidName: WidgetSyncService.androidWidgetProvider,
-      );
+      prevSyncedAt = await HomeWidget.getWidgetData<int>('weather_synced_at');
+      prevSource = await HomeWidget.getWidgetData<String>('weather_source');
     } catch (_) {}
-    await Future<void>.delayed(const Duration(seconds: 4));
+
+    ({WeatherSummary summary, String? error}) fetched;
     try {
-      final syncedAt = await HomeWidget.getWidgetData<int>('weather_synced_at');
-      final error = await HomeWidget.getWidgetData<String>(
-        'weather_last_error',
-      );
-      final source = await HomeWidget.getWidgetData<String>('weather_source');
-      return (syncedAt: syncedAt, error: error, source: source);
+      fetched =
+          await (fetcher?.call() ??
+                  WeatherService.instance.fetchTodayStatus(forceRefresh: true))
+              .timeout(const Duration(seconds: 10));
     } catch (error) {
-      debugPrint('[widget] 回读天气状态失败: $error');
-      return (syncedAt: null, error: null, source: null);
+      fetched = (summary: WeatherSummary.fallback(), error: '$error');
     }
+
+    if (fetched.error == null && !fetched.summary.isFallback) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      try {
+        await WidgetSyncService.writeWeatherSummary(
+          fetched.summary,
+          syncedAtMs: nowMs,
+        );
+        await WidgetSyncService.notifyAndroidWidgets();
+      } catch (error) {
+        debugPrint('[widget] 写入天气状态失败: $error');
+      }
+      return (syncedAt: nowMs, error: null, source: '中国天气网');
+    }
+
+    final reason = (fetched.error != null && fetched.error!.isNotEmpty)
+        ? fetched.error!
+        : '天气抓取失败，请稍后重试';
+    try {
+      await HomeWidget.saveWidgetData<String>('weather_last_error', reason);
+    } catch (error) {
+      debugPrint('[widget] 写入天气错误失败: $error');
+    }
+    return (syncedAt: prevSyncedAt, error: reason, source: prevSource);
   }
 }

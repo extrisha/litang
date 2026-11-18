@@ -70,13 +70,17 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val TAG = "TodayCompactWidget"
 
-        fun updateAll(context: Context) {
+        fun updateAll(context: Context, rollover: Boolean = true) {
             try {
                 val manager = AppWidgetManager.getInstance(context)
                 val component = ComponentName(context, TodayCompactWidgetProvider::class.java)
-                val prefs = HomeWidgetPlugin.getData(context)
-                TodayScheduleWidgetProvider.performNativeScheduleRollover(context, prefs)
-                for (id in manager.getAppWidgetIds(component)) {
+                val ids = manager.getAppWidgetIds(component)
+                if (ids.isEmpty()) return
+                if (rollover) {
+                    val prefs = HomeWidgetPlugin.getData(context)
+                    TodayScheduleWidgetProvider.performNativeScheduleRollover(context, prefs)
+                }
+                for (id in ids) {
                     updateAppWidget(context, manager, id)
                 }
             } catch (t: Throwable) {
@@ -174,6 +178,7 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
 
                 views.setTextColor(R.id.compact_title, colors.textPrimary)
                 views.setTextColor(R.id.compact_sub, colors.textSecondary)
+                views.setInt(R.id.compact_divider, "setBackgroundColor", colors.dividerColor)
 
                 val launch = Intent(context, MainActivity::class.java).apply {
                     action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION
@@ -186,11 +191,12 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
                     } else 0
                 views.setOnClickPendingIntent(
                     R.id.widget_frame,
-                    PendingIntent.getActivity(context, 0, launch, flags)
+                    PendingIntent.getActivity(context, 3, launch, flags)
                 )
 
                 appWidgetManager.updateAppWidget(appWidgetId, views)
                 WidgetScheduleAlarms.schedule(context)
+                WidgetWeatherAlarms.schedule(context)
             } catch (t: Throwable) {
                 Log.e(TAG, "渲染紧凑版小程序失败 (id: $appWidgetId)", t)
             }

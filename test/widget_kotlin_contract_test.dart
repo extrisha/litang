@@ -81,4 +81,49 @@ void main() {
           '请把跨天推演与天气刷新各自放进 try：\n${offenders.join('\n')}',
     );
   });
+
+  test('WidgetScheduleAlarms 走纯本地 ACTION_SCHEDULE_TICK 并包含提前量边界', () {
+    final alarmsFile = kotlinFiles().firstWhere(
+      (f) => f.path.endsWith('WidgetScheduleAlarms.kt'),
+    );
+    final text = alarmsFile.readAsStringSync();
+    expect(text, contains('ACTION_SCHEDULE_TICK'));
+    expect(text, isNot(contains('ACTION_REFRESH_SCHEDULE')));
+    expect(text, contains('widget_upcoming_minutes'));
+  });
+
+  test('TodayScheduleWidgetProvider 到点闹钟分支不走限频也不抓天气，且不重复刷 4×1', () {
+    final providerFile = kotlinFiles().firstWhere(
+      (f) => f.path.endsWith('TodayScheduleWidgetProvider.kt'),
+    );
+    final text = providerFile.readAsStringSync();
+    final tickBranch = RegExp(
+      r'if \(intent\.action == ACTION_SCHEDULE_TICK\)[\s\S]*?\n            \}',
+    ).firstMatch(text)?.group(0);
+    expect(tickBranch, isNotNull);
+    expect(tickBranch, isNot(contains('WidgetRefreshGate')));
+    expect(tickBranch, isNot(contains('WeatherFetcher')));
+
+    final updateAppWidgetBody = RegExp(
+      r'fun updateAppWidget\([\s\S]*?\n        \}',
+    ).firstMatch(text)?.group(0);
+    expect(updateAppWidgetBody, isNotNull);
+    expect(
+      updateAppWidgetBody,
+      isNot(contains('TodayCompactWidgetProvider.updateAll')),
+    );
+    expect(text, contains('widget_upcoming_minutes'));
+
+    final toggleBranch = RegExp(
+      r'if \(intent\.action == ACTION_TOGGLE_VIEW_MODE\)[\s\S]*?\n            \}',
+    ).firstMatch(text)?.group(0);
+    expect(toggleBranch, isNotNull);
+    expect(toggleBranch, contains('.commit()'));
+    expect(toggleBranch, contains('partiallyUpdateAppWidget'));
+
+    final bgText = kotlinFiles()
+        .firstWhere((f) => f.path.endsWith('WidgetBackground.kt'))
+        .readAsStringSync();
+    expect(bgText, contains('MAX_BITMAP_PIXELS'));
+  });
 }

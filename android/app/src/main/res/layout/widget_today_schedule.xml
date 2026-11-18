@@ -126,6 +126,7 @@
 
         <!-- 中间分割线（RemoteViews 不认 View，用 ImageView） -->
         <ImageView
+            android:id="@+id/widget_divider"
             android:layout_width="1dp"
             android:layout_height="match_parent"
             android:layout_marginStart="6dp"

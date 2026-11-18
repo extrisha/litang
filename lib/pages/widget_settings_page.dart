@@ -85,30 +85,30 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: <Widget>[
                 WidgetPreviewCard(appearance: _appearance),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpace.lg),
                 _section(
                   title: '风格',
                   children: <Widget>[
                     for (final style in WidgetStyle.values) _styleTile(style),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _section(
                   title: '主题',
-                  note: '只影响桌面小组件。App 本身保持浅色。',
+                  note: '仅作用于桌面小组件，不影响 App 自身深浅色。',
                   children: <Widget>[
                     for (final theme in WidgetTheme.values) _themeTile(theme),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _section(
                   title: '不透明度',
                   note: _appearance.style == WidgetStyle.glass
-                      ? '越低越透，壁纸越花越难读。实心风格不受这个值影响。'
-                      : '当前风格不受不透明度影响。',
+                      ? '越低越透，壁纸越花越难读；纯透明与实心风格不受这个值影响。'
+                      : '仅磨砂玻璃风格可调不透明度。',
                   children: <Widget>[_alphaSlider(p)],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _section(
                   title: '默认显示',
                   note: '小组件右上角的按钮仍可临时切换，切完会记住；这里决定的是打开时的默认值。',
@@ -116,7 +116,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                     for (final mode in WidgetViewMode.values) _modeTile(mode),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _section(
                   title: '到点提示',
                   note:
@@ -144,7 +144,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 _section(
                   title: '天气',
                   children: <Widget>[
@@ -186,7 +186,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
   }) {
     final p = context.palette;
     return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.tight),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -353,7 +353,11 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
 
   Widget _styleTile(WidgetStyle style) {
     final selected = _appearance.style == style;
-    final sample = WidgetAppearance(style: style, alpha: _appearance.alpha);
+    final sample = WidgetAppearance(
+      style: style,
+      alpha: _appearance.alpha,
+      theme: _appearance.theme,
+    );
     return _radioTile(
       leading: WidgetStyleSwatch(appearance: sample),
       title: sample.label,

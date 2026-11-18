@@ -35,7 +35,8 @@ data class WidgetColors(
     val statusOngoing: Int,
     val statusPast: Int,
     val statusUrgent: Int,
-    val statusNear: Int
+    val statusNear: Int,
+    val dividerColor: Int
 )
 
 object WidgetThemeHelper {
@@ -56,7 +57,8 @@ object WidgetThemeHelper {
     }
 
     fun colors(context: Context, theme: WidgetTheme): WidgetColors {
-        val themed = themedContext(context, isNight(context, theme))
+        val night = isNight(context, theme)
+        val themed = themedContext(context, night)
         return WidgetColors(
             textPrimary = themed.getColor(R.color.widget_text_primary),
             textSecondary = themed.getColor(R.color.widget_text_secondary),
@@ -66,7 +68,8 @@ object WidgetThemeHelper {
             statusOngoing = themed.getColor(R.color.widget_status_ongoing),
             statusPast = themed.getColor(R.color.widget_status_past),
             statusUrgent = themed.getColor(R.color.widget_status_urgent),
-            statusNear = themed.getColor(R.color.widget_status_near)
+            statusNear = themed.getColor(R.color.widget_status_near),
+            dividerColor = if (night) 0x2EFFFFFF.toInt() else 0x1F000000.toInt()
         )
     }
 

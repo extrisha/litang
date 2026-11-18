@@ -16,7 +16,7 @@ import java.util.Calendar
  * 背景：`updatePeriodMillis` 最小 30 分钟且会被 Doze 推迟，光靠它的话
  * 「距上课 5m」可能在打完铃十分钟后还挂着。这里在每次更新时间算下一个节次
  * 边界，用 AlarmManager 定一个一分钟窗口的闹钟（不申请精确闹钟权限），
- * 到点广播 ACTION_REFRESH_SCHEDULE 触发一次重绘，并在重绘里继续排下一次。
+ * 到点广播 ACTION_SCHEDULE_TICK 触发一次本地重绘（不触发天气抓取），并在重绘里继续排下一次。
  *
  * 一天最多 26 次（13 节 × 起止），加上午夜一次跨天，对电量可以忽略。
  */
@@ -31,7 +31,8 @@ object WidgetScheduleAlarms {
         try {
             val prefs = HomeWidgetPlugin.getData(context)
             val raw = prefs.getString("semester_period_times_json", "") ?: ""
-            val boundaries = periodBoundaries(raw)
+            val upcomingMinutes = prefs.getInt("widget_upcoming_minutes", 45).coerceIn(0, 120)
+            val boundaries = periodBoundaries(raw, upcomingMinutes)
             if (boundaries.isEmpty()) return
 
             val now = Calendar.getInstance()
@@ -65,8 +66,9 @@ object WidgetScheduleAlarms {
             val pending = PendingIntent.getBroadcast(
                 context,
                 REQUEST_CODE,
+                // 走纯本地 ACTION_SCHEDULE_TICK：不打天气接口、也不受天气点击 15 秒限频影响
                 Intent(context, TodayScheduleWidgetProvider::class.java).apply {
-                    action = TodayScheduleWidgetProvider.ACTION_REFRESH_SCHEDULE
+                    action = TodayScheduleWidgetProvider.ACTION_SCHEDULE_TICK
                 },
                 flags
             )
@@ -77,8 +79,8 @@ object WidgetScheduleAlarms {
         }
     }
 
-    /** 13 节的起止分钟（去重、升序）。 */
-    private fun periodBoundaries(raw: String): List<Int> {
+    /** 13 节的开始、结束+1（结课立即隐藏）、以及「距上课 N 分钟」边界（去重、升序）。 */
+    private fun periodBoundaries(raw: String, upcomingMinutes: Int): List<Int> {
         if (raw.isEmpty()) return emptyList()
         val out = sortedSetOf<Int>()
         try {
@@ -86,12 +88,13 @@ object WidgetScheduleAlarms {
             for (i in 0 until array.length()) {
                 val parts = array.getString(i).split("-")
                 if (parts.size != 2) continue
-                for (part in parts) {
-                    val hm = part.split(":")
-                    if (hm.size != 2) continue
-                    val hour = hm[0].toIntOrNull() ?: continue
-                    val minute = hm[1].toIntOrNull() ?: continue
-                    out.add(hour * 60 + minute)
+                val startMin = parseMinute(parts[0]) ?: continue
+                val endMin = parseMinute(parts[1]) ?: continue
+                out.add(startMin)
+                out.add((endMin + 1).coerceAtMost(24 * 60 - 1))
+                if (upcomingMinutes > 0) {
+                    val remindMin = startMin - upcomingMinutes
+                    if (remindMin >= 0) out.add(remindMin)
                 }
             }
         } catch (t: Throwable) {
@@ -99,5 +102,13 @@ object WidgetScheduleAlarms {
             return emptyList()
         }
         return out.toList()
+    }
+
+    private fun parseMinute(raw: String): Int? {
+        val hm = raw.split(":")
+        if (hm.size != 2) return null
+        val hour = hm[0].toIntOrNull() ?: return null
+        val minute = hm[1].toIntOrNull() ?: return null
+        return hour * 60 + minute
     }
 }

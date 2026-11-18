@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../data/auth/session_store.dart';
+import '../data/cache_store.dart';
 import '../data/calendar/calendar_service.dart';
 import '../data/chaoxing/chaoxing_cache.dart';
 import '../data/date_format.dart';
@@ -14,6 +15,7 @@ import '../data/life_cache.dart';
 import '../data/lms/todo_api.dart';
 import '../data/models.dart';
 import '../data/course_name.dart';
+import '../data/widget_appearance.dart';
 import '../pages/today/models/course_theme.dart';
 import 'weather_service.dart';
 
@@ -22,12 +24,14 @@ class WidgetSyncService {
   WidgetSyncService({
     this.identityLoader,
     this.weatherLoader,
+    this.upcomingMinutesLoader,
     this.saveData,
     this.notifyWidget,
   });
   static final WidgetSyncService instance = WidgetSyncService();
   final Future<String> Function()? identityLoader;
   final Future<WeatherSummary> Function(bool force)? weatherLoader;
+  final Future<int> Function()? upcomingMinutesLoader;
   final Future<void> Function(String key, Object? value)? saveData;
   final Future<void> Function()? notifyWidget;
   int _requested = 0;
@@ -54,11 +58,67 @@ class WidgetSyncService {
     if (notifyWidget != null) {
       await notifyWidget!();
     } else {
-      await HomeWidget.updateWidget(
-        name: androidWidgetProvider,
-        androidName: androidWidgetProvider,
-      );
+      await notifyAndroidWidgets();
     }
+  }
+
+  static const String androidWidgetProvider = 'TodayScheduleWidgetProvider';
+  static const String androidCompactWidgetProvider =
+      'TodayCompactWidgetProvider';
+
+  /// 通知 4×2 与 4×1 两个原生小组件刷新（只放了其中一种尺寸时也能收到更新）。
+  static Future<void> notifyAndroidWidgets() async {
+    for (final name in const <String>[
+      androidWidgetProvider,
+      androidCompactWidgetProvider,
+    ]) {
+      await HomeWidget.updateWidget(name: name, androidName: name);
+    }
+  }
+
+  /// 把一次有效的天气摘要写入原生共享存储（由 `WidgetSyncService` 和设置页共用）。
+  static Future<void> writeWeatherSummary(
+    WeatherSummary weather, {
+    Future<void> Function(String key, Object? value)? writer,
+    int? syncedAtMs,
+  }) async {
+    Future<void> put<T>(String key, T value) async {
+      if (writer != null) {
+        await writer(key, value);
+      } else {
+        await HomeWidget.saveWidgetData<T>(key, value);
+      }
+    }
+
+    await put<bool>('weather_has_rain', weather.hasRainOrSnow);
+    await put<String>('weather_time_window', weather.rainTimeWindow);
+    await put<String>('weather_probability', weather.probabilityText);
+    await put<String>('weather_umbrella_advice', weather.umbrellaAdvice);
+    await put<String>('weather_temp_range', weather.tempRange);
+    await put<String>('weather_icon_type', weather.iconType);
+    if (syncedAtMs != null) {
+      await put<String>('weather_source', '中国天气网');
+      await put<int>('weather_synced_at', syncedAtMs);
+      await put<String>('weather_last_error', '');
+    }
+  }
+
+  Future<int> _loadUpcomingMinutes() async {
+    if (upcomingMinutesLoader != null) {
+      return (await upcomingMinutesLoader!()).clamp(0, 120);
+    }
+    try {
+      final raw = await HomeWidget.getWidgetData<int>(
+        'widget_upcoming_minutes',
+      );
+      if (raw != null) return raw.clamp(0, 120);
+    } catch (_) {}
+    try {
+      final entry = await CacheStore.read('widget_appearance_v1');
+      final decoded = WidgetAppearance.decode(entry?.data);
+      if (decoded != null) return decoded.effectiveUpcoming;
+    } catch (_) {}
+    return WidgetAppearance.defaults.effectiveUpcoming;
   }
 
   /// Local data publishes first. Background entry points can keep their isolate
@@ -99,19 +159,16 @@ class WidgetSyncService {
         debugPrint('[WidgetSyncService] 天气取到兜底值，保留上一次的数据');
         return;
       }
-      await _write<bool>('weather_has_rain', weather.hasRainOrSnow);
-      await _write<String>('weather_time_window', weather.rainTimeWindow);
-      await _write<String>('weather_probability', weather.probabilityText);
-      await _write<String>('weather_umbrella_advice', weather.umbrellaAdvice);
-      await _write<String>('weather_temp_range', weather.tempRange);
-      await _write<String>('weather_icon_type', weather.iconType);
+      await writeWeatherSummary(
+        weather,
+        writer: _write,
+        syncedAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
       await _notify();
     } catch (e) {
       debugPrint('[WidgetSyncService] 天气稍后更新，保留已发布课表和待办: $e');
     }
   }
-
-  static const String androidWidgetProvider = 'TodayScheduleWidgetProvider';
 
   static const List<String> _weekdays = <String>[
     '周一',
@@ -128,27 +185,41 @@ class WidgetSyncService {
     try {
       final now = DateTime.now();
       final username = await _identity();
+      final upcomingMinutes = await _loadUpcomingMinutes();
 
-      // 1. 获取当前学期与教学周
-      if (CalendarService.instance.calendar == null) {
-        await CalendarService.instance.load(refreshRemote: false);
+      // 1. 获取当前学期与教学周（已加载校历但处于学期外时返回 null，不能硬退回第 1 周）
+      final calendarService = CalendarService.instance;
+      if (calendarService.calendar == null) {
+        await calendarService.load(refreshRemote: false);
       }
-      final currentWeek = CalendarService.instance.currentWeek ?? 1;
+      final activeTerm = calendarService.currentTerm;
+      final int? currentWeek = activeTerm != null
+          ? calendarService.currentWeek
+          : 1;
+      final totalWeeks = activeTerm?.totalWeeks ?? 20;
 
       // 2. 计算日期与周次文本
-      final weekText = '第 $currentWeek 周';
+      final weekText = activeTerm == null
+          ? '第 ${currentWeek ?? 1} 周'
+          : currentWeek == null
+          ? (now.isBefore(activeTerm.week1Monday) ? '开学前' : '假期中')
+          : '第 $currentWeek 周';
       final dateText = DateFmt.mdCn(now);
       final weekdayIndex = now.weekday - 1; // 0 = 周一 ... 6 = 周日
       final weekdayText = _weekdays[weekdayIndex.clamp(0, 6)];
 
-      // 3. 读取本地课表并筛选今日课程
-      final snapshot = await CourseRepository.loadCache(username: username);
+      // 3. 读取本地课表并筛选今日课程（未登录直接空课表，避免串号）
+      final snapshot = username.isEmpty
+          ? null
+          : await CourseRepository.loadCache(username: username);
       final allCourses = snapshot?.courses ?? <Course>[];
       final themeMap = buildCourseThemeMap(allCourses);
 
-      final todayCourses = allCourses.where((c) {
-        return c.day == weekdayIndex && c.activeInWeek(currentWeek);
-      }).toList()..sort((a, b) => a.start.compareTo(b.start));
+      final todayCourses = currentWeek == null
+          ? <Course>[]
+          : (allCourses.where((c) {
+              return c.day == weekdayIndex && c.activeInWeek(currentWeek);
+            }).toList()..sort((a, b) => a.start.compareTo(b.start)));
 
       // 4. 智能判断：今天没课（或今天课程全部已结束）时，自动转为展示下一次上课那天的课程
       int daysAhead = 0;
@@ -157,19 +228,28 @@ class WidgetSyncService {
       final allPastToday =
           todayCourses.isNotEmpty &&
           todayCourses.every(
-            (c) => _computeStatus(now, c.start, c.span).status == 'past',
+            (c) =>
+                _computeStatus(
+                  now,
+                  c.start,
+                  c.span,
+                  upcomingMinutes: upcomingMinutes,
+                ).status ==
+                'past',
           );
 
       if (todayCourses.isEmpty || allPastToday) {
         for (int offset = 1; offset <= 14; offset++) {
           final targetDate = now.add(Duration(days: offset));
           final targetWeekdayIndex = targetDate.weekday - 1; // 0..6
-          final targetWeek =
-              CalendarService.instance.calendar?.currentTerm?.weekFor(
-                targetDate,
-              ) ??
-              (currentWeek +
-                  ((targetDate.difference(now).inDays + now.weekday - 1) ~/ 7));
+          final int? targetWeek = activeTerm != null
+              ? activeTerm.weekFor(targetDate)
+              : ((currentWeek ?? 1) +
+                    ((targetDate.difference(now).inDays + now.weekday - 1) ~/
+                        7));
+          if (targetWeek == null || targetWeek < 1 || targetWeek > totalWeeks) {
+            continue;
+          }
 
           final targetCourses = allCourses.where((c) {
             return c.day == targetWeekdayIndex && c.activeInWeek(targetWeek);
@@ -204,7 +284,12 @@ class WidgetSyncService {
           status = 'upcoming';
           statusTag = '';
         } else {
-          final statusInfo = _computeStatus(now, c.start, c.span);
+          final statusInfo = _computeStatus(
+            now,
+            c.start,
+            c.span,
+            upcomingMinutes: upcomingMinutes,
+          );
           status = statusInfo.status;
           statusTag = statusInfo.tag;
         }
@@ -353,11 +438,9 @@ class WidgetSyncService {
       await _save<String>('today_weekday_text', weekdayText);
 
       // 准备全学期课程数据供 Android 原生层离线跨天推演
-      final currentTerm = CalendarService.instance.calendar?.currentTerm;
-      final week1MondayStr = currentTerm != null
-          ? DateFmt.ymd(currentTerm.week1Monday)
+      final week1MondayStr = activeTerm != null
+          ? DateFmt.ymd(activeTerm.week1Monday)
           : '';
-      final totalWeeks = currentTerm?.totalWeeks ?? 20;
 
       final semesterAllCoursesList = <Map<String, dynamic>>[];
       for (final c in allCourses) {
@@ -394,14 +477,17 @@ class WidgetSyncService {
         jsonEncode(JwglSchedule.periodStrings),
       );
 
-      // 原生离线跨天推演数据
-      if (week1MondayStr.isNotEmpty) {
+      // 原生离线跨天推演数据：未登录、无课或缺少学期首周一时显式清空，避免登出后仍残留旧账号课表
+      if (week1MondayStr.isNotEmpty && allCourses.isNotEmpty) {
         await _save<String>('semester_week1_monday', week1MondayStr);
         await _save<int>('semester_total_weeks', totalWeeks);
         await _save<String>(
           'semester_all_courses_json',
           jsonEncode(semesterAllCoursesList),
         );
+      } else {
+        await _save<String>('semester_week1_monday', '');
+        await _save<String>('semester_all_courses_json', '[]');
       }
 
       // 待办作业
@@ -421,46 +507,40 @@ class WidgetSyncService {
     }
   }
 
+  @visibleForTesting
+  static ({String status, String tag}) computeCourseStatus(
+    DateTime now,
+    int start,
+    int span, {
+    int upcomingMinutes = 45,
+  }) => _computeStatus(now, start, span, upcomingMinutes: upcomingMinutes);
+
   static ({String status, String tag}) _computeStatus(
     DateTime now,
     int start,
-    int span,
-  ) {
-    final startInfo = JwglSchedule.periodAt(start + 1);
-    final endInfo = JwglSchedule.periodAt(start + span);
-    if (startInfo == null || endInfo == null) {
+    int span, {
+    int upcomingMinutes = 45,
+  }) {
+    final startMinute = JwglSchedule.startMinuteOf(start);
+    final endMinute = JwglSchedule.endMinuteOf(start, span);
+    if (startMinute == null || endMinute == null) {
       return (status: 'upcoming', tag: '');
     }
 
-    final startParts = startInfo.start.split(':').map(int.parse).toList();
-    final endParts = endInfo.end.split(':').map(int.parse).toList();
-
-    final startTime = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      startParts[0],
-      startParts[1],
-    );
-    final endTime = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      endParts[0],
-      endParts[1],
-    );
-
-    if (now.isAfter(endTime)) {
+    final nowMinute = now.hour * 60 + now.minute;
+    if (nowMinute > endMinute) {
       return (status: 'past', tag: '已结课');
     }
 
-    if (now.isAfter(startTime) && now.isBefore(endTime)) {
-      final remaining = endTime.difference(now).inMinutes;
+    if (nowMinute >= startMinute) {
+      final remaining = endMinute - nowMinute;
       return (status: 'ongoing', tag: '进行中 (剩${remaining}m)');
     }
 
-    final diffToStart = startTime.difference(now).inMinutes;
-    if (diffToStart <= 45 && diffToStart > 0) {
+    final diffToStart = startMinute - nowMinute;
+    if (upcomingMinutes > 0 &&
+        diffToStart <= upcomingMinutes &&
+        diffToStart > 0) {
       return (status: 'upcoming', tag: '距上课${diffToStart}m');
     }
 

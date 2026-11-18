@@ -54,7 +54,6 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             try {
                 updateAppWidget(context, appWidgetManager, appWidgetId)
-                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_course_list)
             } catch (t: Throwable) {
                 Log.e(TAG, "更新小组件异常 (id: $appWidgetId)", t)
             }
@@ -72,15 +71,41 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 val prefs = HomeWidgetPlugin.getData(context)
                 val curMode = WidgetData.currentMode(prefs)
                 val newMode = if (curMode == "schedule") "todo" else "schedule"
-                // 只写「当前模式」，不动设置页那个默认值（`widget_view_mode_default`）
-                prefs.edit().putString("widget_view_mode", newMode).apply()
+                // 同步提交保证紧接着的 RemoteViewsService.onDataSetChanged 一定读到新模式；
+                // 不改 widget_view_mode_default，保持设置页「默认值」独立。
+                prefs.edit().putString("widget_view_mode", newMode).commit()
 
-                // 统一走 updateAll：它按最新 prefs 重绘，并把 4×1 一起刷
+                val component = ComponentName(context, TodayScheduleWidgetProvider::class.java)
+                val allIds = appWidgetManager.getAppWidgetIds(component)
+                val theme = WidgetThemeHelper.themeOf(context)
+                val night = WidgetThemeHelper.isNight(context, theme)
+                val colors = WidgetThemeHelper.colors(context, theme)
+                val daysAhead = WidgetData.daysAhead(prefs)
+                for (id in allIds) {
+                    try {
+                        // 切换模式不动背景图：用 partiallyUpdateAppWidget 避免重传 Bitmap 触发
+                        // Binder 丢包/限流，导致列表切到待办但按钮文字还停在「查待办」。
+                        val partial = RemoteViews(context.packageName, R.layout.widget_today_schedule)
+                        applyModeViews(partial, prefs, colors, night, newMode, daysAhead)
+                        appWidgetManager.partiallyUpdateAppWidget(id, partial)
+                        appWidgetManager.notifyAppWidgetViewDataChanged(id, R.id.widget_course_list)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "增量刷新切换态失败，回退全量重绘 (id: $id)", t)
+                        updateAppWidget(context, appWidgetManager, id)
+                    }
+                }
+                return
+            }
+
+            // 到点/跨天纯本地刷新：不打天气网络请求，也不受天气 15 秒限频影响
+            if (intent.action == ACTION_SCHEDULE_TICK) {
+                val prefs = HomeWidgetPlugin.getData(context)
+                performNativeScheduleRollover(context, prefs)
                 updateAll(context)
                 return
             }
 
-            // 点击天气卡片触发就地刷新（方案 B）
+            // 点击天气卡片或 2 小时周期天气闹钟触发抓天气（受 15 秒限频闸保护）
             if (intent.action == ACTION_REFRESH_SCHEDULE ||
                 intent.action == ACTION_WEATHER_TICK
             ) {
@@ -135,12 +160,10 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 for (id in allIds) {
                     try {
                         updateAppWidget(context, appWidgetManager, id)
-                        appWidgetManager.notifyAppWidgetViewDataChanged(id, R.id.widget_course_list)
                     } catch (t: Throwable) {
                         Log.e(TAG, "广播更新小组件异常 (id: $id)", t)
                     }
                 }
-                TodayCompactWidgetProvider.updateAll(context)
             }
         } catch (t: Throwable) {
             Log.e(TAG, "onReceive 异常", t)
@@ -154,6 +177,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val TAG = "TodayWidgetProvider"
+        const val ACTION_SCHEDULE_TICK = "com.example.project_usst.ACTION_SCHEDULE_TICK"
         const val ACTION_REFRESH_SCHEDULE = "com.example.project_usst.ACTION_REFRESH_SCHEDULE"
         const val ACTION_WEATHER_TICK = "com.example.project_usst.ACTION_WEATHER_TICK"
 
@@ -166,12 +190,11 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 )
                 for (id in manager.getAppWidgetIds(component)) {
                     updateAppWidget(context, manager, id)
-                    manager.notifyAppWidgetViewDataChanged(id, R.id.widget_course_list)
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "重绘 4×2 失败", t)
             }
-            TodayCompactWidgetProvider.updateAll(context)
+            TodayCompactWidgetProvider.updateAll(context, rollover = false)
         }
         const val ACTION_TOGGLE_VIEW_MODE = "com.example.project_usst.ACTION_TOGGLE_VIEW_MODE"
 
@@ -237,6 +260,69 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
             Period(19 * 60 + 40, 20 * 60 + 20)
         )
 
+        private fun applyModeViews(
+            views: RemoteViews,
+            prefs: SharedPreferences,
+            colors: WidgetColors,
+            night: Boolean,
+            mode: String,
+            daysAhead: Int
+        ) {
+            if (mode != "todo" && daysAhead > 0) {
+                views.setViewVisibility(R.id.widget_days_ahead_label, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_days_ahead_label,
+                    "$daysAhead 天后 · ${WidgetData.weekdayTextForOffset(daysAhead)}"
+                )
+                views.setTextColor(R.id.widget_days_ahead_label, colors.accentRed)
+            } else {
+                views.setViewVisibility(R.id.widget_days_ahead_label, View.GONE)
+            }
+
+            val courseCount = WidgetData.courseCount(prefs)
+            val remaining = if (daysAhead > 0) courseCount else WidgetData.remainingCount(prefs)
+            if (mode == "todo") {
+                views.setViewVisibility(R.id.widget_today_count, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_today_count, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_today_count,
+                    when {
+                        daysAhead > 0 ->
+                            "${WidgetData.weekdayTextForOffset(daysAhead)} $courseCount 节课"
+                        remaining > 0 -> "今日还剩 $remaining 节"
+                        else -> "今日课程已结束"
+                    }
+                )
+                views.setTextColor(R.id.widget_today_count, colors.textFaint)
+            }
+
+            // 切换按钮写「下一步要看的内容」，不带 emoji 避免部分桌面字体显示方块
+            views.setTextViewText(
+                R.id.widget_toggle_btn,
+                if (mode == "todo") "查课表" else "查待办"
+            )
+            views.setInt(
+                R.id.widget_toggle_btn,
+                "setBackgroundResource",
+                if (night) R.drawable.widget_switch_btn_bg_dark else R.drawable.widget_switch_btn_bg_light
+            )
+            views.setTextColor(R.id.widget_toggle_btn, colors.textSecondary)
+
+            if (mode == "todo") {
+                views.setTextViewText(R.id.widget_empty_title, "暂无未完成待办")
+                views.setTextViewText(R.id.widget_empty_sub, "作业均已完成，先休息一下")
+            } else if (daysAhead == 0 && courseCount > 0 && remaining == 0) {
+                views.setTextViewText(R.id.widget_empty_title, "今日课程已结束")
+                views.setTextViewText(R.id.widget_empty_sub, "今天的课都上完了")
+            } else {
+                views.setTextViewText(R.id.widget_empty_title, "近期暂无课程")
+                views.setTextViewText(R.id.widget_empty_sub, "最近两周没有排课")
+            }
+            views.setTextColor(R.id.widget_empty_title, colors.textSecondary)
+            views.setTextColor(R.id.widget_empty_sub, colors.textFaint)
+        }
+
         fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
@@ -284,31 +370,14 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 }
 
 
-                // 1. 设置左侧栏文本（颜色按「主题」设置走，而不是只跟系统）
+                // 1. 设置左侧栏文本与分割线（颜色按「主题」设置走，而不是只跟系统）
                 views.setTextViewText(R.id.widget_week_text, weekText)
                 views.setTextColor(R.id.widget_week_text, colors.accentRed)
                 views.setTextViewText(R.id.widget_date_text, dateText)
                 views.setTextColor(R.id.widget_date_text, colors.textPrimary)
                 views.setTextViewText(R.id.widget_weekday_text, weekdayText)
                 views.setTextColor(R.id.widget_weekday_text, colors.textMuted)
-
-                // 「X 天后」提示：列表里可能是未来某天的课，不能让人误以为是今天
-                if (mode != "todo" && daysAhead > 0) {
-                    views.setViewVisibility(
-                        R.id.widget_days_ahead_label, View.VISIBLE
-                    )
-                    views.setTextViewText(
-                        R.id.widget_days_ahead_label,
-                        "$daysAhead 天后 · ${WidgetData.weekdayTextForOffset(daysAhead)}"
-                    )
-                    views.setTextColor(
-                        R.id.widget_days_ahead_label, colors.accentRed
-                    )
-                } else {
-                    views.setViewVisibility(
-                        R.id.widget_days_ahead_label, View.GONE
-                    )
-                }
+                views.setInt(R.id.widget_divider, "setBackgroundColor", colors.dividerColor)
 
                 // 温度独占一行，保证完整显示
                 views.setTextViewText(
@@ -317,25 +386,6 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 )
                 views.setTextColor(R.id.widget_temp_text, colors.textSecondary)
 
-                // 「今日共 X 节课」；上完的课不再计入，展示未来某天时不写「今日」
-                val courseCount = WidgetData.courseCount(prefs)
-                val remaining = if (daysAhead > 0) courseCount else WidgetData.remainingCount(prefs)
-                if (mode == "todo") {
-                    views.setViewVisibility(R.id.widget_today_count, View.GONE)
-                } else {
-                    views.setViewVisibility(R.id.widget_today_count, View.VISIBLE)
-                    views.setTextViewText(
-                        R.id.widget_today_count,
-                        when {
-                            daysAhead > 0 ->
-                                "${WidgetData.weekdayTextForOffset(daysAhead)} $courseCount 节课"
-                            remaining > 0 -> "今日还剩 $remaining 节"
-                            else -> "今日课程已结束"
-                        }
-                    )
-                    views.setTextColor(R.id.widget_today_count, colors.textFaint)
-                }
-
                 // 天气一句话：时间窗 + 是否带伞，合并成一行放右栏头部
                 views.setTextViewText(
                     R.id.widget_weather_text,
@@ -343,27 +393,8 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 )
                 views.setTextColor(R.id.widget_weather_text, colors.textSecondary)
 
-                // 2. 切换按钮写**动作**而不是当前状态：点它是要切走，写「课表」
-                //    会让人以为点进去看课表（其实已经在课表里）。不带 emoji，
-                //    部分机型的组件字体没有彩色 emoji，会显示成方块。
-                views.setTextViewText(
-                    R.id.widget_toggle_btn,
-                    if (mode == "todo") "查课表" else "查待办"
-                )
-                if (mode == "todo") {
-                    views.setTextViewText(R.id.widget_empty_title, "🎉 暂无未完成待办")
-                    views.setTextViewText(R.id.widget_empty_sub, "作业均已完成，尽情放松 ☕")
-                } else if (daysAhead == 0 && courseCount > 0 && remaining == 0) {
-                    views.setTextViewText(R.id.widget_empty_title, "今日课程已结束")
-                    views.setTextViewText(R.id.widget_empty_sub, "今天的课都上完了 ☕")
-                } else {
-                    views.setTextViewText(R.id.widget_empty_title, "✨ 近期均无课程")
-                    views.setTextViewText(R.id.widget_empty_sub, "享受轻松大学时光 ☕")
-                }
-
-                views.setTextColor(R.id.widget_toggle_btn, colors.textSecondary)
-                views.setTextColor(R.id.widget_empty_title, colors.textSecondary)
-                views.setTextColor(R.id.widget_empty_sub, colors.textFaint)
+                // 2. 模式相关视图（切换按钮 + 课程数 + 空态 + 「几天后」提示）与增量切换共用
+                applyModeViews(views, prefs, colors, night, mode, daysAhead)
 
                 // 3. 绑定模式切换按钮广播
                 val toggleIntent = Intent(context, TodayScheduleWidgetProvider::class.java).apply {
@@ -394,7 +425,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 }
                 val pendingLaunch = PendingIntent.getActivity(
                     context,
-                    0,
+                    1,
                     launchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -428,7 +459,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 }
                 val pendingListTemplate = PendingIntent.getActivity(
                     context,
-                    0,
+                    2,
                     listTemplateIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or flagMutable
                 )
@@ -438,13 +469,10 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 appWidgetManager.updateAppWidget(appWidgetId, views)
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_course_list)
 
-                // 9. 排下一次「到点」刷新（上课/下课/跨天），让状态按分钟翻转
+                // 9. 排下一次「到点」刷新（上课/下课/提前提醒/跨天），让状态按分钟翻转
                 WidgetScheduleAlarms.schedule(context)
                 // 9.1 后台天气：每 2 小时拉一次，避免「暂无气象信息」或几小时前的旧数据
                 WidgetWeatherAlarms.schedule(context)
-
-                // 10. 4×1 紧凑版跟着一起刷
-                TodayCompactWidgetProvider.updateAll(context)
             } catch (t: Throwable) {
                 Log.e(TAG, "updateAppWidget 内部执行异常", t)
             }
@@ -482,12 +510,12 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                     set(Calendar.MILLISECOND, 0)
                 }
 
-                val diffDays = ((calToday.timeInMillis - calWeek1.timeInMillis) / (1000 * 60 * 60 * 24)).toInt()
-                val currentWeek = (diffDays / 7) + 1
-                val totalWeeks = prefs.getInt("semester_total_weeks", 20)
-                if (currentWeek < 1 || currentWeek > totalWeeks) {
-                    return
-                }
+                val diffDays = Math.floorDiv(
+                    calToday.timeInMillis - calWeek1.timeInMillis + 12L * 3_600_000L,
+                    86_400_000L
+                ).toInt()
+                val currentWeek = Math.floorDiv(diffDays, 7) + 1
+                val totalWeeks = prefs.getInt("semester_total_weeks", 20).coerceAtLeast(1)
 
                 val month = now.get(Calendar.MONTH) + 1
                 val dayOfMonth = now.get(Calendar.DAY_OF_MONTH)
@@ -497,7 +525,11 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
 
                 val dateText = String.format(Locale.CHINA, "%02d月%02d日", month, dayOfMonth)
                 val weekdayText = weekdaysArr[dayIndex]
-                val weekText = "第 $currentWeek 周"
+                val weekText = when {
+                    currentWeek < 1 -> "开学前"
+                    currentWeek > totalWeeks -> "假期中"
+                    else -> "第 $currentWeek 周"
+                }
 
                 prefs.edit()
                     .putString("today_week_text", weekText)
@@ -545,12 +577,18 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                     )
                 }
 
-                val todayCourses = allCourses
-                    .filter { it.day == dayIndex && it.weeks.contains(currentWeek) }
-                    .sortedBy { it.start }
+                val inTerm = currentWeek in 1..totalWeeks
+                val todayCourses = if (inTerm) {
+                    allCourses
+                        .filter { it.day == dayIndex && it.weeks.contains(currentWeek) }
+                        .sortedBy { it.start }
+                } else {
+                    emptyList()
+                }
 
                 // 作息时间由 Flutter 侧（JwglSchedule）统一提供，这里不再自己维护一份
                 val periods = loadPeriods(prefs)
+                val upcomingMinutes = prefs.getInt("widget_upcoming_minutes", 45).coerceIn(0, 120)
 
                 val curHour = now.get(Calendar.HOUR_OF_DAY)
                 val curMin = now.get(Calendar.MINUTE)
@@ -577,8 +615,12 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                             set(Calendar.SECOND, 0)
                             set(Calendar.MILLISECOND, 0)
                         }
-                        val futureDiffDays = ((futureCalToday.timeInMillis - calWeek1.timeInMillis) / (1000 * 60 * 60 * 24)).toInt()
-                        val futureWeek = (futureDiffDays / 7) + 1
+                        val futureDiffDays = Math.floorDiv(
+                            futureCalToday.timeInMillis - calWeek1.timeInMillis + 12L * 3_600_000L,
+                            86_400_000L
+                        ).toInt()
+                        val futureWeek = Math.floorDiv(futureDiffDays, 7) + 1
+                        if (futureWeek !in 1..totalWeeks) continue
                         val futureDayOfWeek = futureCal.get(Calendar.DAY_OF_WEEK)
                         val futureDayIndex = if (futureDayOfWeek == Calendar.SUNDAY) 6 else futureDayOfWeek - 2
 
@@ -605,7 +647,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                     val timeRange =
                         "${periods[startIdx].fmt(periods[startIdx].startMin)}-${periods[endIdx].fmt(periods[endIdx].endMin)}"
 
-                    // 与 App 内 _computeStatus 一致：已结课 / 进行中 / 距上课
+                    // 与 App 内 _computeStatus 及设置页 widget_upcoming_minutes 一致：已结课 / 进行中 / 距上课
                     val statusInfo = if (daysAhead > 0) {
                         "upcoming" to ""
                     } else {
@@ -615,7 +657,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                             curMinuteOfDay > endMinute -> "past" to "已结课"
                             curMinuteOfDay >= startMinute ->
                                 "ongoing" to "进行中 (剩${endMinute - curMinuteOfDay}m)"
-                            startMinute - curMinuteOfDay in 1..45 ->
+                            upcomingMinutes > 0 && startMinute - curMinuteOfDay in 1..upcomingMinutes ->
                                 "upcoming" to "距上课${startMinute - curMinuteOfDay}m"
                             else -> "upcoming" to ""
                         }

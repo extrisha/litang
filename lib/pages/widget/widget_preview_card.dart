@@ -4,6 +4,12 @@ import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/widget_appearance.dart';
 
+bool _resolveDark(BuildContext context, WidgetTheme theme) => switch (theme) {
+  WidgetTheme.dark => true,
+  WidgetTheme.light => false,
+  WidgetTheme.system => Theme.of(context).brightness == Brightness.dark,
+};
+
 /// 小组件风格色块：用和桌面一致的思路（半透明 + 渐变）画一个 40×40 的近似。
 class WidgetStyleSwatch extends StatelessWidget {
   const WidgetStyleSwatch({super.key, required this.appearance});
@@ -13,6 +19,10 @@ class WidgetStyleSwatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final alpha = appearance.effectiveAlpha / 100;
+    final wp = _resolveDark(context, appearance.theme)
+        ? AppPalette.dark
+        : AppPalette.light;
+    final base = wp.card;
     return Container(
       width: 40,
       height: 40,
@@ -27,11 +37,11 @@ class WidgetStyleSwatch extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+          border: Border.all(color: wp.borderStrong),
           color: switch (appearance.style) {
-            WidgetStyle.solid => Colors.white,
-            WidgetStyle.clear => Colors.white.withValues(alpha: 0.12),
-            WidgetStyle.glass => Colors.white.withValues(alpha: alpha),
+            WidgetStyle.solid => base,
+            WidgetStyle.clear => base.withValues(alpha: 0.14),
+            WidgetStyle.glass => base.withValues(alpha: alpha),
           },
         ),
       ),
@@ -47,8 +57,11 @@ class WidgetPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
+    final isDark = _resolveDark(context, appearance.theme);
+    final wp = isDark ? AppPalette.dark : AppPalette.light;
+    final base = wp.card;
     final alpha = appearance.effectiveAlpha / 100;
+    final isTodo = appearance.viewMode == WidgetViewMode.todo;
     // 预览是个"假的小组件"：原生那边是固定尺寸，这里跟着字号放大才不会把
     // 两行日程挤出去（2x 下内容要 203，132 的框直接溢出 117）。
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
@@ -62,12 +75,14 @@ class WidgetPreviewCard extends StatelessWidget {
           colors: _WidgetPreview.wallpaper,
         ),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.5),
+            color: appearance.style == WidgetStyle.solid && !isDark
+                ? wp.border
+                : wp.borderStrong,
             width: 1,
           ),
           gradient: switch (appearance.style) {
@@ -77,18 +92,21 @@ class WidgetPreviewCard extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[
-                Colors.white.withValues(alpha: alpha),
-                Colors.white.withValues(alpha: alpha * 0.82),
+                base.withValues(alpha: alpha),
+                base.withValues(alpha: alpha * 0.82),
               ],
             ),
           },
           color: switch (appearance.style) {
-            WidgetStyle.solid => Colors.white,
-            WidgetStyle.clear => Colors.white.withValues(alpha: 0.10),
+            WidgetStyle.solid => base,
+            WidgetStyle.clear => base.withValues(alpha: 0.12),
             WidgetStyle.glass => null,
           },
         ),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md,
+          vertical: AppSpace.snug,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -96,11 +114,11 @@ class WidgetPreviewCard extends StatelessWidget {
               children: <Widget>[
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+                    horizontal: AppSpace.tight,
+                    vertical: AppSpace.xxs,
                   ),
                   decoration: BoxDecoration(
-                    color: p.usstRed.withValues(alpha: 0.12),
+                    color: wp.redTintBg,
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                   child: Text(
@@ -108,40 +126,63 @@ class WidgetPreviewCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppType.caption2,
                       fontWeight: FontWeight.w600,
-                      color: p.usstRedText,
+                      color: wp.usstRedText,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
                     '11月14日 周五',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppType.subhead,
                       fontWeight: FontWeight.w600,
-                      color: _WidgetPreview.textPrimary,
+                      color: wp.textPrimary,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm,
+                    vertical: AppSpace.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: wp.surfaceMuted,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: wp.border, width: 0.8),
+                  ),
+                  child: Text(
+                    isTodo ? '查课表' : '查待办',
+                    style: TextStyle(
+                      fontSize: AppType.caption2,
+                      fontWeight: FontWeight.w600,
+                      color: wp.textSecondary,
                     ),
                   ),
                 ),
               ],
             ),
             const Spacer(),
-            const Text(
-              '高等数学 (下)   08:00-09:25',
+            Text(
+              isTodo ? '高数第四章习题   剩 5 小时' : '高等数学 (下)   08:00-09:25',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: AppType.footnote,
                 fontWeight: FontWeight.w600,
-                color: _WidgetPreview.textPrimary,
+                color: wp.textPrimary,
               ),
             ),
-            const SizedBox(height: 2),
-            const Text(
-              '卓越楼 405 · 张老师',
+            const SizedBox(height: AppSpace.xxs),
+            Text(
+              isTodo ? '高等数学 (下) · 作业' : '卓越楼 405 · 张老师',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: AppType.caption2,
-                color: _WidgetPreview.textSecondary,
+                color: wp.textSecondary,
               ),
             ),
           ],
@@ -151,7 +192,7 @@ class WidgetPreviewCard extends StatelessWidget {
   }
 }
 
-/// 桌面小组件预览用的色板（对齐原生侧 `app_widget` 布局，不跟随 App 主题）。
+/// 桌面小组件预览用的壁纸与色块渐变（文本与卡片底色统一走 [AppPalette]）。
 abstract final class _WidgetPreview {
   static const List<Color> swatchGradient = <Color>[
     Color(0xFF7FA8D9),
@@ -163,7 +204,4 @@ abstract final class _WidgetPreview {
     Color(0xFFFDA085),
     Color(0xFF6A85B6),
   ];
-
-  static const Color textPrimary = Color(0xFF1A202C);
-  static const Color textSecondary = Color(0xFF4A5568);
 }
