@@ -419,5 +419,42 @@ void main() {
       expect(pressable.height, closeTo(outer.height - 24, 0.5));
       expect(pressable.width, closeTo(outer.width, 0.5));
     });
+
+    testWidgets('在列表里按住并纵向拖动滚动时，按下态立刻取消', (tester) async {
+      var lastPressed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: ListView.builder(
+              itemCount: 20,
+              itemBuilder: (context, index) => AppPressable(
+                onTap: () {},
+                builder: (context, pressed) {
+                  if (index == 0) lastPressed = pressed;
+                  return SizedBox(
+                    height: 64,
+                    child: Center(child: Text('条目 $index')),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('条目 0')),
+      );
+      await tester.pump();
+      expect(lastPressed, isTrue, reason: '按下时进入 pressed');
+
+      await gesture.moveBy(const Offset(0, -120));
+      await tester.pump();
+      expect(lastPressed, isFalse, reason: '列表开始滚动后必须取消 pressed');
+
+      await release(tester, gesture);
+    });
   });
 }

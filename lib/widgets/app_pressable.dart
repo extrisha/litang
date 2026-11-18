@@ -120,6 +120,13 @@ class _AppPressableState extends State<AppPressable>
     _geometry,
   ]);
 
+  /// 祖先滚动视图的 `isScrollingNotifier`：任意外层开始滚动时立刻取消按下态。
+  ///
+  /// 不用 `GestureDetector.onTapCancel`：用户在静止按钮上横向微滑时 `onTapCancel`
+  /// 也会在超过 `kTouchSlop` 后触发，会把「跟着手指走的柔光」直接掐灭；而真正
+  /// 抢走手势的往往是内层或外层 `Scrollable`，监听它们的滚动状态最准确。
+  final List<ValueNotifier<bool>> _scrollNotifiers = <ValueNotifier<bool>>[];
+
   bool get _interactive =>
       widget.enabled && (widget.onTap != null || widget.onLongPress != null);
 
@@ -224,7 +231,44 @@ class _AppPressableState extends State<AppPressable>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncScrollNotifiers();
+  }
+
+  void _syncScrollNotifiers() {
+    _clearScrollNotifiers();
+    context.visitAncestorElements((element) {
+      if (element is StatefulElement && element.state is ScrollableState) {
+        final scrollable = element.state as ScrollableState;
+        final notifier = scrollable.position.isScrollingNotifier;
+        notifier.addListener(_onAncestorScrollChanged);
+        _scrollNotifiers.add(notifier);
+      }
+      return true;
+    });
+  }
+
+  void _clearScrollNotifiers() {
+    for (final notifier in _scrollNotifiers) {
+      notifier.removeListener(_onAncestorScrollChanged);
+    }
+    _scrollNotifiers.clear();
+  }
+
+  void _onAncestorScrollChanged() {
+    if (!_pressed) return;
+    for (final notifier in _scrollNotifiers) {
+      if (notifier.value) {
+        _handleUp();
+        break;
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _clearScrollNotifiers();
     _tintValue.dispose();
     _tint.dispose();
     _geometry.dispose();

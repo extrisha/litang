@@ -667,6 +667,38 @@ void main() {
     expect(page.pixels, 0);
   });
 
+  testWidgets('顶部越界后不松手直接反向往上推：先把卡片自己拉回 0，再滚页面', (tester) async {
+    final page = await pumpInScrollablePage(tester);
+    final inner = cardPosition(tester);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    // 先往下拉出顶部越界
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(inner.pixels, lessThan(0));
+    expect(page.pixels, 0);
+
+    // 不松手直接反向往上推一个小距离：优先消除卡片自身的越界，页面不该抢滚
+    await gesture.moveBy(const Offset(0, -10));
+    await tester.pump();
+    expect(
+      page.pixels,
+      0,
+      reason: '卡片还在越界中，往回推必须先消化卡片自身越界，不能让页面先动',
+    );
+    expect(inner.pixels, lessThanOrEqualTo(0));
+
+    // 继续往上推，把卡片拉回 0 以后才轮到卡片/页面正常滚动
+    await gesture.moveBy(const Offset(0, -80));
+    await tester.pump();
+    expect(inner.pixels, greaterThanOrEqualTo(0));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('滚到很下面再刷新，折叠高度不塌（不退回兜底行高）', (tester) async {
     // 懒构建会回收视口外的行。第一条离得足够远时（cacheExtent 之外）量不到它，
     // 如果这时退回兜底值 65，大字号下 cap 会突然按 65 算，卡片高度塌一下。

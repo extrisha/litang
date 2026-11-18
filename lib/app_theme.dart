@@ -256,24 +256,20 @@ class AppTheme {
   /// 桌面（Windows / Linux）保留各自的默认物理——鼠标滚轮下回弹很怪。
   static ScrollBehavior scrollBehavior() => const _AppScrollBehavior();
 
-  /// 浅色主题。等价于 [build] 传 [AppPalette.light]。
-  static ThemeData light({AppFontStyle font = AppFontStyle.system}) =>
-      build(AppPalette.light, Brightness.light, font: font);
+  /// 浅色主题。等价于 [build] 传 [AppPalette.light]（或自定义 [palette]）。
+  static ThemeData light({AppPalette? palette}) =>
+      build(palette ?? AppPalette.light, Brightness.light);
 
   /// 深色主题。
   ///
   /// 注意：**页面是否真的变深取决于迁移进度**。`AppColors` 仍是浅色常量，
   /// 页面里没换成 `context.palette` 的地方在深色下依然是浅色块；主题层
   /// （框架组件、弹层、卡片壳）已经全部走 palette。
-  static ThemeData dark({AppFontStyle font = AppFontStyle.system}) =>
-      build(AppPalette.dark, Brightness.dark, font: font);
+  static ThemeData dark({AppPalette? palette}) =>
+      build(palette ?? AppPalette.dark, Brightness.dark);
 
   /// 两套主题唯一的区别是 [AppPalette] 与 [Brightness]，其余皮肤参数共用。
-  static ThemeData build(
-    AppPalette p,
-    Brightness brightness, {
-    AppFontStyle font = AppFontStyle.system,
-  }) {
+  static ThemeData build(AppPalette p, Brightness brightness) {
     final scheme = ColorScheme.fromSeed(
       seedColor: p.usstRed,
       brightness: brightness,
@@ -281,7 +277,6 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
-      fontFamilyFallback: font.fallback,
       colorScheme: scheme,
       extensions: <ThemeExtension<dynamic>>[p],
       scaffoldBackgroundColor: p.bg,
@@ -693,18 +688,16 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     // 拖动时位移已经交给外层了，松手这一下惯性也得跟着交，否则就是
     // "跟手跟到一半，一松手页面立刻停"。
     //
-    // 只在**还落在范围内、而且速度朝外**时接手：真正越界中的那次回弹
-    // （pixels 已经出了 min/max）照旧交给 Bouncing 的弹簧。
+    // 只在贴近边界（允许 ±_edgeTolerance 的微小越界）且速度朝外时接手；
+    // 真正拉出较深越界后的松手回弹照旧交给 Bouncing 的弹簧。
     final flingHandoff = this.flingHandoff;
     if (velocity != 0 && flingHandoff != null) {
       final atEnd =
           velocity > 0 &&
-          position.pixels >= position.maxScrollExtent - _edgeTolerance &&
-          position.pixels <= position.maxScrollExtent;
+          (position.pixels - position.maxScrollExtent).abs() <= _edgeTolerance;
       final atStart =
           velocity < 0 &&
-          position.pixels <= position.minScrollExtent + _edgeTolerance &&
-          position.pixels >= position.minScrollExtent;
+          (position.pixels - position.minScrollExtent).abs() <= _edgeTolerance;
       // 外层接走了：卡片停在边上（返回 null → `goBallistic` 走 goIdle）
       if ((atEnd || atStart) && flingHandoff(velocity)) return null;
     }
@@ -716,38 +709,45 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     // 手指向下 = offset 正 = pixels 减小（顶部越界方向）
     final min = position.minScrollExtent;
     final max = position.maxScrollExtent;
-    final target = position.pixels - offset;
+    final pixels = position.pixels;
+    final target = pixels - offset;
 
-    // 这一帧完全落在内容区里：直接跟手。
-    // Bouncing 在贴边时（pixels == min/max）会对**离开边界**的那一帧也做阻尼，
-    // 表现为"在顶部往上拖，第一下像没动"——卡片视口小，这一下特别明显。
-    if (target >= min && target <= max) return offset;
-
-    // 到边了：先问外层接不接（外层能走多少接多少，剩下的才轮到卡片自己越界）。
-    // 不交接的话手指按在卡片上时页面滚不动，就是"整块被锁住"。
-    var remaining = offset;
-    final handoff = this.handoff;
-    if (handoff != null) {
-      final taken = handoff(offset);
-      if (taken != 0) {
-        remaining = offset - taken;
-        // 外层全接走（或接过头了）：这一帧卡片自己一点不动
-        if (remaining == 0 || remaining.sign != offset.sign) return 0;
-      }
+    // 1. 卡片自身已在越界中且往回拉（向 [min, max] 回归）：优先消化卡片自身的越界，
+    //    不能直接把位移交给外层，否则卡片会卡在越界状态而外层页面先滚。
+    final returningFromTop = pixels < min && offset < 0 && target <= max;
+    final returningFromBottom = pixels > max && offset > 0 && target >= min;
+    if (returningFromTop || returningFromBottom) {
+      return offset;
     }
 
-    final bounded = (position.pixels - remaining).clamp(
+    // 2. 完全落在内容区里：直接 1:1 跟手。
+    //    Bouncing 在贴边时会对离开边界的那一帧也做阻尼，小视口下像"第一下没动"。
+    if (target >= min && target <= max) return offset;
+
+    // 3. 越出边界：先问外层页面接不接，剩余位移再由卡片自己吃进带上限的越界。
+    final remaining = _handoffExcess(offset);
+    if (remaining == 0) return 0;
+
+    final bounded = (pixels - remaining).clamp(
       min - maxOverscrollTop,
       max + maxOverscrollBottom,
     );
-    final allowed = (position.pixels - bounded).abs(); // 还能走多少
+    final allowed = (pixels - bounded).abs();
     if (allowed <= 0) return 0;
 
-    // 越界方向用**固定阻尼**（0.35），不要调 Bouncing 的 `applyPhysicsToUserOffset`：
-    // 它在 `pixels == min/max` 且朝越界方向时返回 0（frictionFactor 退化成 0），
-    // 于是"在顶部往下拉"第一下完全不动——手感就是被锁住。
+    // 越界方向用固定阻尼（0.35），避免 Bouncing 在边界处把第一帧阻尼归零。
     final magnitude = (remaining.abs() * 0.35).clamp(0.0, allowed);
     return remaining.isNegative ? -magnitude : magnitude;
+  }
+
+  double _handoffExcess(double offset) {
+    final handoff = this.handoff;
+    if (handoff == null) return offset;
+    final taken = handoff(offset);
+    if (taken == 0) return offset;
+    final remaining = offset - taken;
+    if (remaining == 0 || remaining.sign != offset.sign) return 0;
+    return remaining;
   }
 }
 
