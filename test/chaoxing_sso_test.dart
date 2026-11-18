@@ -1,6 +1,74 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
+import 'package:project_usst/data/auth/jwgl_auth.dart';
+import 'package:project_usst/data/auth/session_store.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_auth.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_sso.dart';
+
+class _MemStore extends SessionStore {
+  _MemStore(this.stored);
+
+  StoredSession? stored;
+
+  @override
+  Future<StoredSession?> load() async => stored;
+
+  @override
+  Future<void> save(
+    CasClient client, {
+    required String username,
+    String? password,
+  }) async {}
+
+  @override
+  Future<void> clear() async {
+    stored = null;
+  }
+}
+
+class _StubCasClient extends CasClient {
+  _StubCasClient(this.tag) : super();
+
+  final String tag;
+
+  @override
+  Future<bool> checkSession() async => true;
+
+  @override
+  Future<bool> silentLogin() async => false;
+}
+
+class _RecoverableJwglAuth extends JwglAuth {
+  _RecoverableJwglAuth(
+    super.store, {
+    super.clientFactory,
+    this.reauthOk = true,
+    this.refreshedClient,
+  }) : super.forTesting();
+
+  final bool reauthOk;
+  final CasClient? refreshedClient;
+  CasClient? _overrideClient;
+  int ensureCalls = 0;
+  int reauthCalls = 0;
+
+  @override
+  CasClient? get client => _overrideClient ?? super.client;
+
+  @override
+  Future<bool> ensureSession() async {
+    ensureCalls++;
+    return client != null;
+  }
+
+  @override
+  Future<bool> reauthenticate() async {
+    reauthCalls++;
+    if (!reauthOk) return false;
+    _overrideClient = refreshedClient;
+    return client != null;
+  }
+}
 
 /// 超星的 SSO 入口不是 302，而是返回一个「跳转中」页面，
 /// JS 里写着 `window.location = "..."`（URL 里的斜杠还是转义的）。
@@ -74,5 +142,75 @@ void main() {
     );
     expect(ChaoxingSso.hasCastgc(cas), isTrue);
     expect(ChaoxingSso.hasCastgc(null), isFalse);
+  });
+
+  group('ChaoxingAuth.loginWithCas CAS 会话恢复兜底', () {
+    final stored = StoredSession(
+      username: '20260001',
+      password: 'pwd',
+      cookies: const <CasCookie>[],
+      savedAt: DateTime.now(),
+    );
+    const fakeCookie = CasCookie(
+      name: '_uid',
+      value: '123',
+      domain: '.chaoxing.com',
+      path: '/',
+    );
+
+    test('未登录教务时直接返回 false', () async {
+      final auth = JwglAuth.forTesting(_MemStore(null));
+      final ok = await ChaoxingAuth.instance.loginWithCas(
+        jwgl: auth,
+        ssoLogin: (_, {forceEntry = false}) async => [fakeCookie],
+        cookieLogin: (_) async => true,
+      );
+      expect(ok, isFalse);
+    });
+
+    test('首次 CAS SSO 失败时，重登教务 CAS 后再重试一次并成功', () async {
+      final refreshed = _StubCasClient('c2');
+      final auth = _RecoverableJwglAuth(
+        _MemStore(stored),
+        clientFactory: (_) => _StubCasClient('c1'),
+        refreshedClient: refreshed,
+      );
+      await auth.restore();
+      final firstClient = auth.client;
+
+      final attempts = <String>[];
+      final ok = await ChaoxingAuth.instance.loginWithCas(
+        jwgl: auth,
+        ssoLogin: (cas, {forceEntry = false}) async {
+          final tag = (cas as _StubCasClient).tag;
+          attempts.add('$tag:$forceEntry');
+          return identical(cas, firstClient) ? const [] : [fakeCookie];
+        },
+        cookieLogin: (cookies) async => cookies.isNotEmpty,
+      );
+
+      expect(ok, isTrue);
+      expect(auth.ensureCalls, 1);
+      expect(auth.reauthCalls, 1);
+      expect(attempts, ['c1:false', 'c1:true', 'c2:false']);
+    });
+
+    test('教务 CAS 重登仍失败时返回 false', () async {
+      final auth = _RecoverableJwglAuth(
+        _MemStore(stored),
+        clientFactory: (_) => _StubCasClient('stale'),
+        reauthOk: false,
+      );
+      await auth.restore();
+
+      final ok = await ChaoxingAuth.instance.loginWithCas(
+        jwgl: auth,
+        ssoLogin: (_, {forceEntry = false}) async => const [],
+        cookieLogin: (_) async => false,
+      );
+
+      expect(ok, isFalse);
+      expect(auth.reauthCalls, 1);
+    });
   });
 }

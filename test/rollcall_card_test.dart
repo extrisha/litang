@@ -158,7 +158,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(controllerOf(tester).position.maxScrollExtent, 0, reason: '一条签到滚不动');
 
-    final gesture = await tester.startGesture(tester.getCenter(find.text('课程0')));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('课程0')),
+    );
     await gesture.moveBy(const Offset(0, 40));
     await tester.pump();
     final moved = page.pixels;

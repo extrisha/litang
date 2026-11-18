@@ -528,7 +528,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    return tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
   }
 
   testWidgets('卡片滑到顶再往下拉：位移交给页面，页面接着滚', (tester) async {
@@ -556,11 +558,7 @@ void main() {
     expect(first, lessThan(300), reason: '第一下就要交给页面，不能先弹 32px 再卡住');
     expect(second, lessThan(first), reason: '还在一根手指里，页面继续跟手');
     expect(inner.pixels, 0, reason: '位移已经交给页面了，卡片自己不用再越界');
-    expect(
-      page.pixels,
-      closeTo(second, 0.5),
-      reason: '松手不再弹回原处（页面是真的滚过去了）',
-    );
+    expect(page.pixels, closeTo(second, 0.5), reason: '松手不再弹回原处（页面是真的滚过去了）');
   });
 
   testWidgets('卡片滑到底再往上推：位移交给页面，页面接着滚', (tester) async {
