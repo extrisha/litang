@@ -91,6 +91,37 @@ void main() {
     test('空页面返回空列表', () {
       expect(ChaoxingCourseDetailApi.parseExams('<ul>暂无考试</ul>'), isEmpty);
     });
+
+    test('支持带属性 li、span 状态和绝对截止时间解析并识别已截止', () {
+      final fetchedAt = DateTime(2026, 11, 18, 12, 0);
+      const html = '''
+<ul>
+  <li onclick="goTest('1',2001)" aria-label="高数随堂测 ; 待考">
+    <p class="overHidden2">高数随堂测</p>
+    <span class="status">待考</span>
+    <div class="time notOver">截止：2026-11-20 18:00</div>
+  </li>
+  <li onclick="goTest('1',2002)">
+    <p class="overHidden2">上月已结束考试</p>
+    <span class="status"></span>
+    <div class="time icon-ks-g">2026-10-10 14:00 ~ 2026-10-10 16:00</div>
+  </li>
+</ul>
+''';
+      final exams = ChaoxingCourseDetailApi.parseExams(
+        html,
+        fetchedAt: fetchedAt,
+      );
+      expect(exams, hasLength(2));
+      expect(exams[0].id, '2001');
+      expect(exams[0].status, '待考');
+      expect(exams[0].deadlineAt, DateTime(2026, 11, 20, 18, 0));
+      expect(exams[0].isFinishedOrExpired(now: fetchedAt), isFalse);
+
+      expect(exams[1].id, '2002');
+      expect(exams[1].deadlineAt, DateTime(2026, 10, 10, 16, 0));
+      expect(exams[1].isFinishedOrExpired(now: fetchedAt), isTrue);
+    });
   });
 
   group('一网畅学考试详情', () {

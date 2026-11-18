@@ -683,11 +683,7 @@ void main() {
     // 不松手直接反向往上推一个小距离：优先消除卡片自身的越界，页面不该抢滚
     await gesture.moveBy(const Offset(0, -10));
     await tester.pump();
-    expect(
-      page.pixels,
-      0,
-      reason: '卡片还在越界中，往回推必须先消化卡片自身越界，不能让页面先动',
-    );
+    expect(page.pixels, 0, reason: '卡片还在越界中，往回推必须先消化卡片自身越界，不能让页面先动');
     expect(inner.pixels, lessThanOrEqualTo(0));
 
     // 继续往上推，把卡片拉回 0 以后才轮到卡片/页面正常滚动
@@ -778,13 +774,13 @@ void main() {
     expect(second, greaterThan(first));
   });
 
-  testWidgets('过期的考试不进待办：学习通按状态、一网畅学按类型+截止时间', (tester) async {
-    final now = DateTime.now();
-    final course = const ChaoxingCourse(
+  testWidgets('已逾期与已结束的作业、测验、考试均不进待办；剩余分钟级考试排在最前', (tester) async {
+    final now = DateTime(2026, 11, 18, 12, 0);
+    const course = ChaoxingCourse(
       courseId: '1',
       classId: '1',
       cpi: '1',
-      name: '课程',
+      name: '高等数学',
     );
     final todos = <LmsTodo>[
       LmsTodo(
@@ -797,11 +793,11 @@ void main() {
       ),
       LmsTodo(
         id: 2,
-        title: '一网畅学待考',
+        title: '一网畅学过期测验',
         courseId: 1,
         courseName: '课程',
-        type: 'exam',
-        deadline: now.add(const Duration(days: 2)),
+        type: 'quiz',
+        deadline: now.subtract(const Duration(hours: 2)),
       ),
       LmsTodo(
         id: 3,
@@ -810,6 +806,44 @@ void main() {
         courseName: '课程',
         type: 'homework',
         deadline: now.subtract(const Duration(days: 1)),
+      ),
+      LmsTodo(
+        id: 4,
+        title: '一网畅学待考',
+        courseId: 1,
+        courseName: '课程',
+        type: 'exam',
+        deadline: now.add(const Duration(hours: 5)),
+      ),
+      LmsTodo(
+        id: 5,
+        title: '一网畅学待完成作业',
+        courseId: 1,
+        courseName: '课程',
+        type: 'homework',
+        deadline: now.add(const Duration(days: 1, hours: 10)),
+      ),
+    ];
+    final works = <ChaoxingWork>[
+      ChaoxingWork(
+        workId: 'w1',
+        title: '学习通缓存过期作业',
+        courseName: '高等数学',
+        statusText: '未交',
+        deadline: '2026-11-17 23:59',
+        expired: false,
+        deadlineAt: now.subtract(const Duration(hours: 12)),
+        taskUrl: 'https://example.com/w1',
+      ),
+      ChaoxingWork(
+        workId: 'w2',
+        title: '学习通正常作业',
+        courseName: '高等数学',
+        statusText: '未交',
+        deadline: '2026-11-21 12:00',
+        expired: false,
+        deadlineAt: now.add(const Duration(days: 3)),
+        taskUrl: 'https://example.com/w2',
       ),
     ];
     final exams = <({ChaoxingCourse course, ChaoxingExam exam})>[
@@ -825,10 +859,47 @@ void main() {
       (
         course: course,
         exam: const ChaoxingExam(
+          id: 'a2',
+          title: '学习通已截止',
+          status: '已截止',
+          remaining: '',
+        ),
+      ),
+      (
+        course: course,
+        exam: const ChaoxingExam(
+          id: 'a3',
+          title: '学习通已完成有分',
+          status: '已完成',
+          remaining: '剩余 1 天',
+          score: '96',
+        ),
+      ),
+      (
+        course: course,
+        exam: const ChaoxingExam(
           id: 'b',
-          title: '学习通待考',
+          title: '学习通45分钟紧急考试',
           status: '待考',
-          remaining: '剩余 2 天',
+          remaining: '剩余 45 分钟',
+        ),
+      ),
+      (
+        course: course,
+        exam: const ChaoxingExam(
+          id: 'c',
+          title: '学习通两天后考试',
+          status: '待考',
+          remaining: '剩余 1 天 23 小时',
+        ),
+      ),
+      (
+        course: course,
+        exam: const ChaoxingExam(
+          id: 'd',
+          title: '学习通无时间考试',
+          status: '待考',
+          remaining: '',
         ),
       ),
     ];
@@ -837,27 +908,52 @@ void main() {
       MaterialApp(
         theme: AppTheme.light(),
         home: Scaffold(
-          body: LifeTodoCard(
-            todos: todos,
-            cxWorks: const [],
-            cxExams: exams,
-            onOpenTodo: (_) {},
-            onOpenCxWork: (_) {},
+          body: SingleChildScrollView(
+            child: LifeTodoCard(
+              todos: todos,
+              cxWorks: works,
+              cxExams: exams,
+              now: () => now,
+              onOpenTodo: (_) {},
+              onOpenCxWork: (_) {},
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('一网畅学过期考试'), findsNothing, reason: '过期考试不该出现在待办里');
+    expect(find.text('6 项'), findsOneWidget);
+    expect(find.text('一网畅学过期考试'), findsNothing);
+    expect(find.text('一网畅学过期测验'), findsNothing);
+    expect(find.text('一网畅学过期作业'), findsNothing);
+    expect(find.text('学习通缓存过期作业'), findsNothing);
     expect(find.text('学习通已结束'), findsNothing);
-    expect(find.text('一网畅学待考'), findsOneWidget);
-    expect(find.text('学习通待考'), findsOneWidget);
-    expect(
-      find.text('一网畅学过期作业'),
-      findsOneWidget,
-      reason: '作业过期要保留——"已截止"本身是信息',
-    );
+    expect(find.text('学习通已截止'), findsNothing);
+    expect(find.text('学习通已完成有分'), findsNothing);
+
+    // 展开全部 6 项后再校验完整顺序：
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+
+    // 验证剩余时间排序：45分钟考试 -> 5小时一网畅学考试 -> 1天10小时作业 -> 1天23小时考试 -> 3天作业 -> 无时间考试
+    final orderedTitles = <String>[
+      '学习通45分钟紧急考试',
+      '一网畅学待考',
+      '一网畅学待完成作业',
+      '学习通两天后考试',
+      '学习通正常作业',
+      '学习通无时间考试',
+    ];
+    for (var i = 0; i < orderedTitles.length - 1; i++) {
+      final top = tester.getTopLeft(find.text(orderedTitles[i])).dy;
+      final nextTop = tester.getTopLeft(find.text(orderedTitles[i + 1])).dy;
+      expect(
+        top,
+        lessThan(nextTop),
+        reason: '${orderedTitles[i]} 应排在 ${orderedTitles[i + 1]} 前面',
+      );
+    }
   });
 
   testWidgets('展开动画期间滚动子树不重建（"模块闪烁"的根因）', (tester) async {

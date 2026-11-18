@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../bounded_requests.dart';
+import '../task_deadline.dart';
 
 import '../app_exception.dart';
 import 'chaoxing_client.dart';
@@ -66,6 +67,8 @@ class ChaoxingExam {
     this.score = '',
     this.analysisUrl = '',
     this.listUrl = '',
+    this.deadlineAt,
+    this.expired = false,
   });
 
   /// 考试 id（页面里 viewExamAnswer 的第一个参数）。
@@ -80,6 +83,66 @@ class ChaoxingExam {
 
   /// 拉取该考试时解析出来的列表页地址（保留重定向后的实际域名）。
   final String listUrl;
+
+  /// 解析出的绝对截止时间（可来自「剩余 X 天/小时/分钟」换算或日期时间文本）。
+  final DateTime? deadlineAt;
+
+  /// HTML 节点/状态直接标记为已结束或已截止。
+  final bool expired;
+
+  static const List<String> _endedKeywords = <String>[
+    '已结束',
+    '已过期',
+    '已截止',
+    '已逾期',
+    '已完成',
+    '已提交',
+    '已批阅',
+    '已交',
+    '缺考',
+    '已参加',
+    '已交卷',
+    '已作废',
+  ];
+
+  static bool hasEndedText(String raw) {
+    if (raw.isEmpty) return false;
+    for (final keyword in _endedKeywords) {
+      if (raw.contains(keyword)) return true;
+    }
+    return false;
+  }
+
+  static DateTime? parseAbsoluteDeadline(String raw, {required DateTime now}) {
+    if (raw.isEmpty) return null;
+    final matches = RegExp(
+      r'\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?(?:\s+\d{1,2}:\d{2})?',
+    ).allMatches(raw);
+    if (matches.isEmpty) return null;
+    return TaskDeadline.parse(
+      matches.last.group(0)!,
+      now: now,
+      allowRelative: false,
+    );
+  }
+
+  /// 计算用于排序和倒计时着色的截止时间（优先精确 [deadlineAt]）。
+  DateTime? dueAt({DateTime? now}) {
+    if (deadlineAt != null) return deadlineAt;
+    final current = now ?? DateTime.now();
+    final dur = TaskDeadline.parseRemaining(remaining);
+    if (dur != null) return current.add(dur);
+    return parseAbsoluteDeadline(remaining, now: current);
+  }
+
+  /// 是否已结束、已完成或已过期（不应该继续当作待办提示）。
+  bool isFinishedOrExpired({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    if (expired || score.trim().isNotEmpty) return true;
+    if (hasEndedText(status) || hasEndedText(remaining)) return true;
+    final due = deadlineAt ?? parseAbsoluteDeadline(remaining, now: current);
+    return due != null && due.isBefore(current);
+  }
 }
 
 class ChaoxingCourseDetailApi {
@@ -286,29 +349,54 @@ class ChaoxingCourseDetailApi {
   ///
   /// 每个考试是一个 `<li>`，里面有 `viewExamAnswer('<examId>', ...)`，
   /// 以及「智能分析」链接（stat2-ans 的答卷分析页）。
-  static List<ChaoxingExam> parseExams(String html, {String listUrl = ''}) {
+  static List<ChaoxingExam> parseExams(
+    String html, {
+    String listUrl = '',
+    DateTime? fetchedAt,
+  }) {
+    final observedAt = fetchedAt ?? DateTime.now();
     final out = <ChaoxingExam>[];
-    final blocks = RegExp(r'<li>(.*?)</li>', dotAll: true).allMatches(html);
+    final blocks = RegExp(
+      r'<li\b([^>]*)>(.*?)</li>',
+      dotAll: true,
+    ).allMatches(html);
     for (final block in blocks) {
-      final body = block.group(1) ?? '';
+      final attrs = block.group(1) ?? '';
+      final body = block.group(2) ?? '';
       if (!body.contains('overHidden2')) continue;
-      final title = _strip(
+
+      final aria =
+          RegExp(r'''aria-label=["']([^"']*)["']''')
+              .firstMatch(attrs)
+              ?.group(1) ??
+          '';
+      var ariaTitle = '';
+      var ariaStatus = '';
+      if (aria.contains(';')) {
+        final parts = aria.split(';');
+        ariaTitle = _strip(parts.first);
+        ariaStatus = _strip(parts.skip(1).join(';'));
+      }
+
+      var title = _strip(
         RegExp(
-              r'<p class="overHidden2[^"]*"[^>]*>(.*?)</p>',
+              r'<(?:p|span|div|a)[^>]*class="[^"]*\boverHidden2\b[^"]*"[^>]*>(.*?)</(?:p|span|div|a)>',
               dotAll: true,
             ).firstMatch(body)?.group(1) ??
             '',
       );
+      if (title.isEmpty) title = ariaTitle;
       if (title.isEmpty) continue;
-      final status = _strip(
+
+      var status = _strip(
         RegExp(
-              r'<p class="status[^"]*"[^>]*>(.*?)</p>',
+              r'<(?:p|span|div)[^>]*class="[^"]*\bstatus\b[^"]*"[^>]*>(.*?)</(?:p|span|div)>',
               dotAll: true,
             ).firstMatch(body)?.group(1) ??
             '',
       );
-      final remaining =
-          RegExp(r'剩余[^<]*').firstMatch(body)?.group(0)?.trim() ?? '';
+      if (status.isEmpty) status = ariaStatus;
+
       final scoreBlock =
           RegExp(
             r'class="numspan"[^>]*>(.*?)</span>',
@@ -317,9 +405,33 @@ class ChaoxingCourseDetailApi {
           '';
       final score =
           RegExp(r'\d+(?:\.\d+)?').firstMatch(scoreBlock)?.group(0) ?? '';
+
+      final rawTimeBlock =
+          RegExp(
+            r'<(?:div|p|span)[^>]*class="[^"]*\btime\b[^"]*"[^>]*>(.*?)</(?:div|p|span)>',
+            dotAll: true,
+          ).firstMatch(body)?.group(1) ??
+          '';
+      final timeBlock = _strip(
+        rawTimeBlock.replaceAll(
+          RegExp(
+            r'<span[^>]*class="[^"]*\bnumspan\b[^"]*"[^>]*>.*?</span>',
+            dotAll: true,
+          ),
+          '',
+        ),
+      );
+
+      var remaining =
+          RegExp(r'剩余[^<]*').firstMatch(body)?.group(0)?.trim() ?? '';
+      if (remaining.isEmpty && timeBlock.isNotEmpty) {
+        remaining = timeBlock;
+      }
+
+      final combined = '$attrs\n$body';
       final id =
-          RegExp(r"viewExamAnswer\('(\d+)'").firstMatch(body)?.group(1) ??
-          RegExp(r"goTest\('[^']*',(\d+)").firstMatch(body)?.group(1) ??
+          RegExp(r"viewExamAnswer\('(\d+)'").firstMatch(combined)?.group(1) ??
+          RegExp(r"goTest\('[^']*',(\d+)").firstMatch(combined)?.group(1) ??
           '';
       final analysisUrl =
           RegExp(r'''href="(https://stat2-ans[^"]+)"''')
@@ -327,6 +439,23 @@ class ChaoxingCourseDetailApi {
               ?.group(1)
               ?.replaceAll('&amp;', '&') ??
           '';
+
+      final remainingDur = TaskDeadline.parseRemaining(remaining);
+      final deadlineAt = remainingDur != null
+          ? observedAt.add(remainingDur)
+          : ChaoxingExam.parseAbsoluteDeadline(
+              timeBlock.isNotEmpty ? timeBlock : remaining,
+              now: observedAt,
+            );
+      final expired =
+          combined.contains('icon-ks-g') ||
+          combined.contains('icon-zy-g') ||
+          score.isNotEmpty ||
+          ChaoxingExam.hasEndedText(status) ||
+          ChaoxingExam.hasEndedText(remaining) ||
+          ChaoxingExam.hasEndedText(timeBlock) ||
+          (deadlineAt != null && deadlineAt.isBefore(observedAt));
+
       out.add(
         ChaoxingExam(
           id: id,
@@ -336,6 +465,8 @@ class ChaoxingCourseDetailApi {
           score: score,
           analysisUrl: analysisUrl,
           listUrl: listUrl,
+          deadlineAt: deadlineAt,
+          expired: expired,
         ),
       );
     }

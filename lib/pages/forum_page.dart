@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../widgets/app_choice_chip.dart';
 import '../widgets/app_pressable.dart';
+import '../widgets/app_segmented_control.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
@@ -377,36 +377,13 @@ class _ForumPageState extends State<ForumPage> {
 
   /// 课程点评 / 找搭子 分段
   Widget _tabSwitcher() {
-    final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.xxs),
-      decoration: BoxDecoration(
-        color: p.fill.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          _tabChip('课程点评', ForumKind.review),
-          _tabChip('找搭子', ForumKind.partner),
-        ],
-      ),
-    );
-  }
-
-  Widget _tabChip(String title, ForumKind kind) {
-    // 分段控件：选中 = 白色滑块 + 投影（`segmentSelected` 深色下也能和轨道分开）
-    return AppChoiceChip(
-      label: title,
-      selected: _kind == kind,
-      tone: AppChoiceTone.segment,
-      dense: true,
-      radius: AppRadius.sm,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.xs,
-      ),
-      onTap: () => _switchKind(kind),
+    return AppSegmentedControl<ForumKind>(
+      segments: const <({ForumKind value, String label})>[
+        (value: ForumKind.review, label: '课程点评'),
+        (value: ForumKind.partner, label: '找搭子'),
+      ],
+      selected: _kind,
+      onChanged: _switchKind,
     );
   }
 

@@ -17,6 +17,18 @@ import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
 
+typedef _TodoItem = ({
+  String id,
+  String title,
+  String course,
+  String source,
+  String typeLabel,
+  bool isExam,
+  DateTime? deadline,
+  String deadlineText,
+  VoidCallback onTap,
+});
+
 /// 待办事项卡片（整合一网畅学待办与学习通作业）。
 ///
 /// 有的老师开学就把整学期作业一次布置完，卡片会铺十几二十行。折叠态是一个
@@ -155,6 +167,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   /// 上次量的时候的字号档。系统开大字/无障碍改字号 **不会** 触发
   /// `didUpdateWidget`（widget 还是同一个），只能靠 build 里比对一下。
   double _measuredTextScale = 0;
+  int? _measuredItemCount;
 
   /// 外层页面那个滚动视图（挂在卡片上方的第一个 `Scrollable`）。
   ///
@@ -226,9 +239,14 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   bool _hasTickingDeadline() {
     final now = _now();
     return widget.todos.any(
-          (t) => t.deadline != null && !_todoExamExpired(t, now),
+          (t) => t.deadline != null && !t.isExpired(now: now),
         ) ||
-        widget.cxWorks.any((w) => !w.finished && !w.expired && w.dueAt != null);
+        widget.cxWorks.any((w) => !_cxWorkExpired(w, now) && w.dueAt != null) ||
+        widget.cxExams.any(
+          (e) =>
+              !e.exam.isFinishedOrExpired(now: now) &&
+              e.exam.dueAt(now: now) != null,
+        );
   }
 
   void _syncTicker() {
@@ -349,25 +367,6 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   static String _ddlCountdown(DateTime? deadline, {DateTime? now}) =>
       TaskDeadline.remainingLabel(deadline, now: now);
 
-  /// 把「剩余 3 天 / 剩余 12 小时」换成排序用的近似截止时间。
-  ///
-  /// 学习通考试只给一句倒计时文本，没有绝对时间；只用来排序，不显示。
-  static DateTime? _remainingDeadline(String remaining) {
-    final match = RegExp(r'(\d+)\s*天').firstMatch(remaining);
-    if (match != null) {
-      return DateTime.now().add(
-        Duration(days: int.tryParse(match.group(1)!) ?? 0),
-      );
-    }
-    final hours = RegExp(r'(\d+)\s*小时').firstMatch(remaining);
-    if (hours != null) {
-      return DateTime.now().add(
-        Duration(hours: int.tryParse(hours.group(1)!) ?? 0),
-      );
-    }
-    return null;
-  }
-
   static Color _urgencyColor(BuildContext context, Duration? diff) {
     final p = context.palette;
     if (diff == null) return p.textSecondary;
@@ -376,26 +375,12 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     return p.textSecondary;
   }
 
-  /// 学习通考试：已结束 / 已过期的不该出现在待办里。
-  ///
-  /// 接口只给「状态 + 倒计时」两段文本，没有绝对时间：状态里能看出"已结束"的
-  /// 直接判过期；否则用 [_remainingDeadline] 把倒计时折成时间再比。
-  static bool _cxExamExpired(ChaoxingExam exam, DateTime now) {
-    final status = exam.status;
-    final remaining = exam.remaining;
-    if (status.contains('已结束') || status.contains('已过期')) return true;
-    if (remaining.contains('已结束') || remaining.contains('已过期')) {
-      return true;
-    }
-    final deadline = _remainingDeadline(remaining);
-    return deadline != null && deadline.isBefore(now);
+  static bool _cxWorkExpired(ChaoxingWork work, DateTime now) {
+    if (work.finished || work.expired) return true;
+    if (ChaoxingExam.hasEndedText(work.deadline)) return true;
+    final due = work.dueAt;
+    return due != null && due.isBefore(now);
   }
-
-  /// 一网畅学：只过滤**过期考试**；作业过期仍要显示（"已截止"本身是信息）。
-  static bool _todoExamExpired(LmsTodo todo, DateTime now) =>
-      todo.type == 'exam' &&
-      todo.deadline != null &&
-      todo.deadline!.isBefore(now);
 
   static Color _ddlColor(
     BuildContext context,
@@ -403,24 +388,97 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     required DateTime now,
   }) => _urgencyColor(context, deadline?.difference(now));
 
+  List<_TodoItem> _buildTodoItems(DateTime now) {
+    final items = <_TodoItem>[];
+
+    for (final t in widget.todos) {
+      if (t.isExpired(now: now)) continue;
+      items.add((
+        id: 'tron_${t.id}',
+        title: t.title,
+        course: LifeTodoCard.cleanCourseName(t.courseName),
+        source: '一网畅学',
+        typeLabel: t.typeLabel,
+        isExam: t.isExamOrQuiz,
+        deadline: t.deadline,
+        deadlineText: _ddlCountdown(t.deadline, now: now),
+        onTap: () => widget.onOpenTodo(t),
+      ));
+    }
+
+    for (final w in widget.cxWorks) {
+      if (_cxWorkExpired(w, now)) continue;
+      final dt = w.dueAt;
+      items.add((
+        id: 'cx_${w.workId}',
+        title: w.title,
+        course: LifeTodoCard.cleanCourseName(w.courseName),
+        source: '学习通',
+        typeLabel: '作业',
+        isExam: false,
+        deadline: dt,
+        deadlineText: dt != null ? _ddlCountdown(dt, now: now) : w.deadline,
+        onTap: () => widget.onOpenCxWork(w),
+      ));
+    }
+
+    // 学习通考试：已结束/已完成/已截止一律过滤，其余用统一倒计时或日期时间排序
+    for (final e in widget.cxExams) {
+      if (e.exam.isFinishedOrExpired(now: now)) continue;
+      final onOpen = widget.onOpenCxExam;
+      final dt = e.exam.dueAt(now: now);
+      final remaining = e.exam.remaining;
+      final displayText = e.exam.deadlineAt != null
+          ? _ddlCountdown(dt, now: now)
+          : (remaining.isNotEmpty
+                ? remaining
+                : (e.exam.status.isEmpty ? '' : e.exam.status));
+      items.add((
+        id: 'cxexam_${e.course.courseId}_${e.exam.id}',
+        title: e.exam.title,
+        course: LifeTodoCard.cleanCourseName(e.course.name),
+        source: '学习通',
+        typeLabel: '考试',
+        isExam: true,
+        deadline: dt,
+        deadlineText: displayText,
+        onTap: onOpen == null ? () {} : () => onOpen(e.course, e.exam),
+      ));
+    }
+
+    items.sort((a, b) {
+      final da = a.deadline;
+      final db = b.deadline;
+      if (da == null && db == null) {
+        if (a.isExam != b.isExam) return a.isExam ? -1 : 1;
+        final byTitle = a.title.compareTo(b.title);
+        return byTitle != 0 ? byTitle : a.id.compareTo(b.id);
+      }
+      if (da == null) return 1;
+      if (db == null) return -1;
+      final cmp = da.compareTo(db);
+      if (cmp != 0) return cmp;
+      if (a.isExam != b.isExam) return a.isExam ? -1 : 1;
+      final byTitle = a.title.compareTo(b.title);
+      return byTitle != 0 ? byTitle : a.id.compareTo(b.id);
+    });
+
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     // 外层页面（待办卡所在的那个列表）。拖动回调里要用它交接滚动，见 [_handOffToPage]。
     _page = Scrollable.maybeOf(context);
     final now = _now();
-    final cxActive = widget.cxWorks
-        .where((w) => !w.finished && !w.expired)
-        .length;
-    // 过期的考试不算"待办"：学习通按状态/倒计时判断，一网畅学按类型+截止时间
-    final cxExamActive = widget.cxExams
-        .where((e) => !_cxExamExpired(e.exam, now))
-        .length;
-    final todoActive = widget.todos
-        .where((t) => !_todoExamExpired(t, now))
-        .length;
-    final total = cxActive + todoActive + cxExamActive;
+    final items = _buildTodoItems(now);
+    final total = items.length;
     final collapsible = total > _collapsedCount;
+    if (!collapsible && _expanded) {
+      _expanded = false;
+      _expand.value = 0;
+    }
     // 系统开了「移除动画」时两个方向都退化成 0ms（和箭头同一档门控）
     final style = AppMotion.disclosure(context);
     final duration = style.duration ?? AppMotion.arrowFlip;
@@ -431,11 +489,11 @@ class _LifeTodoCardState extends State<LifeTodoCard>
       _expand.reverseDuration = reverseDuration;
     }
 
-    // 字号变了：行高和内容高的实测值都作废，下一帧重量一遍（折叠上限是按
-    // 实测行高算的，沿用旧值就会"少露/多露半条"）
+    // 字号或过滤后有效条目数变了：重测行高与滚动视口总高
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    if (textScale != _measuredTextScale) {
+    if (textScale != _measuredTextScale || _measuredItemCount != total) {
       _measuredTextScale = textScale;
+      _measuredItemCount = total;
       WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     }
 
@@ -478,7 +536,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                   ),
                 ),
               ),
-              _buildBody(context, now),
+              _buildBody(context, items, now),
             ],
           ),
           if (collapsible)
@@ -499,76 +557,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     );
   }
 
-  Widget _buildBody(BuildContext context, DateTime now) {
-    final items =
-        <
-          ({
-            String id,
-            String title,
-            String course,
-            String source,
-            String typeLabel,
-            DateTime? deadline,
-            String deadlineText,
-            VoidCallback onTap,
-          })
-        >[];
-
-    for (final t in widget.todos) {
-      if (_todoExamExpired(t, now)) continue;
-      items.add((
-        id: 'tron_${t.id}',
-        title: t.title,
-        course: LifeTodoCard.cleanCourseName(t.courseName),
-        source: '一网畅学',
-        typeLabel: t.typeLabel,
-        deadline: t.deadline,
-        deadlineText: _ddlCountdown(t.deadline, now: now),
-        onTap: () => widget.onOpenTodo(t),
-      ));
-    }
-
-    for (final w in widget.cxWorks) {
-      if (w.finished || w.expired) continue;
-      final dt = w.dueAt;
-      items.add((
-        id: 'cx_${w.workId}',
-        title: w.title,
-        course: LifeTodoCard.cleanCourseName(w.courseName),
-        source: '学习通',
-        typeLabel: '作业',
-        deadline: dt,
-        deadlineText: dt != null ? _ddlCountdown(dt, now: now) : w.deadline,
-        onTap: () => widget.onOpenCxWork(w),
-      ));
-    }
-
-    // 学习通考试：状态（待考/已结束）+ 剩余时间都由接口给，这里只做排序
-    for (final e in widget.cxExams) {
-      if (_cxExamExpired(e.exam, now)) continue;
-      final onOpen = widget.onOpenCxExam;
-      final remaining = e.exam.remaining;
-      items.add((
-        id: 'cxexam_${e.course.courseId}_${e.exam.id}',
-        title: e.exam.title,
-        course: LifeTodoCard.cleanCourseName(e.course.name),
-        source: '学习通',
-        typeLabel: '考试',
-        deadline: _remainingDeadline(remaining),
-        deadlineText: remaining.isNotEmpty
-            ? remaining
-            : (e.exam.status.isEmpty ? '' : e.exam.status),
-        onTap: onOpen == null ? () {} : () => onOpen(e.course, e.exam),
-      ));
-    }
-
-    items.sort((a, b) {
-      if (a.deadline == null && b.deadline == null) return 0;
-      if (a.deadline == null) return 1;
-      if (b.deadline == null) return -1;
-      return a.deadline!.compareTo(b.deadline!);
-    });
-
+  Widget _buildBody(BuildContext context, List<_TodoItem> items, DateTime now) {
     if (items.isEmpty) {
       final err = widget.todosError ?? widget.cxError;
       // 「取不到」和「没有」必须分开：错误态带重试，空态才是「暂无」
@@ -632,24 +621,9 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     );
   }
 
-  Widget _todoRow(
-    BuildContext context,
-    ({
-      String id,
-      String title,
-      String course,
-      String source,
-      String typeLabel,
-      DateTime? deadline,
-      String deadlineText,
-      VoidCallback onTap,
-    })
-    item,
-    DateTime now,
-  ) {
+  Widget _todoRow(BuildContext context, _TodoItem item, DateTime now) {
     final p = context.palette;
     final isTron = item.source == '一网畅学';
-    final isExam = item.typeLabel == '考试';
     // 整行（含内边距）都是"打开作业"的热区。行的视觉范围 = 可点范围。
     //
     // 展开入口只留右上角那颗箭头（见 build）：标题行、行间空隙、底部留白
@@ -703,12 +677,12 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                             background: isTron ? p.infoBg : p.redTintBg,
                             dense: true,
                           ),
-                          // 「考试」单独标出来：它比作业更该被看见。
+                          // 「考试 / 测验」单独标出来：它比作业更该被看见。
                           // 作业不标——来源 + 课程名已经够，多一个标签反而挤。
-                          if (isExam) ...<Widget>[
+                          if (item.isExam) ...<Widget>[
                             const SizedBox(width: AppSpace.xs),
                             AppTag(
-                              '考试',
+                              item.typeLabel,
                               color: p.warningText,
                               background: p.warningBg,
                               dense: true,

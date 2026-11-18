@@ -169,12 +169,13 @@ class LifeChaoxingController extends ChangeNotifier {
                 .where((c) => timetableNames.contains(CourseName.clean(c.name)))
                 .toList();
       final needWorks = withWorks || _works.isEmpty;
+      final needExams = withWorks || _exams.isEmpty;
       // 作业/学习通考试只看当前学期的课；签到活动不过滤（status==1 且命名常有差异）
       final activitiesFuture = client.fetchActivitiesBatch(rawCourses);
       final worksFuture = needWorks
           ? client.fetchWorksBatch(currentCourses)
           : null;
-      final examsFuture = needWorks
+      final examsFuture = needExams
           ? client.fetchExamsBatch(currentCourses)
           : null;
       final activityBatch = await activitiesFuture;

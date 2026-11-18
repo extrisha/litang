@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
@@ -49,135 +50,370 @@ class WidgetStyleSwatch extends StatelessWidget {
   }
 }
 
-/// 桌面小组件实时预览卡片。
+/// 桌面小组件实时预览卡片：按原生 4×2 主组件与 4×1 紧凑组件真实结构同框展示。
 class WidgetPreviewCard extends StatelessWidget {
-  const WidgetPreviewCard({super.key, required this.appearance});
+  const WidgetPreviewCard({
+    super.key,
+    required this.appearance,
+    this.liveAlpha,
+  });
 
   final WidgetAppearance appearance;
+
+  /// 拖动不透明度滑杆时的实时值：只重绘两张卡的背景 `DecoratedBox`，
+  /// 卡片内部的 `IntrinsicHeight`、文字与排版通过 `child` 复用，不做整卡重建与重排。
+  final ValueListenable<double?>? liveAlpha;
 
   @override
   Widget build(BuildContext context) {
     final isDark = _resolveDark(context, appearance.theme);
     final wp = isDark ? AppPalette.dark : AppPalette.light;
     final base = wp.card;
-    final alpha = appearance.effectiveAlpha / 100;
     final isTodo = appearance.viewMode == WidgetViewMode.todo;
-    // 预览是个"假的小组件"：原生那边是固定尺寸，这里跟着字号放大才不会把
-    // 两行日程挤出去（2x 下内容要 203，132 的框直接溢出 117）。
-    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-    return Container(
-      height: 132 * scale,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: _WidgetPreview.wallpaper,
-        ),
+
+    BoxDecoration cardDecoration(double alpha) => BoxDecoration(
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      border: Border.all(
+        color: appearance.style == WidgetStyle.solid && !isDark
+            ? wp.border
+            : wp.borderStrong,
+        width: 1,
       ),
-      padding: const EdgeInsets.all(AppSpace.md),
+      gradient: switch (appearance.style) {
+        WidgetStyle.solid => null,
+        WidgetStyle.clear => null,
+        WidgetStyle.glass => LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            base.withValues(alpha: alpha),
+            base.withValues(alpha: alpha * 0.82),
+          ],
+        ),
+      },
+      color: switch (appearance.style) {
+        WidgetStyle.solid => base,
+        WidgetStyle.clear => base.withValues(alpha: 0.12),
+        WidgetStyle.glass => null,
+      },
+    );
+
+    Widget wrapGlassSurface({required Widget child}) {
+      final listenable = liveAlpha;
+      if (listenable == null) {
+        return DecoratedBox(
+          decoration: cardDecoration(appearance.effectiveAlpha / 100),
+          child: child,
+        );
+      }
+      return ValueListenableBuilder<double?>(
+        valueListenable: listenable,
+        child: child,
+        builder: (context, dragging, stableChild) {
+          final effective =
+              (dragging ?? appearance.effectiveAlpha.toDouble()).clamp(
+                WidgetAppearance.minAlpha.toDouble(),
+                WidgetAppearance.maxAlpha.toDouble(),
+              ) /
+              100;
+          return DecoratedBox(
+            decoration: cardDecoration(effective),
+            child: stableChild,
+          );
+        },
+      );
+    }
+
+    return RepaintBoundary(
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(
-            color: appearance.style == WidgetStyle.solid && !isDark
-                ? wp.border
-                : wp.borderStrong,
-            width: 1,
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: _WidgetPreview.wallpaper,
           ),
-          gradient: switch (appearance.style) {
-            WidgetStyle.solid => null,
-            WidgetStyle.clear => null,
-            WidgetStyle.glass => LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                base.withValues(alpha: alpha),
-                base.withValues(alpha: alpha * 0.82),
-              ],
+        ),
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // 4×2 主小组件（对应 widget_today_schedule.xml：左栏日期天气 + 右栏列表）
+            wrapGlassSurface(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpace.snug),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(
+                        flex: 34,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            _weekPill(wp),
+                            const SizedBox(height: AppSpace.xs),
+                            Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    '11月14日',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppType.body,
+                                      fontWeight: FontWeight.w700,
+                                      color: wp.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpace.xs),
+                                Text(
+                                  '周五',
+                                  style: TextStyle(
+                                    fontSize: AppType.caption2,
+                                    color: wp.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpace.xs),
+                            Text(
+                              '18°  晴',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.caption1,
+                                fontWeight: FontWeight.w600,
+                                color: wp.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.xxs),
+                            Text(
+                              isTodo ? '待办 3 项' : '今日 3 节',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.caption2,
+                                color: wp.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        flex: 66,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: wp.surfaceSubtle.withValues(
+                              alpha: appearance.style == WidgetStyle.clear
+                                  ? 0.25
+                                  : 0.72,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.lg),
+                            border: Border.all(
+                              color: wp.border.withValues(alpha: 0.6),
+                              width: 0.6,
+                            ),
+                          ),
+                          padding: const EdgeInsets.all(AppSpace.sm),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      isTodo ? '近期截止' : '下一节 08:00',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: AppType.caption2,
+                                        color: wp.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  _switchPill(wp, isTodo ? '查课表' : '查待办'),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpace.tight),
+                              _scheduleItem(
+                                wp,
+                                title: isTodo ? '高数第四章习题' : '高等数学 (下)',
+                                sub: isTodo
+                                    ? '剩 5 小时 · 高数'
+                                    : '08:00-09:25 · 卓越楼 405',
+                                accent: wp.usstRedText,
+                              ),
+                              const SizedBox(height: AppSpace.xs),
+                              _scheduleItem(
+                                wp,
+                                title: isTodo ? '大学物理实验报告' : '大学物理 B',
+                                sub: isTodo
+                                    ? '剩 2 天 · 物实'
+                                    : '10:00-11:35 · 一教 204',
+                                accent: wp.info,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          },
-          color: switch (appearance.style) {
-            WidgetStyle.solid => base,
-            WidgetStyle.clear => base.withValues(alpha: 0.12),
-            WidgetStyle.glass => null,
-          },
+            const SizedBox(height: AppSpace.sm),
+            // 4×1 紧凑小组件（对应 widget_today_schedule_compact.xml）
+            wrapGlassSurface(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.snug,
+                  vertical: AppSpace.sm,
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _weekPill(wp),
+                          const SizedBox(height: AppSpace.xxs),
+                          Text(
+                            '周五',
+                            style: TextStyle(
+                              fontSize: AppType.subhead,
+                              fontWeight: FontWeight.w700,
+                              color: wp.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.snug,
+                          vertical: AppSpace.xxs,
+                        ),
+                        color: wp.divider,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              isTodo ? '高数第四章习题' : '08:00 高等数学 (下)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.subhead,
+                                fontWeight: FontWeight.w700,
+                                color: wp.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.xxs),
+                            Text(
+                              isTodo ? '剩 5 小时 · 作业' : '卓越楼 405 · 张老师',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.caption1,
+                                color: wp.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Center(child: _switchPill(wp, isTodo ? '课表' : '待办')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.snug,
+      ),
+    );
+  }
+
+  Widget _weekPill(AppPalette wp) => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.tight,
+      vertical: 1,
+    ),
+    decoration: BoxDecoration(
+      color: wp.redTintBg,
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+    ),
+    child: Text(
+      '第 9 周',
+      style: TextStyle(
+        fontSize: AppType.micro,
+        fontWeight: FontWeight.w700,
+        color: wp.usstRedText,
+      ),
+    ),
+  );
+
+  Widget _switchPill(AppPalette wp, String label) => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.sm,
+      vertical: AppSpace.xxs,
+    ),
+    decoration: BoxDecoration(
+      color: wp.surfaceMuted,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      border: Border.all(color: wp.border, width: 0.8),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: AppType.caption2,
+        fontWeight: FontWeight.w600,
+        color: wp.textSecondary,
+      ),
+    ),
+  );
+
+  Widget _scheduleItem(
+    AppPalette wp, {
+    required String title,
+    required String sub,
+    required Color accent,
+  }) => Row(
+    children: <Widget>[
+      Container(
+        width: 3,
+        height: 22,
+        decoration: BoxDecoration(
+          color: accent,
+          borderRadius: BorderRadius.circular(AppRadius.hairline),
         ),
+      ),
+      const SizedBox(width: AppSpace.tight),
+      Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.tight,
-                    vertical: AppSpace.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: wp.redTintBg,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
-                  ),
-                  child: Text(
-                    '第 9 周',
-                    style: TextStyle(
-                      fontSize: AppType.caption2,
-                      fontWeight: FontWeight.w600,
-                      color: wp.usstRedText,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: Text(
-                    '11月14日 周五',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.subhead,
-                      fontWeight: FontWeight.w600,
-                      color: wp.textPrimary,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.sm,
-                    vertical: AppSpace.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: wp.surfaceMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(color: wp.border, width: 0.8),
-                  ),
-                  child: Text(
-                    isTodo ? '查课表' : '查待办',
-                    style: TextStyle(
-                      fontSize: AppType.caption2,
-                      fontWeight: FontWeight.w600,
-                      color: wp.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
             Text(
-              isTodo ? '高数第四章习题   剩 5 小时' : '高等数学 (下)   08:00-09:25',
+              title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: AppType.footnote,
+                fontSize: AppType.caption1,
                 fontWeight: FontWeight.w600,
                 color: wp.textPrimary,
               ),
             ),
-            const SizedBox(height: AppSpace.xxs),
             Text(
-              isTodo ? '高等数学 (下) · 作业' : '卓越楼 405 · 张老师',
+              sub,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -188,8 +424,8 @@ class WidgetPreviewCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
+    ],
+  );
 }
 
 /// 桌面小组件预览用的壁纸与色块渐变（文本与卡片底色统一走 [AppPalette]）。

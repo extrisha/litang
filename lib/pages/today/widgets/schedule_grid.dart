@@ -54,6 +54,9 @@ class ScheduleGrid extends StatelessWidget {
     required this.onRefresh,
     required this.onCourseTap,
     required this.onCourseDoubleTap,
+    this.jumpAnimation,
+    this.jumpFromWeek,
+    this.jumpDirection = 0,
     this.periodWidth = 34.0,
     this.headerHeight = 38.0,
   });
@@ -65,6 +68,11 @@ class ScheduleGrid extends StatelessWidget {
   final WeekPage Function(int week) pageOf;
   final PageController pageController;
   final ValueChanged<int> onPageChanged;
+
+  /// 跨多周跳转时的双向滑入淡入动画（由 `TodayPage` 驱动）。
+  final Animation<double>? jumpAnimation;
+  final int? jumpFromWeek;
+  final int jumpDirection;
 
   /// 当前节次；只有本周页会用（见 [WeekPage.isCurrentWeek]）。
   final int? activePeriod;
@@ -308,57 +316,12 @@ class ScheduleGrid extends StatelessWidget {
                       SizedBox(
                         width: dayWidth * visibleDays.length,
                         height: totalGridHeight,
-                        child: PageView.builder(
-                          controller: pageController,
-                          itemCount: weekCount,
-                          onPageChanged: onPageChanged,
-                          itemBuilder: (context, index) {
-                            final page = pageOf(index + 1);
-                            // 每一页按**自己这周**的周末课决定列集合
-                            final pageDays = visibleDaysOf(page.courses);
-                            final pageDayWidth =
-                                (availableWidth - columnWidth) /
-                                pageDays.length;
-                            // 只有本周页才画「当前节次」红带与今天列高亮
-                            final pageActive = page.isCurrentWeek
-                                ? activePeriod
-                                : null;
-                            return Stack(
-                              children: <Widget>[
-                                // 网格底图
-                                Positioned.fill(
-                                  child: CustomPaint(
-                                    painter: GridPainter(
-                                      periods: JwglSchedule.periodCount,
-                                      activePeriod: pageActive,
-                                      visibleDays: pageDays,
-                                      isTodayCol: (d) =>
-                                          page.isCurrentWeek && isToday(d),
-                                      dayWidth: pageDayWidth,
-                                      rowHeight: rowHeight,
-                                      dividerColor: p.divider,
-                                      accentColor: p.usstRed,
-                                    ),
-                                  ),
-                                ),
-                                // 课程色块
-                                for (final course in page.courses)
-                                  if (pageDays.contains(course.day))
-                                    _buildCourseCard(
-                                      course,
-                                      pageDayWidth,
-                                      rowHeight,
-                                      pageDays.indexOf(course.day),
-                                      page.themeMap[course.name] ??
-                                          themeForCourse(
-                                            course.name,
-                                            brightness: brightness,
-                                          ),
-                                      brightness,
-                                    ),
-                              ],
-                            );
-                          },
+                        child: _buildPagedGrid(
+                          context,
+                          availableWidth: availableWidth,
+                          columnWidth: columnWidth,
+                          rowHeight: rowHeight,
+                          brightness: brightness,
                         ),
                       ),
                     ],
@@ -369,6 +332,125 @@ class ScheduleGrid extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildPagedGrid(
+    BuildContext context, {
+    required double availableWidth,
+    required double columnWidth,
+    required double rowHeight,
+    required Brightness brightness,
+  }) {
+    final pageView = PageView.builder(
+      key: GlobalObjectKey(pageController),
+      controller: pageController,
+      itemCount: weekCount,
+      onPageChanged: onPageChanged,
+      itemBuilder: (context, index) => _buildWeekLayer(
+        context,
+        page: pageOf(index + 1),
+        availableWidth: availableWidth,
+        columnWidth: columnWidth,
+        rowHeight: rowHeight,
+        brightness: brightness,
+      ),
+    );
+
+    final anim = jumpAnimation;
+    final fromWeek = jumpFromWeek;
+    if (anim == null || fromWeek == null || jumpDirection == 0) {
+      return pageView;
+    }
+
+    final outgoingLayer = anim.isCompleted
+        ? null
+        : _buildWeekLayer(
+            context,
+            page: pageOf(fromWeek),
+            availableWidth: availableWidth,
+            columnWidth: columnWidth,
+            rowHeight: rowHeight,
+            brightness: brightness,
+          );
+
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: anim,
+        child: pageView,
+        builder: (context, incoming) {
+          final t = AppMotion.standard.transform(anim.value).clamp(0.0, 1.0);
+          final outShift = -jumpDirection * 0.25 * t;
+          final inShift = jumpDirection * 0.25 * (1 - t);
+          return Stack(
+            children: <Widget>[
+              if (t < 1 && outgoingLayer != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: FractionalTranslation(
+                      translation: Offset(outShift, 0),
+                      child: Opacity(
+                        opacity: (1 - t).clamp(0.0, 1.0),
+                        child: outgoingLayer,
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: FractionalTranslation(
+                  translation: Offset(inShift, 0),
+                  child: Opacity(opacity: t, child: incoming),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildWeekLayer(
+    BuildContext context, {
+    required WeekPage page,
+    required double availableWidth,
+    required double columnWidth,
+    required double rowHeight,
+    required Brightness brightness,
+  }) {
+    final p = context.palette;
+    // 每一页按**自己这周**的周末课决定列集合
+    final pageDays = visibleDaysOf(page.courses);
+    final pageDayWidth = (availableWidth - columnWidth) / pageDays.length;
+    // 只有本周页才画「当前节次」红带与今天列高亮
+    final pageActive = page.isCurrentWeek ? activePeriod : null;
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: CustomPaint(
+            painter: GridPainter(
+              periods: JwglSchedule.periodCount,
+              activePeriod: pageActive,
+              visibleDays: pageDays,
+              isTodayCol: (d) => page.isCurrentWeek && isToday(d),
+              dayWidth: pageDayWidth,
+              rowHeight: rowHeight,
+              dividerColor: p.divider,
+              accentColor: p.usstRed,
+            ),
+          ),
+        ),
+        for (final course in page.courses)
+          if (pageDays.contains(course.day))
+            _buildCourseCard(
+              course,
+              pageDayWidth,
+              rowHeight,
+              pageDays.indexOf(course.day),
+              page.themeMap[course.name] ??
+                  themeForCourse(course.name, brightness: brightness),
+              brightness,
+            ),
+      ],
     );
   }
 
@@ -384,51 +466,57 @@ class ScheduleGrid extends StatelessWidget {
     final date = dateForDay(displayedWeek, dayIndex);
     final dateStr = date != null ? '${date.month}/${date.day}' : '';
 
-    return Container(
-      width: dayWidth,
-      height: cellHeight,
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
-      decoration: BoxDecoration(
-        color: isT ? p.redWash : p.card,
-        border: Border(
-          bottom: BorderSide(
-            color: isT ? p.usstRed : p.divider,
-            width: isT ? 2.5 : 1,
+    return Expanded(
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.standard,
+        height: cellHeight,
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+        decoration: BoxDecoration(
+          color: isT ? p.redWash : p.card,
+          border: Border(
+            bottom: BorderSide(
+              color: isT ? p.usstRed : p.divider,
+              width: isT ? 2.5 : 1,
+            ),
+            right: BorderSide(color: p.divider, width: 0.5),
           ),
-          right: BorderSide(color: p.divider, width: 0.5),
         ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: isT ? 6 : 0, vertical: 1),
-            decoration: isT
-                ? BoxDecoration(
-                    color: p.usstRed,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  )
-                : null,
-            child: Text(
-              '周${dayNames[dayIndex]}',
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                fontWeight: isT ? FontWeight.w700 : FontWeight.w600,
-                color: isT ? Colors.white : p.textPrimary,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: isT ? 6 : 0,
+                vertical: 1,
+              ),
+              decoration: isT
+                  ? BoxDecoration(
+                      color: p.usstRed,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    )
+                  : null,
+              child: Text(
+                '周${dayNames[dayIndex]}',
+                style: TextStyle(
+                  fontSize: AppType.caption1,
+                  fontWeight: isT ? FontWeight.w700 : FontWeight.w600,
+                  color: isT ? Colors.white : p.textPrimary,
+                ),
               ),
             ),
-          ),
-          if (dateStr.isNotEmpty) ...<Widget>[
-            Text(
-              dateStr,
-              style: TextStyle(
-                fontSize: AppType.micro,
-                fontWeight: isT ? FontWeight.w600 : FontWeight.w400,
-                color: isT ? p.usstRedText : p.textSecondary,
+            if (dateStr.isNotEmpty) ...<Widget>[
+              Text(
+                dateStr,
+                style: TextStyle(
+                  fontSize: AppType.micro,
+                  fontWeight: isT ? FontWeight.w600 : FontWeight.w400,
+                  color: isT ? p.usstRedText : p.textSecondary,
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

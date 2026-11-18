@@ -55,8 +55,9 @@ class ClassroomCard extends StatelessWidget {
       icon = Icons.lock_clock_outlined;
       iconBackground = p.redTintBg;
       iconColor = p.usstRedText;
-      statusLine =
-          '占用：${room.occupiedCourse} (${room.occupiedTeacher}) · ${room.timeRange}';
+      statusLine = room.occupiedCount > 1
+          ? '共 ${room.occupiedCount} 节有课 · 首节 ${room.occupiedCourse} · ${room.timeRange}'
+          : '占用：${room.occupiedCourse} (${room.occupiedTeacher}) · ${room.timeRange}';
       statusLabel = '有课';
       statusBackground = p.dangerBg;
       statusColor = p.danger;
@@ -81,21 +82,21 @@ class ClassroomCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xxs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        room.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.callout,
-                          fontWeight: FontWeight.bold,
-                          color: p.textPrimary,
-                        ),
+                    Text(
+                      room.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.callout,
+                        fontWeight: FontWeight.bold,
+                        color: p.textPrimary,
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     AppTag(
                       room.building,
                       color: p.textSecondary,

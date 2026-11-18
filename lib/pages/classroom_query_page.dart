@@ -55,14 +55,28 @@ class ClassroomQueryPage extends StatelessWidget {
               fontWeight: FontWeight.normal,
               fontSize: AppType.body,
             ),
-            tabs: const <Widget>[
+            tabs: <Widget>[
               Tab(
-                icon: Icon(Icons.meeting_room_outlined, size: 20),
-                text: '空教室',
+                icon: const Icon(Icons.meeting_room_outlined, size: 20),
+                iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 44),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('空教室', maxLines: 1, softWrap: false),
+                  ),
+                ),
               ),
               Tab(
-                icon: Icon(Icons.calendar_view_week_outlined, size: 20),
-                text: '全校课表',
+                icon: const Icon(Icons.calendar_view_week_outlined, size: 20),
+                iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 44),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('全校课表', maxLines: 1, softWrap: false),
+                  ),
+                ),
               ),
             ],
           ),

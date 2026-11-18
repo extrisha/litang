@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
+import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/async_controller.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/classroom_data.dart';
+import '../../data/jwc/school_schedule_store.dart';
 import '../../widgets/app_choice_chip.dart';
+import '../../widgets/app_toast.dart';
+import '../../widgets/auth_gate.dart';
 import '../../widgets/filter_panel.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/async_state.dart';
@@ -17,17 +21,20 @@ import 'widgets/classroom_card.dart';
 
 /// 空教室检索 Tab 页面
 class EmptyClassroomTab extends StatefulWidget {
-  const EmptyClassroomTab({super.key, this.api});
+  const EmptyClassroomTab({super.key, this.api, this.repository});
   final ClassroomApi? api;
+  final SchoolScheduleRepository? repository;
 
   @override
   State<EmptyClassroomTab> createState() => _EmptyClassroomTabState();
 }
 
-class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
+class _EmptyClassroomTabState extends State<EmptyClassroomTab>
+    with AutomaticKeepAliveClientMixin {
   String _selectedBuilding = '全部教学楼';
   int _selectedWeek = 1;
   int _selectedDay = 1; // 1-7
+  late final int _defaultDay = DateTime.now().weekday;
   int _selectedSectionIndex = defaultSectionOptions.length - 1; // 默认「全部节次」
   bool _onlyFree = true;
 
@@ -35,15 +42,59 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   String? _openMenu;
   String _classroomKeyword = '';
 
-  /// 教室数据（切筛选/切日期用 `preempt` 顶掉在途请求）
+  /// 注入测试 api 时用的直连控制器；常规模式走共享整学期本地快照 [_repo]。
   final AsyncController<List<ClassroomInfo>> _rooms =
       AsyncController<List<ClassroomInfo>>(fallbackError: '教室数据加载失败');
 
-  List<ClassroomInfo> get _allRooms => _rooms.data ?? const <ClassroomInfo>[];
+  bool get _useDirectApi => widget.api != null;
 
-  bool get _loading => _rooms.loading;
+  SchoolScheduleRepository get _repo =>
+      widget.repository ?? SchoolScheduleRepository.instance;
 
-  String? get _error => _rooms.error;
+  List<LappScheduleItem>? _cachedItems;
+  String? _cachedBuilding;
+  int? _cachedWeek;
+  int? _cachedDay;
+  int? _cachedSectionIndex;
+  List<ClassroomInfo>? _cachedComputed;
+
+  List<ClassroomInfo> get _allRooms {
+    if (_useDirectApi) {
+      return _rooms.data ?? const <ClassroomInfo>[];
+    }
+    if (_repo.hasData) {
+      final source = _repo.items;
+      if (!identical(_cachedItems, source) ||
+          _cachedBuilding != _selectedBuilding ||
+          _cachedWeek != _selectedWeek ||
+          _cachedDay != _selectedDay ||
+          _cachedSectionIndex != _selectedSectionIndex ||
+          _cachedComputed == null) {
+        _cachedItems = source;
+        _cachedBuilding = _selectedBuilding;
+        _cachedWeek = _selectedWeek;
+        _cachedDay = _selectedDay;
+        _cachedSectionIndex = _selectedSectionIndex;
+        _cachedComputed = ClassroomApi.computeClassrooms(
+          source,
+          building: _selectedBuilding,
+          week: _selectedWeek,
+          dayOfWeek: _selectedDay,
+          sectionRange: defaultSectionOptions[_selectedSectionIndex].range,
+        );
+      }
+      return _cachedComputed!;
+    }
+    return _localRooms();
+  }
+
+  bool get _loading =>
+      _useDirectApi ? _rooms.loading : (_repo.loading && !_repo.hasData);
+
+  String? get _error =>
+      _useDirectApi ? _rooms.error : (!_repo.hasData ? _repo.error : null);
+
+  AppFailure? get _failure => _useDirectApi ? _rooms.failure : _repo.failure;
 
   final TextEditingController _searchController = TextEditingController();
   var _authIdentity = JwglAuth.instance.client;
@@ -61,30 +112,57 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   int get _currentWeek =>
       (CalendarService.instance.currentWeek ?? 1).clamp(1, 20);
 
+  @override
+  bool get wantKeepAlive => true;
+
+  Future<void> _ensureRepoWithBackgroundRefresh() async {
+    await _repo.ensureLoaded();
+    if (!mounted || _useDirectApi) return;
+    await _repo.refreshSilentlyIfStale();
+  }
+
   void _authChanged() {
     final client = JwglAuth.instance.client;
     if (identical(client, _authIdentity)) return;
     _authIdentity = client;
-    if (mounted) _loadClassrooms();
+    if (!mounted) return;
+    if (_useDirectApi) {
+      _loadClassrooms();
+    } else if (client != null &&
+        (!_repo.hasData || _repo.failure == AppFailure.auth)) {
+      _ensureRepoWithBackgroundRefresh();
+    } else if (client != null && _repo.hasData) {
+      _repo.refreshSilentlyIfStale();
+    } else {
+      setState(() {});
+    }
   }
-
-  static const List<({String name, int day})> _days =
-      <({String name, int day})>[
-        (name: '周一', day: 1),
-        (name: '周二', day: 2),
-        (name: '周三', day: 3),
-        (name: '周四', day: 4),
-        (name: '周五', day: 5),
-        (name: '周六', day: 6),
-        (name: '周日', day: 7),
-      ];
 
   @override
   void initState() {
     super.initState();
     JwglAuth.instance.addListener(_authChanged);
     _initDefaults();
-    _loadClassrooms();
+    if (_useDirectApi) {
+      _loadClassrooms();
+    } else {
+      _ensureRepoWithBackgroundRefresh();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant EmptyClassroomTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api ||
+        oldWidget.repository != widget.repository) {
+      _cachedItems = null;
+      _cachedComputed = null;
+      if (_useDirectApi) {
+        _loadClassrooms();
+      } else {
+        _ensureRepoWithBackgroundRefresh();
+      }
+    }
   }
 
   @override
@@ -96,23 +174,30 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   void _initDefaults() {
-    final now = DateTime.now();
     _selectedWeek = _currentWeek;
-    _selectedDay = now.weekday;
+    _selectedDay = _defaultDay;
     // 默认「全部节次」：按当前钟点猜一个节次看着聪明，实际经常猜错——
     // 用户要的是"现在/今天哪间教室空着"，先给全部再让他自己收窄。
     _selectedSectionIndex = _allSectionsIndex;
   }
 
+  Future<void> _refresh({bool forceRefresh = false}) async {
+    if (_useDirectApi) {
+      await _loadClassrooms(forceRefresh: forceRefresh);
+      return;
+    }
+    final err = await _repo.ensureLoaded(forceRefresh: forceRefresh);
+    if (err != null && mounted) {
+      AppToast.show(context, err);
+    }
+  }
+
   Future<void> _loadClassrooms({bool forceRefresh = false}) async {
+    if (!_useDirectApi) return;
     final client = JwglAuth.instance.client;
     await _rooms.run(
       () async {
-        if (client == null && widget.api == null) {
-          // 没登录、也没注入 api：用本地教室表占位（离线也能看楼层房号）
-          return _localRooms();
-        }
-        final api = widget.api ?? ClassroomApi(client!);
+        final api = widget.api!;
         final opt = defaultSectionOptions[_selectedSectionIndex];
         final termId = CalendarService.instance.termId;
         var xn = '';
@@ -154,15 +239,18 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     return rooms;
   }
 
-  List<ClassroomInfo> get _filteredClassrooms {
-    return _allRooms.where((room) {
+  List<ClassroomInfo> _filterRooms(List<ClassroomInfo> rooms) {
+    return rooms.where((room) {
       if (_onlyFree && room.isKnown && !room.isFree) return false;
       if (_classroomKeyword.isNotEmpty) {
         final kw = _classroomKeyword.toLowerCase();
         final matchName = room.name.toLowerCase().contains(kw);
         final matchCourse = room.occupiedCourse.toLowerCase().contains(kw);
         final matchTeacher = room.occupiedTeacher.toLowerCase().contains(kw);
-        if (!matchName && !matchCourse && !matchTeacher) return false;
+        final matchBlob = room.occupiedSearchText.toLowerCase().contains(kw);
+        if (!matchName && !matchCourse && !matchTeacher && !matchBlob) {
+          return false;
+        }
       }
       return true;
     }).toList();
@@ -189,11 +277,8 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     return '第${opt.label.split(' ').first}';
   }
 
-  bool get _isDateFiltered {
-    final now = DateTime.now();
-    final currentWeek = CalendarService.instance.currentWeek ?? 1;
-    return _selectedWeek != currentWeek || _selectedDay != now.weekday;
-  }
+  bool get _isDateFiltered =>
+      _selectedWeek != _currentWeek || _selectedDay != _defaultDay;
 
   /// 是否有任意一个筛选偏离默认值（决定要不要显示"已选条件 + 重置"）
   bool get _hasActiveFilters =>
@@ -202,27 +287,34 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
       _isDateFiltered;
 
   void _resetFilters() {
-    final now = DateTime.now();
     setState(() {
       _selectedBuilding = '全部教学楼';
       _selectedSectionIndex = _allSectionsIndex;
-      _selectedWeek = (CalendarService.instance.currentWeek ?? 1).clamp(1, 20);
-      _selectedDay = now.weekday;
+      _selectedWeek = _currentWeek;
+      _selectedDay = _defaultDay;
     });
     _loadClassrooms();
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return ListenableBuilder(
-      listenable: _rooms,
+      listenable: _useDirectApi ? _rooms : _repo,
       builder: (context, _) {
-        final filtered = _filteredClassrooms;
-        final total = _allRooms.length;
-        final freeCount = _allRooms.where((r) => r.isFree).length;
+        final allRooms = _allRooms;
+        final filtered = _filterRooms(allRooms);
+        final total = allRooms.length;
+        final freeCount = allRooms.where((r) => r.isFree).length;
+        final unknownCount = allRooms.where((r) => !r.isKnown).length;
+        final unauthenticated =
+            !_useDirectApi &&
+            !_repo.hasData &&
+            JwglAuth.instance.client == null &&
+            widget.repository == null;
 
         return AppRefreshView(
-          onRefresh: () => _loadClassrooms(forceRefresh: true),
+          onRefresh: () => _refresh(forceRefresh: true),
           // 全站那一个滚动壳的 sliver 版：手机端也有滑条，皮肤走 AppScrollbar
           child: AppScrollView(
             slivers: <Widget>[
@@ -231,22 +323,50 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     _buildFilterHeader(),
-                    _buildSummary(total, freeCount),
+                    if (unauthenticated)
+                      LoginRequiredNotice(
+                        gate: AuthGate.jwgl,
+                        action: '同步本学期排课后查看实时空闲状态',
+                        dense: true,
+                        margin: const EdgeInsets.fromLTRB(
+                          AppSpace.lg,
+                          AppSpace.xs,
+                          AppSpace.lg,
+                          AppSpace.xs,
+                        ),
+                        onLogin: () => openAuthLogin(context, AuthGate.jwgl),
+                      ),
+                    if (!_loading && _error == null)
+                      _buildSummary(
+                        total: total,
+                        freeCount: freeCount,
+                        unknownCount: unknownCount,
+                      ),
                   ],
                 ),
               ),
               if (_loading)
-                const SliverFillRemaining(
+                SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(child: AsyncStateView(loading: true)),
+                  child: Center(
+                    child: AsyncStateView(
+                      loading: true,
+                      loadingText: _useDirectApi
+                          ? null
+                          : SchoolScheduleRepository.formatSyncProgress(
+                              _repo.progress,
+                            ),
+                    ),
+                  ),
                 )
               else if (_error != null)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(
-                    child: AsyncStateView(
-                      error: _error,
-                      onRetry: () => _loadClassrooms(forceRefresh: true),
+                    child: AuthAwareErrorState(
+                      message: _error!,
+                      gate: _failure == AppFailure.auth ? AuthGate.jwgl : null,
+                      onRetry: () => _refresh(forceRefresh: true),
                     ),
                   ),
                 )
@@ -293,7 +413,12 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
     return Padding(
       // 不再用通栏白底：和空间预约页一样铺在页面底色上，
       // 搜索框/筛选 chip 自己带白底 + 细边。
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.md,
+        AppSpace.lg,
+        AppSpace.xs,
+      ),
       child: Column(
         children: <Widget>[
           Row(
@@ -350,8 +475,8 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
               AppFilterPill(
                 key: _dayPillKey,
                 icon: Icons.calendar_today_outlined,
-                label: _days[_selectedDay - 1].name,
-                isFiltered: _selectedDay != DateTime.now().weekday,
+                label: kCourseDays[_selectedDay - 1].name,
+                isFiltered: _selectedDay != _defaultDay,
                 open: _openMenu == 'day',
                 onTap: _openDayMenu,
               ),
@@ -377,10 +502,12 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   // 不再自绘 `showAppSheet` + 标题 + 关闭按钮那种旧弹层。
 
   Future<void> _openBuildingMenu() async {
+    FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'building');
     final picked = await showFilterPanel(
       context: context,
       anchorKey: _buildingPillKey,
+      minWidth: 180,
       items: <FilterOption>[
         for (final b in <String>['全部教学楼', ...knownClassroomsByBuilding.keys])
           FilterOption(
@@ -400,6 +527,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   Future<void> _openSectionMenu() async {
+    FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'section');
     final picked = await showFilterPanel(
       context: context,
@@ -442,12 +570,13 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   Future<void> _openDayMenu() async {
+    FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'day');
     final picked = await showFilterPanel(
       context: context,
       anchorKey: _dayPillKey,
       items: <FilterOption>[
-        for (final d in _days)
+        for (final d in kCourseDays)
           FilterOption(
             value: '${d.day}',
             label: d.name,
@@ -463,10 +592,18 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   }
 
   Future<void> _openWeekMenu() async {
+    FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'week');
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
+    final initialOffset = ((_selectedWeek - 2) * 44.0 * scale).clamp(
+      0.0,
+      double.infinity,
+    );
     final picked = await showFilterPanel(
       context: context,
       anchorKey: _weekPillKey,
+      minWidth: 180,
+      initialScrollOffset: initialOffset,
       items: <FilterOption>[
         for (var w = 1; w <= 20; w++)
           FilterOption(
@@ -487,10 +624,20 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
   ///
   /// 重置原来自己占一整行（左边一排可删标签、右边按钮），把列表往下顶；
   /// 现在挂在统计行右端，只在真的有筛选时出现。
-  Widget _buildSummary(int total, int freeCount) {
+  Widget _buildSummary({
+    required int total,
+    required int freeCount,
+    required int unknownCount,
+  }) {
     final p = context.palette;
+    final allUnknown = total > 0 && unknownCount == total;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.sm,
+        AppSpace.md,
+        AppSpace.xs,
+      ),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -500,25 +647,37 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                   fontSize: AppType.footnote,
                   color: p.textSecondary,
                 ),
-                children: <TextSpan>[
-                  const TextSpan(text: '检索统计：'),
-                  TextSpan(
-                    text: '$freeCount ',
-                    style: TextStyle(
-                      color: p.successText,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const TextSpan(text: '间空闲 / 共 '),
-                  TextSpan(
-                    text: '$total ',
-                    style: TextStyle(
-                      color: p.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const TextSpan(text: '间教室'),
-                ],
+                children: allUnknown
+                    ? <TextSpan>[
+                        const TextSpan(text: '本地教室清单：共 '),
+                        TextSpan(
+                          text: '$total ',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const TextSpan(text: '间（登录后确认空闲状态）'),
+                      ]
+                    : <TextSpan>[
+                        const TextSpan(text: '检索统计：'),
+                        TextSpan(
+                          text: '$freeCount ',
+                          style: TextStyle(
+                            color: p.successText,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const TextSpan(text: '间空闲 / 共 '),
+                        TextSpan(
+                          text: '$total ',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const TextSpan(text: '间教室'),
+                      ],
               ),
             ),
           ),
@@ -536,6 +695,11 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab> {
                 '重置筛选',
                 style: TextStyle(fontSize: AppType.footnote),
               ),
+            )
+          else if (!_useDirectApi && _repo.savedAt != null)
+            Text(
+              SchoolScheduleRepository.formatSyncTime(_repo.savedAt!),
+              style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
             ),
         ],
       ),

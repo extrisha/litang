@@ -263,8 +263,8 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
           status: exam.score.isEmpty
               ? exam.status
               : '${exam.status} · ${exam.score} 分',
-          // 已结束的不再抢红：和一网畅学那边同一个口径（进行中/待考才红）
-          statusColor: exam.status.contains('结束')
+          // 已结束/已完成/已过期的不再抢红：和待办保持同一口径（进行中/待考才红）
+          statusColor: exam.isFinishedOrExpired()
               ? p.textSecondary
               : p.usstRedText,
           time: exam.remaining,

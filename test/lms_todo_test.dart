@@ -45,6 +45,8 @@ void main() {
       expect(list.first.courseId, 151502);
       expect(list.first.courseName, '科学与工程伦理');
       expect(list.first.type, 'quiz');
+      expect(list.first.isExamOrQuiz, isTrue);
+      expect(list.first.typeLabel, '测验');
     });
 
     test('空/异常数据返回空列表', () {

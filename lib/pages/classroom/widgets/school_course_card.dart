@@ -60,16 +60,27 @@ class SchoolCourseCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpace.sm),
-              AppTag(
-                course.isGraduate ? '研究生' : '本科',
-                color: course.isGraduate ? p.usstRedText : p.info,
-                background: course.isGraduate ? p.redTintBg : p.infoBg,
-                dense: true,
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 168),
+                  child: Wrap(
+                    spacing: AppSpace.xs,
+                    runSpacing: AppSpace.xs,
+                    alignment: WrapAlignment.end,
+                    children: <Widget>[
+                      AppTag(
+                        course.isGraduate ? '研究生' : '本科',
+                        color: course.isGraduate ? p.usstRedText : p.info,
+                        background: course.isGraduate ? p.redTintBg : p.infoBg,
+                        dense: true,
+                      ),
+                      if (course.courseType.isNotEmpty)
+                        AppTag(course.courseType, dense: true),
+                    ],
+                  ),
+                ),
               ),
-              if (course.courseType.isNotEmpty) ...<Widget>[
-                const SizedBox(width: AppSpace.xs),
-                AppTag(course.courseType, dense: true),
-              ],
             ],
           ),
           if (meta.isNotEmpty) ...<Widget>[
@@ -113,53 +124,101 @@ class SchoolCourseCard extends StatelessWidget {
 
   /// 一个上课时段。
   ///
-  /// 三段固定分工：左边"周几 + 第几节"（不压缩，扫一眼就知道什么时候）、
-  /// 中间地点（唯一可压缩的，名字长就省略）、右边周次 + 本周标记。
+  /// 常规宽度保持单行四段：左边"周几 + 第几节"、中间地点（自适应压缩）、
+  /// 右边周次（限宽省略，防止长逗号周次串把整行挤爆）+ 本周标记；
+  /// 极窄屏或大字号下自动折成两行，避免文字碰撞或被吃掉。
   Widget _slotRow(BuildContext context, CourseTimeSlot slot) {
     final p = context.palette;
     final isThisWeek = slot.isActiveInWeek(currentWeek);
-    final weeks = slot.weeksText.isNotEmpty
-        ? slot.weeksText
-        : '${slot.startWeek}-${slot.endWeek}';
+    final weeks = slot.formattedWeeks;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
 
-    return Row(
-      children: <Widget>[
-        Text(
-          '${slot.dayOfWeekName} ${slot.sectionDesc}',
-          style: TextStyle(
-            fontSize: AppType.footnote,
-            fontWeight: FontWeight.w600,
-            color: p.textPrimary,
-          ),
-        ),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(
-          child: Text(
-            slot.classroom.isNotEmpty ? slot.classroom : '地点待定',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: slot.classroom.isNotEmpty ? p.textSecondary : p.textMuted,
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpace.xs),
-        Text(
-          '$weeks 周',
-          style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
-        ),
-        if (isThisWeek) ...<Widget>[
-          const SizedBox(width: AppSpace.xs + 2),
-          AppTag(
+    final timeText = Text(
+      '${slot.dayOfWeekName} ${slot.sectionDesc}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: AppType.footnote,
+        fontWeight: FontWeight.w600,
+        color: p.textPrimary,
+      ),
+    );
+    final roomText = Text(
+      slot.classroom.isNotEmpty ? slot.classroom : '地点待定',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: AppType.caption1,
+        color: slot.classroom.isNotEmpty ? p.textSecondary : p.textMuted,
+      ),
+    );
+    final weeksText = Text(
+      '$weeks 周',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
+    );
+    final thisWeekTag = isThisWeek
+        ? AppTag(
             '本周',
             color: p.successText,
             background: p.successBg,
             dense: true,
             emphasis: true,
-          ),
-        ],
-      ],
+          )
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compactTwoLine = textScale > 1.35 || constraints.maxWidth < 240;
+        if (compactTwoLine) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(child: timeText),
+                  if (thisWeekTag != null) ...<Widget>[
+                    const SizedBox(width: AppSpace.xs),
+                    thisWeekTag,
+                  ],
+                ],
+              ),
+              const SizedBox(height: AppSpace.xxs),
+              Row(
+                children: <Widget>[
+                  Expanded(child: roomText),
+                  const SizedBox(width: AppSpace.sm),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.45,
+                    ),
+                    child: weeksText,
+                  ),
+                ],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            timeText,
+            const SizedBox(width: AppSpace.sm),
+            Expanded(child: roomText),
+            const SizedBox(width: AppSpace.xs),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.34,
+              ),
+              child: weeksText,
+            ),
+            if (thisWeekTag != null) ...<Widget>[
+              const SizedBox(width: AppSpace.xs + 2),
+              thisWeekTag,
+            ],
+          ],
+        );
+      },
     );
   }
 }

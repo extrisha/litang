@@ -80,13 +80,23 @@ class TodayHeaderBar extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Flexible(
-                            child: Text(
-                              '第$selectedWeek周${isCur ? ' (本周)' : ''}',
-                              style: TextStyle(
-                                fontSize: AppType.title3,
-                                fontWeight: FontWeight.w700,
-                                color: p.textPrimary,
-                                height: AppType.lineSnug,
+                            child: AnimatedSwitcher(
+                              duration: AppMotion.of(context, AppMotion.quick),
+                              switchInCurve: AppMotion.standard,
+                              switchOutCurve: AppMotion.exit,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.centerLeft,
+                                children: <Widget>[...previous, ?current],
+                              ),
+                              child: Text(
+                                '第$selectedWeek周${isCur ? ' (本周)' : ''}',
+                                key: ValueKey<String>('$selectedWeek-$isCur'),
+                                style: TextStyle(
+                                  fontSize: AppType.title3,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                  height: AppType.lineSnug,
+                                ),
                               ),
                             ),
                           ),
@@ -117,13 +127,27 @@ class TodayHeaderBar extends StatelessWidget {
               ],
             ),
           ),
-          if (!isCur)
-            TodayHeaderAction(
-              icon: Icons.today,
-              label: '回到本周',
-              tooltip: '回到本周（第$currentWeek周）',
-              onTap: onBackToCurrentWeek,
+          AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotion.quick),
+            switchInCurve: AppMotion.standard,
+            switchOutCurve: AppMotion.exit,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(anim),
+                child: child,
+              ),
             ),
+            child: !isCur
+                ? TodayHeaderAction(
+                    key: const ValueKey<String>('back-to-current'),
+                    icon: Icons.today,
+                    label: '回到本周',
+                    tooltip: '回到本周（第$currentWeek周）',
+                    onTap: onBackToCurrentWeek,
+                  )
+                : const SizedBox.shrink(key: ValueKey<String>('no-back')),
+          ),
           const SizedBox(width: AppSpace.sm),
           TodayHeaderAction(
             icon: Icons.map_outlined,

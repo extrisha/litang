@@ -290,7 +290,7 @@ void main() {
       'lib/pages/forum/forum_detail_page.dart',
       'lib/pages/course_detail_page.dart',
       'lib/pages/classroom/empty_classroom_tab.dart',
-      'lib/pages/classroom/school_course_tab.dart',
+      'lib/data/jwc/school_schedule_store.dart',
       'lib/pages/forum_page.dart',
       'lib/pages/homework_page.dart',
       'lib/pages/academic_page.dart',

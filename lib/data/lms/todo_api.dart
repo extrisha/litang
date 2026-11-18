@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../app_exception.dart';
 import '../auth/cas_client.dart';
+import '../task_deadline.dart';
 
 /// 一网畅学待办（作业/任务）。
 class LmsTodo {
@@ -25,9 +26,16 @@ class LmsTodo {
 
   bool get isHomework => type == 'homework';
 
+  /// 考试或在线测验（详情均走考试详情页）。
+  bool get isExamOrQuiz => type == 'exam' || type == 'quiz';
+
+  bool isExpired({DateTime? now}) =>
+      deadline != null && deadline!.isBefore(now ?? DateTime.now());
+
   String get typeLabel => switch (type) {
     'homework' => '作业',
     'exam' => '考试',
+    'quiz' => '测验',
     _ => '任务',
   };
 
@@ -44,9 +52,11 @@ class LmsTodo {
       return null;
     }
     DateTime? deadline;
-    final raw = (json['end_time'] ?? json['deadline'] ?? '').toString();
+    final raw = (json['end_time'] ?? json['deadline'] ?? '').toString().trim();
     if (raw.isNotEmpty) {
-      deadline = DateTime.tryParse(raw)?.toLocal();
+      deadline =
+          DateTime.tryParse(raw)?.toLocal() ??
+          TaskDeadline.parse(raw, allowRelative: false);
     }
     var courseId = _asInt(json['course_id']);
     if (courseId == 0 && json['course'] is Map) {

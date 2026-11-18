@@ -5,6 +5,7 @@ import '../../app_tokens.dart';
 import '../../data/widget_appearance.dart';
 import '../../services/widget_settings_store.dart';
 import '../../widgets/app_choice_chip.dart';
+import '../../widgets/app_segmented_control.dart';
 import '../../widgets/app_slider.dart';
 import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_tile.dart';
@@ -138,15 +139,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        ValueListenableBuilder<double?>(
-          valueListenable: _draggingAlpha,
-          builder: (context, dragging, _) {
-            final preview = dragging == null
-                ? _appearance
-                : _appearance.copyWith(alpha: dragging.round());
-            return WidgetPreviewCard(appearance: preview);
-          },
-        ),
+        WidgetPreviewCard(appearance: _appearance, liveAlpha: _draggingAlpha),
         const SizedBox(height: AppSpace.md),
         AppListGroup(
           children: <Widget>[
@@ -229,8 +222,6 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
                 value: current,
                 min: WidgetAppearance.minAlpha.toDouble(),
                 max: WidgetAppearance.maxAlpha.toDouble(),
-                divisions:
-                    WidgetAppearance.maxAlpha - WidgetAppearance.minAlpha,
                 valueText: '${current.round()}%',
                 semanticFormatterCallback: (v) => '${v.round()}%',
                 onChanged: (v) => _draggingAlpha.value = v,
@@ -247,38 +238,16 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
   }
 
   Widget _viewModeRow() {
-    final p = context.palette;
     return AppTile(
       icon: Icons.view_carousel_outlined,
       title: '默认显示',
-      trailing: Container(
-        padding: const EdgeInsets.all(AppSpace.xxs),
-        decoration: BoxDecoration(
-          color: p.fill.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            for (final mode in WidgetViewMode.values)
-              AppChoiceChip(
-                label: _viewModeLabel(mode),
-                selected: _appearance.viewMode == mode,
-                tone: AppChoiceTone.segment,
-                dense: true,
-                radius: AppRadius.sm,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: AppSpace.xs,
-                ),
-                onTap: () {
-                  if (_appearance.viewMode != mode) {
-                    _apply(_appearance.copyWith(viewMode: mode));
-                  }
-                },
-              ),
-          ],
-        ),
+      trailing: AppSegmentedControl<WidgetViewMode>(
+        segments: <({WidgetViewMode value, String label})>[
+          for (final mode in WidgetViewMode.values)
+            (value: mode, label: _viewModeLabel(mode)),
+        ],
+        selected: _appearance.viewMode,
+        onChanged: (mode) => _apply(_appearance.copyWith(viewMode: mode)),
       ),
     );
   }

@@ -17,6 +17,8 @@ class ClassroomInfo {
     this.occupiedCourse = '',
     this.occupiedTeacher = '',
     this.timeRange = '',
+    this.occupiedCount = 1,
+    this.occupiedSearchText = '',
   }) : available = isFree;
 
   final String name;
@@ -28,6 +30,12 @@ class ClassroomInfo {
   final String occupiedTeacher;
   final String timeRange;
 
+  /// 当日/当前筛选区间内累计占用课次数（> 1 时卡片提示「共 N 节有课 · 首节 …」）
+  final int occupiedCount;
+
+  /// 全部占用课程/教师拼接文本，便于关键字搜到非首节占课
+  final String occupiedSearchText;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'name': name,
     'building': building,
@@ -35,6 +43,7 @@ class ClassroomInfo {
     'occupiedCourse': occupiedCourse,
     'occupiedTeacher': occupiedTeacher,
     'timeRange': timeRange,
+    if (occupiedCount > 1) 'occupiedCount': occupiedCount,
   };
 
   static ClassroomInfo fromJson(Map<String, dynamic> json) => ClassroomInfo(
@@ -44,6 +53,7 @@ class ClassroomInfo {
     occupiedCourse: json['occupiedCourse']?.toString() ?? '',
     occupiedTeacher: json['occupiedTeacher']?.toString() ?? '',
     timeRange: json['timeRange']?.toString() ?? '',
+    occupiedCount: (json['occupiedCount'] as num?)?.toInt() ?? 1,
   );
 }
 
@@ -129,6 +139,60 @@ class LappScheduleItem {
         : startPeriod;
     return (start <= cEnd) && (cStart <= end);
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'kcmc': courseName,
+    if (teacherName.isNotEmpty) 'lsmc': teacherName,
+    'zj': dayOfWeek,
+    'jc': startPeriod,
+    'jccd': periodLength,
+    if (classroom.isNotEmpty) 'jsdd': classroom,
+    'qsz': startWeek,
+    'jsz': endWeek,
+    if (weeksText.isNotEmpty) 'zc': weeksText,
+    if (startTime.isNotEmpty) 'bt': startTime,
+    if (endTime.isNotEmpty) 'et': endTime,
+    if (courseCode.isNotEmpty) 'kcdm': courseCode,
+    if (className.isNotEmpty) 'bjmc': className,
+    if (classCode.isNotEmpty) 'bjdm': classCode,
+    if (teacherCode.isNotEmpty) 'lsgh': teacherCode,
+    if (teacherTitle.isNotEmpty) 'lszc': teacherTitle,
+    if (college.isNotEmpty) 'xy': college,
+    if (credit.isNotEmpty) 'xf': credit,
+    if (hours.isNotEmpty) 'xs': hours,
+    if (courseType.isNotEmpty) 'kclx': courseType,
+    if (classroomCode.isNotEmpty) 'jsbh': classroomCode,
+    if (academicYear.isNotEmpty) 'xn': academicYear,
+    if (semester.isNotEmpty) 'xq': semester,
+  };
+
+  factory LappScheduleItem.fromJson(Map<String, dynamic> m) => LappScheduleItem(
+    id: (m['id'] ?? '').toString(),
+    courseName: (m['kcmc'] ?? '').toString().trim(),
+    teacherName: (m['lsmc'] ?? '').toString().trim(),
+    dayOfWeek: _parseInt(m['zj'], 1),
+    startPeriod: _parseInt(m['jc'], 1),
+    periodLength: _parseInt(m['jccd'], 2),
+    classroom: (m['jsdd'] ?? '').toString().trim(),
+    startWeek: _parseInt(m['qsz'], 1),
+    endWeek: _parseInt(m['jsz'], 18),
+    weeksText: (m['zc'] ?? '').toString().trim(),
+    startTime: (m['bt'] ?? m['classTimeBegin'] ?? '').toString().trim(),
+    endTime: (m['et'] ?? m['classTimeEnd'] ?? '').toString().trim(),
+    courseCode: (m['kcdm'] ?? '').toString().trim(),
+    className: (m['bjmc'] ?? '').toString().trim(),
+    classCode: (m['bjdm'] ?? '').toString().trim(),
+    teacherCode: (m['lsgh'] ?? '').toString().trim(),
+    teacherTitle: (m['lszc'] ?? '').toString().trim(),
+    college: (m['xy'] ?? '').toString().trim(),
+    credit: (m['xf'] ?? '').toString().trim(),
+    hours: (m['xs'] ?? '').toString().trim(),
+    courseType: (m['kclx'] ?? '').toString().trim(),
+    classroomCode: (m['jsbh'] ?? '').toString().trim(),
+    academicYear: (m['xn'] ?? '').toString().trim(),
+    semester: (m['xq'] ?? '').toString().trim(),
+  );
 }
 
 /// 排课时间地点段
@@ -190,6 +254,49 @@ class CourseTimeSlot {
       return '$startTime-$endTime';
     }
     return '';
+  }
+
+  /// 把服务端逗号乱序周次（如 `,10,11,3,4,`）整理成紧凑连续区间（如 `3-4, 10-11`）。
+  String get formattedWeeks => formatWeeksText(weeksText, startWeek, endWeek);
+
+  static String formatWeeksText(String raw, int startWeek, int endWeek) {
+    final tokens = raw
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (tokens.isNotEmpty) {
+      final nums = <int>{};
+      var allInt = true;
+      for (final t in tokens) {
+        final v = int.tryParse(t);
+        if (v == null) {
+          allInt = false;
+          break;
+        }
+        nums.add(v);
+      }
+      if (allInt && nums.isNotEmpty) {
+        final sorted = nums.toList()..sort();
+        final ranges = <String>[];
+        var runStart = sorted.first;
+        var prev = sorted.first;
+        for (var i = 1; i < sorted.length; i++) {
+          final cur = sorted[i];
+          if (cur == prev + 1) {
+            prev = cur;
+          } else {
+            ranges.add(runStart == prev ? '$runStart' : '$runStart-$prev');
+            runStart = cur;
+            prev = cur;
+          }
+        }
+        ranges.add(runStart == prev ? '$runStart' : '$runStart-$prev');
+        return ranges.join(', ');
+      }
+      return tokens.join(', ');
+    }
+    return '$startWeek-$endWeek';
   }
 
   bool isActiveInWeek(int week) {
@@ -286,10 +393,10 @@ const List<SectionOption> defaultSectionOptions = <SectionOption>[
   SectionOption(label: '1-2节 (08:00-09:25)', queryJc: '1-2', range: (1, 2)),
   SectionOption(label: '3-5节 (09:45-11:55)', queryJc: '3-5', range: (3, 5)),
   SectionOption(label: '6-7节 (13:00-14:25)', queryJc: '6-7', range: (6, 7)),
-  SectionOption(label: '8-10节 (14:45-16:55)', queryJc: '8-9', range: (8, 10)),
+  SectionOption(label: '8-10节 (14:45-16:55)', queryJc: '8-10', range: (8, 10)),
   SectionOption(
     label: '11-13节 (18:00-20:15)',
-    queryJc: '10-12',
+    queryJc: '11-13',
     range: (11, 13),
   ),
   SectionOption(label: '全部节次', queryJc: '-1', range: null),
@@ -485,7 +592,7 @@ class ClassroomApi {
           final combined = <LappScheduleItem>[];
           final seenPages = <String>{};
           final seenIds = <String>{};
-          for (var offset = 0; offset < 20; offset++) {
+          for (var offset = 0; offset < 30; offset++) {
             final result = await _fetchSchedulePage(
               xn: xn,
               xq: xq,
@@ -496,7 +603,8 @@ class ClassroomApi {
               kcdm: kcdm,
               lsmc: lsmc,
               college: college,
-              page: page + offset,
+              // 服务端 `page` 参数实测为 SQL 行偏移量（OFFSET），而非页码
+              page: page + offset * rows,
               rows: rows,
             );
             if (result.items.isNotEmpty && !seenPages.add(result.signature)) {
@@ -514,13 +622,11 @@ class ClassroomApi {
               );
             }
             combined.addAll(result.items);
-            final expected = result.total == null
-                ? null
-                : result.total! - page * rows;
+            final expected = result.total == null ? null : result.total! - page;
             final done = expected != null
                 ? combined.length >= expected
                 : result.pages != null
-                ? page + offset + 1 >= result.pages!
+                ? offset + 1 >= result.pages!
                 : result.items.length < rows;
             if (done) {
               final items = List<LappScheduleItem>.unmodifiable(combined);
@@ -821,28 +927,143 @@ class ClassroomApi {
     return courses;
   }
 
-  /// 计算指定楼栋、周次、星期、节次范围下的教室空闲与占用情况
-  Future<List<ClassroomInfo>> queryClassrooms({
+  /// 拉取整学期全校排课（3 路并发偏移分页，支持进度回调）。
+  Future<List<LappScheduleItem>> fetchAllSchedule({
+    String xn = '',
+    String xq = '',
+    void Function(int loaded, int total)? onProgress,
+  }) async {
+    if (!await ensureSession()) {
+      throw const AppException(AppFailure.auth, '教务登录已失效，请重新登录');
+    }
+    const pageSize = 1000;
+    const maxItems = 30000;
+    const concurrency = 3;
+
+    final combined = <LappScheduleItem>[];
+    final seenPages = <String>{};
+    final seenIds = <String>{};
+
+    void appendPage(_SchedulePage page) {
+      if (page.items.isNotEmpty && !seenPages.add(page.signature)) {
+        throw const AppException(AppFailure.parse, '排课分页重复，无法确认教室空闲，请稍后重试');
+      }
+      if (page.items.any(
+        (item) => item.id.isNotEmpty && !seenIds.add(item.id),
+      )) {
+        throw const AppException(AppFailure.parse, '排课分页记录重叠，无法确认教室空闲，请刷新重试');
+      }
+      combined.addAll(page.items);
+    }
+
+    final first = await _fetchSchedulePage(
+      xn: xn,
+      xq: xq,
+      page: 0,
+      rows: pageSize,
+    );
+    appendPage(first);
+
+    final total = first.total;
+    if (total != null) {
+      onProgress?.call(combined.length, total);
+      if (total > maxItems) {
+        throw const AppException(AppFailure.parse, '排课结果过多，请缩小查询条件后重试');
+      }
+      var nextOffset = first.items.length;
+      while (combined.length < total && nextOffset < total) {
+        final batchOffsets = <int>[];
+        for (var i = 0; i < concurrency && nextOffset < total; i++) {
+          batchOffsets.add(nextOffset);
+          nextOffset += pageSize;
+        }
+        final pages = await Future.wait(
+          batchOffsets.map(
+            (offset) => _fetchSchedulePage(
+              xn: xn,
+              xq: xq,
+              page: offset,
+              rows: pageSize,
+            ),
+          ),
+        );
+        for (final p in pages) {
+          if (p.items.isEmpty && combined.length < total) {
+            throw const AppException(AppFailure.parse, '排课数据未完整取得，无法确认空闲状态');
+          }
+          appendPage(p);
+        }
+        onProgress?.call(combined.length, total);
+      }
+      return List<LappScheduleItem>.unmodifiable(combined);
+    }
+
+    // 服务端未给出 total 时顺序拉取直到不满一页
+    var offset = first.items.length;
+    var lastPage = first;
+    while (lastPage.items.length >= pageSize && combined.length < maxItems) {
+      final next = await _fetchSchedulePage(
+        xn: xn,
+        xq: xq,
+        page: offset,
+        rows: pageSize,
+      );
+      if (next.items.isEmpty) break;
+      appendPage(next);
+      offset += next.items.length;
+      lastPage = next;
+      onProgress?.call(combined.length, combined.length);
+    }
+    return List<LappScheduleItem>.unmodifiable(combined);
+  }
+
+  /// 在本地已聚合课程列表上按关键词、学院、本研、星期、周次过滤。
+  static List<SchoolCourse> filterSchoolCourses(
+    List<SchoolCourse> courses, {
+    String keyword = '',
+    String college = '全部学院',
+    String level = 'ALL',
+    int dayOfWeek = -1,
+    int week = -1,
+    int currentWeek = 1,
+  }) {
+    final kw = keyword.trim().toLowerCase();
+    return courses.where((c) {
+      if (level == 'UNDERGRADUATE' && !c.isUndergraduate) return false;
+      if (level == 'GRADUATE' && !c.isGraduate) return false;
+      if (college != '全部学院' && college.isNotEmpty && c.college != college) {
+        return false;
+      }
+      if (kw.isNotEmpty) {
+        final match =
+            c.courseName.toLowerCase().contains(kw) ||
+            c.teacherName.toLowerCase().contains(kw) ||
+            c.courseCode.toLowerCase().contains(kw) ||
+            c.className.toLowerCase().contains(kw);
+        if (!match) return false;
+      }
+      if (dayOfWeek > 0) {
+        if (!c.slots.any((s) => s.dayOfWeek == dayOfWeek)) return false;
+      }
+      if (week == 0) {
+        if (!c.slots.any((s) => s.isActiveInWeek(currentWeek))) return false;
+      } else if (week > 0) {
+        if (!c.slots.any((s) => s.isActiveInWeek(week))) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  /// 基于排课清单计算指定楼栋、周次、星期、节次范围下的教室空闲与占用情况。
+  static List<ClassroomInfo> computeClassrooms(
+    List<LappScheduleItem> schedule, {
     required String building,
     required int week,
     required int dayOfWeek,
     required (int, int)? sectionRange,
-    String queryJc = '1-2',
-    String xn = '',
-    String xq = '',
-    bool forceRefresh = false,
-  }) async {
-    final schedule = await fetchSchedule(
-      xn: xn,
-      xq: xq,
-      week: week,
-      zj: dayOfWeek,
-      jc: queryJc,
-      forceRefresh: forceRefresh,
-    );
-
-    // 记录发生占用的教室
-    final occupiedMap = <String, LappScheduleItem>{};
+  }) {
+    // 按教室聚合发生占用的排课（全天或跨时段可能有多门课占同一间教室）
+    final occupiedMap = <String, List<LappScheduleItem>>{};
     for (final item in schedule) {
       if (item.classroom.isEmpty) continue;
       if (dayOfWeek > 0 && item.dayOfWeek != dayOfWeek) continue;
@@ -851,8 +1072,15 @@ class ClassroomApi {
           !item.matchesSection(sectionRange.$1, sectionRange.$2)) {
         continue;
       }
-      occupiedMap[item.classroom] = item;
-      occupiedMap[normalizeClassroomName(item.classroom)] = item;
+      occupiedMap
+          .putIfAbsent(item.classroom, () => <LappScheduleItem>[])
+          .add(item);
+      final normalized = normalizeClassroomName(item.classroom);
+      if (normalized != item.classroom) {
+        occupiedMap
+            .putIfAbsent(normalized, () => <LappScheduleItem>[])
+            .add(item);
+      }
     }
 
     // 确定查询的楼栋范围
@@ -874,21 +1102,35 @@ class ClassroomApi {
     for (final b in targetBuildings) {
       final rooms = knownClassroomsByBuilding[b] ?? const <String>[];
       for (final room in rooms) {
-        final occupied =
+        final rawList =
             occupiedMap[room] ?? occupiedMap[normalizeClassroomName(room)];
-        if (occupied != null) {
-          final timeStr =
-              occupied.startTime.isNotEmpty && occupied.endTime.isNotEmpty
-              ? '${occupied.startTime}-${occupied.endTime}'
-              : '第 ${occupied.startPeriod}-${occupied.startPeriod + occupied.periodLength - 1} 节';
+        if (rawList != null && rawList.isNotEmpty) {
+          final seenKeys = <String>{};
+          final unique = <LappScheduleItem>[
+            for (final item in rawList)
+              if (seenKeys.add(
+                '${item.startPeriod}_${item.periodLength}_${item.courseName}_${item.teacherName}',
+              ))
+                item,
+          ]..sort((a, b) => a.startPeriod.compareTo(b.startPeriod));
+
+          final first = unique.first;
+          final timeStr = first.startTime.isNotEmpty && first.endTime.isNotEmpty
+              ? '${first.startTime}-${first.endTime}'
+              : '第 ${first.startPeriod}-${first.startPeriod + first.periodLength - 1} 节';
+          final searchBlob = unique
+              .map((e) => '${e.courseName} ${e.teacherName}')
+              .join(' ');
           out.add(
             ClassroomInfo(
               name: room,
               building: b,
               isFree: false,
-              occupiedCourse: occupied.courseName,
-              occupiedTeacher: occupied.teacherName,
+              occupiedCourse: first.courseName,
+              occupiedTeacher: first.teacherName,
               timeRange: timeStr,
+              occupiedCount: unique.length,
+              occupiedSearchText: searchBlob,
             ),
           );
         } else {
@@ -898,5 +1140,35 @@ class ClassroomApi {
     }
 
     return out;
+  }
+
+  /// 计算指定楼栋、周次、星期、节次范围下的教室空闲与占用情况
+  Future<List<ClassroomInfo>> queryClassrooms({
+    required String building,
+    required int week,
+    required int dayOfWeek,
+    required (int, int)? sectionRange,
+    String queryJc = '-1',
+    String xn = '',
+    String xq = '',
+    bool forceRefresh = false,
+  }) async {
+    // 服务端 `jc` 仅按起始节次过滤，会漏掉跨时段长课（如 1-8 节、6-9 节）；
+    // 统一按整天（`jc=-1`）取回后由本地 `matchesSection` 精确判定重叠。
+    final schedule = await fetchSchedule(
+      xn: xn,
+      xq: xq,
+      week: week,
+      zj: dayOfWeek,
+      jc: '-1',
+      forceRefresh: forceRefresh,
+    );
+    return computeClassrooms(
+      schedule,
+      building: building,
+      week: week,
+      dayOfWeek: dayOfWeek,
+      sectionRange: sectionRange,
+    );
   }
 }

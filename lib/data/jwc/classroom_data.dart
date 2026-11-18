@@ -296,6 +296,8 @@ const Map<String, List<String>> knownClassroomsByBuilding =
         '国合楼421',
         '国合楼425',
         '国合楼429',
+        '国合楼605',
+        '国合楼609',
       ],
       '综合楼': <String>[
         '综合楼A区101',
@@ -390,6 +392,11 @@ const Map<String, List<String>> knownClassroomsByBuilding =
         '博学楼418',
         '博学楼420',
         '博学楼421',
+        '博学楼508',
+        '博学楼509',
+        '博学楼515',
+        '博学楼519',
+        '博学楼522',
       ],
       '乐学楼': <String>[
         '乐学楼102',

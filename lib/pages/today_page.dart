@@ -37,7 +37,8 @@ class TodayPage extends StatefulWidget {
   State<TodayPage> createState() => _TodayPageState();
 }
 
-class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
+class _TodayPageState extends State<TodayPage>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   JwglAuth get _auth => widget.auth ?? JwglAuth.instance;
 
   // 本地账号与网络会话分开；每次加载/账号变化都使旧异步结果失效。
@@ -103,10 +104,24 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   /// 还停在第 1 周、而顶栏已经显示第 8 周。
   PageController? _pageController;
 
+  /// 跨多周跳转（如下拉直跳或「回到本周」）的滑入淡入动画，避免从远周硬切或滚过十多页。
+  late final AnimationController _jumpController;
+  int? _jumpFromWeek;
+  int _jumpDirection = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _jumpController = AnimationController(vsync: this, duration: AppMotion.base)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() {
+            _jumpFromWeek = null;
+            _jumpDirection = 0;
+          });
+        }
+      });
     _auth.addListener(_onAuthChanged);
     CourseRepository.changes.addListener(_onCoursesChanged);
     _sessionClient = _auth.client;
@@ -149,6 +164,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _minuteTimer?.cancel();
+    _jumpController.dispose();
     _pageController?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_onAuthChanged);
@@ -346,19 +362,57 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   /// 左右滑动不经过它——拖拽由 PageView 自己处理，停下后回调 `_onPageChanged`。
   void _goWeek(int week) {
     if (week < 1 || week > _maxWeek || week == _selectedWeek) return;
-    final distance = (week - _selectedWeek).abs();
+    final prev = _selectedWeek;
+    final distance = (week - prev).abs();
     HapticFeedback.selectionClick();
-    setState(() => _selectedWeek = week);
-    // 相邻周平滑滑过去；从面板直接跳很远时用跳转，避免滚过中间每一页
-    _syncPageToWeek(week, animate: distance == 1);
+    final reduceMotion = AppMotion.reduce(context);
+    if (distance == 1 || reduceMotion) {
+      _jumpController.stop();
+      setState(() {
+        _jumpFromWeek = null;
+        _jumpDirection = 0;
+        _selectedWeek = week;
+      });
+      // 相邻周平滑滑过去；移除动画模式下直接跳转
+      final shouldAnimate = distance == 1 && !reduceMotion;
+      _syncPageToWeek(
+        week,
+        animate: shouldAnimate,
+        immediateIfReady: !shouldAnimate,
+      );
+      return;
+    }
+
+    // 跨多周跳转（如下拉直跳或「回到本周」）：PageView 直接切到目标页避免滚过中间各周，
+    // 同时叠加一层方向性滑入淡入过渡，消除切回本周时的生硬硬切感。
+    _jumpController.duration = AppMotion.of(context, AppMotion.base);
+    setState(() {
+      _jumpFromWeek = prev;
+      _jumpDirection = week > prev ? 1 : -1;
+      _selectedWeek = week;
+    });
+    _syncPageToWeek(week, animate: false, immediateIfReady: true);
+    _jumpController.forward(from: 0);
   }
 
   PageController get _page =>
       _pageController ??= PageController(initialPage: _selectedWeek - 1);
 
-  /// 让翻页视图对齐到指定周（controller 还没挂载时直接跳过）。
-  void _syncPageToWeek(int week, {bool animate = false}) {
+  /// 让翻页视图对齐到指定周（controller 还没挂载时延后一帧再对）。
+  void _syncPageToWeek(
+    int week, {
+    bool animate = false,
+    bool immediateIfReady = false,
+  }) {
     final target = (week - 1).clamp(0, _maxWeek - 1);
+    final ready = _pageController;
+    if (immediateIfReady && ready != null && ready.hasClients && !animate) {
+      final current = ready.page?.round() ?? target;
+      if (current != target) {
+        ready.jumpToPage(target);
+      }
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final controller = _pageController;
@@ -382,7 +436,14 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     final week = index + 1;
     if (week == _selectedWeek) return;
     HapticFeedback.selectionClick();
-    setState(() => _selectedWeek = week);
+    if (_jumpFromWeek != null) {
+      _jumpController.stop();
+    }
+    setState(() {
+      _jumpFromWeek = null;
+      _jumpDirection = 0;
+      _selectedWeek = week;
+    });
   }
 
   int get _currentWeek =>
@@ -558,6 +619,9 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       onRefresh: () => _refresh(),
       onCourseTap: _showCourseDetailModal,
       onCourseDoubleTap: _locateCourseOnMap,
+      jumpAnimation: _jumpController,
+      jumpFromWeek: _jumpFromWeek,
+      jumpDirection: _jumpDirection,
       periodWidth: _periodWidth,
       headerHeight: _headerHeight,
     );
