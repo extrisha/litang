@@ -427,7 +427,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
               Expanded(
                 child: AppSearchField(
                   controller: _searchController,
-                  hintText: '',
+                  hintText: '搜索',
                   onChanged: (value) =>
                       setState(() => _classroomKeyword = value.trim()),
                 ),

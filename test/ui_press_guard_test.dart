@@ -20,7 +20,7 @@ const Map<String, int> _remaining = <String, int>{
   // 地图浮层：拖拽/缩放手势与点击共存。位置随组件拆分挪到了 widgets/，
   // 数量不变（长按定位键进诊断），文件计数因此按文件算。
   'map_action_buttons.dart': 1, // 长按定位键 → 定位诊断页
-  'schedule_grid.dart': 1, // 课表格子：在 PageView 里，换壳会参与手势竞技场
+  'schedule_grid.dart': 2, // 课表格子双击+单击 + 横向拖拽翻周手势（在竖直滚动内需独立手势识别）
 };
 void main() {
   test('页面里不再新增裸 InkWell / GestureDetector', () {

@@ -596,7 +596,6 @@ class _MapPageState extends State<MapPage>
                 },
                 searchController: _searchController,
                 searchFocus: _searchFocus,
-                query: _query,
                 onQueryChanged: (value) =>
                     setState(() => _query = value.trim()),
                 onClearQuery: () {

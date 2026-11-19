@@ -10,15 +10,29 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import hmac
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-SIG_SALT = "usst_forum_sig_v1"
+SIG_SALT = os.environ.get("FORUM_SIG_SALT", "usst_forum_sig_v2")
+LEGACY_SIG_SALT = "usst_forum_sig_v1"
 _HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
+
+COURSE_TAG_COLUMNS = ("期末给分", "作业量", "考试难度", "讲课水平", "考勤频率")
+CANTEEN_TAG_COLUMNS = ("分量", "辣吗", "出餐速度")
+
+
+def canonical_target_key(target_key: str) -> str:
+    """规范化 targetKey：统一小写并折叠空白与常见分隔符，与客户端保持一致。"""
+    trimmed = (target_key or "").strip().lower()
+    if not trimmed:
+        return ""
+    return re.sub(r"[\s,，;；、_]+", "_", trimmed)
 
 
 def verify_token(token: str, target_key: str) -> str | None:
@@ -37,10 +51,22 @@ def verify_token(token: str, target_key: str) -> str | None:
         return None
     if not _HEX_RE.match(fp) or not _HEX_RE.match(sig):
         return None
-    expected = hashlib.sha256(f"{fp}:{target_key}:{SIG_SALT}".encode("utf-8")).hexdigest()[:8]
-    if sig != expected:
-        return None
-    return fp
+    fp_lower = fp.lower()
+    sig_lower = sig.lower()
+    canon_key = canonical_target_key(target_key)
+    expected_v2 = hmac.new(
+        SIG_SALT.encode("utf-8"),
+        f"{fp_lower}|{canon_key}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:8]
+    if hmac.compare_digest(sig_lower, expected_v2):
+        return fp_lower
+    expected_v1 = hashlib.sha256(
+        f"{fp}:{target_key}:{LEGACY_SIG_SALT}".encode("utf-8")
+    ).hexdigest()[:8]
+    if hmac.compare_digest(sig_lower, expected_v1.lower()):
+        return fp_lower
+    return None
 
 
 def _extract_fp(raw_token: str, target_keys: list[str], row_idx: int) -> str | None:
@@ -54,8 +80,16 @@ def _extract_fp(raw_token: str, target_keys: list[str], row_idx: int) -> str | N
     return None
 
 
-def _stable_review_id(prefix: str, fp: str, subject_id: str, body: str) -> str:
-    digest = hashlib.sha256(f"{fp}|{subject_id}|{body}".encode("utf-8")).hexdigest()[:8]
+def _stable_review_id(
+    prefix: str,
+    subject_id: str,
+    created_at: str,
+    rating: float,
+    body: str,
+) -> str:
+    """生成公开评价 ID：不掺入用户指纹 fp，杜绝从公开 forum.json 穷举反推学号。"""
+    payload = f"{subject_id}|{created_at}|{rating:.1f}|{body}"
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:8]
     return f"{prefix}_{digest}"
 
 
@@ -69,7 +103,19 @@ def _parse_created_at(row: dict[str, Any], fallback_iso: str) -> str:
             return datetime.fromisoformat(normalized).isoformat(timespec="seconds")
         except ValueError:
             pass
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(normalized, fmt).isoformat(timespec="seconds")
+            except ValueError:
+                pass
     return fallback_iso
+
+
+def _created_at_sort_key(iso_str: str) -> float:
+    try:
+        return datetime.fromisoformat(iso_str).timestamp()
+    except ValueError:
+        return 0.0
 
 
 def parse_tags(raw: str) -> list[str]:
@@ -78,6 +124,37 @@ def parse_tags(raw: str) -> list[str]:
     for sep in (",", "，", ";", "；", "\n"):
         raw = raw.replace(sep, ",")
     return [t.strip() for t in raw.split(",") if t.strip()]
+
+
+def collect_dimension_tags(row: dict[str, Any], columns: tuple[str, ...]) -> list[str]:
+    """从分项下拉列（及兼容的「标签」列）提取去重后的标签列表。"""
+    seen: set[str] = set()
+    tags: list[str] = []
+    for col in (*columns, "标签"):
+        for t in parse_tags(row.get(col) or ""):
+            if t not in seen:
+                seen.add(t)
+                tags.append(t)
+    return tags
+
+
+def parse_price(raw: str) -> float | None:
+    text = (raw or "").strip().lstrip("¥￥")
+    if not text:
+        return None
+    try:
+        val = float(text)
+        return val if val > 0 else None
+    except ValueError:
+        return None
+
+
+def format_avg_price(prices: list[float]) -> str:
+    if not prices:
+        return ""
+    avg = round(sum(prices) / len(prices), 1)
+    label = str(int(avg)) if avg.is_integer() else f"{avg:.1f}"
+    return f"人均 ¥{label}"
 
 
 def parse_rating(raw: str) -> float:
@@ -110,24 +187,32 @@ def build_course_subjects(csv_path: Path) -> list[dict[str, Any]]:
             candidate_keys = [
                 f"course:{subject_id}",
                 f"course:{f'course_{title}_{teacher}'.replace(' ', '_')}",
+                f"course:course_{course_code}_" if course_code else "",
+                f"course:course_{title}_",
                 f"course:manual:{title.lower()}:{teacher.lower()}",
             ]
+            candidate_keys = [k for k in candidate_keys if k]
             fp = _extract_fp(row.get("校内校验码") or "", candidate_keys, idx)
             if fp is None:
                 continue
 
-            dedup[(fp, subject_id)] = {
-                "id": _stable_review_id("cr", fp, subject_id, body),
-                "subjectId": subject_id,
-                "title": title,
-                "teacher": teacher,
-                "courseCode": course_code,
-                "rating": rating,
-                "tags": parse_tags(row.get("标签") or ""),
-                "body": body,
-                "term": (row.get("学期") or "").strip(),
-                "createdAt": _parse_created_at(row, fallback_iso),
-            }
+            created_at = _parse_created_at(row, fallback_iso)
+            prev = dedup.get((fp, subject_id))
+            if prev is None or _created_at_sort_key(created_at) >= _created_at_sort_key(
+                prev["createdAt"]
+            ):
+                dedup[(fp, subject_id)] = {
+                    "id": _stable_review_id("cr", subject_id, created_at, rating, body),
+                    "subjectId": subject_id,
+                    "title": title,
+                    "teacher": teacher,
+                    "courseCode": course_code,
+                    "rating": rating,
+                    "tags": collect_dimension_tags(row, COURSE_TAG_COLUMNS),
+                    "body": body,
+                    "term": (row.get("学期") or "").strip(),
+                    "createdAt": created_at,
+                }
 
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in dedup.values():
@@ -135,7 +220,12 @@ def build_course_subjects(csv_path: Path) -> list[dict[str, Any]]:
 
     subjects: list[dict[str, Any]] = []
     for subject_id, items in grouped.items():
+        items.sort(
+            key=lambda it: (_created_at_sort_key(it["createdAt"]), it["id"]),
+            reverse=True,
+        )
         first = items[0]
+        course_code = next((it["courseCode"] for it in items if it["courseCode"]), "")
         tag_counter: Counter[str] = Counter()
         for it in items:
             tag_counter.update(it["tags"])
@@ -146,12 +236,12 @@ def build_course_subjects(csv_path: Path) -> list[dict[str, Any]]:
                 "category": "course",
                 "title": first["title"],
                 "subtitle": first["teacher"],
-                "courseCode": first["courseCode"],
+                "courseCode": course_code,
                 "teacher": first["teacher"],
                 "avgRating": avg,
                 "reviewCount": len(items),
-                "topTags": [t for t, _ in tag_counter.most_common(4)],
-                "updatedAt": max(it["createdAt"] for it in items),
+                "topTags": [t for t, _ in tag_counter.most_common(5)],
+                "updatedAt": items[0]["createdAt"],
                 "reviews": [
                     {
                         "id": it["id"],
@@ -189,23 +279,31 @@ def build_canteen_subjects(csv_path: Path) -> list[dict[str, Any]]:
             subject_id = f"canteen_{canteen}_{title}".replace(" ", "_")
             candidate_keys = [
                 f"canteen:{subject_id}",
+                f"canteen:canteen__{title}" if canteen else "",
                 f"canteen:manual:{title.lower()}:{canteen.lower()}",
             ]
+            candidate_keys = [k for k in candidate_keys if k]
             fp = _extract_fp(row.get("校内校验码") or "", candidate_keys, idx)
             if fp is None:
                 continue
 
-            dedup[(fp, subject_id)] = {
-                "id": _stable_review_id("ct", fp, subject_id, body),
-                "subjectId": subject_id,
-                "title": title,
-                "campus": campus,
-                "canteenName": canteen,
-                "rating": rating,
-                "tags": parse_tags(row.get("标签") or ""),
-                "body": body,
-                "createdAt": _parse_created_at(row, fallback_iso),
-            }
+            created_at = _parse_created_at(row, fallback_iso)
+            prev = dedup.get((fp, subject_id))
+            if prev is None or _created_at_sort_key(created_at) >= _created_at_sort_key(
+                prev["createdAt"]
+            ):
+                dedup[(fp, subject_id)] = {
+                    "id": _stable_review_id("ct", subject_id, created_at, rating, body),
+                    "subjectId": subject_id,
+                    "title": title,
+                    "campus": campus,
+                    "canteenName": canteen,
+                    "price": parse_price(row.get("价格") or ""),
+                    "rating": rating,
+                    "tags": collect_dimension_tags(row, CANTEEN_TAG_COLUMNS),
+                    "body": body,
+                    "createdAt": created_at,
+                }
 
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in dedup.values():
@@ -213,6 +311,10 @@ def build_canteen_subjects(csv_path: Path) -> list[dict[str, Any]]:
 
     subjects: list[dict[str, Any]] = []
     for subject_id, items in grouped.items():
+        items.sort(
+            key=lambda it: (_created_at_sort_key(it["createdAt"]), it["id"]),
+            reverse=True,
+        )
         first = items[0]
         tag_counter: Counter[str] = Counter()
         for it in items:
@@ -221,6 +323,7 @@ def build_canteen_subjects(csv_path: Path) -> list[dict[str, Any]]:
         subtitle = " · ".join(
             p for p in (first["campus"], first["canteenName"]) if p
         )
+        prices = [it["price"] for it in items if it.get("price") is not None]
         subjects.append(
             {
                 "id": subject_id,
@@ -229,10 +332,11 @@ def build_canteen_subjects(csv_path: Path) -> list[dict[str, Any]]:
                 "subtitle": subtitle,
                 "campus": first["campus"],
                 "canteenName": first["canteenName"],
+                "meta": format_avg_price(prices),
                 "avgRating": avg,
                 "reviewCount": len(items),
-                "topTags": [t for t, _ in tag_counter.most_common(4)],
-                "updatedAt": max(it["createdAt"] for it in items),
+                "topTags": [t for t, _ in tag_counter.most_common(5)],
+                "updatedAt": items[0]["createdAt"],
                 "reviews": [
                     {
                         "id": it["id"],

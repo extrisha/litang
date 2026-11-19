@@ -8,6 +8,7 @@ import '../data/chaoxing/chaoxing_client.dart';
 import '../data/geo/coordinate_utils.dart';
 import '../data/geo/radar_location.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_spinner.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import 'simple_web_page.dart';
@@ -183,11 +184,7 @@ class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
                 child: _locating
                     ? Row(
                         children: <Widget>[
-                          const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+                          const AppSpinner.inline(),
                           const SizedBox(width: AppSpace.sm),
                           Text(
                             '正在获取当前定位…',
@@ -263,14 +260,7 @@ class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
                     ? _submit
                     : null,
                 child: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
+                    ? const AppSpinner.onBrand()
                     : const Text('提交位置签到'),
               ),
             ],

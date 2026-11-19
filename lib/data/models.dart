@@ -62,6 +62,9 @@ class Course {
   final int span; // 占用节数
   final String room;
   final String? teacher;
+  final String courseCode;
+  final String courseKind;
+  final double? credit;
 
   /// 上课周次（1 起）。解析失败为 null，表示每周都上。
   final List<int>? weeks;
@@ -76,6 +79,9 @@ class Course {
     required this.span,
     required this.room,
     this.teacher,
+    this.courseCode = '',
+    this.courseKind = '',
+    this.credit,
     this.weeks,
     this.weeksText = '',
   });

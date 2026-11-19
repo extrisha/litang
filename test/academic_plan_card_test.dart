@@ -86,9 +86,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  testWidgets('具体专业不展示完整上下册入口，点查看在卡片内展示进度与错误兜底查看网页', (
-    tester,
-  ) async {
+  testWidgets('具体专业不展示完整上下册入口，点查看在卡片内展示进度与错误兜底查看网页', (tester) async {
     await CourseRepository.save(
       CourseSnapshot(
         termLabel: '2025-2026-1',
@@ -132,9 +130,7 @@ void main() {
     expect(find.text('查看网页'), findsOneWidget);
   });
 
-  testWidgets('招生大类在培养计划卡片下方展示查看完整培养计划（上、下册）入口', (
-    tester,
-  ) async {
+  testWidgets('招生大类在培养计划卡片下方展示查看完整培养计划（上、下册）入口', (tester) async {
     await CourseRepository.save(
       CourseSnapshot(
         termLabel: '2025-2026-1',

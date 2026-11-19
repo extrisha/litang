@@ -112,7 +112,11 @@ class SpaceSlotGridCard extends StatelessWidget {
                         text: p.successText,
                         label: '可预约',
                       ),
-                      _Legend(bg: p.redTintBg, text: p.usstRedText, label: '已选'),
+                      _Legend(
+                        bg: p.redTintBg,
+                        text: p.usstRedText,
+                        label: '已选',
+                      ),
                       _Legend(
                         bg: p.surfaceMuted,
                         text: p.textMuted,

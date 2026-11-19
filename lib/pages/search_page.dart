@@ -301,8 +301,7 @@ class _SearchPageState extends State<SearchPage> {
             // TextField）；组件里用 ValueListenableBuilder 只重建那颗按钮。
             child: AppSearchField(
               controller: _controller,
-              hintText: '搜索通知、讲座、竞赛',
-              minHeight: 44,
+              hintText: '搜索',
               autofocus: true,
               onChanged: _onChanged,
               onSubmitted: _submit,

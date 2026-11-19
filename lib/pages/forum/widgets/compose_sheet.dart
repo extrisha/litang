@@ -9,10 +9,17 @@ import '../../../data/forum/forum_form_helper.dart';
 import '../../../data/forum/forum_models.dart';
 import '../../../data/forum/forum_repository.dart';
 import '../../../data/jwc/classroom_api.dart';
+import '../../../data/jwc/course_api.dart';
+import '../../../data/jwc/course_repository.dart';
+import '../../../data/jwc/grade_api.dart';
+import '../../../data/jwc/grade_repository.dart';
 import '../../../data/jwc/school_schedule_store.dart';
+import '../../../widgets/app_choice_chip.dart';
+import '../../../widgets/app_notice.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_routes.dart';
 import '../../../widgets/app_search_field.dart';
+import '../../../widgets/app_spinner.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/app_toast.dart';
 import '../../simple_web_page.dart';
@@ -52,6 +59,8 @@ class ComposeSheet extends StatefulWidget {
     this.formConfig = ForumFormConfig.defaults,
     this.submitHistory,
     this.schoolCoursesOverride,
+    this.enrolledCoursesOverride,
+    this.gradesOverride,
     this.studentIdOverride,
   });
 
@@ -61,6 +70,8 @@ class ComposeSheet extends StatefulWidget {
   final ForumFormConfig formConfig;
   final ForumSubmitHistory? submitHistory;
   final List<SchoolCourse>? schoolCoursesOverride;
+  final CourseSnapshot? enrolledCoursesOverride;
+  final GradeSnapshot? gradesOverride;
   final String? studentIdOverride;
 
   @override
@@ -70,16 +81,22 @@ class ComposeSheet extends StatefulWidget {
 class _ComposeSheetState extends State<ComposeSheet> {
   final TextEditingController _search = TextEditingController();
   final TextEditingController _manualTitle = TextEditingController();
-  final TextEditingController _manualSub = TextEditingController();
-  final TextEditingController _manualCampus = TextEditingController();
 
   ForumFormTarget? _selected;
   bool _manualMode = false;
   bool _alreadySubmitted = false;
   bool _loadingPool = true;
+  bool _syncingJwc = false;
   bool _opening = false;
 
+  String _selectedCampus = ForumCanteenOptions.campuses.first;
+  String _selectedCanteen = ForumCanteenOptions.canteensFor(
+    ForumCanteenOptions.campuses.first,
+  ).first;
+
   List<ForumSubject> _existingSubjects = const <ForumSubject>[];
+  CourseSnapshot? _enrolledSnapshot;
+  GradeSnapshot? _gradeSnapshot;
   String _query = '';
   String? _manualError;
 
@@ -98,9 +115,11 @@ class _ComposeSheetState extends State<ComposeSheet> {
   void initState() {
     super.initState();
     _selected = widget.initialTarget;
-    _loadPool();
     if (_selected != null) {
+      _loadingPool = false;
       _checkHistory(_selected!.targetKey);
+    } else {
+      _loadPool();
     }
   }
 
@@ -108,23 +127,60 @@ class _ComposeSheetState extends State<ComposeSheet> {
   void dispose() {
     _search.dispose();
     _manualTitle.dispose();
-    _manualSub.dispose();
-    _manualCampus.dispose();
     super.dispose();
   }
 
   Future<void> _loadPool() async {
-    if (widget.schoolCoursesOverride == null &&
-        _isCourse &&
-        !SchoolScheduleRepository.instance.hasData) {
-      unawaited(
-        SchoolScheduleRepository.instance.loadCachedOnly().then((_) {
-          if (mounted && SchoolScheduleRepository.instance.hasData) {
-            setState(() {});
-          }
-        }),
-      );
+    if (_isCourse) {
+      if (widget.schoolCoursesOverride == null &&
+          !SchoolScheduleRepository.instance.hasData) {
+        unawaited(
+          SchoolScheduleRepository.instance.loadCachedOnly().then((_) {
+            if (mounted && SchoolScheduleRepository.instance.hasData) {
+              setState(() {});
+            }
+          }),
+        );
+      }
+      if (_studentId.isEmpty &&
+          widget.enrolledCoursesOverride == null &&
+          widget.gradesOverride == null) {
+        if (!mounted) return;
+        setState(() => _loadingPool = false);
+        return;
+      }
+      try {
+        final enrolledFuture = widget.enrolledCoursesOverride != null
+            ? Future<CourseSnapshot?>.value(widget.enrolledCoursesOverride)
+            : CourseRepository.loadCache(
+                username: _studentId.isEmpty ? null : _studentId,
+              );
+        final gradesFuture = widget.gradesOverride != null
+            ? Future<GradeSnapshot?>.value(widget.gradesOverride)
+            : GradeRepository.loadCache();
+        final results = await Future.wait<Object?>(<Future<Object?>>[
+          enrolledFuture,
+          gradesFuture,
+        ]);
+        if (!mounted) return;
+        setState(() {
+          _enrolledSnapshot = results[0] as CourseSnapshot?;
+          _gradeSnapshot = results[1] as GradeSnapshot?;
+          _loadingPool = false;
+        });
+        if ((_enrolledSnapshot == null || _gradeSnapshot == null) &&
+            widget.enrolledCoursesOverride == null &&
+            widget.gradesOverride == null &&
+            _studentId.isNotEmpty) {
+          unawaited(_syncJwcCourses(silent: true, onlyMissing: true));
+        }
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _loadingPool = false);
+      }
+      return;
     }
+
     try {
       final page = await widget.repository.load(
         category: widget.category,
@@ -141,9 +197,66 @@ class _ComposeSheetState extends State<ComposeSheet> {
     }
   }
 
+  Future<void> _syncJwcCourses({
+    bool silent = false,
+    bool onlyMissing = false,
+  }) async {
+    if (_syncingJwc) return;
+    if (_studentId.isEmpty) {
+      if (!silent) AppToast.show(context, '请先在「我的」页面登录教务账号');
+      return;
+    }
+    setState(() => _syncingJwc = true);
+    try {
+      var client = JwglAuth.instance.client;
+      if (client == null) {
+        await JwglAuth.instance.restore();
+        client = JwglAuth.instance.client;
+      }
+      if (client == null) {
+        if (mounted && !silent) AppToast.show(context, '教务会话已失效，请重新登录');
+        return;
+      }
+      CourseSnapshot? enrolled = _enrolledSnapshot;
+      GradeSnapshot? grades = _gradeSnapshot;
+      var anyOk = false;
+      if (!onlyMissing || enrolled == null) {
+        try {
+          enrolled = await CourseRepository.refresh(client);
+          anyOk = true;
+        } catch (_) {
+          // 允许单项失败
+        }
+      }
+      if (!onlyMissing || grades == null) {
+        try {
+          grades = await GradeRepository.refresh(client);
+          anyOk = true;
+        } catch (_) {
+          // 允许单项失败
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _enrolledSnapshot = enrolled;
+        _gradeSnapshot = grades;
+      });
+      if (!silent) {
+        AppToast.show(context, anyOk ? '已同步教务在修与已修课程' : '同步失败，请稍后重试');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _syncingJwc = false);
+      }
+    }
+  }
+
   Future<void> _checkHistory(String targetKey) async {
-    final submitted = await _history.hasSubmitted(targetKey);
-    if (!mounted) return;
+    final submitted = await _history.hasSubmitted(
+      targetKey,
+      studentId: _studentId,
+    );
+    if (!mounted || _selected?.targetKey != targetKey) return;
     setState(() => _alreadySubmitted = submitted);
   }
 
@@ -160,75 +273,231 @@ class _ComposeSheetState extends State<ComposeSheet> {
     final title = _manualTitle.text.trim();
     if (title.isEmpty) {
       setState(() {
-        _manualError = _isCourse ? '请填写课程名称' : '请填写档口或窗口名称';
+        _manualError = '请填写档口或窗口名称';
       });
       return;
     }
-    final sub = _manualSub.text.trim();
-    final campus = _manualCampus.text.trim();
-    final rawId = _isCourse
-        ? 'course_${title}_$sub'.replaceAll(' ', '_')
-        : 'canteen_${sub}_$title'.replaceAll(' ', '_');
+    final campus = _selectedCampus;
+    final canteen = _selectedCanteen;
+    final rawId = 'canteen_${canteen}_$title'.replaceAll(' ', '_');
     final normalizedKey = '${widget.category.name}:$rawId';
     _selectTarget(
       ForumFormTarget(
         category: widget.category,
         targetKey: normalizedKey,
         title: title,
-        teacher: _isCourse ? sub : '',
-        canteenName: _isCourse ? '' : sub,
-        campus: _isCourse ? '' : campus,
+        canteenName: canteen,
+        campus: campus,
       ),
     );
   }
 
-  List<ForumFormTarget> _filteredCourseTargets() {
-    final q = _query.trim().toLowerCase();
-    final targets = <ForumFormTarget>[];
-    final seen = <String>{};
+  String _formatCredit(double? credit) {
+    if (credit == null || credit <= 0) return '';
+    return credit == credit.roundToDouble()
+        ? credit.toStringAsFixed(1)
+        : '$credit';
+  }
 
-    for (final c in _schoolCourses) {
-      final name = c.courseName.trim();
-      final teacher = c.teacherName.trim();
-      if (name.isEmpty) continue;
-      final key = '${name.toLowerCase()}|${teacher.toLowerCase()}';
-      if (!seen.add(key)) continue;
-      if (q.isNotEmpty &&
-          !name.toLowerCase().contains(q) &&
-          !teacher.toLowerCase().contains(q) &&
-          !c.courseCode.toLowerCase().contains(q) &&
-          !c.college.toLowerCase().contains(q)) {
-        continue;
+  SchoolCourse? _matchSchoolCourse(String name, String teacher) {
+    final cleanName = name.trim().toLowerCase();
+    final cleanTeacher = teacher.trim().toLowerCase();
+    SchoolCourse? fallback;
+    for (final sc in _schoolCourses) {
+      if (sc.courseName.trim().toLowerCase() != cleanName) continue;
+      if (cleanTeacher.isNotEmpty &&
+          sc.teacherName.trim().toLowerCase() == cleanTeacher) {
+        return sc;
       }
+      fallback ??= sc;
+    }
+    return fallback;
+  }
+
+  List<String> _splitTeachers(String raw) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final part in raw.split(RegExp(r'[,，;；、]'))) {
+      final t = part.trim();
+      if (t.isNotEmpty && seen.add(t)) {
+        result.add(t);
+      }
+    }
+    return result;
+  }
+
+  String _canonicalTeacherKey(String raw) {
+    final list = _splitTeachers(raw).map((e) => e.toLowerCase()).toList()
+      ..sort();
+    return list.join('|');
+  }
+
+  List<ForumFormTarget> _allUserCourseTargets() {
+    final targets = <ForumFormTarget>[];
+    final indexByKey = <String, int>{};
+    final firstIndexById = <String, int>{};
+
+    void upsert({
+      required String name,
+      required String teacher,
+      required String courseCode,
+      required String courseKind,
+      required String credit,
+      required String term,
+      required String termLabel,
+    }) {
+      final cleanName = name.trim();
+      if (cleanName.isEmpty) return;
+      final teachers = _splitTeachers(teacher);
+      final displayTeacher = teachers.join('、');
+      final cleanCode = courseCode.trim();
+      final idPart = cleanCode.isNotEmpty
+          ? cleanCode.toLowerCase()
+          : cleanName.toLowerCase();
+      final canonTeacher = _canonicalTeacherKey(teacher);
+      final key = '$idPart|$canonTeacher';
+      var existingIdx = indexByKey[key];
+      if (existingIdx == null && canonTeacher.isNotEmpty) {
+        final unteacherIdx = indexByKey.remove('$idPart|');
+        if (unteacherIdx != null) {
+          existingIdx = unteacherIdx;
+          indexByKey[key] = existingIdx;
+        }
+      } else if (existingIdx == null && canonTeacher.isEmpty) {
+        existingIdx = firstIndexById[idPart];
+      }
+      if (existingIdx != null) {
+        final prev = targets[existingIdx];
+        final mergedCode = prev.courseCode.isNotEmpty
+            ? prev.courseCode
+            : cleanCode;
+        final mergedKind = prev.courseKind.isNotEmpty
+            ? prev.courseKind
+            : courseKind.trim();
+        final mergedCredit = prev.credit.isNotEmpty
+            ? prev.credit
+            : credit.trim();
+        final mergedTeacher = prev.teacher.isNotEmpty
+            ? prev.teacher
+            : displayTeacher;
+        final rawId =
+            'course_${mergedCode.isNotEmpty ? mergedCode : cleanName}_$mergedTeacher'
+                .replaceAll(' ', '_');
+        targets[existingIdx] = ForumFormTarget(
+          category: ForumCategory.course,
+          targetKey: 'course:$rawId',
+          title: prev.title,
+          teacher: mergedTeacher,
+          courseCode: mergedCode,
+          courseKind: mergedKind,
+          credit: mergedCredit,
+          term: prev.term.isNotEmpty ? prev.term : term.trim(),
+          termLabel: prev.termLabel.isNotEmpty ? prev.termLabel : termLabel,
+        );
+        return;
+      }
+
       final rawId =
-          'course_${c.courseCode.isNotEmpty ? c.courseCode : name}_$teacher'
+          'course_${cleanCode.isNotEmpty ? cleanCode : cleanName}_$displayTeacher'
               .replaceAll(' ', '_');
+      final nextIndex = targets.length;
+      indexByKey[key] = nextIndex;
+      firstIndexById.putIfAbsent(idPart, () => nextIndex);
       targets.add(
         ForumFormTarget(
           category: ForumCategory.course,
           targetKey: 'course:$rawId',
-          title: name,
-          teacher: teacher,
-          courseCode: c.courseCode,
+          title: cleanName,
+          teacher: displayTeacher,
+          courseCode: cleanCode,
+          courseKind: courseKind.trim(),
+          credit: credit.trim(),
+          term: term.trim(),
+          termLabel: termLabel.trim(),
         ),
       );
-      if (targets.length >= 30) break;
     }
 
-    for (final s in _existingSubjects) {
-      final key = '${s.title.toLowerCase()}|${s.teacher.toLowerCase()}';
-      if (!seen.add(key)) continue;
-      if (q.isNotEmpty &&
-          !s.title.toLowerCase().contains(q) &&
-          !s.teacher.toLowerCase().contains(q) &&
-          !s.subtitle.toLowerCase().contains(q)) {
-        continue;
+    final enrolled = _enrolledSnapshot;
+    if (enrolled != null) {
+      final rawTerm = enrolled.termLabel.trim();
+      final cleanTerm = rawTerm == '当前学期' ? '' : rawTerm;
+      final termLabel = rawTerm.isNotEmpty ? '在修 · $rawTerm' : '正在修读';
+      for (final c in enrolled.courses) {
+        final teacher = (c.teacher ?? '').trim();
+        final enriched =
+            (c.courseCode.isEmpty || c.courseKind.isEmpty || c.credit == null)
+            ? _matchSchoolCourse(c.name, teacher)
+            : null;
+        final code = c.courseCode.isNotEmpty
+            ? c.courseCode
+            : (enriched?.courseCode ?? '');
+        final kind = c.courseKind.isNotEmpty
+            ? c.courseKind
+            : (enriched?.courseType ?? '');
+        final credit = c.credit != null
+            ? _formatCredit(c.credit)
+            : (enriched?.credit ?? '');
+        upsert(
+          name: c.name,
+          teacher: teacher,
+          courseCode: code,
+          courseKind: kind,
+          credit: credit,
+          term: cleanTerm,
+          termLabel: termLabel,
+        );
       }
-      targets.add(ForumFormTarget.fromSubject(s));
-      if (targets.length >= 40) break;
+    }
+
+    final grades = _gradeSnapshot;
+    if (grades != null) {
+      for (final g in grades.grades) {
+        final cleanTerm = g.termLabel.trim();
+        final termLabel = cleanTerm.isNotEmpty ? '已修 · $cleanTerm' : '已修课程';
+        upsert(
+          name: g.name,
+          teacher: g.teacher,
+          courseCode: g.code,
+          courseKind: g.courseKind,
+          credit: _formatCredit(g.credit),
+          term: cleanTerm,
+          termLabel: termLabel,
+        );
+      }
     }
 
     return targets;
+  }
+
+  List<ForumFormTarget> _filteredCourseTargets(List<ForumFormTarget> all) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return <ForumFormTarget>[
+      for (final t in all)
+        if (t.title.toLowerCase().contains(q) ||
+            t.teacher.toLowerCase().contains(q) ||
+            t.courseCode.toLowerCase().contains(q) ||
+            t.courseKind.toLowerCase().contains(q) ||
+            t.termLabel.toLowerCase().contains(q))
+          t,
+    ];
+  }
+
+  String _targetSubtitle(ForumFormTarget item) {
+    if (item.category == ForumCategory.course) {
+      return <String>[
+        if (item.teacher.isNotEmpty) item.teacher,
+        if (item.courseCode.isNotEmpty) item.courseCode,
+        if (item.courseKind.isNotEmpty) item.courseKind,
+        if (item.credit.isNotEmpty) '${item.credit} 学分',
+        if (item.termLabel.isNotEmpty) item.termLabel,
+      ].join(' · ');
+    }
+    return <String>[
+      if (item.campus.isNotEmpty) item.campus,
+      if (item.canteenName.isNotEmpty) item.canteenName,
+    ].join(' · ');
   }
 
   List<ForumFormTarget> _filteredCanteenTargets() {
@@ -266,7 +535,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
     }
 
     setState(() => _opening = true);
-    await _history.markSubmitted(target.targetKey);
+    await _history.markSubmitted(target.targetKey, studentId: _studentId);
     if (!mounted) return;
     Navigator.of(context).pop<ForumFormResult>((target: target, uri: uri));
   }
@@ -299,11 +568,6 @@ class _ComposeSheetState extends State<ComposeSheet> {
                 height: AppType.lineSnug,
               ),
             ),
-            const SizedBox(height: AppSpace.xs),
-            Text(
-              '匿名投稿，审核通过后将收录至理评静态评价库。',
-              style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
-            ),
             const SizedBox(height: AppSpace.lg),
             if (_selected != null)
               _confirmFormView(_selected!)
@@ -322,78 +586,132 @@ class _ComposeSheetState extends State<ComposeSheet> {
 
   Widget _pickerView() {
     final p = context.palette;
+    final allUserCourses = _isCourse
+        ? _allUserCourseTargets()
+        : const <ForumFormTarget>[];
     final candidates = _isCourse
-        ? _filteredCourseTargets()
+        ? _filteredCourseTargets(allUserCourses)
         : _filteredCanteenTargets();
-    final hasSchedule = _isCourse && _schoolCourses.isNotEmpty;
+    final needsLogin =
+        _isCourse &&
+        _studentId.isEmpty &&
+        widget.enrolledCoursesOverride == null &&
+        widget.gradesOverride == null;
+    final canSync =
+        _isCourse &&
+        !needsLogin &&
+        widget.enrolledCoursesOverride == null &&
+        widget.gradesOverride == null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (needsLogin) ...<Widget>[
+          const AppNoticeBlock(
+            tone: AppNoticeTone.warning,
+            dense: true,
+            message: '请先在「我的」页面登录教务账号；仅支持评价你已修或正在修读的课程。',
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
         AppSearchField(
           controller: _search,
-          hintText: _isCourse
-              ? (hasSchedule ? '搜索全校课表课程名或教师…' : '搜索课程名或教师…')
-              : '搜索食堂或窗口名…',
+          hintText: '搜索',
           onChanged: (v) => setState(() => _query = v),
         ),
         const SizedBox(height: AppSpace.sm),
         Row(
           children: <Widget>[
-            if (hasSchedule)
+            if (_isCourse)
               Text(
-                '已联动全校课表（${_schoolCourses.length} 个班次）',
-                style: TextStyle(
-                  fontSize: AppType.caption2,
-                  color: p.textMuted,
-                ),
-              )
-            else if (_isCourse)
-              Text(
-                '提示：同步全校课表后可直接搜索全校课程',
+                allUserCourses.isNotEmpty
+                    ? '已联动教务在修与已修课程（${allUserCourses.length} 门）'
+                    : '仅展示教务已修及在修课程',
                 style: TextStyle(
                   fontSize: AppType.caption2,
                   color: p.textMuted,
                 ),
               ),
             const Spacer(),
-            AppPressable(
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-              onTap: () => setState(() {
-                _manualMode = true;
-                _manualTitle.text = _query.trim();
-                _manualError = null;
-              }),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.xs,
-                  vertical: AppSpace.xxs,
+            if (canSync)
+              AppPressable(
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                onTap: _syncingJwc ? null : _syncJwcCourses,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.xs,
+                    vertical: AppSpace.xxs,
+                  ),
+                  child: Text(
+                    _syncingJwc ? '同步中…' : '同步教务',
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      fontWeight: FontWeight.w600,
+                      color: p.usstRedText,
+                    ),
+                  ),
                 ),
-                child: Text(
-                  _isCourse ? '手动填写课程' : '新增未收录档口',
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    fontWeight: FontWeight.w600,
-                    color: p.usstRedText,
+              )
+            else if (!_isCourse)
+              AppPressable(
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                onTap: () => setState(() {
+                  _manualMode = true;
+                  _manualTitle.text = _query.trim();
+                  _manualError = null;
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.xs,
+                    vertical: AppSpace.xxs,
+                  ),
+                  child: Text(
+                    '新增未收录档口',
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      fontWeight: FontWeight.w600,
+                      color: p.usstRedText,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: AppSpace.sm),
         if (_loadingPool && candidates.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            child: Center(child: AppSpinner()),
           )
         else if (candidates.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
             child: Center(
-              child: Text(
-                '没有匹配的记录，可点击右上角手动填写',
-                style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    _isCourse
+                        ? (_query.trim().isNotEmpty
+                              ? '没有匹配的已修或在修课程'
+                              : (needsLogin
+                                    ? '登录后将自动读取你的课表与成绩课程'
+                                    : '暂无本地课表或成绩缓存'))
+                        : '没有匹配的记录，可点击右上角新增档口',
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: p.textMuted,
+                    ),
+                  ),
+                  if (canSync && _query.trim().isEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpace.sm),
+                    OutlinedButton.icon(
+                      onPressed: _syncingJwc ? null : _syncJwcCourses,
+                      icon: const Icon(Icons.sync_rounded, size: 16),
+                      label: Text(_syncingJwc ? '同步中…' : '同步教务课表与成绩'),
+                    ),
+                  ],
+                ],
               ),
             ),
           )
@@ -406,13 +724,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
               separatorBuilder: (_, _) => const SizedBox(height: AppSpace.xs),
               itemBuilder: (context, index) {
                 final item = candidates[index];
-                final sub = item.category == ForumCategory.course
-                    ? [item.teacher, item.courseCode]
-                        .where((e) => e.isNotEmpty)
-                        .join(' · ')
-                    : [item.campus, item.canteenName]
-                        .where((e) => e.isNotEmpty)
-                        .join(' · ');
+                final sub = _targetSubtitle(item);
                 return AppCard(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.md,
@@ -438,7 +750,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
                             if (sub.isNotEmpty)
                               Text(
                                 sub,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: AppType.caption2,
@@ -461,29 +773,72 @@ class _ComposeSheetState extends State<ComposeSheet> {
 
   Widget _manualInputView() {
     final p = context.palette;
+    final canteens = ForumCanteenOptions.canteensFor(_selectedCampus);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _inputBox(
-          controller: _manualTitle,
-          label: _isCourse ? '课程名称' : '窗口 / 档口名称',
-          hint: _isCourse ? '如：高等数学 (上)' : '如：川香自选麻辣烫',
-          error: _manualError,
+        Text(
+          '所在校区',
+          style: TextStyle(
+            fontSize: AppType.subhead,
+            fontWeight: FontWeight.w600,
+            color: p.textPrimary,
+          ),
+        ),
+        const SizedBox(height: AppSpace.xs),
+        Wrap(
+          spacing: AppSpace.xs,
+          runSpacing: AppSpace.xs,
+          children: <Widget>[
+            for (final campus in ForumCanteenOptions.campuses)
+              AppChoiceChip(
+                label: campus,
+                selected: _selectedCampus == campus,
+                dense: true,
+                pill: true,
+                onTap: () {
+                  final list = ForumCanteenOptions.canteensFor(campus);
+                  setState(() {
+                    _selectedCampus = campus;
+                    if (!list.contains(_selectedCanteen) && list.isNotEmpty) {
+                      _selectedCanteen = list.first;
+                    }
+                  });
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        Text(
+          '所属食堂',
+          style: TextStyle(
+            fontSize: AppType.subhead,
+            fontWeight: FontWeight.w600,
+            color: p.textPrimary,
+          ),
+        ),
+        const SizedBox(height: AppSpace.xs),
+        Wrap(
+          spacing: AppSpace.xs,
+          runSpacing: AppSpace.xs,
+          children: <Widget>[
+            for (final canteen in canteens)
+              AppChoiceChip(
+                label: canteen,
+                selected: _selectedCanteen == canteen,
+                dense: true,
+                pill: true,
+                onTap: () => setState(() => _selectedCanteen = canteen),
+              ),
+          ],
         ),
         const SizedBox(height: AppSpace.md),
         _inputBox(
-          controller: _manualSub,
-          label: _isCourse ? '任课教师（选填）' : '所属食堂（建议填写）',
-          hint: _isCourse ? '如：张老师' : '如：第一食堂 2F',
+          controller: _manualTitle,
+          label: '窗口 / 档口名称',
+          hint: '如：川香自选麻辣烫',
+          error: _manualError,
         ),
-        if (!_isCourse) ...<Widget>[
-          const SizedBox(height: AppSpace.md),
-          _inputBox(
-            controller: _manualCampus,
-            label: '所在校区（选填）',
-            hint: '如：军工路北校区',
-          ),
-        ],
         const SizedBox(height: AppSpace.lg),
         Row(
           children: <Widget>[
@@ -510,13 +865,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
 
   Widget _confirmFormView(ForumFormTarget target) {
     final p = context.palette;
-    final sub = target.category == ForumCategory.course
-        ? [target.teacher, target.courseCode]
-            .where((e) => e.isNotEmpty)
-            .join(' · ')
-        : [target.campus, target.canteenName]
-            .where((e) => e.isNotEmpty)
-            .join(' · ');
+    final sub = _targetSubtitle(target);
     final needsLogin = _studentId.isEmpty;
 
     return Column(
@@ -558,7 +907,10 @@ class _ComposeSheetState extends State<ComposeSheet> {
                 TextButton(
                   onPressed: _opening
                       ? null
-                      : () => setState(() => _selected = null),
+                      : () => setState(() {
+                          _selected = null;
+                          _alreadySubmitted = false;
+                        }),
                   child: const Text('重选'),
                 ),
             ],
@@ -566,26 +918,19 @@ class _ComposeSheetState extends State<ComposeSheet> {
         ),
         if (needsLogin) ...<Widget>[
           const SizedBox(height: AppSpace.md),
-          _banner(
-            p,
-            '请先在「我的」页面登录教务账号后再填写评价表单（仅用于自动预填不可逆的匿名校内校验码）。',
+          const AppNoticeBlock(
+            tone: AppNoticeTone.warning,
+            dense: true,
+            message: '请先在「我的」页面登录教务账号后再填写评价表单（仅用于自动预填不可逆的匿名校内校验码）。',
           ),
         ] else if (_alreadySubmitted) ...<Widget>[
           const SizedBox(height: AppSpace.md),
-          _banner(
-            p,
-            '你之前已跳转评价过该对象；再次提交将在收录清洗时自动合并去重。',
+          const AppNoticeBlock(
+            tone: AppNoticeTone.warning,
+            dense: true,
+            message: '你之前已跳转评价过该对象；再次提交将在收录清洗时自动合并去重。',
           ),
         ],
-        const SizedBox(height: AppSpace.md),
-        Text(
-          '将通过内嵌页面打开外部收集表，并自动预填对象信息与匿名校内校验码；提交后经审核收录至理评静态库。',
-          style: TextStyle(
-            fontSize: AppType.caption1,
-            color: p.textSecondary,
-            height: AppType.lineNormal,
-          ),
-        ),
         const SizedBox(height: AppSpace.xl),
         Row(
           children: <Widget>[
@@ -608,26 +953,6 @@ class _ComposeSheetState extends State<ComposeSheet> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _banner(AppPalette p, String text) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpace.md),
-      decoration: BoxDecoration(
-        color: p.warningBg,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: p.warningBorder),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: AppType.caption1,
-          color: p.warningText,
-          height: AppType.lineNormal,
-        ),
-      ),
     );
   }
 

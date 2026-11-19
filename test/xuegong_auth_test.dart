@@ -56,11 +56,7 @@ class _StubCasClient extends CasClient {
       ),
     );
     return Future<CasLoginResult>.value(
-      CasLoginResult(
-        body: '<html>学生主页</html>',
-        uri: entry,
-        statusCode: 200,
-      ),
+      CasLoginResult(body: '<html>学生主页</html>', uri: entry, statusCode: 200),
     );
   }
 }
@@ -225,64 +221,65 @@ void main() {
   });
 
   test('TronclassAuth.clear 会清空内存态 cookie', () async {
-    final tron = TronclassAuth.forTesting(
-      JwglAuth.forTesting(_MemStore(null)),
-    );
+    final tron = TronclassAuth.forTesting(JwglAuth.forTesting(_MemStore(null)));
     await tron.clear();
     expect(tron.cookies, isEmpty);
   });
 
-  test('DormElectricityService.withSession 在缺少或过期 ssgl cookie 时先走 CAS SSO 再查电费', () async {
-    final jar = CasCookieJar();
-    final requests = <String>[];
-    final dio = Dio(BaseOptions(validateStatus: (_) => true))
-      ..httpClientAdapter = _DormFakeAdapter((req) async {
-        requests.add('${req.uri.host}${req.uri.path}');
-        if (req.uri.path == '/default.aspx') {
+  test(
+    'DormElectricityService.withSession 在缺少或过期 ssgl cookie 时先走 CAS SSO 再查电费',
+    () async {
+      final jar = CasCookieJar();
+      final requests = <String>[];
+      final dio = Dio(BaseOptions(validateStatus: (_) => true))
+        ..httpClientAdapter = _DormFakeAdapter((req) async {
+          requests.add('${req.uri.host}${req.uri.path}');
+          if (req.uri.path == '/default.aspx') {
+            return ResponseBody.fromString(
+              '<html>ok</html>',
+              200,
+              headers: {
+                'set-cookie': ['ASP.NET_SessionId=sid-1; Path=/'],
+              },
+            );
+          }
+          final cookie = jar.headerFor(req.uri) ?? '';
+          if (!cookie.contains('ASP.NET_SessionId=sid-1')) {
+            return ResponseBody.fromString(
+              jsonEncode({'Status': 999, 'Success': true, 'Data': null}),
+              200,
+            );
+          }
           return ResponseBody.fromString(
-            '<html>ok</html>',
+            jsonEncode({
+              'Status': 200,
+              'Success': true,
+              'Data': {
+                'SSDZ': '二公寓',
+                'SurplusZM': '10 度',
+                'SurplusZMMoney': '6 元',
+                'SurplusKT': '20 度',
+                'SurplusKTMoney': '12 元',
+                'HasKT': true,
+              },
+            }),
             200,
-            headers: {
-              'set-cookie': ['ASP.NET_SessionId=sid-1; Path=/'],
-            },
           );
-        }
-        final cookie = jar.headerFor(req.uri) ?? '';
-        if (!cookie.contains('ASP.NET_SessionId=sid-1')) {
-          return ResponseBody.fromString(
-            jsonEncode({'Status': 999, 'Success': true, 'Data': null}),
-            200,
-          );
-        }
-        return ResponseBody.fromString(
-          jsonEncode({
-            'Status': 200,
-            'Success': true,
-            'Data': {
-              'SSDZ': '二公寓',
-              'SurplusZM': '10 度',
-              'SurplusZMMoney': '6 元',
-              'SurplusKT': '20 度',
-              'SurplusKTMoney': '12 元',
-              'HasKT': true,
-            },
-          }),
-          200,
-        );
-      });
+        });
 
-    final service = DormElectricityService.withSession(
-      jar.headerFor,
-      jar.absorbSetCookie,
-      dio: dio,
-    );
-    final info = await service.refresh();
-    expect(info.dormAddress, '二公寓');
-    expect(requests, [
-      'ssgl.usst.edu.cn/default.aspx',
-      'ssgl.usst.edu.cn/api/Voucher/GetDormElectricityFees',
-    ]);
-  });
+      final service = DormElectricityService.withSession(
+        jar.headerFor,
+        jar.absorbSetCookie,
+        dio: dio,
+      );
+      final info = await service.refresh();
+      expect(info.dormAddress, '二公寓');
+      expect(requests, [
+        'ssgl.usst.edu.cn/default.aspx',
+        'ssgl.usst.edu.cn/api/Voucher/GetDormElectricityFees',
+      ]);
+    },
+  );
 }
 
 class _DormFakeAdapter implements HttpClientAdapter {

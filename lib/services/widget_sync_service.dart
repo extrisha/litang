@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color;
 import 'package:home_widget/home_widget.dart';
 
-import '../app_theme.dart';
+import '../app_palette.dart';
 
 import '../data/auth/session_store.dart';
 import '../data/cache_store.dart';
@@ -371,7 +371,7 @@ class WidgetSyncService {
           'time': ddlText,
           'room': CourseName.clean(t.courseName),
           'teacher': '一网畅学 · ${t.typeLabel}',
-          'accentColor': _colorHex(AppColors.info),
+          'accentColor': _colorHex(AppPalette.light.info),
           'status': isPast
               ? 'past'
               : (isUrgent ? 'urgent' : (isNear ? 'near' : 'normal')),
@@ -413,7 +413,7 @@ class WidgetSyncService {
           'time': ddlText,
           'room': CourseName.clean(w.courseName),
           'teacher': '学习通 · 作业',
-          'accentColor': _colorHex(AppColors.usstRed),
+          'accentColor': _colorHex(AppPalette.light.usstRed),
           'status': isPast
               ? 'past'
               : (isUrgent ? 'urgent' : (isNear ? 'near' : 'normal')),

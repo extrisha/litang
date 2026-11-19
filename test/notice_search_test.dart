@@ -144,11 +144,7 @@ void main() {
 
     test('长中文段（超过 8 字）里的多字词典词仍能通过 bigram 交集命中', () {
       final longIndex = NoticeSearchIndex.build(<Notice>[
-        const Notice(
-          dept: '教务处',
-          kind: '通知',
-          title: '关于本科生预约空教室使用规则的补充说明',
-        ),
+        const Notice(dept: '教务处', kind: '通知', title: '关于本科生预约空教室使用规则的补充说明'),
         const Notice(dept: '信息化', kind: '新闻', title: '智慧教室升级完成'),
       ]);
       final hits = longIndex.search('空教室');

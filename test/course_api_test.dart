@@ -58,5 +58,18 @@ void main() {
       final snapshot = CourseApi.parseKb(_sample);
       expect(snapshot.courses.where((c) => c.name == '高等数学').length, 1);
     });
+
+    test('解析课程号、课程类型与学分', () {
+      const raw =
+          '{"xsxx":{"XNM":"2026","XQM":"3"},"kbList":['
+          '{"kcmc":"编译原理","kch":"COMP3001","kcxzmc":"专业核心课","xf":"3.5","xqj":"2","jcs":"3-4","cdmc":"二教301","xm":"赵老师"}'
+          ']}';
+      final snapshot = CourseApi.parseKb(raw);
+      expect(snapshot.courses.length, 1);
+      final c = snapshot.courses.first;
+      expect(c.courseCode, 'COMP3001');
+      expect(c.courseKind, '专业核心课');
+      expect(c.credit, 3.5);
+    });
   });
 }

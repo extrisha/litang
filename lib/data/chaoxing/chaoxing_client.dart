@@ -999,26 +999,25 @@ class ChaoxingClient {
       );
     }
     final uri =
-        Uri.parse('https://mobilelearn.chaoxing.com/pptSign/stuSignajax')
-            .replace(
-              queryParameters: <String, String>{
-                'activeId': activeId,
-                'uid': uid,
-                'fid': _fid,
-                'appType': '15',
-                'ifTiJiao': '1',
-                if (objectId != null && objectId.isNotEmpty)
-                  'objectId': objectId,
-                if (signCode != null && signCode.isNotEmpty)
-                  'signCode': signCode,
-                if (address != null && address.isNotEmpty) 'address': address,
-                'name': '',
-                'clientip': '',
-                'useragent': '',
-                'latitude': latitude != null ? latitude.toString() : '-1',
-                'longitude': longitude != null ? longitude.toString() : '-1',
-              },
-            );
+        Uri.parse(
+          'https://mobilelearn.chaoxing.com/pptSign/stuSignajax',
+        ).replace(
+          queryParameters: <String, String>{
+            'activeId': activeId,
+            'uid': uid,
+            'fid': _fid,
+            'appType': '15',
+            'ifTiJiao': '1',
+            if (objectId != null && objectId.isNotEmpty) 'objectId': objectId,
+            if (signCode != null && signCode.isNotEmpty) 'signCode': signCode,
+            if (address != null && address.isNotEmpty) 'address': address,
+            'name': '',
+            'clientip': '',
+            'useragent': '',
+            'latitude': latitude != null ? latitude.toString() : '-1',
+            'longitude': longitude != null ? longitude.toString() : '-1',
+          },
+        );
     final response = await _send(
       uri,
       headers: <String, String>{

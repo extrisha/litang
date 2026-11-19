@@ -24,8 +24,9 @@ void main() {
     await tester.pumpWidget(_wrap(const HomePage(source: DemoNoticeSource())));
     await tester.pumpAndSettle();
 
-    // 搜索框不再写占位文案，靠图标表达
+    // 搜索框统一使用 AppSearchField，默认展示「搜索」提示语
     expect(find.byType(TextField), findsWidgets);
+    expect(find.text('搜索'), findsOneWidget);
     expect(find.text('关于调整校园上下课铃声的通知'), findsOneWidget);
     expect(find.byType(ListView), findsWidgets);
   });

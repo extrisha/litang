@@ -274,7 +274,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
           Expanded(
             child: AppSearchField(
               controller: _searchController,
-              hintText: '',
+              hintText: '搜索',
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => FocusScope.of(context).unfocus(),
             ),

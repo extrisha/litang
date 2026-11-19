@@ -1,5 +1,11 @@
 import 'package:flutter/foundation.dart';
 
+/// 解析缺失或非法时间时的确定性占位时间（避免每次回退 `DateTime.now()` 导致排序抖动）。
+final DateTime kForumUnknownTime = DateTime.fromMillisecondsSinceEpoch(
+  0,
+  isUtc: true,
+);
+
 /// 理评评价库板块类型。
 enum ForumCategory {
   /// 课程点评库
@@ -21,6 +27,26 @@ enum ForumSort {
   latest,
 }
 
+/// 食堂校区与食堂选项（基础学院 / 本部）。
+class ForumCanteenOptions {
+  ForumCanteenOptions._();
+
+  static const List<String> campuses = <String>['基础学院', '本部'];
+
+  static const Map<String, List<String>> canteensByCampus =
+      <String, List<String>>{
+        '基础学院': <String>['四食堂'],
+        '本部': <String>['思餐厅', '二食堂(麦当劳)', '五食堂', '一食堂(咪昵餐厅)'],
+      };
+
+  static List<String> canteensFor(String campus) =>
+      canteensByCampus[campus] ?? const <String>[];
+
+  static List<String> get allCanteens => <String>[
+    for (final list in canteensByCampus.values) ...list,
+  ];
+}
+
 /// 单条已审核收录的评价。
 @immutable
 class ForumReviewItem {
@@ -39,8 +65,6 @@ class ForumReviewItem {
   final String body;
   final String term;
   final DateTime createdAt;
-
-  String get ratingLabel => rating.toStringAsFixed(1);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
@@ -61,7 +85,7 @@ class ForumReviewItem {
     body: '${json['body'] ?? ''}',
     term: '${json['term'] ?? ''}',
     createdAt:
-        DateTime.tryParse('${json['createdAt'] ?? ''}') ?? DateTime.now(),
+        DateTime.tryParse('${json['createdAt'] ?? ''}') ?? kForumUnknownTime,
   );
 }
 
@@ -123,8 +147,6 @@ class ForumSubject {
 
   bool get isCanteen => category == ForumCategory.canteen;
 
-  String get ratingLabel => avgRating.toStringAsFixed(1);
-
   /// 本地防重与收藏用的稳定键
   String get targetKey => '${category.name}:$id';
 
@@ -179,7 +201,8 @@ class ForumSubject {
     );
 
     final reviews = <ForumReviewItem>[
-      for (final raw in (json['reviews'] as List<dynamic>? ?? const <dynamic>[]))
+      for (final raw
+          in (json['reviews'] as List<dynamic>? ?? const <dynamic>[]))
         if (raw is Map<String, dynamic>)
           ForumReviewItem.fromJson(raw)
         else if (raw is Map)
@@ -190,13 +213,14 @@ class ForumSubject {
     final avgRating = rawAvg != null && rawAvg > 0
         ? rawAvg
         : (reviews.isEmpty
-            ? 0.0
-            : reviews.fold<double>(0, (s, r) => s + r.rating) /
-                reviews.length);
+              ? 0.0
+              : reviews.fold<double>(0, (s, r) => s + r.rating) /
+                    reviews.length);
 
     final rawCount = (json['reviewCount'] as num?)?.toInt();
-    final reviewCount =
-        rawCount != null && rawCount > 0 ? rawCount : reviews.length;
+    final reviewCount = rawCount != null && rawCount > 0
+        ? rawCount
+        : reviews.length;
 
     final rawTopTags = <String>[
       for (final t in (json['topTags'] as List<dynamic>? ?? const <dynamic>[]))
@@ -205,6 +229,9 @@ class ForumSubject {
     final topTags = rawTopTags.isNotEmpty
         ? rawTopTags
         : _deriveTopTags(reviews);
+
+    final parsedUpdatedAt = DateTime.tryParse('${json['updatedAt'] ?? ''}');
+    final updatedAt = parsedUpdatedAt ?? _deriveUpdatedAt(reviews);
 
     return ForumSubject(
       id: '${json['id'] ?? ''}',
@@ -219,10 +246,20 @@ class ForumSubject {
       avgRating: avgRating,
       reviewCount: reviewCount,
       topTags: topTags,
-      updatedAt:
-          DateTime.tryParse('${json['updatedAt'] ?? ''}') ?? DateTime.now(),
+      updatedAt: updatedAt,
       reviews: reviews,
     );
+  }
+
+  static DateTime _deriveUpdatedAt(List<ForumReviewItem> reviews) {
+    DateTime? latest;
+    for (final r in reviews) {
+      if (r.createdAt.millisecondsSinceEpoch <= 0) continue;
+      if (latest == null || r.createdAt.isAfter(latest)) {
+        latest = r.createdAt;
+      }
+    }
+    return latest ?? kForumUnknownTime;
   }
 
   static List<String> _deriveTopTags(List<ForumReviewItem> reviews) {
@@ -238,7 +275,7 @@ class ForumSubject {
     }
     final sorted = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    return sorted.take(4).map((e) => e.key).toList();
+    return sorted.take(5).map((e) => e.key).toList();
   }
 }
 

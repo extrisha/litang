@@ -9,6 +9,7 @@ import '../../data/forum/forum_form_helper.dart';
 import '../../data/forum/forum_models.dart';
 import '../../data/forum/forum_repository.dart';
 import '../../widgets/app_detail_header.dart';
+import '../../widgets/app_motion.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_surfaces.dart';
@@ -41,8 +42,6 @@ class ForumDetailPage extends StatefulWidget {
 }
 
 class _ForumDetailPageState extends State<ForumDetailPage> {
-  final ScrollController _scroll = ScrollController();
-
   final AsyncController<ForumSubject> _detail = AsyncController<ForumSubject>(
     fallbackError: '读取失败，请重试',
   );
@@ -55,7 +54,6 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
 
   @override
   void dispose() {
-    _scroll.dispose();
     _detail.dispose();
     super.dispose();
   }
@@ -117,28 +115,13 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           backgroundColor: p.bg,
           appBar: AppBar(
             title: Text(
-              subject == null
-                  ? '理评'
-                  : (subject.isCourse ? '课程评价' : '食堂窗口'),
+              subject == null ? '理评' : (subject.isCourse ? '课程评价' : '食堂窗口'),
             ),
-            actions: <Widget>[
-              if (subject != null)
-                IconButton(
-                  tooltip: subject.favorited ? '取消收藏' : '收藏',
-                  onPressed: _toggleFavorite,
-                  icon: Icon(
-                    subject.favorited
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    color: subject.favorited ? p.usstRedText : null,
-                  ),
-                ),
-            ],
           ),
           body: SafeArea(
             child: Column(
               children: <Widget>[
-                Expanded(child: _body(subject)),
+                Expanded(child: MotionSwitcher(child: _body(subject))),
                 if (subject != null) _bottomBar(subject),
               ],
             ),
@@ -151,38 +134,39 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   Widget _body(ForumSubject? subject) {
     final p = context.palette;
     if (_detail.loading) {
-      return const AsyncStateView(loading: true);
+      return const AsyncStateView(
+        key: ValueKey<String>('loading'),
+        loading: true,
+      );
     }
     if (_detail.error != null) {
-      return AsyncStateView(error: _detail.error, onRetry: _load);
+      return AsyncStateView(
+        key: ValueKey<String>('error:${_detail.error}'),
+        error: _detail.error,
+        onRetry: _load,
+      );
     }
     if (subject == null) {
-      return const AsyncStateView(emptyText: '这条内容已经不在了');
+      return const AsyncStateView(
+        key: ValueKey<String>('empty'),
+        emptyText: '这条内容已经不在了',
+      );
     }
 
     return AppScrollList.children(
-      controller: _scroll,
+      key: ValueKey<String>('detail:${subject.id}'),
+      scrollToTop: true,
       padding: const EdgeInsets.all(AppSpace.lg),
       children: <Widget>[
         _overviewCard(subject),
         const SizedBox(height: AppSpace.xl),
-        Row(
-          children: <Widget>[
-            Text(
-              '已收录评价',
-              style: TextStyle(
-                fontSize: AppType.callout,
-                fontWeight: FontWeight.w700,
-                color: p.textPrimary,
-                height: AppType.lineSnug,
-              ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Text(
-              '${subject.reviews.length}',
-              style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
-            ),
-          ],
+        AppSectionTitle(
+          '已收录评价',
+          padding: EdgeInsets.zero,
+          trailing: Text(
+            '${subject.reviews.length} 条',
+            style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
+          ),
         ),
         const SizedBox(height: AppSpace.sm),
         if (subject.reviews.isEmpty)
@@ -210,6 +194,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
 
   Widget _overviewCard(ForumSubject subject) {
     final p = context.palette;
+    final timeSuffix = subject.updatedAt.millisecondsSinceEpoch > 0
+        ? ' · 更新于 ${formatForumTime(subject.updatedAt)}'
+        : '';
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,9 +205,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             title: subject.title,
             subtitle: subject.subtitle.isEmpty ? null : subject.subtitle,
             trailing: RatingBadge(rating: subject.avgRating),
-            tags: <Widget>[
-              for (final t in subject.topTags) TagPill(label: t),
-            ],
+            tags: <Widget>[for (final t in subject.topTags) TagPill(label: t)],
           ),
           const SizedBox(height: AppSpace.md),
           Row(
@@ -239,7 +224,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
               ] else
                 const Spacer(),
               Text(
-                '共 ${subject.reviewCount} 条评价 · 更新于 ${formatForumTime(subject.updatedAt)}',
+                '共 ${subject.reviewCount} 条评价$timeSuffix',
                 style: TextStyle(
                   fontSize: AppType.caption2,
                   color: p.textMuted,
@@ -255,11 +240,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   Widget _bottomBar(ForumSubject subject) {
     final p = context.palette;
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.sm,
-        AppSpace.lg,
-        AppSpace.sm,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.sm,
       ),
       decoration: BoxDecoration(
         color: p.card,

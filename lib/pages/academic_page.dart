@@ -160,9 +160,7 @@ class _AcademicPageState extends State<AcademicPage> {
                           compact: true,
                         )
                       : _hintCard(
-                          _auth.isLoggedIn
-                              ? '还没有数据，下拉刷新试试'
-                              : '登录后自动同步学业情况',
+                          _auth.isLoggedIn ? '还没有数据，下拉刷新试试' : '登录后自动同步学业情况',
                         )
                 else ...<Widget>[
                   _overallCard(progress),
@@ -289,10 +287,7 @@ class _AcademicPageState extends State<AcademicPage> {
               children: <Widget>[
                 if (major.isNotEmpty)
                   TextButton(onPressed: _openPlan, child: const Text('重试')),
-                TextButton(
-                  onPressed: _openPlanWeb,
-                  child: const Text('查看网页'),
-                ),
+                TextButton(onPressed: _openPlanWeb, child: const Text('查看网页')),
               ],
             ),
           ],
@@ -378,9 +373,7 @@ class _AcademicPageState extends State<AcademicPage> {
     try {
       final cohort =
           _effectiveCohort ??
-          PdfTrimService.cohortFromStudentId(
-            await _auth.resolveLocalAccount(),
-          );
+          PdfTrimService.cohortFromStudentId(await _auth.resolveLocalAccount());
       final result = await _planRepo.resolveMyPlan(
         major: major,
         cohort: cohort,
@@ -445,9 +438,7 @@ class _AcademicPageState extends State<AcademicPage> {
     try {
       final cohort =
           _effectiveCohort ??
-          PdfTrimService.cohortFromStudentId(
-            await _auth.resolveLocalAccount(),
-          );
+          PdfTrimService.cohortFromStudentId(await _auth.resolveLocalAccount());
       final result = await _planRepo.openMergedVolumes(
         cohort: cohort,
         cancelToken: cancel,

@@ -417,41 +417,44 @@ void main() {
       expect(cx.error, isNull);
     });
 
-    test('LifeChaoxingController 统一走纯 CAS 认证：静默失败时不弹隐藏 WebView 并标记过期', () async {
-      final store = _MemStore(
-        StoredSession(
-          username: '20260001',
-          password: 'pwd',
-          cookies: const <CasCookie>[],
-          savedAt: DateTime.now(),
-        ),
-      );
-      var promptCalls = 0;
-      final auth = _MutableAuth(
-        store,
-        clientFactory: (_) => _FakeCasClient(),
-      );
-      await auth.restore();
-      final cx = LifeChaoxingController(
-        auth: auth,
-        promptLogin: () async {
-          promptCalls++;
-          return false;
-        },
-        ensureCurrentCourseNames: () async {},
-        timetableNamesGetter: () => const <String>{},
-        ensureSessionOverride: () async => false,
-      );
-      addTearDown(cx.dispose);
+    test(
+      'LifeChaoxingController 统一走纯 CAS 认证：静默失败时不弹隐藏 WebView 并标记过期',
+      () async {
+        final store = _MemStore(
+          StoredSession(
+            username: '20260001',
+            password: 'pwd',
+            cookies: const <CasCookie>[],
+            savedAt: DateTime.now(),
+          ),
+        );
+        var promptCalls = 0;
+        final auth = _MutableAuth(
+          store,
+          clientFactory: (_) => _FakeCasClient(),
+        );
+        await auth.restore();
+        final cx = LifeChaoxingController(
+          auth: auth,
+          promptLogin: () async {
+            promptCalls++;
+            return false;
+          },
+          ensureCurrentCourseNames: () async {},
+          timetableNamesGetter: () => const <String>{},
+          ensureSessionOverride: () async => false,
+        );
+        addTearDown(cx.dispose);
 
-      await cx.refresh(autoLogin: true, allowVisibleFallback: false);
-      expect(promptCalls, 0);
-      expect(cx.error, AuthGate.chaoxing.expiredMessage);
+        await cx.refresh(autoLogin: true, allowVisibleFallback: false);
+        expect(promptCalls, 0);
+        expect(cx.error, AuthGate.chaoxing.expiredMessage);
 
-      await cx.refresh(autoLogin: true, allowVisibleFallback: true);
-      expect(promptCalls, 1);
-      expect(cx.error, AuthGate.chaoxing.expiredMessage);
-    });
+        await cx.refresh(autoLogin: true, allowVisibleFallback: true);
+        expect(promptCalls, 1);
+        expect(cx.error, AuthGate.chaoxing.expiredMessage);
+      },
+    );
 
     test('bootstrap 在 _auth.restore 完成前先展示本地待办与课表缓存', () async {
       final tempDir = await Directory.systemTemp.createTemp('life_ctrl_test_');
@@ -520,9 +523,12 @@ void main() {
       addTearDown(controller.dispose);
 
       final booting = controller.bootstrap();
-      for (var i = 0;
-          i < 40 && (controller.todos.isEmpty || controller.timetableNames.isEmpty);
-          i++) {
+      for (
+        var i = 0;
+        i < 40 &&
+            (controller.todos.isEmpty || controller.timetableNames.isEmpty);
+        i++
+      ) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
 

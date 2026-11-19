@@ -62,4 +62,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('默认提示文案为「搜索」，且支持自定义 onClear 回调', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    var cleared = false;
+
+    await tester.pumpWidget(
+      host(
+        AppSearchField(controller: controller, onClear: () => cleared = true),
+      ),
+    );
+
+    expect(find.text('搜索'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '测试');
+    await tester.pump();
+    expect(find.byIcon(Icons.cancel), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.cancel));
+    await tester.pump();
+    expect(controller.text, isEmpty);
+    expect(cleared, isTrue);
+  });
 }

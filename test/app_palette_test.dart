@@ -119,7 +119,6 @@ void main() {
   }
 
   group('对比度 ≥ 4.5:1（AA 正文）', () {
-
     test('浅色：正文/次要/三级文字在各层底色上都达标', () {
       const p = AppPalette.light;
       final backgrounds = <String, Color>{

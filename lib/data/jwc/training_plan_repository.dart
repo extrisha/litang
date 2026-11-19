@@ -123,7 +123,8 @@ class TrainingPlanRepository {
   Uri _preferRoute(Uri url) => _viaWebVpn ? _toWebVpn(url) : url;
 
   static bool _isCasLoginPage(String source, Uri finalUri) {
-    if (finalUri.host.contains('ids6') || finalUri.path.contains('authserver')) {
+    if (finalUri.host.contains('ids6') ||
+        finalUri.path.contains('authserver')) {
       return true;
     }
     return CasTokens.parse(source) != null ||
@@ -271,7 +272,9 @@ class TrainingPlanRepository {
           if (!retriedLogin && JwglAuth.instance.hasSavedPassword) {
             final username = JwglAuth.instance.activeAccount;
             final password = JwglAuth.instance.savedPassword;
-            if (username.isNotEmpty && password != null && password.isNotEmpty) {
+            if (username.isNotEmpty &&
+                password != null &&
+                password.isNotEmpty) {
               await cas.loginAt(target, username, password);
               return fetchOnce(target, retriedLogin: true);
             }
@@ -279,7 +282,9 @@ class TrainingPlanRepository {
           throw const TrainingPlanException('培养计划需要登录教务账号，请先在「我的」页登录后重试');
         }
         if (response.statusCode != 200 || body.isEmpty) {
-          throw TrainingPlanException('教务网站返回 HTTP ${response.statusCode}，请稍后重试');
+          throw TrainingPlanException(
+            '教务网站返回 HTTP ${response.statusCode}，请稍后重试',
+          );
         }
         return body;
       }
@@ -664,7 +669,10 @@ class TrainingPlanRepository {
   }
 
   /// 读取已缓存在本地的本专业精简 PDF 元信息（无则 null）。
-  Future<PdfTrimMeta?> loadTrimMeta({required String major, int? cohort}) async {
+  Future<PdfTrimMeta?> loadTrimMeta({
+    required String major,
+    int? cohort,
+  }) async {
     final cacheId = _majorCacheId(major: major, cohort: cohort);
     final raw = (await CacheStore.read('jwc_plan_trim_$cacheId'))?.data;
     if (raw is! Map) return null;
@@ -679,7 +687,9 @@ class TrainingPlanRepository {
         ranges: (raw['ranges'] as List<dynamic>? ?? const [])
             .whereType<List<dynamic>>()
             .where((r) => r.length >= 2)
-            .map((r) => PdfPageRange((r[0] as num).toInt(), (r[1] as num).toInt()))
+            .map(
+              (r) => PdfPageRange((r[0] as num).toInt(), (r[1] as num).toInt()),
+            )
             .toList(),
       );
     } catch (_) {
@@ -728,7 +738,9 @@ class TrainingPlanRepository {
   }) async {
     final targetCohort = _effectiveCohort(catalog, cohort);
     final candidates = catalog.where((p) {
-      if (targetCohort != null && p.cohort != null && p.cohort != targetCohort) {
+      if (targetCohort != null &&
+          p.cohort != null &&
+          p.cohort != targetCohort) {
         return false;
       }
       return p.title.contains('培养计划') ||
@@ -737,8 +749,9 @@ class TrainingPlanRepository {
           p.title.contains('下册');
     }).toList();
     if (targetCohort != null) {
-      final exactCohort =
-          candidates.where((p) => p.cohort == targetCohort).toList();
+      final exactCohort = candidates
+          .where((p) => p.cohort == targetCohort)
+          .toList();
       if (exactCohort.isNotEmpty) {
         candidates
           ..clear()
@@ -962,10 +975,8 @@ class TrainingPlanRepository {
             volume.url,
             tempFile,
             cancelToken: cancelToken,
-            onProgress: (r, t) => onProgress?.call(
-              '正在拉取 ${volume.title}',
-              t > 0 ? r / t : null,
-            ),
+            onProgress: (r, t) =>
+                onProgress?.call('正在拉取 ${volume.title}', t > 0 ? r / t : null),
           );
         }
         onProgress?.call('正在识别「$major」章节…', null);
@@ -1068,11 +1079,11 @@ class TrainingPlanRepository {
     // 优先从匹配年级的文章/附件中查找两个独立 PDF：
     // 1. 20XX级本科专业大类与对应专业一览表
     // 2. 学科基础课程(大类阶段)
-    final scopedCatalog = targetCohort != null &&
-            catalog.any((p) => p.cohort == targetCohort)
+    final scopedCatalog =
+        targetCohort != null && catalog.any((p) => p.cohort == targetCohort)
         ? catalog
-            .where((p) => p.cohort == targetCohort || p.cohort == null)
-            .toList()
+              .where((p) => p.cohort == targetCohort || p.cohort == null)
+              .toList()
         : catalog;
     final allDocs = <TrainingPlan>[];
     for (final p in scopedCatalog) {
@@ -1125,7 +1136,10 @@ class TrainingPlanRepository {
         );
         final info1 = await _trimService.platform.inspect(tmp1.path);
         final info2 = await _trimService.platform.inspect(tmp2.path);
-        if (info1 != null && info2 != null && info1.pageCount > 0 && info2.pageCount > 0) {
+        if (info1 != null &&
+            info2 != null &&
+            info1.pageCount > 0 &&
+            info2.pageCount > 0) {
           onProgress?.call('正在合并大类培养计划…', null);
           final count = await _trimService.platform.extractPages(
             inputs: <PdfExtractSource>[
@@ -1194,10 +1208,8 @@ class TrainingPlanRepository {
           volume.url,
           tempFile,
           cancelToken: cancelToken,
-          onProgress: (r, t) => onProgress?.call(
-            '正在拉取 ${volume.title}',
-            t > 0 ? r / t : null,
-          ),
+          onProgress: (r, t) =>
+              onProgress?.call('正在拉取 ${volume.title}', t > 0 ? r / t : null),
         );
         final inspection = await _trimService.platform.inspect(tempFile.path);
         if (inspection == null) continue;

@@ -59,9 +59,8 @@ const manifest = {
   notes:
     notes ||
     '修复若干问题，提升稳定性。',
-  apk_github:
-    'https://github.com/extrisha/litang/releases/latest/download/app-release.apk',
-  apk_gitee: `https://gitee.com/extrisha/litang/releases/download/${version}/app-release.apk`,
+  apk_github: `https://github.com/extrisha/Sawayaka516/releases/download/${version}/app-release.apk`,
+  apk_gitee: `https://dl.sawayaka516.top/${version}/app-release.apk`,
   sha256,
 };
 
@@ -69,8 +68,9 @@ console.log('即将写入 update.json:');
 console.log(JSON.stringify(manifest, null, 2));
 console.log(`\nAPK: ${(info.size / 1048576).toFixed(2)} MB`);
 console.log(`强制更新: ${mandatory ? `是（低于 ${code} 的版本必须升级）` : '否（用户可以跳过）'}`);
-console.log(`Release 标题: LiTang-${version}（GitHub / Gitee 保持一致）`);
-console.log(`Release tag: ${version}（Gitee 必须一致，不要加 v）`);
+console.log(`Release 仓库: github:extrisha/Sawayaka516`);
+console.log(`Release 标题: LiTang-${version}`);
+console.log(`Release tag: ${version}（严禁加 v 前缀）`);
 console.log('上传文件名: app-release.apk');
 
 if (dry) {

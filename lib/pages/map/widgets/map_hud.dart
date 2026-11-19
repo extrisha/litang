@@ -19,7 +19,6 @@ class MapTopBar extends StatelessWidget {
     required this.onToggleLabels,
     required this.searchController,
     required this.searchFocus,
-    required this.query,
     required this.onQueryChanged,
     required this.onClearQuery,
   });
@@ -28,7 +27,6 @@ class MapTopBar extends StatelessWidget {
   final VoidCallback onToggleLabels;
   final TextEditingController searchController;
   final FocusNode searchFocus;
-  final String query;
   final ValueChanged<String> onQueryChanged;
   final VoidCallback onClearQuery;
 
@@ -76,7 +74,6 @@ class MapTopBar extends StatelessWidget {
           MapSearchBar(
             controller: searchController,
             focusNode: searchFocus,
-            query: query,
             onChanged: onQueryChanged,
             onClear: onClearQuery,
           ),

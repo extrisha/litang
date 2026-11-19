@@ -60,6 +60,9 @@ class CourseSnapshot {
             'span': c.span,
             'room': c.room,
             'teacher': c.teacher,
+            if (c.courseCode.isNotEmpty) 'courseCode': c.courseCode,
+            if (c.courseKind.isNotEmpty) 'courseKind': c.courseKind,
+            if (c.credit != null) 'credit': c.credit,
             'weeks': c.weeks,
             'weeksText': c.weeksText,
           },
@@ -96,6 +99,9 @@ class CourseSnapshot {
         span: (m['span'] as num?)?.toInt() ?? 1,
         room: m['room'] as String? ?? '',
         teacher: m['teacher'] as String?,
+        courseCode: m['courseCode'] as String? ?? '',
+        courseKind: m['courseKind'] as String? ?? '',
+        credit: (m['credit'] as num?)?.toDouble(),
         weeks: (m['weeks'] as List<dynamic>?)
             ?.map((e) => (e as num).toInt())
             .toList(),
@@ -260,6 +266,10 @@ class CourseApi {
       final span = end - start < 1 ? 1 : end - start;
       final room = it['cdmc']?.toString().trim() ?? '';
       final teacher = it['xm']?.toString().trim();
+      final courseCode = (it['kch'] ?? it['kch_id'])?.toString().trim() ?? '';
+      final courseKind =
+          (it['kcxzmc'] ?? it['kclbmc'])?.toString().trim() ?? '';
+      final credit = double.tryParse('${it['xf'] ?? ''}');
       final weeksText = it['zcd']?.toString().trim() ?? '';
       final weeks = parseCourseWeeks(weeksText);
       final key = '$name|$day|$start|$span|$room';
@@ -277,6 +287,9 @@ class CourseApi {
           span: span,
           room: room,
           teacher: (teacher == null || teacher.isEmpty) ? null : teacher,
+          courseCode: courseCode,
+          courseKind: courseKind,
+          credit: credit,
           weeks: weeks,
           weeksText: weeksText,
         ),

@@ -2,33 +2,32 @@
 -keep class io.flutter.** { *; }
 -dontwarn io.flutter.embedding.**
 
-# Plugins that use reflection
+# Flutter plugins that use reflection / method channels
 -keep class com.it_nomads.fluttersecurestorage.** { *; }
 -keep class com.baseflow.geolocator.** { *; }
 -keep class dev.steenbakker.mobile_scanner.** { *; }
 
-# ML Kit / barcode scanner (native + reflection)
--keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.** { *; }
--keep class com.google.android.odml.** { *; }
--keep class com.google.firebase.** { *; }
--keep class com.google.android.libraries.** { *; }
-
-# Flutter plugins method channels
--keep class io.flutter.plugins.** { *; }
--keep class dev.steenbakker.** { *; }
--keep class com.baseflow.** { *; }
--keep class com.it_nomads.** { *; }
+# ML Kit / barcode scanner JNI & reflection entrypoints
+# (GMS / ML Kit / Firebase AARs already bundle their own consumer-rules.pro)
+-keep class com.google.android.libraries.barhopper.** { *; }
+-keep class com.google.android.odml.image.** { *; }
+-keep class com.google.mlkit.vision.barcode.** { *; }
+-keep class com.google.mlkit.common.internal.** { *; }
 
 # App Widgets (Android 桌面小组件与适配器，防止 R8 混淆或剔除反射构造)
 -keep class com.example.project_usst.TodayScheduleWidgetProvider { *; }
+-keep class com.example.project_usst.TodayCompactWidgetProvider { *; }
 -keep class com.example.project_usst.TodayScheduleWidgetService { *; }
 -keep class com.example.project_usst.TodayScheduleRemoteViewsFactory { *; }
 -keep class es.antonborri.home_widget.** { *; }
 
-# PDFBox-Android (培养计划 PDF 书签解析、文本兜底扫描与无损按页裁切)
--keep class com.tom_roush.pdfbox.** { *; }
--keep class com.tom_roush.fontbox.** { *; }
+# PDFBox-Android (仅保留反射实例化所需的加密处理器构造器，其余交由 R8 按 PdfTrimHandler 调用链裁剪)
+-keep class * extends com.tom_roush.pdfbox.pdmodel.encryption.SecurityHandler {
+    public <init>(...);
+}
+-keep class * extends com.tom_roush.pdfbox.pdmodel.encryption.ProtectionPolicy {
+    public <init>(...);
+}
 -dontwarn com.tom_roush.pdfbox.**
 -dontwarn com.tom_roush.fontbox.**
 -dontwarn org.bouncycastle.**

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'dart:async';
 
-import '../widgets/app_pressable.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
@@ -11,6 +10,7 @@ import '../widgets/app_choice_chip.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_search_field.dart';
 import '../widgets/filter_panel.dart';
 import '../data/async_controller.dart';
 import '../data/models.dart';
@@ -287,78 +287,23 @@ class _HomePageState extends State<HomePage> {
   // ---------------------------------------------------------------- 顶部
 
   Widget _searchBar(BuildContext context) {
-    final p = context.palette;
     // 就地搜索：输入即过滤，不再跳转搜索页
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.md,
-        AppSpace.md,
-        AppSpace.md,
-        AppSpace.sm,
+      padding: const EdgeInsets.only(
+        left: AppSpace.md,
+        top: AppSpace.md,
+        right: AppSpace.md,
+        bottom: AppSpace.sm,
       ),
-      child: Container(
-        // 最小高度而不是固定 38：固定高度在 2x 字号下会把输入框里的字裁掉
-        // （见规范 §11.4；搜索页那一份早就改成 minHeight 了）。
-        constraints: const BoxConstraints(minHeight: 38),
-        padding: const EdgeInsets.only(left: AppSpace.md, right: AppSpace.xs),
-        decoration: BoxDecoration(
-          color: p.fill.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(Icons.search, size: 17, color: p.iconMuted),
-            const SizedBox(width: AppSpace.tight),
-            Expanded(
-              child: TextField(
-                controller: _searchController,
-                style: const TextStyle(fontSize: AppType.callout),
-                cursorColor: p.usstRedText,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: AppSpace.sm,
-                  ),
-                  hintStyle: TextStyle(
-                    fontSize: AppType.body,
-                    color: p.iconMuted,
-                  ),
-                ),
-                onChanged: (value) {
-                  setState(() {
-                    _query = value.trim();
-                    _recompute();
-                  });
-                },
-              ),
-            ),
-            if (_query.isNotEmpty)
-              AppPressable(
-                tooltip: '清空搜索词',
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                onTap: () {
-                  _searchController.clear();
-                  setState(() {
-                    _query = '';
-                    _recompute();
-                  });
-                },
-                child: SizedBox(
-                  width: 36,
-                  height: 38,
-                  child: Center(
-                    child: Icon(Icons.cancel, size: 16, color: p.iconMuted),
-                  ),
-                ),
-              )
-            else
-              const SizedBox(width: AppSpace.sm),
-          ],
-        ),
+      child: AppSearchField(
+        controller: _searchController,
+        hintText: '搜索',
+        onChanged: (value) {
+          setState(() {
+            _query = value.trim();
+            _recompute();
+          });
+        },
       ),
     );
   }

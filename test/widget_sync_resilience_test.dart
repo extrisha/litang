@@ -195,38 +195,58 @@ void main() {
     // 第 1-2 节：08:00 – 09:25
     final at730 = DateTime(2026, 11, 18, 7, 30);
     expect(
-      WidgetSyncService.computeCourseStatus(at730, 0, 2, upcomingMinutes: 0).tag,
+      WidgetSyncService.computeCourseStatus(
+        at730,
+        0,
+        2,
+        upcomingMinutes: 0,
+      ).tag,
       '',
     );
     expect(
-      WidgetSyncService.computeCourseStatus(at730, 0, 2, upcomingMinutes: 15).tag,
+      WidgetSyncService.computeCourseStatus(
+        at730,
+        0,
+        2,
+        upcomingMinutes: 15,
+      ).tag,
       '',
     );
     expect(
-      WidgetSyncService.computeCourseStatus(at730, 0, 2, upcomingMinutes: 45).tag,
+      WidgetSyncService.computeCourseStatus(
+        at730,
+        0,
+        2,
+        upcomingMinutes: 45,
+      ).tag,
       '距上课30m',
     );
     final at705 = DateTime(2026, 11, 18, 7, 5);
     expect(
-      WidgetSyncService.computeCourseStatus(at705, 0, 2, upcomingMinutes: 60).tag,
+      WidgetSyncService.computeCourseStatus(
+        at705,
+        0,
+        2,
+        upcomingMinutes: 60,
+      ).tag,
       '距上课55m',
     );
     // 整点开课 / 整点结课（与原生 WidgetData 左闭右闭分钟边界对齐）
     final at800 = DateTime(2026, 11, 18, 8, 0);
-    expect(
-      WidgetSyncService.computeCourseStatus(at800, 0, 2),
-      (status: 'ongoing', tag: '进行中 (剩85m)'),
-    );
+    expect(WidgetSyncService.computeCourseStatus(at800, 0, 2), (
+      status: 'ongoing',
+      tag: '进行中 (剩85m)',
+    ));
     final at925 = DateTime(2026, 11, 18, 9, 25);
-    expect(
-      WidgetSyncService.computeCourseStatus(at925, 0, 2),
-      (status: 'ongoing', tag: '进行中 (剩0m)'),
-    );
+    expect(WidgetSyncService.computeCourseStatus(at925, 0, 2), (
+      status: 'ongoing',
+      tag: '进行中 (剩0m)',
+    ));
     final at926 = DateTime(2026, 11, 18, 9, 26);
-    expect(
-      WidgetSyncService.computeCourseStatus(at926, 0, 2),
-      (status: 'past', tag: '已结课'),
-    );
+    expect(WidgetSyncService.computeCourseStatus(at926, 0, 2), (
+      status: 'past',
+      tag: '已结课',
+    ));
   });
 
   test('未登录 / 退出登录后清空跨天推演课表快照，不残留旧账号数据', () async {

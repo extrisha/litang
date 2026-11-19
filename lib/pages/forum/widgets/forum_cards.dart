@@ -4,11 +4,13 @@ import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../data/forum/forum_models.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 
 /// 相对时间：列表与评价卡片里更好扫读。
 String formatForumTime(DateTime at) {
+  if (at.millisecondsSinceEpoch <= 0) return '未知时间';
   final diff = DateTime.now().difference(at);
   if (diff.inMinutes < 1) return '刚刚';
   if (diff.inMinutes < 60) return '${diff.inMinutes} 分钟前';
@@ -40,19 +42,14 @@ class RatingBadge extends StatelessWidget {
 
 /// 标签 pill
 class TagPill extends StatelessWidget {
-  const TagPill({super.key, required this.label, this.highlighted = false});
+  const TagPill({super.key, required this.label});
 
   final String label;
-  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return AppTag(
-      label,
-      color: highlighted ? p.usstRedText : p.textSecondary,
-      dense: true,
-    );
+    return AppTag(label, color: p.textSecondary, dense: true);
   }
 }
 
@@ -72,9 +69,6 @@ class SubjectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final previewBody = subject.reviews.isNotEmpty
-        ? subject.reviews.first.body
-        : '';
 
     return AppCard(
       onTap: onTap,
@@ -89,7 +83,7 @@ class SubjectCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: AppType.callout,
+                    fontSize: AppType.headline,
                     fontWeight: FontWeight.w700,
                     color: p.textPrimary,
                     height: AppType.lineSnug,
@@ -107,7 +101,7 @@ class SubjectCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: AppType.caption1,
+                fontSize: AppType.footnote,
                 color: p.textSecondary,
               ),
             ),
@@ -115,24 +109,11 @@ class SubjectCard extends StatelessWidget {
           if (subject.topTags.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
             Wrap(
-              spacing: AppRadius.xs,
-              runSpacing: AppRadius.xs,
+              spacing: AppSpace.xs,
+              runSpacing: AppSpace.xs,
               children: <Widget>[
-                for (final t in subject.topTags.take(4)) TagPill(label: t),
+                for (final t in subject.topTags.take(5)) TagPill(label: t),
               ],
-            ),
-          ],
-          if (previewBody.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              previewBody,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppType.subhead,
-                color: p.textPrimary,
-                height: AppType.lineNormal,
-              ),
             ),
           ],
           const SizedBox(height: AppSpace.md),
@@ -174,17 +155,26 @@ class SubjectCard extends StatelessWidget {
                 tooltip: subject.favorited ? '取消收藏' : '收藏',
                 borderRadius: BorderRadius.circular(AppRadius.xs),
                 onTap: onFavorite,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.xs,
-                    vertical: AppSpace.xxs,
-                  ),
-                  child: Icon(
-                    subject.favorited
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    size: 17,
-                    color: subject.favorited ? p.usstRedText : p.textMuted,
+                builder: (context, pressed) => PressScaleContent(
+                  pressed: pressed,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm,
+                      vertical: AppSpace.xs,
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.of(context, AppMotion.quick),
+                      switchInCurve: AppMotion.standard,
+                      switchOutCurve: AppMotion.exit,
+                      child: Icon(
+                        subject.favorited
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        key: ValueKey<bool>(subject.favorited),
+                        size: 18,
+                        color: subject.favorited ? p.usstRedText : p.textMuted,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -236,11 +226,9 @@ class ReviewItemCard extends StatelessWidget {
           if (item.tags.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
             Wrap(
-              spacing: AppRadius.xs,
-              runSpacing: AppRadius.xs,
-              children: <Widget>[
-                for (final t in item.tags) TagPill(label: t),
-              ],
+              spacing: AppSpace.xs,
+              runSpacing: AppSpace.xs,
+              children: <Widget>[for (final t in item.tags) TagPill(label: t)],
             ),
           ],
           const SizedBox(height: AppSpace.sm),

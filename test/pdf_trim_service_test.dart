@@ -107,7 +107,11 @@ void main() {
       '新闻传播学类',
       '设计学类',
     ]) {
-      expect(PdfTrimService.isBroadCategory(category), isTrue, reason: category);
+      expect(
+        PdfTrimService.isBroadCategory(category),
+        isTrue,
+        reason: category,
+      );
     }
     expect(PdfTrimService.isBroadCategory('计算机科学与技术'), isFalse);
     expect(PdfTrimService.isBroadCategory('医学信息工程'), isFalse);
@@ -157,10 +161,7 @@ void main() {
     final bmeEx = PdfTrimService.matchMajorRanges(inspection, '生物医学工程（卓越班）');
     expect(bmeEx.ranges, const <PdfPageRange>[PdfPageRange(130, 199)]);
 
-    final mechBoth = PdfTrimService.matchMajorRanges(
-      inspection,
-      '机械设计制造及其自动化',
-    );
+    final mechBoth = PdfTrimService.matchMajorRanges(inspection, '机械设计制造及其自动化');
     expect(mechBoth.ranges, const <PdfPageRange>[PdfPageRange(200, 499)]);
     expect(mechBoth.titles, hasLength(2));
 

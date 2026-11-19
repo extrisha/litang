@@ -179,9 +179,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
         _hourSlots = const <SpaceHourSlot>[];
         _selectedStartTime = null;
         _selectedEndTime = null;
-        _error = e is SpaceBookingException
-            ? e.message
-            : '获取房间时段详情失败，请使用校园网访问';
+        _error = e is SpaceBookingException ? e.message : '获取房间时段详情失败，请使用校园网访问';
         _loading = false;
       });
     }

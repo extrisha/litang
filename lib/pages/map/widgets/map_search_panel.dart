@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/campus_labels.dart';
+import '../../../widgets/app_search_field.dart';
 
-/// 地图搜索框（白底胶囊 + 清空键）。
+/// 地图搜索框（复用全站统一的 [AppSearchField]，补充浮层投影）。
 ///
 /// 从 `map_page._buildSearchBar` 抽出：它只依赖 controller / focusNode 和
 /// 「当前查询词」，不持有状态。
@@ -13,52 +14,24 @@ class MapSearchBar extends StatelessWidget {
     super.key,
     required this.controller,
     required this.focusNode,
-    required this.query,
     required this.onChanged,
     required this.onClear,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final String query;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: <BoxShadow>[
-          BoxShadow(color: p.shadow, blurRadius: 8, offset: const Offset(0, 2)),
-        ],
-      ),
-      child: TextField(
-        controller: controller,
-        focusNode: focusNode,
-        style: const TextStyle(fontSize: AppType.subhead),
-        decoration: InputDecoration(
-          hintText: '搜索教学楼、食堂、宿舍、教室号…',
-          hintStyle: TextStyle(fontSize: AppType.subhead, color: p.textMuted),
-          prefixIcon: Icon(Icons.search, size: 18, color: p.textSecondary),
-          suffixIcon: query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: '清空搜索词',
-                  icon: const Icon(Icons.close, size: 16),
-                  onPressed: onClear,
-                ),
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.md,
-          ),
-        ),
-        onChanged: onChanged,
-      ),
+    return AppSearchField(
+      controller: controller,
+      focusNode: focusNode,
+      hintText: '搜索',
+      boxShadow: AppShadow.overlay,
+      onChanged: onChanged,
+      onClear: onClear,
     );
   }
 }

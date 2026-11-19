@@ -41,7 +41,7 @@ abstract class ForumRepository implements Listenable {
   Future<void> refresh({bool forceRemote = false});
 }
 
-/// 默认实例：默认从 [ForumFormConfig.defaults.feedUrl] 拉取评价库，配合本地快照缓存与内置示例库兜底。
+/// 默认实例：从 [ForumFormConfig.defaults.feedUrl] 拉取评价库，配合本地快照缓存。
 class ForumStore {
   ForumStore._();
 
@@ -57,7 +57,7 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
     this.remoteFetcher,
     this.persist = true,
     List<ForumSubject>? fallbackSeed,
-  }) : _fallbackSeed = fallbackSeed ?? _seedSubjects();
+  }) : _fallbackSeed = fallbackSeed ?? const <ForumSubject>[];
 
   /// 静态 JSON 托管地址（例如 OSS / Gitee / GitHub CDN）。留空时直接用内置示例库。
   final String remoteUrl;
@@ -70,44 +70,106 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
 
   final List<ForumSubject> _fallbackSeed;
 
+  static const Duration cacheTtl = Duration(hours: 6);
   static const String _snapshotCacheKey = 'forum_static_snapshot_v1';
   static const String _favoritesCacheKey = 'forum_favorites_v1';
 
   List<ForumSubject> _subjects = <ForumSubject>[];
   Set<String> _favorites = <String>{};
+  bool _localLoaded = false;
+  bool _hadPersistedData = false;
+  bool _hadPersistedSnapshot = false;
+  Future<void>? _localLoadInFlight;
   bool _initialized = false;
-  Future<void>? _initInFlight;
+  Future<void>? _remoteInitInFlight;
+  bool _isBackgroundSyncing = false;
 
-  Future<void> _ensureInitialized() async {
-    if (_initialized) return;
-    _initInFlight ??= _init();
+  Future<CacheEntry?> _ensureLocalLoaded() async {
+    CacheEntry? snapEntry;
+    if (_localLoaded && persist) {
+      snapEntry = await CacheStore.read(_snapshotCacheKey);
+      final favEntry = await CacheStore.read(_favoritesCacheKey);
+      if (snapEntry == null && favEntry == null && _hadPersistedData) {
+        _localLoaded = false;
+        _initialized = false;
+        _hadPersistedData = false;
+        _hadPersistedSnapshot = false;
+        _subjects = <ForumSubject>[];
+        _favorites = <String>{};
+      } else if (snapEntry == null && _hadPersistedSnapshot) {
+        _localLoaded = false;
+        _initialized = false;
+        _hadPersistedSnapshot = false;
+        _subjects = <ForumSubject>[];
+      }
+    }
+    if (_localLoaded) return snapEntry;
+    final inFlight = _localLoadInFlight ??= _loadLocal();
+    await inFlight;
+    if (persist) {
+      snapEntry ??= await CacheStore.read(_snapshotCacheKey);
+    }
+    return snapEntry;
+  }
+
+  Future<void> _loadLocal() async {
     try {
-      await _initInFlight;
+      if (_localLoaded) return;
+      if (persist) {
+        await _loadFavorites();
+        await _loadCachedSnapshot();
+      }
+      if (_subjects.isEmpty) {
+        _subjects = List<ForumSubject>.from(_fallbackSeed);
+      }
+      _applyFavorites();
+      _localLoaded = true;
     } finally {
-      _initInFlight = null;
+      _localLoadInFlight = null;
     }
   }
 
-  Future<void> _init() async {
-    if (_initialized) return;
-    if (persist) {
-      await _loadFavorites();
-      await _loadCachedSnapshot();
-    }
-    final hasCachedSnapshot = _subjects.isNotEmpty;
-    if (!hasCachedSnapshot) {
-      _subjects = List<ForumSubject>.from(_fallbackSeed);
-    }
-    _applyFavorites();
-    _initialized = true;
+  void _triggerBackgroundSync() {
+    if (_isBackgroundSyncing) return;
+    _isBackgroundSyncing = true;
+    unawaited(
+      _syncRemote(silent: true).whenComplete(() {
+        _isBackgroundSyncing = false;
+      }),
+    );
+  }
 
-    if (remoteUrl.trim().isNotEmpty || remoteFetcher != null) {
-      if (hasCachedSnapshot) {
-        // 已有本地快照时不阻塞首屏，后台静默拉取最新静态库
-        unawaited(_syncRemote(silent: true));
-      } else {
-        await _syncRemote(silent: true);
+  Future<void> _ensureInitialized() async {
+    final snapEntry = await _ensureLocalLoaded();
+    if (_initialized) {
+      if (persist &&
+          snapEntry != null &&
+          snapEntry.isStale(cacheTtl) &&
+          (remoteUrl.trim().isNotEmpty || remoteFetcher != null)) {
+        _triggerBackgroundSync();
       }
+      return;
+    }
+    if (remoteUrl.trim().isEmpty && remoteFetcher == null) {
+      _initialized = true;
+      return;
+    }
+    if (_subjects.isNotEmpty) {
+      // 已有本地快照或兜底数据时不阻塞首屏，后台静默拉取最新静态库
+      _initialized = true;
+      _triggerBackgroundSync();
+      return;
+    }
+    final inFlight = _remoteInitInFlight ??= _runInitialRemoteSync();
+    await inFlight;
+  }
+
+  Future<void> _runInitialRemoteSync() async {
+    try {
+      await _syncRemote(silent: false);
+      _initialized = true;
+    } finally {
+      _remoteInitInFlight = null;
     }
   }
 
@@ -117,6 +179,7 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
       final data = entry?.data;
       if (data is List) {
         _favorites = <String>{for (final item in data) '$item'};
+        _hadPersistedData = true;
       }
     } catch (_) {
       // 读收藏失败不影响展示
@@ -127,6 +190,7 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
     if (!persist) return;
     try {
       await CacheStore.write(_favoritesCacheKey, _favorites.toList());
+      _hadPersistedData = true;
     } catch (_) {
       // ignore
     }
@@ -140,6 +204,8 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
         final parsed = _parseSubjectList(data);
         if (parsed.isNotEmpty) {
           _subjects = parsed;
+          _hadPersistedData = true;
+          _hadPersistedSnapshot = true;
         }
       }
     } catch (_) {
@@ -154,6 +220,8 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
         _snapshotCacheKey,
         list.map((e) => e.toJson()).toList(),
       );
+      _hadPersistedData = true;
+      _hadPersistedSnapshot = true;
     } catch (_) {
       // ignore
     }
@@ -182,7 +250,7 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
       }
       return true;
     } catch (_) {
-      if (!silent && _subjects.isEmpty) {
+      if (!silent) {
         throw const ForumLoadException('理评数据读取失败，请稍后重试');
       }
       return false;
@@ -199,7 +267,7 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
     if (decoded is Map && decoded['items'] is List) {
       return _parseSubjectList(decoded['items'] as List<dynamic>);
     }
-    return const <ForumSubject>[];
+    throw const FormatException('Invalid forum feed payload');
   }
 
   static List<ForumSubject> _parseSubjectList(List<dynamic> rawList) {
@@ -216,10 +284,13 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
 
   @override
   Future<void> refresh({bool forceRemote = false}) async {
-    await _ensureInitialized();
     if (forceRemote) {
-      await _syncRemote(silent: true);
+      await _ensureLocalLoaded();
+      await _syncRemote(silent: false);
+      _initialized = true;
+      return;
     }
+    await _ensureInitialized();
   }
 
   @override
@@ -287,6 +358,21 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
     };
     return set.toList()..sort();
   }
+
+  /// 清理本地快照与收藏缓存（供外部缓存管理或测试使用）。
+  Future<void> clearCache() async {
+    _subjects = List<ForumSubject>.from(_fallbackSeed);
+    _favorites = <String>{};
+    _localLoaded = false;
+    _initialized = false;
+    _hadPersistedData = false;
+    _hadPersistedSnapshot = false;
+    if (persist) {
+      await CacheStore.remove(_snapshotCacheKey);
+      await CacheStore.remove(_favoritesCacheKey);
+    }
+    notifyListeners();
+  }
 }
 
 /// 纯内存实现：主要用于单元测试与调试。
@@ -300,8 +386,6 @@ class MemoryForumRepository extends ChangeNotifier implements ForumRepository {
   final Duration latency;
   bool failNextLoad;
   final List<ForumSubject> _subjects;
-
-  List<ForumSubject> get all => List<ForumSubject>.unmodifiable(_subjects);
 
   Future<void> _tick() async {
     if (latency > Duration.zero) {
@@ -601,9 +685,9 @@ List<ForumSubject> _seedSubjects() {
       id: 'canteen_1_malatang',
       category: ForumCategory.canteen,
       title: '川香自选麻辣烫',
-      subtitle: '军工路北校区 · 第一食堂 2F',
-      campus: '军工路北校区',
-      canteenName: '第一食堂',
+      subtitle: '本部 · 一食堂(咪昵餐厅)',
+      campus: '本部',
+      canteenName: '一食堂(咪昵餐厅)',
       meta: '人均 ¥15 · 骨汤/藤椒锅底',
       avgRating: 4.6,
       reviewCount: 2,
@@ -632,9 +716,9 @@ List<ForumSubject> _seedSubjects() {
       id: 'canteen_2_noodles',
       category: ForumCategory.canteen,
       title: '西北手拉面档口',
-      subtitle: '军工路北校区 · 第二食堂 1F',
-      campus: '军工路北校区',
-      canteenName: '第二食堂',
+      subtitle: '本部 · 二食堂(麦当劳)',
+      campus: '本部',
+      canteenName: '二食堂(麦当劳)',
       meta: '人均 ¥13 · 牛肉拉面/刀削面',
       avgRating: 4.7,
       reviewCount: 2,
@@ -663,9 +747,9 @@ List<ForumSubject> _seedSubjects() {
       id: 'canteen_3_ironplate',
       category: ForumCategory.canteen,
       title: '铁板黑椒鸡排饭',
-      subtitle: '军工路北校区 · 第三食堂 2F',
-      campus: '军工路北校区',
-      canteenName: '第三食堂',
+      subtitle: '本部 · 五食堂',
+      campus: '本部',
+      canteenName: '五食堂',
       meta: '人均 ¥17 · 铁板饭/意面',
       avgRating: 4.3,
       reviewCount: 1,
@@ -686,9 +770,9 @@ List<ForumSubject> _seedSubjects() {
       id: 'canteen_south_duck',
       category: ForumCategory.canteen,
       title: '广式烧腊双拼档',
-      subtitle: '军工路南校区 · 南区食堂 1F',
-      campus: '军工路南校区',
-      canteenName: '南区食堂',
+      subtitle: '基础学院 · 四食堂',
+      campus: '基础学院',
+      canteenName: '四食堂',
       meta: '人均 ¥18 · 叉烧/烧鸭',
       avgRating: 3.7,
       reviewCount: 1,

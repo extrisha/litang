@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -18,6 +19,7 @@ class ForumFormConfig {
     this.courseTitleKey = 'prefill_课程名称',
     this.teacherKey = 'prefill_任课教师',
     this.courseCodeKey = 'prefill_课程号',
+    this.termKey = 'prefill_学期',
     this.campusKey = 'prefill_校区',
     this.canteenKey = 'prefill_食堂',
     this.stallKey = 'prefill_窗口名称',
@@ -35,15 +37,11 @@ class ForumFormConfig {
   final String courseTitleKey;
   final String teacherKey;
   final String courseCodeKey;
+  final String termKey;
   final String campusKey;
   final String canteenKey;
   final String stallKey;
   final String tokenKey;
-
-  bool urlConfiguredFor(ForumCategory category) {
-    final url = category == ForumCategory.course ? courseFormUrl : canteenFormUrl;
-    return url.trim().isNotEmpty;
-  }
 }
 
 /// 表单预填目标。
@@ -55,6 +53,10 @@ class ForumFormTarget {
     required this.title,
     this.teacher = '',
     this.courseCode = '',
+    this.courseKind = '',
+    this.credit = '',
+    this.term = '',
+    this.termLabel = '',
     this.campus = '',
     this.canteenName = '',
   });
@@ -76,6 +78,10 @@ class ForumFormTarget {
   final String title;
   final String teacher;
   final String courseCode;
+  final String courseKind;
+  final String credit;
+  final String term;
+  final String termLabel;
   final String campus;
   final String canteenName;
 }
@@ -84,15 +90,45 @@ class ForumFormTarget {
 class ForumFormHelper {
   ForumFormHelper._();
 
-  static const String _fpSalt = 'usst_forum_fp_v1';
-  static const String _sigSalt = 'usst_forum_sig_v1';
+  static const String _fpSalt = String.fromEnvironment(
+    'FORUM_FP_SALT',
+    defaultValue: 'usst_forum_fp_v2',
+  );
+  static const String _sigSalt = String.fromEnvironment(
+    'FORUM_SIG_SALT',
+    defaultValue: 'usst_forum_sig_v2',
+  );
+  static const int _stretchRounds = 1024;
 
-  /// 生成不可逆的校内匿名指纹（仅在同一学号下稳定，无法反推学号）。
-  static String buildFingerprint(String studentId) {
+  /// 规范化 targetKey：统一小写并将空白字符、常见教师分隔符与连续下划线折叠为单个 `_`，
+  /// 避免教务数据或飞书表单中大小写、空格、顿号/逗号差异导致验签失败。
+  static String canonicalTargetKey(String targetKey) {
+    final trimmed = targetKey.trim().toLowerCase();
+    if (trimmed.isEmpty) return '';
+    return trimmed.replaceAll(RegExp(r'[\s,，;；、_]+'), '_');
+  }
+
+  static String _hmacHex(String secret, String message) {
+    final hmac = Hmac(sha256, utf8.encode(secret));
+    return hmac.convert(utf8.encode(message)).toString();
+  }
+
+  static String _stretchedHmacHex(String secret, String message) {
+    final hmac = Hmac(sha256, utf8.encode(secret));
+    var digest = hmac.convert(utf8.encode(message));
+    for (var i = 1; i < _stretchRounds; i++) {
+      digest = hmac.convert(digest.bytes);
+    }
+    return digest.toString();
+  }
+
+  /// 生成不可逆的校内匿名指纹（按学号 + 目标对象隔离，同一人评不同对象彼此不可关联）。
+  static String buildFingerprint(String studentId, {String targetKey = ''}) {
     final clean = studentId.trim();
     if (clean.isEmpty) return 'guest';
-    final digest = sha256.convert(utf8.encode('$_fpSalt:$clean')).toString();
-    return digest.substring(0, 10);
+    final canonTarget = canonicalTargetKey(targetKey);
+    final payload = canonTarget.isEmpty ? clean : '$clean|$canonTarget';
+    return _stretchedHmacHex(_fpSalt, payload).substring(0, 10);
   }
 
   /// 生成「匿名指纹-校验签名」，用于清洗脚本识别合法投稿与同人同对象去重。
@@ -100,14 +136,18 @@ class ForumFormHelper {
     required String studentId,
     required String targetKey,
   }) {
-    final fp = buildFingerprint(studentId);
+    final canonKey = canonicalTargetKey(targetKey);
+    final fp = buildFingerprint(studentId, targetKey: canonKey);
     if (fp == 'guest') return 'guest-00000000';
-    final sig = sha256
-        .convert(utf8.encode('$fp:${targetKey.trim()}:$_sigSalt'))
-        .toString()
-        .substring(0, 8);
+    final sig = _hmacHex(_sigSalt, '$fp|$canonKey').substring(0, 8);
     return '$fp-$sig';
   }
+
+  /// 生成用于本地防重记录的脱敏 targetKey 哈希（不落盘明文课程名/窗口名）。
+  static String hashTargetKey(String targetKey) => _hmacHex(
+    _sigSalt,
+    'history:${canonicalTargetKey(targetKey)}',
+  ).substring(0, 16);
 
   /// 获取当前登录学号对应的匿名校验码。
   static String currentTokenFor(String targetKey, {String? studentIdOverride}) {
@@ -131,6 +171,9 @@ class ForumFormHelper {
       }
       if (target.courseCode.trim().isNotEmpty) {
         params[config.courseCodeKey] = target.courseCode.trim();
+      }
+      if (target.term.trim().isNotEmpty) {
+        params[config.termKey] = target.term.trim();
       }
     } else {
       if (target.campus.trim().isNotEmpty) {
@@ -165,29 +208,43 @@ class ForumFormHelper {
       config: config,
     );
     return parsed.replace(
-      queryParameters: <String, String>{
-        ...parsed.queryParameters,
-        ...params,
-      },
+      queryParameters: <String, String>{...parsed.queryParameters, ...params},
     );
   }
 }
 
-/// 客户端本地防重记录：记住用户已跳转评价过的对象，避免手抖重复提交。
+/// 客户端本地防重记录：基于统一缓存层 [CacheStore] 保存脱敏哈希键值，按账号隔离，
+/// 避免设备磁盘留存明文选课与点评轨迹，并在「清理缓存」时同步清除。
 class ForumSubmitHistory {
   ForumSubmitHistory({this.persist = true});
 
   static final ForumSubmitHistory instance = ForumSubmitHistory();
-  static const String _cacheKey = 'forum_submitted_targets_v1';
+  static const String _cacheKey = 'forum_submitted_targets_v2';
+  static const String _legacyCacheKey = 'forum_submitted_targets_v1';
 
   final bool persist;
-  final Map<String, DateTime> _records = <String, DateTime>{};
-  bool _loaded = false;
+  final Map<String, String> _records = <String, String>{};
+  bool _legacyCleaned = false;
 
-  Future<void> _ensureLoaded() async {
-    if (_loaded) return;
-    _loaded = true;
-    if (!persist) return;
+  static String _entryKey({
+    required String targetKey,
+    required String studentId,
+  }) {
+    final targetHash = ForumFormHelper.hashTargetKey(targetKey);
+    final cleanId = studentId.trim();
+    final ownerHash = cleanId.isEmpty
+        ? 'anon'
+        : ForumFormHelper.buildFingerprint(cleanId, targetKey: targetKey);
+    return '$ownerHash:$targetHash';
+  }
+
+  Future<Map<String, String>> _readAll() async {
+    if (!persist) return _records;
+    if (!_legacyCleaned) {
+      _legacyCleaned = true;
+      unawaited(CacheStore.remove(_legacyCacheKey));
+    }
+    final result = <String, String>{};
     try {
       final entry = await CacheStore.read(_cacheKey);
       final data = entry?.data;
@@ -195,45 +252,44 @@ class ForumSubmitHistory {
         for (final e in data.entries) {
           final ts = DateTime.tryParse('${e.value}');
           if (ts != null) {
-            _records['${e.key}'] = ts;
+            result['${e.key}'] = '${e.value}';
           }
         }
       }
     } catch (_) {
       // 读缓存失败不影响主流程
     }
+    return result;
   }
 
-  Future<bool> hasSubmitted(String targetKey) async {
-    await _ensureLoaded();
-    return _records.containsKey(targetKey);
+  Future<bool> hasSubmitted(String targetKey, {String? studentId}) async {
+    final records = await _readAll();
+    final effectiveId = (studentId ?? JwglAuth.instance.activeAccount).trim();
+    final targetHash = ForumFormHelper.hashTargetKey(targetKey);
+    if (effectiveId.isNotEmpty) {
+      final key = _entryKey(targetKey: targetKey, studentId: effectiveId);
+      return records.containsKey(key) ||
+          records.containsKey('anon:$targetHash');
+    }
+    return records.containsKey('anon:$targetHash') ||
+        records.keys.any((k) => k.endsWith(':$targetHash'));
   }
 
-  Future<DateTime?> submittedAt(String targetKey) async {
-    await _ensureLoaded();
-    return _records[targetKey];
-  }
-
-  Future<void> markSubmitted(String targetKey) async {
-    await _ensureLoaded();
-    _records[targetKey] = DateTime.now();
+  Future<void> markSubmitted(String targetKey, {String? studentId}) async {
+    final records = await _readAll();
+    final effectiveId = (studentId ?? JwglAuth.instance.activeAccount).trim();
+    final key = _entryKey(targetKey: targetKey, studentId: effectiveId);
+    records[key] = DateTime.now().toIso8601String();
     if (!persist) return;
     try {
-      await CacheStore.write(
-        _cacheKey,
-        <String, String>{
-          for (final e in _records.entries) e.key: e.value.toIso8601String(),
-        },
-      );
+      await CacheStore.write(_cacheKey, records);
     } catch (_) {
       // ignore
     }
   }
 
-  @visibleForTesting
   Future<void> clear() async {
     _records.clear();
-    _loaded = true;
     if (!persist) return;
     try {
       await CacheStore.remove(_cacheKey);

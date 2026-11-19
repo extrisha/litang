@@ -14,21 +14,27 @@ class AppSearchField extends StatelessWidget {
   const AppSearchField({
     super.key,
     required this.controller,
-    required this.hintText,
+    this.hintText = '搜索',
+    this.focusNode,
     this.onChanged,
     this.onSubmitted,
+    this.onClear,
     this.tooltip = '清空搜索词',
     this.minHeight = 40,
     this.autofocus = false,
+    this.boxShadow,
   });
 
   final TextEditingController controller;
   final String hintText;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onClear;
   final String tooltip;
   final double minHeight;
   final bool autofocus;
+  final List<BoxShadow>? boxShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +46,7 @@ class AppSearchField extends StatelessWidget {
         color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: p.border, width: 0.8),
+        boxShadow: boxShadow,
       ),
       child: Row(
         children: <Widget>[
@@ -48,7 +55,9 @@ class AppSearchField extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               autofocus: autofocus,
+              cursorColor: p.usstRedText,
               textInputAction: TextInputAction.search,
               style: TextStyle(fontSize: AppType.body, color: p.textPrimary),
               decoration: InputDecoration(
@@ -79,7 +88,11 @@ class AppSearchField extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: () {
                   controller.clear();
-                  onChanged?.call('');
+                  if (onClear != null) {
+                    onClear!();
+                  } else {
+                    onChanged?.call('');
+                  }
                 },
                 child: SizedBox(
                   width: 36,

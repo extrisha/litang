@@ -18,8 +18,8 @@ const ROOT = join(__dirname, '..', '..');
 const UA = 'Litang-Release-Check';
 
 const manifests = [
-  'https://raw.githubusercontent.com/extrisha/litang/main/update.json',
-  'https://gitee.com/extrisha/litang/raw/main/update.json',
+  'https://update.sawayaka516.top/update.json',
+  'https://raw.githubusercontent.com/extrisha/Sawayaka516/main/update.json',
 ];
 
 async function head(url) {
@@ -47,7 +47,7 @@ for (const url of manifests) {
     const res = await fetch(url, { headers: { 'User-Agent': UA } });
     const json = JSON.parse(await res.text());
     console.log(
-      `${ok(res.status) ? '✅' : '❌'} ${url.includes('gitee') ? 'gitee ' : 'github'} ` +
+      `${ok(res.status) ? '✅' : '❌'} ${url.includes('sawayaka516.top') ? 'pages ' : url.includes('gitee') ? 'gitee ' : 'github'} ` +
         `${json.version} (${json.versionCode}) min=${json.minVersionCode ?? 0} sha=${String(json.sha256).slice(0, 12)}`,
     );
     if (!ok(res.status)) failed++;
@@ -96,7 +96,7 @@ if (m) {
 console.log('\n=== 最新 Release ===');
 try {
   const res = await fetch(
-    'https://api.github.com/repos/extrisha/litang/releases?per_page=3',
+    'https://api.github.com/repos/extrisha/Sawayaka516/releases?per_page=3',
     { headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' } },
   );
   const list = await res.json();

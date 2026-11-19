@@ -4,13 +4,18 @@ import 'package:flutter/services.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../widgets/app_alert.dart';
+import '../../../widgets/app_pressable.dart';
 
 /// 输入数字口令的对话框。
 ///
 /// 默认 [length] = 4，采用四格验证码样式，输满自动提交；
 /// 传入 `length <= 0` 时退回普通输入框（用于长度不固定的学习通签到码）。
 class SignNumberDialog extends StatefulWidget {
-  const SignNumberDialog({super.key, required this.courseName, this.length = 4});
+  const SignNumberDialog({
+    super.key,
+    required this.courseName,
+    this.length = 4,
+  });
 
   final String courseName;
   final int length;
@@ -84,8 +89,8 @@ class SignNumberDialogState extends State<SignNumberDialog> {
     final text = _controller.text;
     final count = widget.length;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppPressable(
+      highlight: false,
       onTap: () => _focusNode.requestFocus(),
       child: Column(
         mainAxisSize: MainAxisSize.min,

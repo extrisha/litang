@@ -10,20 +10,22 @@ import '../data/forum/forum_form_helper.dart';
 import '../data/forum/forum_models.dart';
 import '../data/forum/forum_repository.dart';
 import '../data/jwc/classroom_api.dart';
-import '../widgets/app_choice_chip.dart';
+import '../data/jwc/course_api.dart';
+import '../data/jwc/grade_api.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
-import '../widgets/app_search_field.dart';
-import '../widgets/app_segmented_control.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
+import '../widgets/filter_panel.dart';
 import 'forum/forum_detail_page.dart';
 import 'forum/widgets/compose_sheet.dart';
 import 'forum/widgets/forum_cards.dart';
+import 'forum/widgets/forum_filter_bar.dart';
 
 /// 理评：校园静态聚合评价库（课程点评库 · 食堂窗口指南）。
 class ForumPage extends StatefulWidget {
@@ -33,6 +35,8 @@ class ForumPage extends StatefulWidget {
     this.formConfig = ForumFormConfig.defaults,
     this.submitHistory,
     this.schoolCoursesOverride,
+    this.enrolledCoursesOverride,
+    this.gradesOverride,
     this.studentIdOverride,
     this.onOpenForm,
   });
@@ -42,6 +46,8 @@ class ForumPage extends StatefulWidget {
   final ForumFormConfig formConfig;
   final ForumSubmitHistory? submitHistory;
   final List<SchoolCourse>? schoolCoursesOverride;
+  final CourseSnapshot? enrolledCoursesOverride;
+  final GradeSnapshot? gradesOverride;
   final String? studentIdOverride;
   final ForumFormOpener? onOpenForm;
 
@@ -51,8 +57,9 @@ class ForumPage extends StatefulWidget {
 
 class _ForumPageState extends State<ForumPage> {
   late final ForumRepository _repo = widget.repository ?? ForumStore.instance;
-  final ScrollController _scroll = ScrollController();
   final TextEditingController _search = TextEditingController();
+  final GlobalKey _sortPillKey = GlobalKey();
+  final GlobalKey _canteenPillKey = GlobalKey();
 
   ForumCategory _category = ForumCategory.course;
   ForumSort _sort = ForumSort.rating;
@@ -60,6 +67,8 @@ class _ForumPageState extends State<ForumPage> {
   String _canteenFilter = '';
   bool _highRatedOnly = false;
   bool _favoritesOnly = false;
+  String? _openMenu;
+  OverlayEntry? _panelEntry;
 
   final AsyncController<({List<ForumSubject> items, bool hasMore})> _list =
       AsyncController<({List<ForumSubject> items, bool hasMore})>(
@@ -74,7 +83,14 @@ class _ForumPageState extends State<ForumPage> {
 
   String? get _error => _list.error;
 
+  bool get _hasActiveFilters =>
+      _highRatedOnly ||
+      _favoritesOnly ||
+      _canteenFilter.isNotEmpty ||
+      _sort != ForumSort.rating;
+
   int _page = 0;
+  int _queryEpoch = 0;
   bool _loadingMore = false;
 
   static const int _pageSize = 8;
@@ -83,25 +99,18 @@ class _ForumPageState extends State<ForumPage> {
   void initState() {
     super.initState();
     _repo.addListener(_onRepositoryChanged);
-    _scroll.addListener(_onScroll);
     _refresh();
   }
 
   @override
   void dispose() {
+    final panel = _panelEntry;
+    if (panel != null && panel.mounted) panel.remove();
+    _panelEntry = null;
     _repo.removeListener(_onRepositoryChanged);
-    _scroll.removeListener(_onScroll);
-    _scroll.dispose();
     _search.dispose();
     _list.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    if (_scroll.position.extentAfter < 320) {
-      _loadMore();
-    }
   }
 
   void _onRepositoryChanged() {
@@ -110,6 +119,11 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Future<void> _refresh({bool forceRemote = false}) async {
+    final epoch = ++_queryEpoch;
+    final hadItems = _items.isNotEmpty;
+    if (_loadingMore) {
+      setState(() => _loadingMore = false);
+    }
     final category = _category;
     final sort = _sort;
     final query = _query;
@@ -117,44 +131,58 @@ class _ForumPageState extends State<ForumPage> {
     final high = _highRatedOnly;
     final fav = _favoritesOnly;
 
-    final ok = await _list.run(() async {
-      try {
-        if (forceRemote) {
-          await _repo.refresh(forceRemote: true);
+    final ok = await _list.run(
+      () async {
+        try {
+          if (forceRemote) {
+            await _repo.refresh(forceRemote: true);
+          }
+          final page = await _repo.load(
+            category: category,
+            sort: sort,
+            query: query,
+            canteenFilter: canteen,
+            page: 0,
+            pageSize: _pageSize,
+            highRatedOnly: high,
+            favoritesOnly: fav,
+          );
+          return (items: page.items, hasMore: page.hasMore);
+        } on ForumLoadException catch (e) {
+          throw AppException(AppFailure.unknown, e.message);
         }
-        final page = await _repo.load(
-          category: category,
-          sort: sort,
-          query: query,
-          canteenFilter: canteen,
-          page: 0,
-          pageSize: _pageSize,
-          highRatedOnly: high,
-          favoritesOnly: fav,
-        );
-        return (items: page.items, hasMore: page.hasMore);
-      } on ForumLoadException catch (e) {
-        throw AppException(AppFailure.unknown, e.message);
-      }
-    }, preempt: true);
+      },
+      onFailure: hadItems ? _toast : null,
+      stillValid: () => mounted && epoch == _queryEpoch,
+      preempt: true,
+    );
 
-    if (!ok || !mounted) return;
+    if (!ok || !mounted || epoch != _queryEpoch) return;
     setState(() => _page = 0);
   }
 
   Future<void> _reloadLoadedPages() async {
+    if (_list.loading) return;
+    final epoch = _queryEpoch;
+    final category = _category;
+    final sort = _sort;
+    final query = _query;
+    final canteen = _canteenFilter;
+    final high = _highRatedOnly;
+    final fav = _favoritesOnly;
+    final currentPage = _page;
     try {
       final page = await _repo.load(
-        category: _category,
-        sort: _sort,
-        query: _query,
-        canteenFilter: _canteenFilter,
+        category: category,
+        sort: sort,
+        query: query,
+        canteenFilter: canteen,
         page: 0,
-        pageSize: _pageSize * (_page + 1),
-        highRatedOnly: _highRatedOnly,
-        favoritesOnly: _favoritesOnly,
+        pageSize: _pageSize * (currentPage + 1),
+        highRatedOnly: high,
+        favoritesOnly: fav,
       );
-      if (!mounted) return;
+      if (!mounted || epoch != _queryEpoch || _list.loading) return;
       _list.seed((items: page.items, hasMore: page.hasMore));
     } on Object {
       // 后台重取失败保持现状
@@ -163,19 +191,27 @@ class _ForumPageState extends State<ForumPage> {
 
   Future<void> _loadMore() async {
     if (_loadingMore || _list.loading || !_hasMore) return;
+    final epoch = _queryEpoch;
+    final nextPage = _page + 1;
+    final category = _category;
+    final sort = _sort;
+    final query = _query;
+    final canteen = _canteenFilter;
+    final high = _highRatedOnly;
+    final fav = _favoritesOnly;
     setState(() => _loadingMore = true);
     try {
       final page = await _repo.load(
-        category: _category,
-        sort: _sort,
-        query: _query,
-        canteenFilter: _canteenFilter,
-        page: _page + 1,
+        category: category,
+        sort: sort,
+        query: query,
+        canteenFilter: canteen,
+        page: nextPage,
         pageSize: _pageSize,
-        highRatedOnly: _highRatedOnly,
-        favoritesOnly: _favoritesOnly,
+        highRatedOnly: high,
+        favoritesOnly: fav,
       );
-      if (!mounted) return;
+      if (!mounted || epoch != _queryEpoch) return;
       _list.update(
         (current) => (
           items: <ForumSubject>[...current.items, ...page.items],
@@ -183,11 +219,11 @@ class _ForumPageState extends State<ForumPage> {
         ),
       );
       setState(() {
-        _page += 1;
+        _page = nextPage;
         _loadingMore = false;
       });
     } on Object {
-      if (!mounted) return;
+      if (!mounted || epoch != _queryEpoch) return;
       setState(() => _loadingMore = false);
       _toast('加载更多失败，请重试');
     }
@@ -198,44 +234,123 @@ class _ForumPageState extends State<ForumPage> {
     setState(() {
       _category = category;
       _canteenFilter = '';
+      _openMenu = null;
       _page = 0;
+      _loadingMore = false;
     });
     _list.clear();
     _refresh();
   }
 
-  void _cycleSort() {
-    final next = switch (_sort) {
-      ForumSort.rating => ForumSort.count,
-      ForumSort.count => ForumSort.latest,
-      ForumSort.latest => ForumSort.rating,
-    };
-    setState(() => _sort = next);
+  void _toggleHighRated() {
+    HapticFeedback.selectionClick();
+    setState(() => _highRatedOnly = !_highRatedOnly);
     _refresh();
   }
 
-  Future<void> _openFilter() async {
-    final canteens = _category == ForumCategory.canteen
-        ? await _repo.listCanteens()
-        : const <String>[];
-    if (!mounted) return;
-    final result =
-        await showAppSheet<({bool high, bool fav, String canteen})>(
-          context: context,
-          isScrollControlled: false,
-          builder: (_) => _FilterSheet(
-            highRated: _highRatedOnly,
-            favoritesOnly: _favoritesOnly,
-            canteenFilter: _canteenFilter,
-            canteens: canteens,
-          ),
-        );
-    if (result == null || !mounted) return;
+  void _toggleFavorites() {
+    HapticFeedback.selectionClick();
+    setState(() => _favoritesOnly = !_favoritesOnly);
+    _refresh();
+  }
+
+  void _resetFilters({bool clearSearch = false}) {
+    HapticFeedback.selectionClick();
     setState(() {
-      _highRatedOnly = result.high;
-      _favoritesOnly = result.fav;
-      _canteenFilter = result.canteen;
+      _highRatedOnly = false;
+      _favoritesOnly = false;
+      _canteenFilter = '';
+      _sort = ForumSort.rating;
+      if (clearSearch) {
+        _search.clear();
+        _query = '';
+      }
     });
+    _refresh();
+  }
+
+  Future<void> _openSortMenu() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _openMenu = 'sort');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _sortPillKey,
+      minWidth: 180,
+      dense: true,
+      onEntryCreated: (entry) => _panelEntry = entry,
+      items: <FilterOption>[
+        FilterOption(
+          value: 'rating',
+          label: '按评分',
+          secondary: '综合评分从高到低',
+          selected: _sort == ForumSort.rating,
+        ),
+        FilterOption(
+          value: 'count',
+          label: '按评价数',
+          secondary: '已收录评价数最多',
+          selected: _sort == ForumSort.count,
+        ),
+        FilterOption(
+          value: 'latest',
+          label: '最近更新',
+          secondary: '最新收录优先',
+          selected: _sort == ForumSort.latest,
+        ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null) return;
+    final nextSort = switch (picked) {
+      'count' => ForumSort.count,
+      'latest' => ForumSort.latest,
+      _ => ForumSort.rating,
+    };
+    if (nextSort == _sort) return;
+    setState(() => _sort = nextSort);
+    _refresh();
+  }
+
+  Future<void> _openCanteenMenu() async {
+    FocusScope.of(context).unfocus();
+    final canteens = <String>{
+      ...ForumCanteenOptions.allCanteens,
+      ...await _repo.listCanteens(),
+    }.toList();
+    if (!mounted) return;
+    final campusByCanteen = <String, String>{};
+    for (final entry in ForumCanteenOptions.canteensByCampus.entries) {
+      for (final canteen in entry.value) {
+        campusByCanteen[canteen] = entry.key;
+      }
+    }
+    setState(() => _openMenu = 'canteen');
+    final picked = await showFilterPanel(
+      context: context,
+      anchorKey: _canteenPillKey,
+      minWidth: 220,
+      dense: true,
+      onEntryCreated: (entry) => _panelEntry = entry,
+      items: <FilterOption>[
+        FilterOption(
+          value: '',
+          label: '全部食堂',
+          selected: _canteenFilter.isEmpty,
+        ),
+        for (final c in canteens)
+          FilterOption(
+            value: c,
+            label: c,
+            secondary: campusByCanteen[c],
+            selected: _canteenFilter == c,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openMenu = null);
+    if (picked == null || picked == _canteenFilter) return;
+    setState(() => _canteenFilter = picked);
     _refresh();
   }
 
@@ -266,6 +381,8 @@ class _ForumPageState extends State<ForumPage> {
         formConfig: widget.formConfig,
         submitHistory: widget.submitHistory,
         schoolCoursesOverride: widget.schoolCoursesOverride,
+        enrolledCoursesOverride: widget.enrolledCoursesOverride,
+        gradesOverride: widget.gradesOverride,
         studentIdOverride: widget.studentIdOverride,
       ),
     );
@@ -293,25 +410,36 @@ class _ForumPageState extends State<ForumPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final filtering =
-        _highRatedOnly || _favoritesOnly || _canteenFilter.isNotEmpty;
 
     return Scaffold(
       backgroundColor: p.bg,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCompose,
-        backgroundColor: p.usstRed,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.rate_review_outlined, size: 19),
-        label: Text(_category == ForumCategory.course ? '写课程点评' : '评价食堂窗口'),
-      ),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             _header(),
-            _toolbar(filtering: filtering),
-            _searchBar(),
+            ForumFilterBar(
+              category: _category,
+              sort: _sort,
+              highRatedOnly: _highRatedOnly,
+              favoritesOnly: _favoritesOnly,
+              canteenFilter: _canteenFilter,
+              hasActiveFilters: _hasActiveFilters,
+              openMenu: _openMenu,
+              sortAnchorKey: _sortPillKey,
+              canteenAnchorKey: _canteenPillKey,
+              searchController: _search,
+              onCategoryChanged: _switchCategory,
+              onQueryChanged: (value) {
+                setState(() => _query = value);
+                _refresh();
+              },
+              onOpenSortMenu: _openSortMenu,
+              onToggleHighRated: _toggleHighRated,
+              onToggleFavorites: _toggleFavorites,
+              onOpenCanteenMenu: _openCanteenMenu,
+              onResetFilters: _resetFilters,
+            ),
             Expanded(
               child: ListenableBuilder(
                 listenable: _list,
@@ -327,13 +455,14 @@ class _ForumPageState extends State<ForumPage> {
   Widget _header() {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.pageH,
-        AppSpace.lg,
-        AppSpace.sm,
-        AppSpace.sm,
+      padding: const EdgeInsets.only(
+        left: AppSpace.pageH,
+        top: AppSpace.lg,
+        right: AppSpace.pageH,
+        bottom: AppSpace.sm,
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
           Text(
             '理评',
@@ -344,167 +473,146 @@ class _ForumPageState extends State<ForumPage> {
               height: AppType.lineSnug,
             ),
           ),
-          const SizedBox(width: AppSpace.sm),
-          Expanded(
-            child: Text(
-              '课程评价库 · 食堂窗口指南',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: p.textSecondary,
-              ),
-            ),
-          ),
+          const SizedBox(width: AppSpace.md),
+          Flexible(child: _composeButton()),
         ],
       ),
     );
   }
 
-  Widget _toolbar({required bool filtering}) {
+  Widget _composeButton() {
     final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.pageH,
-        0,
-        AppSpace.sm,
-        AppSpace.sm,
-      ),
-      child: Row(
-        children: <Widget>[
-          AppSegmentedControl<ForumCategory>(
-            segments: const <({ForumCategory value, String label})>[
-              (value: ForumCategory.course, label: '课程点评'),
-              (value: ForumCategory.canteen, label: '食堂窗口'),
-            ],
-            selected: _category,
-            onChanged: _switchCategory,
-          ),
-          const Spacer(),
-          _sortPill(),
-          IconButton(
-            tooltip: '筛选',
-            onPressed: _openFilter,
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              filtering ? Icons.filter_alt : Icons.filter_alt_outlined,
-              size: 18,
-              color: filtering ? p.usstRedText : p.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _searchBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.pageH,
-        0,
-        AppSpace.pageH,
-        AppSpace.sm,
-      ),
-      child: AppSearchField(
-        controller: _search,
-        hintText: _category == ForumCategory.course
-            ? '搜索课程名、教师或标签…'
-            : '搜索食堂、窗口名或菜品标签…',
-        onChanged: (value) {
-          setState(() => _query = value);
-          _refresh();
-        },
-      ),
-    );
-  }
-
-  Widget _sortPill() {
-    final p = context.palette;
-    final (icon, label) = switch (_sort) {
-      ForumSort.rating => (Icons.star_outline_rounded, '评分'),
-      ForumSort.count => (Icons.forum_outlined, '评价数'),
-      ForumSort.latest => (Icons.schedule, '更新'),
-    };
+    const fg = Colors.white;
+    final label = _category == ForumCategory.course ? '写课程点评' : '评价食堂窗口';
     return AppPressable(
       borderRadius: BorderRadius.circular(AppRadius.pill),
-      onTap: _cycleSort,
-      child: Padding(
+      onTap: _openCompose,
+      builder: (context, pressed) => Container(
+        constraints: const BoxConstraints(minHeight: 34),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.sm,
+          horizontal: AppSpace.md,
           vertical: AppSpace.xs,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 15, color: p.textSecondary),
-            const SizedBox(width: AppSpace.tight),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: p.textSecondary,
+        decoration: BoxDecoration(
+          color: p.usstRed,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: PressScaleContent(
+          pressed: pressed,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.rate_review_outlined, size: 15, color: fg),
+              const SizedBox(width: AppSpace.xs),
+              Flexible(
+                child: AnimatedSwitcher(
+                  duration: AppMotion.of(context, AppMotion.quick),
+                  switchInCurve: AppMotion.standard,
+                  switchOutCurve: AppMotion.exit,
+                  child: Text(
+                    label,
+                    key: ValueKey<ForumCategory>(_category),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: AppType.footnote,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _content() {
-    if (_loading) {
-      return const AsyncStateView(loading: true);
+    if (_loading && _items.isEmpty) {
+      return const MotionSwitcher(
+        child: AsyncStateView(key: ValueKey<String>('loading'), loading: true),
+      );
     }
-    if (_error != null) {
-      return AsyncStateView(
-        error: _error,
-        onRetry: () => _refresh(forceRemote: true),
+    if (_error != null && _items.isEmpty) {
+      return MotionSwitcher(
+        child: AsyncStateView(
+          key: ValueKey<String>('error:$_error'),
+          error: _error,
+          onRetry: () => _refresh(forceRemote: true),
+        ),
       );
     }
     if (_items.isEmpty) {
-      return AppRefreshView(
-        onRefresh: () => _refresh(forceRemote: true),
-        child: AppScrollList.children(
-          physics: kAppListPhysics,
-          padding: EdgeInsets.zero,
-          children: <Widget>[
-            SizedBox(height: MediaQuery.sizeOf(context).height * 0.12),
-            AsyncStateView(
-              emptyText: _query.trim().isNotEmpty
-                  ? '没有找到匹配的评价对象'
-                  : (_category == ForumCategory.course
-                        ? '还没有收录课程评价'
-                        : '还没有收录食堂窗口'),
-            ),
-          ],
+      final filtering =
+          _highRatedOnly || _favoritesOnly || _canteenFilter.isNotEmpty;
+      final hasQuery = _query.trim().isNotEmpty;
+      final emptyText = hasQuery
+          ? '没有找到匹配的评价对象'
+          : (filtering
+                ? '没有符合筛选条件的评价对象'
+                : (_category == ForumCategory.course
+                      ? '还没有收录课程评价'
+                      : '还没有收录食堂窗口'));
+      final canReset = hasQuery || filtering;
+      return MotionSwitcher(
+        child: AppRefreshView(
+          key: ValueKey<String>('empty:${_category.name}:$canReset'),
+          onRefresh: () => _refresh(forceRemote: true),
+          child: AppScrollView(
+            physics: kAppListPhysics,
+            slivers: <Widget>[
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: AsyncStateView(
+                    emptyText: emptyText,
+                    secondaryLabel: canReset ? '重置筛选' : null,
+                    onSecondary: canReset
+                        ? () => _resetFilters(clearSearch: true)
+                        : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return AppRefreshView(
-      onRefresh: () => _refresh(forceRemote: true),
-      child: AppScrollList(
-        controller: _scroll,
-        physics: kAppListPhysics,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.pageH,
-          AppSpace.sm,
-          AppSpace.pageH,
-          96,
+    return MotionSwitcher(
+      child: AppRefreshView(
+        key: ValueKey<String>('list:${_category.name}'),
+        onRefresh: () => _refresh(forceRemote: true),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (notification) {
+            if (notification.depth == 0 &&
+                notification.metrics.axis == Axis.vertical &&
+                notification.metrics.extentAfter < 320) {
+              _loadMore();
+            }
+            return false;
+          },
+          child: AppScrollList(
+            scrollToTop: true,
+            physics: kAppListPhysics,
+            padding: AppSpace.listInsets,
+            itemCount: _items.length + 1,
+            separator: const SizedBox(height: AppSpace.md),
+            itemBuilder: (context, index) {
+              if (index == _items.length) {
+                return _footer();
+              }
+              final subject = _items[index];
+              return SubjectCard(
+                subject: subject,
+                onTap: () => _openDetail(subject),
+                onFavorite: () => _toggleFavorite(subject),
+              );
+            },
+          ),
         ),
-        itemCount: _items.length + 1,
-        separator: const SizedBox(height: AppSpace.md),
-        itemBuilder: (context, index) {
-          if (index == _items.length) {
-            return _footer();
-          }
-          final subject = _items[index];
-          return SubjectCard(
-            subject: subject,
-            onTap: () => _openDetail(subject),
-            onFavorite: () => _toggleFavorite(subject),
-          );
-        },
       ),
     );
   }
@@ -527,142 +635,6 @@ class _ForumPageState extends State<ForumPage> {
           '没有更多了',
           style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
         ),
-      ),
-    );
-  }
-}
-
-/// 筛选面板：高分、收藏、食堂筛选。
-class _FilterSheet extends StatefulWidget {
-  const _FilterSheet({
-    required this.highRated,
-    required this.favoritesOnly,
-    required this.canteenFilter,
-    required this.canteens,
-  });
-
-  final bool highRated;
-  final bool favoritesOnly;
-  final String canteenFilter;
-  final List<String> canteens;
-
-  @override
-  State<_FilterSheet> createState() => _FilterSheetState();
-}
-
-class _FilterSheetState extends State<_FilterSheet> {
-  late bool _high = widget.highRated;
-  late bool _fav = widget.favoritesOnly;
-  late String _canteen = widget.canteenFilter;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.xl,
-        AppSpace.md,
-        AppSpace.xl,
-        AppSpace.xl,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            '筛选',
-            style: TextStyle(
-              fontSize: AppType.title2,
-              fontWeight: FontWeight.w700,
-              color: p.textPrimary,
-              height: AppType.lineSnug,
-            ),
-          ),
-          const SizedBox(height: AppSpace.md),
-          SwitchListTile(
-            value: _high,
-            onChanged: (v) => setState(() => _high = v),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '只看 4 分以上',
-              style: TextStyle(
-                fontSize: AppType.body,
-                color: p.textPrimary,
-                height: AppType.lineNormal,
-              ),
-            ),
-          ),
-          SwitchListTile(
-            value: _fav,
-            onChanged: (v) => setState(() => _fav = v),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '只看我的收藏',
-              style: TextStyle(
-                fontSize: AppType.body,
-                color: p.textPrimary,
-                height: AppType.lineNormal,
-              ),
-            ),
-          ),
-          if (widget.canteens.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              '按食堂筛选',
-              style: TextStyle(
-                fontSize: AppType.subhead,
-                fontWeight: FontWeight.w600,
-                color: p.textPrimary,
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Wrap(
-              spacing: AppSpace.xs,
-              runSpacing: AppSpace.xs,
-              children: <Widget>[
-                AppChoiceChip(
-                  label: '全部食堂',
-                  selected: _canteen.isEmpty,
-                  dense: true,
-                  pill: true,
-                  onTap: () => setState(() => _canteen = ''),
-                ),
-                for (final c in widget.canteens)
-                  AppChoiceChip(
-                    label: c,
-                    selected: _canteen == c,
-                    dense: true,
-                    pill: true,
-                    onTap: () => setState(() => _canteen = c),
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: AppSpace.lg),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pop((high: false, fav: false, canteen: '')),
-                  child: const Text('重置'),
-                ),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pop((high: _high, fav: _fav, canteen: _canteen)),
-                  style: FilledButton.styleFrom(backgroundColor: p.usstRed),
-                  child: const Text('应用'),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

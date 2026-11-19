@@ -7,6 +7,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_spinner.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import 'simple_web_page.dart';
@@ -180,14 +181,7 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                 ),
                 onPressed: bytes != null && !_submitting ? _submit : null,
                 child: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
+                    ? const AppSpinner.onBrand()
                     : const Text('上传并签到'),
               ),
             ],

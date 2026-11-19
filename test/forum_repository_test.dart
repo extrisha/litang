@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/forum/forum_form_helper.dart';
 import 'package:project_usst/data/forum/forum_models.dart';
 import 'package:project_usst/data/forum/forum_repository.dart';
@@ -152,37 +155,39 @@ void main() {
       expect(onlyFav.items.single.id, 'remote_1');
     });
 
-    test('ForumFormConfig.defaults.feedUrl 指向 /forum.json 且远端返回空列表时保留兜底示例库', () async {
-      expect(ForumFormConfig.defaults.feedUrl, endsWith('/forum.json'));
+    test(
+      'ForumFormConfig.defaults.feedUrl 指向 /forum.json 且默认无内置假样例数据',
+      () async {
+        expect(ForumFormConfig.defaults.feedUrl, endsWith('/forum.json'));
 
-      var returnNonEmpty = false;
-      final repo = StaticForumRepository(
-        persist: false,
-        remoteFetcher: () async {
-          if (!returnNonEmpty) return const <ForumSubject>[];
-          return <ForumSubject>[
-            ForumSubject(
-              id: 'approved_1',
-              category: ForumCategory.course,
-              title: '已审核课程',
-              subtitle: '林老师',
-              avgRating: 4.5,
-              reviewCount: 1,
-              updatedAt: DateTime(2026, 11, 19),
-            ),
-          ];
-        },
-      );
+        var returnNonEmpty = false;
+        final repo = StaticForumRepository(
+          persist: false,
+          remoteFetcher: () async {
+            if (!returnNonEmpty) return const <ForumSubject>[];
+            return <ForumSubject>[
+              ForumSubject(
+                id: 'approved_1',
+                category: ForumCategory.course,
+                title: '已审核课程',
+                subtitle: '林老师',
+                avgRating: 4.5,
+                reviewCount: 1,
+                updatedAt: DateTime(2026, 11, 19),
+              ),
+            ];
+          },
+        );
 
-      final initial = await repo.load(category: ForumCategory.course);
-      expect(initial.items, isNotEmpty);
-      expect(initial.items.any((e) => e.id == 'course_math_1'), isTrue);
+        final initial = await repo.load(category: ForumCategory.course);
+        expect(initial.items, isEmpty);
 
-      returnNonEmpty = true;
-      await repo.refresh(forceRemote: true);
-      final updated = await repo.load(category: ForumCategory.course);
-      expect(updated.items.single.id, 'approved_1');
-    });
+        returnNonEmpty = true;
+        await repo.refresh(forceRemote: true);
+        final updated = await repo.load(category: ForumCategory.course);
+        expect(updated.items.single.id, 'approved_1');
+      },
+    );
 
     test('ForumSubject.fromJson 缺省均值与标签时能自动由 reviews 聚合', () {
       final subject = ForumSubject.fromJson(<String, dynamic>{
@@ -213,6 +218,107 @@ void main() {
       expect(subject.reviewCount, 2);
       expect(subject.topTags.first, '给分优厚');
     });
+
+    test(
+      'StaticForumRepository 初次远端失败抛出 ForumLoadException，后续 refresh 可恢复',
+      () async {
+        var shouldFail = true;
+        final repo = StaticForumRepository(
+          persist: false,
+          remoteFetcher: () async {
+            if (shouldFail) {
+              throw Exception('network down');
+            }
+            return <ForumSubject>[
+              ForumSubject(
+                id: 'recovered_1',
+                category: ForumCategory.course,
+                title: '恢复课程',
+                subtitle: '王老师',
+                avgRating: 4.7,
+                reviewCount: 1,
+                updatedAt: DateTime(2026, 11, 19),
+              ),
+            ];
+          },
+        );
+
+        await expectLater(
+          repo.load(category: ForumCategory.course),
+          throwsA(isA<ForumLoadException>()),
+        );
+
+        shouldFail = false;
+        await repo.refresh(forceRemote: true);
+        final loaded = await repo.load(category: ForumCategory.course);
+        expect(loaded.items.single.id, 'recovered_1');
+      },
+    );
+
+    test('StaticForumRepository 已有数据时 forceRemote 失败仍抛异常并保留旧数据', () async {
+      var shouldFail = false;
+      final repo = StaticForumRepository(
+        persist: false,
+        remoteFetcher: () async {
+          if (shouldFail) {
+            throw Exception('timeout');
+          }
+          return <ForumSubject>[
+            ForumSubject(
+              id: 'cached_1',
+              category: ForumCategory.course,
+              title: '已有课程',
+              subtitle: '张老师',
+              avgRating: 4.5,
+              reviewCount: 2,
+              updatedAt: DateTime(2026, 11, 18),
+            ),
+          ];
+        },
+      );
+
+      final initial = await repo.load(category: ForumCategory.course);
+      expect(initial.items.single.id, 'cached_1');
+
+      shouldFail = true;
+      await expectLater(
+        repo.refresh(forceRemote: true),
+        throwsA(isA<ForumLoadException>()),
+      );
+
+      final after = await repo.load(category: ForumCategory.course);
+      expect(after.items.single.id, 'cached_1');
+    });
+
+    test('ForumSubject.fromJson 与 ForumReviewItem.fromJson 缺失时间戳时确定性回退', () {
+      final derived = ForumSubject.fromJson(<String, dynamic>{
+        'id': 'time_derived',
+        'category': 'course',
+        'title': '派生时间课程',
+        'subtitle': '测试教师',
+        'reviews': <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'r1', 'rating': 4.0, 'body': '无时间'},
+          <String, dynamic>{
+            'id': 'r2',
+            'rating': 5.0,
+            'body': '有时间',
+            'createdAt': '2026-11-01T10:00:00.000',
+          },
+        ],
+      });
+
+      expect(derived.reviews.first.createdAt, kForumUnknownTime);
+      expect(derived.updatedAt, DateTime(2026, 11, 1, 10));
+
+      final unknown = ForumSubject.fromJson(<String, dynamic>{
+        'id': 'time_unknown',
+        'category': 'course',
+        'title': '无时间课程',
+        'subtitle': '测试教师',
+        'updatedAt': 'not-a-date',
+      });
+      expect(unknown.updatedAt, kForumUnknownTime);
+    });
   });
 
   group('ForumFormHelper & 匿名防重', () {
@@ -236,9 +342,22 @@ void main() {
 
       expect(t1, t2);
       expect(t1.contains('22000101'), isFalse);
-      expect(t1.split('-').first, tOtherCourse.split('-').first);
+      expect(t1.split('-').first, isNot(tOtherCourse.split('-').first));
       expect(t1, isNot(tOtherCourse));
       expect(t1.split('-').first, isNot(tOtherUser.split('-').first));
+    });
+
+    test('canonicalTargetKey 折叠大小写、空格与常见教师分隔符后生成一致校验码', () {
+      final a = ForumFormHelper.buildVerificationToken(
+        studentId: '22000101',
+        targetKey: 'course:course_MATH1001_黎明、李家玉',
+      );
+      final b = ForumFormHelper.buildVerificationToken(
+        studentId: '22000101',
+        targetKey: 'course:course_math1001_黎明, 李家玉',
+      );
+      expect(a, b);
+      expect(a, '8d148f3307-d47ac43f');
     });
 
     test('buildFormUri 正确拼接 URL 预填参数与校验码', () {
@@ -263,6 +382,94 @@ void main() {
       expect(uri.queryParameters['prefill_任课教师'], '张老师');
       expect(uri.queryParameters['prefill_课程号'], 'MATH1001');
       expect(uri.queryParameters['prefill_校内校验码'], 'abc1234567-ef890123');
+    });
+
+    test('ForumSubmitHistory 通过 CacheStore 脱敏持久化、按账号隔离并响应统一清理缓存', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'litang_forum_hist',
+      );
+      CacheStore.directoryOverride = () async => tempDir;
+      CacheStore.clearMemory();
+      addTearDown(() async {
+        CacheStore.directoryOverride = null;
+        CacheStore.clearMemory();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final history = ForumSubmitHistory(persist: true);
+      await history.markSubmitted('course:MATH1001', studentId: '22000101');
+
+      expect(
+        await history.hasSubmitted('course:MATH1001', studentId: '22000101'),
+        isTrue,
+      );
+      expect(
+        await history.hasSubmitted('course:MATH1001', studentId: '22000102'),
+        isFalse,
+      );
+
+      CacheStore.clearMemory();
+      expect(
+        await history.hasSubmitted('course:MATH1001', studentId: '22000101'),
+        isTrue,
+      );
+
+      final raw = await CacheStore.readRaw('forum_submitted_targets_v2');
+      expect(raw, isNotNull);
+      expect(raw!.contains('22000101'), isFalse);
+      expect(raw.contains('course:MATH1001'), isFalse);
+
+      await CacheStore.clearCache();
+      expect(
+        await history.hasSubmitted('course:MATH1001', studentId: '22000101'),
+        isFalse,
+      );
+    });
+
+    test('StaticForumRepository 在 CacheStore.clearCache 后会重新加载远端数据', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'litang_forum_repo',
+      );
+      CacheStore.directoryOverride = () async => tempDir;
+      CacheStore.clearMemory();
+      addTearDown(() async {
+        CacheStore.directoryOverride = null;
+        CacheStore.clearMemory();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      var fetchCount = 0;
+      final repo = StaticForumRepository(
+        persist: true,
+        remoteFetcher: () async {
+          fetchCount++;
+          return <ForumSubject>[
+            ForumSubject(
+              id: 'fetch_$fetchCount',
+              category: ForumCategory.course,
+              title: '课程_$fetchCount',
+              subtitle: '教师',
+              avgRating: 4.5,
+              reviewCount: 1,
+              updatedAt: DateTime(2026, 11, 19),
+            ),
+          ];
+        },
+      );
+
+      final first = await repo.load(category: ForumCategory.course);
+      expect(first.items.single.id, 'fetch_1');
+      expect(fetchCount, 1);
+
+      await CacheStore.clearCache();
+
+      final second = await repo.load(category: ForumCategory.course);
+      expect(fetchCount, 2);
+      expect(second.items.single.id, 'fetch_2');
     });
   });
 }

@@ -66,8 +66,7 @@ void main() {
     test('UpdateService 只统计并清理残留安装包', () async {
       final apk = File('${tmpDir.path}/litang-1.0.0.apk')
         ..writeAsStringSync('apk-bytes');
-      final other = File('${tmpDir.path}/other.tmp')
-        ..writeAsStringSync('keep');
+      final other = File('${tmpDir.path}/other.tmp')..writeAsStringSync('keep');
 
       expect(await UpdateService.cachedApkSize(), apk.lengthSync());
       expect(await UpdateService.clearCachedApks(), 1);

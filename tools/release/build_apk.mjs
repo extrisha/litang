@@ -93,6 +93,11 @@ async function main() {
   const buildStamp = new Date().toISOString();
   flutterArgs.push(`--dart-define=BUILD_STAMP=${buildStamp}`);
   console.log(`🕒 构建标识: ${buildStamp}`);
+  flutterArgs.push(
+    '--obfuscate',
+    '--split-debug-info=build/app/outputs/symbols',
+  );
+  console.log('🛡️ 已启用 Dart 代码混淆与调试符号剥离 (--obfuscate --split-debug-info)');
   if (splitAbi) {
     flutterArgs.push('--split-per-abi');
     console.log('💡 已启用架构分包模式 (--split-per-abi)');

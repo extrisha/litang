@@ -64,8 +64,21 @@ android {
 
     packaging {
         jniLibs {
+            // 直链分发 APK：启用 DEFLATE 压缩 .so（实测可减小约 15 MB 下载体积）
+            useLegacyPackaging = true
             excludes += listOf("lib/armeabi-v7a/**")
             if (!runtimeTestX64) excludes += "lib/x86_64/**"
+        }
+        resources {
+            // 剔除 pdfbox-android 传递依赖 BouncyCastle 中无用的后量子加密(PQC)码表与冗余元数据（约 4 MB）
+            excludes += listOf(
+                "org/bouncycastle/pqc/**",
+                "org/bouncycastle/x509/CertPathReviewerMessages*.properties",
+                "META-INF/*.version",
+                "META-INF/proguard/**",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+            )
         }
     }
 

@@ -255,7 +255,8 @@ class _CasRedirectFakeClient extends CasClient {
         path: 'https://ids6.usst.edu.cn/authserver/login',
       ),
       statusCode: 200,
-      data: '<input type="hidden" name="lt" value="LT-1"/>'
+      data:
+          '<input type="hidden" name="lt" value="LT-1"/>'
           '<input type="hidden" name="execution" value="e1s1"/>',
     );
   }

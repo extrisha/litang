@@ -212,9 +212,8 @@ class PdfTrimService {
         .replaceAll('）', ')')
         .replaceAll(RegExp(r'\(总学分[^)]*\)'), '')
         .replaceAll(RegExp(r'\(\s*\)'), '');
-    return TrainingPlan.normalizedMajor(
-      cleaned,
-    ).replaceAll(RegExp(r'\(\s*\)'), '');
+    return TrainingPlan.normalizedMajor(cleaned)
+        .replaceAll(RegExp(r'\(\s*\)'), '');
   }
 
   static bool isBroadCategory(String major) {
@@ -314,9 +313,8 @@ class PdfTrimService {
     for (final o in inspection.outlines) {
       if (o.level < minLevel) minLevel = o.level;
     }
-    final top =
-        inspection.outlines.where((o) => o.level == minLevel).toList()
-          ..sort((a, b) => a.page.compareTo(b.page));
+    final top = inspection.outlines.where((o) => o.level == minLevel).toList()
+      ..sort((a, b) => a.page.compareTo(b.page));
     final spans = <({PdfOutlineEntry entry, PdfPageRange span})>[];
     for (var i = 0; i < top.length; i++) {
       final start = top[i].page.clamp(1, inspection.pageCount);
