@@ -1,215 +1,244 @@
 import 'package:flutter/foundation.dart';
 
-/// 理评的帖子类型。
-enum ForumKind {
-  /// 选课评价
-  review,
+/// 理评评价库板块类型。
+enum ForumCategory {
+  /// 课程点评库
+  course,
 
-  /// 找搭子
-  partner,
+  /// 食堂窗口评价库
+  canteen,
 }
 
-/// 排序方式。
+/// 评价库排序方式。
 enum ForumSort {
-  /// 最新发布
-  latest,
+  /// 综合评分最高
+  rating,
 
-  /// 最多点赞
-  hottest,
+  /// 评价数最多
+  count,
+
+  /// 最近更新
+  latest,
 }
 
-/// 一条评论。
+/// 单条已审核收录的评价。
 @immutable
-class ForumComment {
-  const ForumComment({
+class ForumReviewItem {
+  const ForumReviewItem({
     required this.id,
-    required this.author,
+    required this.rating,
     required this.body,
     required this.createdAt,
+    this.tags = const <String>[],
+    this.term = '',
   });
 
   final String id;
-  final String author;
+  final double rating;
+  final List<String> tags;
   final String body;
+  final String term;
   final DateTime createdAt;
+
+  String get ratingLabel => rating.toStringAsFixed(1);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
-    'author': author,
+    'rating': rating,
+    'tags': tags,
     'body': body,
+    'term': term,
     'createdAt': createdAt.toIso8601String(),
   };
 
-  static ForumComment fromJson(Map<String, dynamic> json) => ForumComment(
+  static ForumReviewItem fromJson(Map<String, dynamic> json) => ForumReviewItem(
     id: '${json['id'] ?? ''}',
-    author: '${json['author'] ?? '匿名'}',
+    rating: (json['rating'] as num?)?.toDouble() ?? 0,
+    tags: <String>[
+      for (final t in (json['tags'] as List<dynamic>? ?? const <dynamic>[]))
+        '$t',
+    ],
     body: '${json['body'] ?? ''}',
+    term: '${json['term'] ?? ''}',
     createdAt:
         DateTime.tryParse('${json['createdAt'] ?? ''}') ?? DateTime.now(),
   );
 }
 
-/// 一条理评帖子：选课评价与找搭子共用一套字段。
-///
-/// 两者的差异集中在
-///   - [rating] / [tags] / [teacher]：评价才有
-///   - [slots] / [joined] / [closed]：搭子才有
-/// 用一个模型 + [kind] 分支，比两个模型各自实现一套列表/点赞/评论省事得多，
-/// 以后接真实接口时字段也能一一对上。
+/// 聚合评价主体：一门课程（课程 + 教师）或一个食堂窗口。
 @immutable
-class ForumPost {
-  const ForumPost({
+class ForumSubject {
+  const ForumSubject({
     required this.id,
-    required this.kind,
-    required this.courseName,
-    required this.author,
-    required this.body,
-    required this.createdAt,
+    required this.category,
+    required this.title,
+    required this.subtitle,
+    required this.updatedAt,
+    this.campus = '',
+    this.canteenName = '',
+    this.courseCode = '',
     this.teacher = '',
-    this.rating = 0,
-    this.tags = const <String>[],
-    this.slots = 0,
-    this.joined = 0,
-    this.closed = false,
-    this.likes = 0,
-    this.liked = false,
+    this.meta = '',
+    this.avgRating = 0,
+    this.reviewCount = 0,
+    this.topTags = const <String>[],
+    this.reviews = const <ForumReviewItem>[],
     this.favorited = false,
-    this.mine = false,
-    this.comments = const <ForumComment>[],
   });
 
   final String id;
-  final ForumKind kind;
-  final String courseName;
-  final String author;
-  final String body;
-  final DateTime createdAt;
+  final ForumCategory category;
 
-  /// 评价：任课教师 / 开课单位
+  /// 课程名 或 食堂窗口名
+  final String title;
+
+  /// 任课教师·开课学院 或 校区·食堂·楼层
+  final String subtitle;
+
+  /// 校区（食堂筛选或课程归属用）
+  final String campus;
+
+  /// 食堂名称（仅食堂窗口有值，如「第一食堂」）
+  final String canteenName;
+
+  /// 课程号（与全校课表关联）
+  final String courseCode;
+
+  /// 任课教师
   final String teacher;
 
-  /// 评价：0~5 分，0.5 步进
-  final double rating;
+  /// 补充元信息（学分/课程性质 或 人均/招牌菜）
+  final String meta;
 
-  /// 评价：标签（给分优厚、划重点…）
-  final List<String> tags;
+  final double avgRating;
+  final int reviewCount;
+  final List<String> topTags;
+  final DateTime updatedAt;
+  final List<ForumReviewItem> reviews;
 
-  /// 搭子：还需要的总人数
-  final int slots;
-
-  /// 搭子：已加入人数
-  final int joined;
-
-  /// 搭子：停止招募（满员 / 作者关闭）
-  final bool closed;
-
-  final int likes;
-  final bool liked;
+  /// 本地收藏标记（不随远端下发，由本地持久化叠加）
   final bool favorited;
 
-  /// 本地发布的帖子：可以删除
-  final bool mine;
+  bool get isCourse => category == ForumCategory.course;
 
-  final List<ForumComment> comments;
+  bool get isCanteen => category == ForumCategory.canteen;
 
-  bool get isReview => kind == ForumKind.review;
+  String get ratingLabel => avgRating.toStringAsFixed(1);
 
-  bool get isPartner => kind == ForumKind.partner;
+  /// 本地防重与收藏用的稳定键
+  String get targetKey => '${category.name}:$id';
 
-  /// 搭子是否还能加入
-  bool get joinable => isPartner && !closed && joined < slots;
-
-  /// 剩余名额
-  int get remaining => (slots - joined).clamp(0, slots);
-
-  /// 评分展示：统一一位小数（4.0 / 4.5）
-  String get ratingLabel => rating.toStringAsFixed(1);
-
-  ForumPost copyWith({
-    String? author,
-    String? body,
-    int? likes,
-    bool? liked,
+  ForumSubject copyWith({
     bool? favorited,
-    bool? closed,
-    int? joined,
-    List<ForumComment>? comments,
-    List<String>? tags,
+    double? avgRating,
+    int? reviewCount,
+    List<String>? topTags,
+    List<ForumReviewItem>? reviews,
   }) {
-    return ForumPost(
+    return ForumSubject(
       id: id,
-      kind: kind,
-      courseName: courseName,
-      author: author ?? this.author,
-      body: body ?? this.body,
-      createdAt: createdAt,
+      category: category,
+      title: title,
+      subtitle: subtitle,
+      campus: campus,
+      canteenName: canteenName,
+      courseCode: courseCode,
       teacher: teacher,
-      rating: rating,
-      tags: tags ?? this.tags,
-      slots: slots,
-      joined: joined ?? this.joined,
-      closed: closed ?? this.closed,
-      likes: likes ?? this.likes,
-      liked: liked ?? this.liked,
+      meta: meta,
+      avgRating: avgRating ?? this.avgRating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      topTags: topTags ?? this.topTags,
+      updatedAt: updatedAt,
+      reviews: reviews ?? this.reviews,
       favorited: favorited ?? this.favorited,
-      mine: mine,
-      comments: comments ?? this.comments,
     );
   }
 
-  /// 仅持久化"本地产生的记录"，所以不需要把展示用的作者/时间全部写全。
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
-    'kind': kind.name,
-    'courseName': courseName,
-    'author': author,
-    'body': body,
-    'createdAt': createdAt.toIso8601String(),
+    'category': category.name,
+    'title': title,
+    'subtitle': subtitle,
+    'campus': campus,
+    'canteenName': canteenName,
+    'courseCode': courseCode,
     'teacher': teacher,
-    'rating': rating,
-    'tags': tags,
-    'slots': slots,
-    'joined': joined,
-    'closed': closed,
-    'likes': likes,
-    'liked': liked,
-    'favorited': favorited,
-    'mine': mine,
-    'comments': comments.map((c) => c.toJson()).toList(),
+    'meta': meta,
+    'avgRating': avgRating,
+    'reviewCount': reviewCount,
+    'topTags': topTags,
+    'updatedAt': updatedAt.toIso8601String(),
+    'reviews': reviews.map((r) => r.toJson()).toList(),
   };
 
-  static ForumPost fromJson(Map<String, dynamic> json) {
-    final kindName = '${json['kind'] ?? 'review'}';
-    return ForumPost(
-      id: '${json['id'] ?? ''}',
-      kind: ForumKind.values.firstWhere(
-        (k) => k.name == kindName,
-        orElse: () => ForumKind.review,
-      ),
-      courseName: '${json['courseName'] ?? ''}',
-      author: '${json['author'] ?? '匿名'}',
-      body: '${json['body'] ?? ''}',
-      createdAt:
-          DateTime.tryParse('${json['createdAt'] ?? ''}') ?? DateTime.now(),
-      teacher: '${json['teacher'] ?? ''}',
-      rating: (json['rating'] as num?)?.toDouble() ?? 0,
-      tags: <String>[
-        for (final t in (json['tags'] as List<dynamic>? ?? const <dynamic>[]))
-          '$t',
-      ],
-      slots: (json['slots'] as num?)?.toInt() ?? 0,
-      joined: (json['joined'] as num?)?.toInt() ?? 0,
-      closed: json['closed'] == true,
-      likes: (json['likes'] as num?)?.toInt() ?? 0,
-      liked: json['liked'] == true,
-      favorited: json['favorited'] == true,
-      mine: json['mine'] == true,
-      comments: <ForumComment>[
-        for (final c
-            in (json['comments'] as List<dynamic>? ?? const <dynamic>[]))
-          ForumComment.fromJson(c as Map<String, dynamic>),
-      ],
+  static ForumSubject fromJson(Map<String, dynamic> json) {
+    final catName = '${json['category'] ?? 'course'}';
+    final category = ForumCategory.values.firstWhere(
+      (c) => c.name == catName,
+      orElse: () => ForumCategory.course,
     );
+
+    final reviews = <ForumReviewItem>[
+      for (final raw in (json['reviews'] as List<dynamic>? ?? const <dynamic>[]))
+        if (raw is Map<String, dynamic>)
+          ForumReviewItem.fromJson(raw)
+        else if (raw is Map)
+          ForumReviewItem.fromJson(raw.cast<String, dynamic>()),
+    ];
+
+    final rawAvg = (json['avgRating'] as num?)?.toDouble();
+    final avgRating = rawAvg != null && rawAvg > 0
+        ? rawAvg
+        : (reviews.isEmpty
+            ? 0.0
+            : reviews.fold<double>(0, (s, r) => s + r.rating) /
+                reviews.length);
+
+    final rawCount = (json['reviewCount'] as num?)?.toInt();
+    final reviewCount =
+        rawCount != null && rawCount > 0 ? rawCount : reviews.length;
+
+    final rawTopTags = <String>[
+      for (final t in (json['topTags'] as List<dynamic>? ?? const <dynamic>[]))
+        '$t',
+    ];
+    final topTags = rawTopTags.isNotEmpty
+        ? rawTopTags
+        : _deriveTopTags(reviews);
+
+    return ForumSubject(
+      id: '${json['id'] ?? ''}',
+      category: category,
+      title: '${json['title'] ?? ''}',
+      subtitle: '${json['subtitle'] ?? ''}',
+      campus: '${json['campus'] ?? ''}',
+      canteenName: '${json['canteenName'] ?? ''}',
+      courseCode: '${json['courseCode'] ?? ''}',
+      teacher: '${json['teacher'] ?? ''}',
+      meta: '${json['meta'] ?? ''}',
+      avgRating: avgRating,
+      reviewCount: reviewCount,
+      topTags: topTags,
+      updatedAt:
+          DateTime.tryParse('${json['updatedAt'] ?? ''}') ?? DateTime.now(),
+      reviews: reviews,
+    );
+  }
+
+  static List<String> _deriveTopTags(List<ForumReviewItem> reviews) {
+    if (reviews.isEmpty) return const <String>[];
+    final counts = <String, int>{};
+    for (final r in reviews) {
+      for (final t in r.tags) {
+        final trimmed = t.trim();
+        if (trimmed.isNotEmpty) {
+          counts[trimmed] = (counts[trimmed] ?? 0) + 1;
+        }
+      }
+    }
+    final sorted = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return sorted.take(4).map((e) => e.key).toList();
   }
 }
 
@@ -218,11 +247,11 @@ class ForumPost {
 class ForumPageResult {
   const ForumPageResult({required this.items, required this.hasMore});
 
-  final List<ForumPost> items;
+  final List<ForumSubject> items;
   final bool hasMore;
 
   static const ForumPageResult empty = ForumPageResult(
-    items: <ForumPost>[],
+    items: <ForumSubject>[],
     hasMore: false,
   );
 }

@@ -33,7 +33,7 @@ Rollcall rollcall({
   timeText: timeText,
 );
 
-ChaoxingActivity activity() => const ChaoxingActivity(
+ChaoxingActivity activity({String otherId = ''}) => ChaoxingActivity(
   id: 'a1',
   courseName: '大学物理',
   name: '第一次签到',
@@ -42,6 +42,7 @@ ChaoxingActivity activity() => const ChaoxingActivity(
   signCode: '1',
   courseId: 'c1',
   classId: 'k1',
+  otherId: otherId,
   url: 'https://mobilelearn.chaoxing.com/widget/sign/e?id=1',
 );
 
@@ -93,11 +94,26 @@ void main() {
       expect(target.kind, SignKind.selfRegistration);
     });
 
-    test('学习通签到统一走 photo 通道（点进去再选拍照/扫码）', () {
-      final target = SignTarget.fromActivity(activity());
-      expect(target.kind, SignKind.photo);
-      expect(target.source, SignSource.chaoxing);
-      expect(target.sourceLabel, '学习通');
+    test('学习通签到按 otherId 区分扫码与拍照/直达通道', () {
+      final qr = SignTarget.fromActivity(activity(otherId: '2'));
+      expect(qr.kind, SignKind.qr);
+      expect(qr.actionLabel, '扫码签到');
+      expect(qr.source, SignSource.chaoxing);
+      expect(qr.sourceLabel, '学习通');
+
+      final photo = SignTarget.fromActivity(activity(otherId: '0'));
+      expect(photo.kind, SignKind.photo);
+      expect(photo.actionLabel, '去签到');
+
+      final code = SignTarget.fromActivity(activity(otherId: '5'));
+      expect(code.kind, SignKind.number);
+      expect(code.actionLabel, '输入口令');
+
+      final location = SignTarget.fromActivity(activity(otherId: '4'));
+      expect(location.kind, SignKind.photo);
+
+      final legacy = SignTarget.fromActivity(activity());
+      expect(legacy.kind, SignKind.unknown);
     });
   });
 

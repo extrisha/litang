@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../data/auth/jwgl_auth.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_routes.dart';
+import '../../../widgets/app_toast.dart';
+import '../../../widgets/auth_gate.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -11,6 +14,14 @@ import '../../space/space_booking_page.dart';
 /// 校园生活服务快捷入口行（空间预约 + 教室与排课）
 class QuickToolsRow extends StatelessWidget {
   const QuickToolsRow({super.key});
+
+  void _pushIfLoggedIn(BuildContext context, Widget page) {
+    if (!JwglAuth.instance.isLoggedIn) {
+      AppToast.show(context, AuthGate.jwgl.message);
+      return;
+    }
+    Navigator.of(context).push(appRoute<void>((_) => page));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +35,7 @@ class QuickToolsRow extends StatelessWidget {
             title: '空间预约',
             color: p.info,
             bgColor: p.infoBg,
-            onTap: () {
-              Navigator.of(context)
-                  .push(appRoute<void>((_) => const SpaceBookingPage()));
-            },
+            onTap: () => _pushIfLoggedIn(context, const SpaceBookingPage()),
           ),
         ),
         const SizedBox(width: AppSpace.snug),
@@ -38,10 +46,7 @@ class QuickToolsRow extends StatelessWidget {
             title: '教室与排课',
             color: p.usstRed,
             bgColor: p.redTintBg,
-            onTap: () {
-              Navigator.of(context)
-                  .push(appRoute<void>((_) => const ClassroomQueryPage()));
-            },
+            onTap: () => _pushIfLoggedIn(context, const ClassroomQueryPage()),
           ),
         ),
       ],

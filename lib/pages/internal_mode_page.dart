@@ -221,7 +221,7 @@ class _InternalModePageState extends State<InternalModePage> {
           value: settings.autoSign,
           title: const Text('自动提交签到', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
-            '总开关。雷达/数字口令各自再单独打开；自主签到直接提交；二维码走下面的扫码器。',
+            '总开关，控制雷达与自主签到；数字口令需单独打开。',
             style: TextStyle(
               fontSize: AppType.caption1,
               color: p.textSecondary,
@@ -234,7 +234,7 @@ class _InternalModePageState extends State<InternalModePage> {
           value: settings.autoNumber,
           title: const Text('自动数字口令', style: TextStyle(fontSize: AppType.body)),
           subtitle: Text(
-            '从点名花名册里读口令（一次请求），读不到就退回通知手动输入。',
+            '从花名册读码，读不到则退回通知。',
             style: TextStyle(
               fontSize: AppType.caption1,
               color: p.textSecondary,
@@ -251,13 +251,6 @@ class _InternalModePageState extends State<InternalModePage> {
             '演练模式（只通知不提交）',
             style: TextStyle(fontSize: AppType.body),
           ),
-          subtitle: Text(
-            '建议先开着观察几节课，确认能稳定拿到坐标再关掉。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
           onChanged: settings.autoSign
               ? (value) => _save(settings.copyWith(dryRun: value))
               : null,
@@ -269,27 +262,9 @@ class _InternalModePageState extends State<InternalModePage> {
             '等签到人数过半再提交',
             style: TextStyle(fontSize: AppType.body),
           ),
-          subtitle: Text(
-            '每轮先读花名册，已签人数超过一半才动手；读不到名单就不提交。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
           onChanged: settings.autoSign
               ? (value) => _save(settings.copyWith(waitForMajority: value))
               : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            '每个点名只会提交一次；提交失败或结果未知都不会自动重试，'
-            '避免消耗服务端的出错次数。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
         ),
       ],
     );
@@ -304,24 +279,11 @@ class _InternalModePageState extends State<InternalModePage> {
           icon: Icons.qr_code_scanner,
           iconColor: p.usstRedText,
           title: '打开诊断',
-          subtitle: '只解剖二维码载荷，不发任何请求。',
+          subtitle: '只解析载荷，不发送请求。',
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: () =>
               Navigator.of(context)
                   .push(appRoute<void>((_) => const QrDiagnosticPage())),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            '拆出 courseId / rollcallId / 校验段，算出时间戳与本机时钟的偏差、'
-            '相邻两枚的间隔，并可导出 JSON。'
-            '请注意：一旦自己已经签到成功，再用同一枚 token 提交会先返回「已签」，'
-            '哈希校验的结果就被盖住了 —— 所以诊断要在提交之前做。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
         ),
       ],
     );
@@ -348,21 +310,12 @@ class _InternalModePageState extends State<InternalModePage> {
             await _save(
               settings.copyWith(
                 radarMode: choice.mode,
-                buildingId: choice.buildingId,
+                buildingId: choice.mode == RadarLocationMode.building
+                    ? choice.buildingId
+                    : null,
               ),
             );
           },
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            '教学楼点位来自参考项目的 22 个固定基准点（GCJ-02）。'
-            '正常模式的雷达签到不读这里，固定用本机定位。',
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
         ),
       ],
     );
@@ -377,6 +330,7 @@ class _InternalModePageState extends State<InternalModePage> {
           subtitle: '清空后，进行中的点名会被当成新的再处理一次。',
           onTap: () async {
             await RollcallWatchStore.instance.clear();
+            RollcallMonitor.instance.resetSigner();
             if (!mounted) return;
             AppToast.show(context, '已清空处理记录');
           },

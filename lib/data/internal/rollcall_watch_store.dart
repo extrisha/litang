@@ -82,6 +82,8 @@ class RollcallWatchStore {
     await _ensureLoaded();
     final states = _states!;
     final times = _times!;
+    // 先删再插，保证更新时间顺便刷新插入顺序，_trim 才能淘汰最旧记录
+    states.remove(rollcallId);
     states[rollcallId] = state;
     times[rollcallId] = DateTime.now();
     _trim(states, times);
@@ -106,6 +108,7 @@ class RollcallWatchStore {
   }
 
   Future<void> clear() async {
+    await _ensureLoaded();
     _states = <String, RollcallWatchState>{};
     _times = <String, DateTime>{};
     await _persist(_states!, _times!);

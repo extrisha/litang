@@ -77,6 +77,7 @@ class ChaoxingActivity {
     required this.courseName,
     required this.courseId,
     required this.classId,
+    this.otherId = '',
     this.url = '',
   });
 
@@ -88,6 +89,9 @@ class ChaoxingActivity {
   final String courseName;
   final String courseId;
   final String classId;
+
+  /// 超星细分签到类型（`0` 普通/拍照、`2` 二维码、`3` 手势、`4` 位置、`5` 签到码）。
+  final String otherId;
 
   /// 服务端给的活动页地址。
   ///
@@ -105,6 +109,7 @@ class ChaoxingActivity {
     'courseName': courseName,
     'courseId': courseId,
     'classId': classId,
+    'otherId': otherId,
     'url': url,
   };
 
@@ -122,11 +127,24 @@ class ChaoxingActivity {
       courseName: (json['courseName'] ?? '').toString(),
       courseId: (json['courseId'] ?? '').toString(),
       classId: (json['classId'] ?? '').toString(),
+      otherId: (json['otherId'] ?? '').toString(),
       url: (json['url'] ?? '').toString(),
     );
   }
 
+  bool get isQrSign => otherId == '2';
+
   String get typeLabel {
+    switch (otherId) {
+      case '2':
+        return '二维码签到';
+      case '3':
+        return '手势签到';
+      case '4':
+        return '位置签到';
+      case '5':
+        return '签到码签到';
+    }
     if (name.contains('签到') || activeType.contains('sign')) return '签到';
     if (activeType.contains('task')) return '任务';
     return '活动';
@@ -161,6 +179,39 @@ class ChaoxingSignResult {
   bool get success =>
       status == ChaoxingSignStatus.success ||
       status == ChaoxingSignStatus.alreadySigned;
+}
+
+/// 学习通签到活动的详情配置（来自 `getPPTActiveInfo`）。
+class ChaoxingSignDetail {
+  const ChaoxingSignDetail({
+    required this.ifPhoto,
+    required this.needVCode,
+    required this.checkFace,
+    required this.openAddress,
+    this.name = '',
+    this.locationText = '',
+    this.locationLatitude,
+    this.locationLongitude,
+    this.locationRange,
+    this.numberCount = 0,
+  });
+
+  final bool ifPhoto;
+  final bool needVCode;
+  final bool checkFace;
+  final bool openAddress;
+  final String name;
+  final String locationText;
+  final double? locationLatitude;
+  final double? locationLongitude;
+  final double? locationRange;
+  final int numberCount;
+
+  /// 无验证码与人脸核验时，可走原生提交路径。
+  bool get supportsNativeBase => !needVCode && !checkFace;
+
+  /// 是否适合走纯原生拍照/直接签到（无验证码、人脸、强制定位）。
+  bool get supportsNativeSubmit => supportsNativeBase && !openAddress;
 }
 
 /// 学习通作业。
@@ -681,6 +732,7 @@ class ChaoxingClient {
             courseName: course.name,
             courseId: course.courseId,
             classId: course.classId,
+            otherId: (item['otherId'] ?? '').toString(),
             // 官方客户端打开的就是这个地址；二维码/拍照等各签到形态都靠它。
             url: (item['url'] ?? '').toString(),
           ),
@@ -826,6 +878,157 @@ class ChaoxingClient {
     return '';
   }
 
+  /// 查询单个签到活动的详情配置（`ifphoto` / 验证码 / 人脸 / 定位开关）。
+  Future<ChaoxingSignDetail?> fetchSignDetail(String activeId) async {
+    final uri = Uri.parse(
+      'https://mobilelearn.chaoxing.com/v2/apis/active/getPPTActiveInfo',
+    ).replace(queryParameters: <String, String>{'activeId': activeId});
+    try {
+      final response = await _send(
+        uri,
+        headers: const <String, String>{
+          'Accept': 'application/json, text/plain, */*',
+          'Referer': 'https://mobilelearn.chaoxing.com/',
+        },
+      );
+      return parseSignDetail((response.data as String?) ?? '');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 解析 `getPPTActiveInfo` 响应（公开以便单测）。
+  @visibleForTesting
+  static ChaoxingSignDetail? parseSignDetail(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty || text.startsWith('<')) return null;
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is! Map) return null;
+      final data = decoded['data'];
+      if (data is! Map) return null;
+      bool flag(dynamic v) => v == 1 || v == true || '$v' == '1';
+      double? numOrNull(dynamic v) {
+        final d = double.tryParse('${v ?? ''}'.trim());
+        return (d != null && d.isFinite && d != -1) ? d : null;
+      }
+
+      return ChaoxingSignDetail(
+        ifPhoto: flag(data['ifphoto']),
+        needVCode: flag(data['ifNeedVCode']),
+        checkFace: flag(data['openCheckFaceFlag']),
+        openAddress: flag(data['ifopenAddress']),
+        name: (data['name'] ?? '').toString(),
+        locationText: (data['locationText'] ?? '').toString().trim(),
+        locationLatitude: numOrNull(
+          data['locationLatitude_gd'] ?? data['locationLatitude'],
+        ),
+        locationLongitude: numOrNull(
+          data['locationLongitude_gd'] ?? data['locationLongitude'],
+        ),
+        locationRange: numOrNull(data['locationRange']),
+        numberCount: int.tryParse('${data['numberCount'] ?? ''}') ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 上传签到照片到超星云盘，返回 `objectId`。
+  Future<String> uploadSignPhoto(Uint8List bytes, String filename) async {
+    final uid = _cookieValue('_uid').isNotEmpty
+        ? _cookieValue('_uid')
+        : _cookieValue('UID');
+    if (uid.isEmpty) {
+      throw StateError('学习通登录信息不完整，请重新登录');
+    }
+    final tokenResp = await _send(
+      Uri.parse('https://pan-yz.chaoxing.com/api/token/uservalid'),
+      headers: const <String, String>{
+        'Accept': 'application/json, text/plain, */*',
+        'Referer': 'https://mobilelearn.chaoxing.com/',
+      },
+    );
+    final tokenJson = jsonDecode((tokenResp.data as String?) ?? '{}');
+    final token = tokenJson is Map ? tokenJson['_token']?.toString() : null;
+    if (token == null || token.isEmpty) {
+      throw StateError('获取图片上传凭证失败');
+    }
+
+    final uploadUri = Uri.parse('https://pan-yz.chaoxing.com/upload')
+        .replace(queryParameters: <String, String>{'_token': token});
+    final form = FormData.fromMap(<String, dynamic>{
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+      'puid': uid,
+    });
+    final uploadResp = await _dio.postUri<String>(
+      uploadUri,
+      data: form,
+      options: Options(
+        headers: const <String, String>{
+          'Referer': 'https://mobilelearn.chaoxing.com/',
+        },
+      ),
+    );
+    final uploadJson = jsonDecode(uploadResp.data ?? '{}');
+    final objectId = uploadJson is Map
+        ? uploadJson['objectId']?.toString()
+        : null;
+    if (objectId == null || objectId.isEmpty) {
+      throw StateError('图片上传失败，请改用网页签到');
+    }
+    return objectId;
+  }
+
+  /// 提交普通 / 拍照 / 位置 / 签到码签到（`pptSign/stuSignajax`）。
+  Future<ChaoxingSignResult> submitGeneralSign({
+    required String activeId,
+    String? objectId,
+    String? signCode,
+    double? latitude,
+    double? longitude,
+    String? address,
+  }) async {
+    final uid = _cookieValue('_uid').isNotEmpty
+        ? _cookieValue('_uid')
+        : _cookieValue('UID');
+    if (uid.isEmpty) {
+      return const ChaoxingSignResult(
+        ChaoxingSignStatus.unknown,
+        '学习通登录信息不完整，请重新登录',
+      );
+    }
+    final uri =
+        Uri.parse('https://mobilelearn.chaoxing.com/pptSign/stuSignajax')
+            .replace(
+              queryParameters: <String, String>{
+                'activeId': activeId,
+                'uid': uid,
+                'fid': _fid,
+                'appType': '15',
+                'ifTiJiao': '1',
+                if (objectId != null && objectId.isNotEmpty)
+                  'objectId': objectId,
+                if (signCode != null && signCode.isNotEmpty)
+                  'signCode': signCode,
+                if (address != null && address.isNotEmpty) 'address': address,
+                'name': '',
+                'clientip': '',
+                'useragent': '',
+                'latitude': latitude != null ? latitude.toString() : '-1',
+                'longitude': longitude != null ? longitude.toString() : '-1',
+              },
+            );
+    final response = await _send(
+      uri,
+      headers: <String, String>{
+        'User-Agent': _mobileUa,
+        'Referer': 'https://mobilelearn.chaoxing.com/',
+      },
+    );
+    return parseAjaxSignResult((response.data as String?) ?? '');
+  }
+
   /// 学习通客户端的 UA——服务端据此判断是不是 App 在请求。
   static const String _mobileUa =
       'Dalvik/2.1.0 (Linux; U; Android 14; 23127PN0CC) (CHAOXING/6.5.0)';
@@ -863,6 +1066,7 @@ class ChaoxingClient {
       return const ChaoxingSignResult(ChaoxingSignStatus.ended, '签到已结束');
     }
     if (text.contains('无效') ||
+        text.contains('错误') ||
         text.contains('不存在') ||
         text.contains('失败') ||
         text.contains('不在签到范围') ||

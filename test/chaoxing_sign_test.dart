@@ -79,6 +79,10 @@ void main() {
       expect(out.status, ChaoxingSignStatus.invalid);
       expect(out.success, isFalse);
       expect(out.message, contains('不在签到范围'));
+
+      final wrongCode = ChaoxingClient.parseAjaxSignResult('签到码错误');
+      expect(wrongCode.status, ChaoxingSignStatus.invalid);
+      expect(wrongCode.success, isFalse);
     });
 
     test('HTML 包装的响应也能认出来', () {
@@ -97,16 +101,19 @@ void main() {
       name: '高等数学',
     );
 
-    test('data.activeList 结构，保留官方 url', () {
+    test('data.activeList 结构，保留官方 url 与 otherId', () {
       const raw =
           '{"result":1,"data":{"activeList":['
-          '{"id":"a1","activeType":2,"status":"1","nameOne":"签到",'
+          '{"id":"a1","activeType":2,"status":"1","otherId":"2","nameOne":"签到",'
           '"url":"https://mobilelearn.chaoxing.com/widget/sign/e?id=a1&enc=E"}'
           ']}}';
       final list = ChaoxingClient.parseActivities(raw, course);
       expect(list.length, 1);
       expect(list.single.id, 'a1');
       expect(list.single.name, '签到');
+      expect(list.single.otherId, '2');
+      expect(list.single.isQrSign, isTrue);
+      expect(list.single.typeLabel, '二维码签到');
       expect(list.single.url, contains('enc=E'));
       expect(list.single.courseName, '高等数学');
     });
@@ -190,6 +197,34 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('ChaoxingClient.parseSignDetail（getPPTActiveInfo 详情）', () {
+    test('识别拍照签到且无风控限制', () {
+      const raw =
+          '{"result":1,"data":{"name":"课堂练习","ifphoto":1,'
+          '"ifNeedVCode":0,"openCheckFaceFlag":0,"ifopenAddress":0}}';
+      final detail = ChaoxingClient.parseSignDetail(raw)!;
+      expect(detail.ifPhoto, isTrue);
+      expect(detail.supportsNativeSubmit, isTrue);
+    });
+
+    test('带验证码/人脸/定位时回退网页签，并保留位置配置', () {
+      const raw =
+          '{"result":1,"data":{"ifphoto":1,"ifNeedVCode":1,'
+          '"openCheckFaceFlag":0,"ifopenAddress":1,'
+          '"locationText":"一教101","locationLatitude_gd":"31.29",'
+          '"locationLongitude_gd":"121.55","locationRange":"100","numberCount":6}}';
+      final detail = ChaoxingClient.parseSignDetail(raw)!;
+      expect(detail.needVCode, isTrue);
+      expect(detail.openAddress, isTrue);
+      expect(detail.supportsNativeSubmit, isFalse);
+      expect(detail.locationText, '一教101');
+      expect(detail.locationLatitude, 31.29);
+      expect(detail.locationLongitude, 121.55);
+      expect(detail.locationRange, 100);
+      expect(detail.numberCount, 6);
     });
   });
 }

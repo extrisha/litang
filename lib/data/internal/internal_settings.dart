@@ -145,7 +145,7 @@ class InternalSettings {
       waitForMajority: json['waitForMajority'] != false,
       notify: json['notify'] != false,
       intervalSeconds: interval,
-      radarMode: _modeFromName(json['radarMode'] as String?),
+      radarMode: _modeFromName(json['radarMode']?.toString()),
       buildingId: buildingId,
     );
   }

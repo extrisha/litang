@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/auth/cas_client.dart';
 import '../../data/auth/jwgl_auth.dart';
@@ -20,6 +19,8 @@ import '../../widgets/app_tile.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/auth_gate.dart';
 import '../chaoxing_homework_page.dart';
+import '../chaoxing_location_sign_page.dart';
+import '../chaoxing_photo_sign_page.dart';
 import '../homework_page.dart';
 import '../qr_scan_page.dart';
 import '../simple_web_page.dart';
@@ -86,7 +87,17 @@ class LifeActions {
             return chooseSignMethod(rollcall);
         }
       case ChaoxingSignTarget(:final activity):
-        return handleChaoxingSign(activity);
+        switch (target.kind) {
+          case SignKind.qr:
+            return signChaoxingByQr(activity);
+          case SignKind.number:
+            return signChaoxingByCode(activity);
+          case SignKind.photo:
+          case SignKind.radar:
+          case SignKind.selfRegistration:
+          case SignKind.unknown:
+            return openChaoxingSignPage(activity);
+        }
     }
   }
 
@@ -289,89 +300,139 @@ class LifeActions {
     if (success) await refresh();
   }
 
-  /// 学习通签到入口：支持「拍照/直接签到」与「扫码签到」双通道。
-  Future<void> handleChaoxingSign(ChaoxingActivity activity) async {
+  /// 学习通签到码签到（`otherId == '5'`）：无验证码/人脸时用原生口令框提交，
+  /// 否则回退网页签。
+  Future<void> signChaoxingByCode(ChaoxingActivity activity) async {
     final client = ChaoxingAuth.instance.client;
     if (client == null) {
       _toast(AuthGate.chaoxing.message);
       return;
     }
-    final p = context.palette;
-
-    final choice = await showAppSheet<String>(
+    setChaoxingBusy(true);
+    ChaoxingSignDetail? detail;
+    try {
+      detail = await client.fetchSignDetail(activity.id);
+    } finally {
+      if (context.mounted) setChaoxingBusy(false);
+    }
+    if (!context.mounted) return;
+    if (detail != null && !detail.supportsNativeBase) {
+      await _pushChaoxingWeb(activity, client);
+      return;
+    }
+    final code = await showAppDialog<String>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(
-                  left: AppSpace.lg,
-                  top: AppSpace.xs,
-                  right: AppSpace.lg,
-                  bottom: AppSpace.md,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.how_to_reg_outlined,
-                      color: p.usstRedText,
-                      size: 20,
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    Expanded(
-                      child: Text(
-                        '${activity.courseName} · 签到',
-                        style: const TextStyle(
-                          fontSize: AppType.callout,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+      builder: (_) => SignNumberDialog(
+        courseName: activity.courseName,
+        length: (detail != null && detail.numberCount > 0)
+            ? detail.numberCount
+            : 0,
+      ),
+    );
+    if (code == null || code.isEmpty || !context.mounted) return;
+    setChaoxingBusy(true);
+    var signed = false;
+    try {
+      final result = await client.submitGeneralSign(
+        activeId: activity.id,
+        signCode: code,
+      );
+      signed = result.success;
+      if (context.mounted) _toast(result.message);
+    } catch (e) {
+      if (context.mounted) _toast('签到请求失败：$e');
+    } finally {
+      if (context.mounted) setChaoxingBusy(false);
+    }
+    if (signed && context.mounted) await refreshChaoxing();
+  }
+
+  /// 学习通签到分流：`otherId == '0'` / `'4'` 先查详情，能走原生就直接签到、
+  /// 进拍照页或进位置页；带验证码/人脸或手势等形态则回退到学习通网页。
+  Future<void> openChaoxingSignPage(ChaoxingActivity activity) async {
+    final client = ChaoxingAuth.instance.client;
+    if (client == null) {
+      _toast(AuthGate.chaoxing.message);
+      return;
+    }
+    final signUrl = chaoxingSignPageUrl(activity, client);
+
+    if (activity.otherId == '0' || activity.otherId == '4') {
+      setChaoxingBusy(true);
+      ChaoxingSignDetail? detail;
+      try {
+        detail = await client.fetchSignDetail(activity.id);
+      } finally {
+        if (context.mounted) setChaoxingBusy(false);
+      }
+      if (!context.mounted) return;
+      if (detail != null && detail.supportsNativeBase) {
+        final needLocation = activity.otherId == '4' || detail.openAddress;
+        if (needLocation && !detail.ifPhoto) {
+          final signed = await Navigator.of(context).push<bool>(
+            appRoute<bool>(
+              (_) => ChaoxingLocationSignPage(
+                activity: activity,
+                client: client,
+                detail: detail!,
+                fallbackUrl: signUrl,
               ),
-              const AppInsetDivider(indent: 0, height: 1),
-              AppTile(
-                icon: Icons.camera_alt_outlined,
-                iconColor: p.usstRedText,
-                title: '拍照 / 直接签到',
-                onTap: () => Navigator.of(ctx).pop('web'),
+            ),
+          );
+          if (signed == true && context.mounted) await refreshChaoxing();
+          return;
+        }
+        if (detail.ifPhoto && !needLocation) {
+          final signed = await Navigator.of(context).push<bool>(
+            appRoute<bool>(
+              (_) => ChaoxingPhotoSignPage(
+                activity: activity,
+                client: client,
+                fallbackUrl: signUrl,
               ),
-              const AppInsetDivider(indent: AppSpace.lg),
-              AppTile(
-                icon: Icons.qr_code_scanner,
-                iconColor: p.info,
-                title: '扫描二维码签到',
-                onTap: () => Navigator.of(ctx).pop('qr'),
-              ),
-            ],
-          ),
+            ),
+          );
+          if (signed == true && context.mounted) await refreshChaoxing();
+          return;
+        }
+        if (!detail.ifPhoto && !needLocation) {
+          setChaoxingBusy(true);
+          var signed = false;
+          try {
+            final result = await client.submitGeneralSign(
+              activeId: activity.id,
+            );
+            signed = result.success;
+            if (context.mounted) _toast(result.message);
+          } catch (e) {
+            if (context.mounted) _toast('签到请求失败：$e');
+          } finally {
+            if (context.mounted) setChaoxingBusy(false);
+          }
+          if (signed && context.mounted) await refreshChaoxing();
+          return;
+        }
+      }
+    }
+
+    await _pushChaoxingWeb(activity, client);
+  }
+
+  Future<void> _pushChaoxingWeb(
+    ChaoxingActivity activity,
+    ChaoxingClient client,
+  ) async {
+    final signUrl = chaoxingSignPageUrl(activity, client);
+    await Navigator.of(context).push(
+      appRoute<void>(
+        (_) => SimpleWebPage(
+          title: '${activity.courseName} · 签到',
+          url: signUrl,
+          cookies: client.jar.cookies,
         ),
       ),
     );
-
-    if (!context.mounted || choice == null) return;
-
-    if (choice == 'web') {
-      final signUrl = chaoxingSignPageUrl(activity, client);
-      await Navigator.of(context).push(
-        appRoute<void>(
-          (_) => SimpleWebPage(
-            title: '${activity.courseName} · 签到',
-            url: signUrl,
-            cookies: client.jar.cookies,
-          ),
-        ),
-      );
-      if (context.mounted) await refreshChaoxing();
-    } else if (choice == 'qr') {
-      await signChaoxingByQr(activity);
-    }
+    if (context.mounted) await refreshChaoxing();
   }
 
   /// 学习通签到页地址。

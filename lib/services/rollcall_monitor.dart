@@ -94,6 +94,9 @@ class RollcallMonitor {
 
   bool get running => _timer != null;
 
+  /// 清空处理记录后同步清掉提示去重缓存，避免后续点名被静默跳过。
+  void resetSigner() => _signer.reset();
+
   void _ensureListening() {
     if (_listening) return;
     _listening = true;
@@ -161,35 +164,44 @@ class RollcallMonitor {
       final pending = list.where((rollcall) => rollcall.isSignable).toList();
       var acted = 0;
       for (final rollcall in pending) {
+        final current = InternalMode.instance.settings.value;
+        if (!current.enabled || !current.monitor) break;
         if (await store.isHandled(rollcall.id)) continue;
-        acted++;
         // 类型判定只认 `SignKind`（data/sign/sign_target.dart）：后台自动签到
         // 曾经在这里又写了一份 if 链，页面里还有一份 `_signAction`，
         // 两边一旦对不上，就会出现"页面能签、后台只通知"这种诡异行为。
         final kind = SignTarget.fromRollcall(rollcall).kind;
         final autoSign = switch (kind) {
-          SignKind.selfRegistration => settings.submitsInsteadOfNotify,
-          SignKind.number => settings.submitsNumberInsteadOfNotify,
-          SignKind.radar => settings.submitsInsteadOfNotify,
+          SignKind.selfRegistration => current.submitsInsteadOfNotify,
+          SignKind.number => current.submitsNumberInsteadOfNotify,
+          SignKind.radar => current.submitsInsteadOfNotify,
           _ => false,
         };
         if (autoSign) {
-          switch (kind) {
-            case SignKind.selfRegistration:
-              await _signer.submitSelfRegistration(client, rollcall, settings);
-            case SignKind.number:
-              await _signer.submitNumber(client, rollcall, settings);
-            case SignKind.radar:
-              await _signer.submitRadar(client, rollcall, settings);
-            case SignKind.qr:
-            case SignKind.photo:
-            case SignKind.unknown:
-              break;
-          }
+          final submitted = switch (kind) {
+            SignKind.selfRegistration => await _signer.submitSelfRegistration(
+              client,
+              rollcall,
+              current,
+            ),
+            SignKind.number => await _signer.submitNumber(
+              client,
+              rollcall,
+              current,
+            ),
+            SignKind.radar => await _signer.submitRadar(
+              client,
+              rollcall,
+              current,
+            ),
+            SignKind.qr || SignKind.photo || SignKind.unknown => false,
+          };
+          if (submitted) acted++;
         } else {
+          acted++;
           await store.record(rollcall.id, RollcallWatchState.notified);
           await _notify(
-            settings,
+            current,
             '${rollcall.courseName} 正在${rollcall.typeLabel}',
             '${rollcall.timeText} · 打开理堂去签到',
           );

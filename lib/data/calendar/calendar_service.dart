@@ -17,10 +17,11 @@ class CalendarService {
   static final CalendarService instance = CalendarService._();
 
   /// 独立校历仓库；没有这个仓库时直接用内置 asset。
+  static const String _pagesBase = 'https://calendar.sawayaka516.top';
   static const String _githubBase =
-      'https://raw.githubusercontent.com/extrisha/lit-Calendar/main';
+      'https://raw.githubusercontent.com/extrisha/Sawayaka516/main';
   static const String _giteeBase =
-      'https://gitee.com/extrisha/lit-Calendar/raw/main';
+      'https://gitee.com/extrisha/Sawayaka516/raw/main';
 
   final ValueNotifier<AcademicCalendar?> notifier =
       ValueNotifier<AcademicCalendar?>(null);
@@ -78,6 +79,7 @@ class CalendarService {
     final year = _academicYearForNow();
     final fileName = '$year.config';
     for (final url in <String>[
+      '$_pagesBase/$fileName',
       '$_githubBase/$fileName',
       '$_giteeBase/$fileName?download=1',
     ]) {

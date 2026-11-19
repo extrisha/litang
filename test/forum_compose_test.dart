@@ -1,132 +1,172 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
-import 'package:project_usst/data/forum/forum_models.dart';
+import 'package:project_usst/data/forum/forum_form_helper.dart';
 import 'package:project_usst/data/forum/forum_repository.dart';
+import 'package:project_usst/data/jwc/classroom_api.dart';
 import 'package:project_usst/pages/forum/widgets/compose_sheet.dart';
-import 'package:project_usst/pages/forum/widgets/forum_cards.dart';
 import 'package:project_usst/pages/forum_page.dart';
 
-Widget host(ForumRepository repo) {
-  return MaterialApp(
-    theme: AppTheme.light(),
-    home: ForumPage(repository: repo),
+SchoolCourse _makeSchoolCourse({
+  required String code,
+  required String name,
+  required String teacher,
+  required String college,
+}) {
+  return SchoolCourse(
+    courseCode: code,
+    courseName: name,
+    className: '01班',
+    classCode: '$code-01',
+    teacherName: teacher,
+    teacherCode: 'T001',
+    teacherTitle: '副教授',
+    college: college,
+    credit: '3.0',
+    hours: '48',
+    courseType: '必修',
+    academicYear: '2026-2027',
+    semester: '1',
+    slots: const <CourseTimeSlot>[],
   );
 }
 
-Future<void> openCompose(WidgetTester tester) async {
-  await tester.tap(find.text('写课程点评'));
-  await tester.pumpAndSettle();
-}
-
 void main() {
-  testWidgets('FAB 打开评价表单', (tester) async {
-    await tester.pumpWidget(host(MemoryForumRepository()));
+  testWidgets('FAB 打开课程选择器，联动全校课表搜索并跳转预填表单', (tester) async {
+    final repo = MemoryForumRepository();
+    final history = ForumSubmitHistory(persist: false);
+    ForumFormTarget? openedTarget;
+    Uri? openedUri;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: ForumPage(
+          repository: repo,
+          submitHistory: history,
+          studentIdOverride: '22000199',
+          schoolCoursesOverride: <SchoolCourse>[
+            _makeSchoolCourse(
+              code: 'COMP3001',
+              name: '编译原理',
+              teacher: '赵老师',
+              college: '光电学院',
+            ),
+          ],
+          onOpenForm: (target, uri) async {
+            openedTarget = target;
+            openedUri = uri;
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    await openCompose(tester);
+    await tester.tap(find.text('写课程点评'));
+    await tester.pumpAndSettle();
 
-    expect(find.byType(ComposeSheet), findsOneWidget);
-    expect(find.text('写课程点评'), findsWidgets); // FAB 与表单标题重名
-    expect(find.text('发布点评'), findsOneWidget);
+    expect(find.text('选择要评价的课程'), findsOneWidget);
+    expect(find.text('编译原理'), findsOneWidget);
+
+    await tester.tap(find.text('编译原理'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('前往填写表单'));
+    await tester.tap(find.text('前往填写表单'));
+    await tester.pumpAndSettle();
+
+    expect(openedTarget?.title, '编译原理');
+    expect(openedTarget?.teacher, '赵老师');
+    expect(openedTarget?.courseCode, 'COMP3001');
+    expect(openedUri?.host, 'my.feishu.cn');
+    expect(openedUri?.queryParameters['prefill_课程名称'], '编译原理');
+    expect(openedUri?.queryParameters['prefill_任课教师'], '赵老师');
+    expect(openedUri?.queryParameters['prefill_课程号'], 'COMP3001');
+    final token = openedUri?.queryParameters['prefill_校内校验码'] ?? '';
+    expect(token, isNotEmpty);
+    expect(token.startsWith('guest-'), isFalse);
   });
 
-  testWidgets('什么都不填就提交，提示填写课程名', (tester) async {
-    await tester.pumpWidget(host(MemoryForumRepository()));
-    await tester.pumpAndSettle();
-    await openCompose(tester);
+  testWidgets('本地防重：再次选择同一对象时给出已提交提醒', (tester) async {
+    final repo = MemoryForumRepository();
+    final history = ForumSubmitHistory(persist: false);
+    await history.markSubmitted('course:course_math_1');
 
-    await tester.ensureVisible(find.text('发布点评'));
-    await tester.tap(find.text('发布点评'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: ForumPage(
+          repository: repo,
+          submitHistory: history,
+          studentIdOverride: '22000199',
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('请填写课程名'), findsOneWidget);
-    // 表单没关，用户可以继续填
-    expect(find.byType(ComposeSheet), findsOneWidget);
+    await tester.tap(find.text('写课程点评'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('高等数学 (上)').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('你之前已跳转评价过该对象'), findsOneWidget);
   });
 
-  testWidgets('填完课程名、评分、正文后发布成功并出现在列表首位', (tester) async {
-    final repo = MemoryForumRepository(seed: const <ForumPost>[]);
-    await tester.pumpWidget(host(repo));
-    await tester.pumpAndSettle();
-    await openCompose(tester);
+  testWidgets('食堂板块支持手动新增未收录档口并跳转预填表单', (tester) async {
+    final repo = MemoryForumRepository();
+    final history = ForumSubmitHistory(persist: false);
+    ForumFormTarget? openedTarget;
+    Uri? openedUri;
 
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), '离散数学');
-    await tester.enterText(fields.at(1), '理学院 · 周老师');
-    await tester.enterText(fields.at(2), '老师讲得细，作业量适中，期中不考，给分厚道。');
-
-    // 打 5 分
-    await tester.tap(find.byIcon(Icons.star_border_rounded).at(4));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('发布点评'));
-    await tester.tap(find.text('发布点评'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ComposeSheet), findsNothing);
-    expect(find.byType(ReviewCard), findsOneWidget);
-    expect(find.text('离散数学'), findsWidgets);
-    expect(find.text('点评已发布，感谢分享'), findsOneWidget);
-    expect(find.text('我发布的'), findsWidgets);
-  });
-
-  testWidgets('校验按类型走：搭子发布用另一套文案与字段', (tester) async {
-    await tester.pumpWidget(host(MemoryForumRepository()));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: ForumPage(
+          repository: repo,
+          submitHistory: history,
+          studentIdOverride: '22000199',
+          onOpenForm: (target, uri) async {
+            openedTarget = target;
+            openedUri = uri;
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('找搭子'));
+    await tester.tap(find.text('食堂窗口'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('发布找搭子'));
+    await tester.tap(find.text('评价食堂窗口'));
     await tester.pumpAndSettle();
 
-    expect(find.text('队伍人数'), findsOneWidget);
-    // 评价才有的字段不该出现
-    expect(find.text('打分'), findsNothing);
-    expect(find.text('发布点评'), findsNothing);
-  });
-
-  testWidgets('发布找搭子后切到搭子列表', (tester) async {
-    final repo = MemoryForumRepository(seed: const <ForumPost>[]);
-    await tester.pumpWidget(host(repo));
+    await tester.tap(find.text('新增未收录档口'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('找搭子'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('发布找搭子'));
-    await tester.pumpAndSettle();
+    final manualFields = find.descendant(
+      of: find.byType(ComposeSheet),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(manualFields.at(0), '黄焖鸡米饭');
+    await tester.enterText(manualFields.at(1), '第四食堂');
+    await tester.enterText(manualFields.at(2), '军工路北校区');
 
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), '嵌入式系统设计');
-    await tester.enterText(fields.at(1), '缺一位做上位机的队友，硬件已经调通。');
-
-    await tester.ensureVisible(find.text('发布'));
-    await tester.tap(find.text('发布'));
+    await tester.tap(find.text('下一步'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(PartnerCard), findsOneWidget);
-    expect(find.text('已发布，等待同学加入'), findsOneWidget);
-  });
-
-  testWidgets('正文太短时给出提示且不发布', (tester) async {
-    final repo = MemoryForumRepository(seed: const <ForumPost>[]);
-    await tester.pumpWidget(host(repo));
-    await tester.pumpAndSettle();
-    await openCompose(tester);
-
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), '离散数学');
-    await tester.enterText(fields.at(2), '很好');
-    await tester.tap(find.byIcon(Icons.star_border_rounded).at(4));
+    await tester.ensureVisible(find.text('前往填写表单'));
+    await tester.tap(find.text('前往填写表单'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('发布点评'));
-    await tester.tap(find.text('发布点评'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ComposeSheet), findsOneWidget);
-    expect(find.textContaining('至少'), findsOneWidget);
-    expect(repo.all, isEmpty);
+    expect(openedTarget?.title, '黄焖鸡米饭');
+    expect(openedTarget?.canteenName, '第四食堂');
+    expect(openedTarget?.campus, '军工路北校区');
+    expect(openedUri?.queryParameters['prefill_窗口名称'], '黄焖鸡米饭');
+    expect(openedUri?.queryParameters['prefill_食堂'], '第四食堂');
+    expect(openedUri?.queryParameters['prefill_校区'], '军工路北校区');
+    final token = openedUri?.queryParameters['prefill_校内校验码'] ?? '';
+    expect(token, isNotEmpty);
+    expect(token.startsWith('guest-'), isFalse);
   });
 }

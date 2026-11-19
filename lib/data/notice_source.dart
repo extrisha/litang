@@ -121,9 +121,10 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
 
   static const String _cacheKey = 'notices_feed_v2';
 
-  /// 三个镜像，任意一个能用就行。Gitee 在国内最快，GitHub 兜底。
+  /// 四个镜像，任意一个能用就行。Cloudflare Pages 国内直连最快，Gitee / GitHub 兜底。
   static const List<String> mirrors = <String>[
-    'https://gitee.com/extrisha/lit-Calendar/raw/main/notices.json',
+    'https://notices.sawayaka516.top/notices.json',
+    'https://gitee.com/extrisha/Sawayaka516/raw/main/notices.json',
     'https://raw.githubusercontent.com/extrisha/litang/main/tools/notice-sync/out/notices.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/extrisha/litang/main/tools/notice-sync/out/notices.json',
   ];

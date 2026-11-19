@@ -58,10 +58,15 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
             .toList();
         if (!mounted) return;
         setState(() {
+          // 若加载期间已有新扫码样本进入，保留新样本在前，避免被历史覆盖
+          final merged = <QrSample>[..._samples, ...restored];
+          if (merged.length > _keep) {
+            merged.removeRange(_keep, merged.length);
+          }
           _samples
             ..clear()
-            ..addAll(restored);
-          _current = restored.isEmpty ? null : restored.first;
+            ..addAll(merged);
+          _current = _samples.isEmpty ? null : _samples.first;
           _loaded = true;
         });
         return;
@@ -205,8 +210,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                       )
                     else if (current == null)
                       const Text(
-                        '对准签到二维码，或点右上角粘贴。\n'
-                        '建议在真正提交之前先扫一枚，签完之后再扫同一枚『已签』会盖住校验结果。',
+                        '对准签到二维码，或点右上角粘贴。',
                         style: TextStyle(
                           color: Colors.white70,
                           fontSize: AppType.footnote,

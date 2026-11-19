@@ -1,36 +1,49 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../widgets/app_pressable.dart';
-import '../widgets/app_segmented_control.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/app_exception.dart';
 import '../data/async_controller.dart';
+import '../data/forum/forum_form_helper.dart';
 import '../data/forum/forum_models.dart';
 import '../data/forum/forum_repository.dart';
+import '../data/jwc/classroom_api.dart';
+import '../widgets/app_choice_chip.dart';
 import '../widgets/app_overlays.dart';
+import '../widgets/app_pressable.dart';
 import '../widgets/app_refresh.dart';
-import '../widgets/app_alert.dart';
-import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_scroll_list.dart';
+import '../widgets/app_search_field.dart';
+import '../widgets/app_segmented_control.dart';
+import '../widgets/app_spinner.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
 import 'forum/forum_detail_page.dart';
 import 'forum/widgets/compose_sheet.dart';
 import 'forum/widgets/forum_cards.dart';
-import '../widgets/app_spinner.dart';
-import '../widgets/app_scroll_list.dart';
 
-/// 理评：校园课程评价、避坑指南与搭子广场。
-///
-/// 目前没有接入内容源，数据来自 [ForumStore]（内存 + 种子）。页面的交互逻辑
-/// 已经完整：刷新、分页、排序、筛选、点赞、收藏、发布、详情、评论、删除。
+/// 理评：校园静态聚合评价库（课程点评库 · 食堂窗口指南）。
 class ForumPage extends StatefulWidget {
-  const ForumPage({super.key, this.repository});
+  const ForumPage({
+    super.key,
+    this.repository,
+    this.formConfig = ForumFormConfig.defaults,
+    this.submitHistory,
+    this.schoolCoursesOverride,
+    this.studentIdOverride,
+    this.onOpenForm,
+  });
 
   /// 测试注入用；不传就走默认单例。
   final ForumRepository? repository;
+  final ForumFormConfig formConfig;
+  final ForumSubmitHistory? submitHistory;
+  final List<SchoolCourse>? schoolCoursesOverride;
+  final String? studentIdOverride;
+  final ForumFormOpener? onOpenForm;
 
   @override
   State<ForumPage> createState() => _ForumPageState();
@@ -39,20 +52,21 @@ class ForumPage extends StatefulWidget {
 class _ForumPageState extends State<ForumPage> {
   late final ForumRepository _repo = widget.repository ?? ForumStore.instance;
   final ScrollController _scroll = ScrollController();
+  final TextEditingController _search = TextEditingController();
 
-  ForumKind _kind = ForumKind.review;
-  ForumSort _sort = ForumSort.latest;
+  ForumCategory _category = ForumCategory.course;
+  ForumSort _sort = ForumSort.rating;
+  String _query = '';
+  String _canteenFilter = '';
   bool _highRatedOnly = false;
   bool _favoritesOnly = false;
 
-  /// 已加载的条目 + 是否还有下一页。分页元数据（`_page`）留在页面：
-  /// 它只和"下一次取第几页"有关，不是三态的一部分。
-  final AsyncController<({List<ForumPost> items, bool hasMore})> _list =
-      AsyncController<({List<ForumPost> items, bool hasMore})>(
+  final AsyncController<({List<ForumSubject> items, bool hasMore})> _list =
+      AsyncController<({List<ForumSubject> items, bool hasMore})>(
         fallbackError: '理评数据读取失败，请稍后重试',
       );
 
-  List<ForumPost> get _items => _list.data?.items ?? const <ForumPost>[];
+  List<ForumSubject> get _items => _list.data?.items ?? const <ForumSubject>[];
 
   bool get _hasMore => _list.data?.hasMore ?? false;
 
@@ -78,6 +92,8 @@ class _ForumPageState extends State<ForumPage> {
     _repo.removeListener(_onRepositoryChanged);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _search.dispose();
+    _list.dispose();
     super.dispose();
   }
 
@@ -88,38 +104,40 @@ class _ForumPageState extends State<ForumPage> {
     }
   }
 
-  /// 点赞、评论、收藏都会走到这里：只重取"已加载的那几页"，滚动位置不动。
   void _onRepositoryChanged() {
     if (!mounted) return;
     _reloadLoadedPages();
   }
 
-  Future<void> _refresh() async {
-    // 把当前筛选条件快照进闭包：请求途中用户又切了类型，旧结果不能写回
-    final kind = _kind;
+  Future<void> _refresh({bool forceRemote = false}) async {
+    final category = _category;
     final sort = _sort;
+    final query = _query;
+    final canteen = _canteenFilter;
     final high = _highRatedOnly;
     final fav = _favoritesOnly;
-    final ok = await _list.run(
-      () async {
-        try {
-          final page = await _repo.load(
-            kind: kind,
-            sort: sort,
-            page: 0,
-            pageSize: _pageSize,
-            highRatedOnly: high,
-            favoritesOnly: fav,
-          );
-          return (items: page.items, hasMore: page.hasMore);
-        } on ForumValidationException catch (e) {
-          // 校验失败带的是给用户看的一句话
-          throw AppException(AppFailure.unknown, e.firstMessage);
+
+    final ok = await _list.run(() async {
+      try {
+        if (forceRemote) {
+          await _repo.refresh(forceRemote: true);
         }
-      },
-      // 切类型/排序/筛选都是"用户改了条件"：后来的必须顶掉在途的
-      preempt: true,
-    );
+        final page = await _repo.load(
+          category: category,
+          sort: sort,
+          query: query,
+          canteenFilter: canteen,
+          page: 0,
+          pageSize: _pageSize,
+          highRatedOnly: high,
+          favoritesOnly: fav,
+        );
+        return (items: page.items, hasMore: page.hasMore);
+      } on ForumLoadException catch (e) {
+        throw AppException(AppFailure.unknown, e.message);
+      }
+    }, preempt: true);
+
     if (!ok || !mounted) return;
     setState(() => _page = 0);
   }
@@ -127,8 +145,10 @@ class _ForumPageState extends State<ForumPage> {
   Future<void> _reloadLoadedPages() async {
     try {
       final page = await _repo.load(
-        kind: _kind,
+        category: _category,
         sort: _sort,
+        query: _query,
+        canteenFilter: _canteenFilter,
         page: 0,
         pageSize: _pageSize * (_page + 1),
         highRatedOnly: _highRatedOnly,
@@ -137,7 +157,7 @@ class _ForumPageState extends State<ForumPage> {
       if (!mounted) return;
       _list.seed((items: page.items, hasMore: page.hasMore));
     } on Object {
-      // 后台重取失败就保持现状，不打断用户
+      // 后台重取失败保持现状
     }
   }
 
@@ -146,18 +166,19 @@ class _ForumPageState extends State<ForumPage> {
     setState(() => _loadingMore = true);
     try {
       final page = await _repo.load(
-        kind: _kind,
+        category: _category,
         sort: _sort,
+        query: _query,
+        canteenFilter: _canteenFilter,
         page: _page + 1,
         pageSize: _pageSize,
         highRatedOnly: _highRatedOnly,
         favoritesOnly: _favoritesOnly,
       );
       if (!mounted) return;
-      // 追加而不是覆盖：`update` 只在已有数据时生效，正好是分页的语义
       _list.update(
         (current) => (
-          items: <ForumPost>[...current.items, ...page.items],
+          items: <ForumSubject>[...current.items, ...page.items],
           hasMore: page.hasMore,
         ),
       );
@@ -172,106 +193,98 @@ class _ForumPageState extends State<ForumPage> {
     }
   }
 
-  void _switchKind(ForumKind kind) {
-    if (_kind == kind) return;
+  void _switchCategory(ForumCategory category) {
+    if (_category == category) return;
     setState(() {
-      _kind = kind;
+      _category = category;
+      _canteenFilter = '';
       _page = 0;
     });
-    // 先清空再取：不能把上一种类型的条目留在新类型的页面上
     _list.clear();
     _refresh();
   }
 
-  void _switchSort(ForumSort sort) {
-    if (_sort == sort) return;
-    setState(() => _sort = sort);
+  void _cycleSort() {
+    final next = switch (_sort) {
+      ForumSort.rating => ForumSort.count,
+      ForumSort.count => ForumSort.latest,
+      ForumSort.latest => ForumSort.rating,
+    };
+    setState(() => _sort = next);
     _refresh();
   }
 
   Future<void> _openFilter() async {
-    final result = await showAppSheet<({bool high, bool fav})>(
-      context: context,
-      isScrollControlled: false,
-      builder: (sheetContext) => _FilterSheet(
-        highRated: _highRatedOnly,
-        favoritesOnly: _favoritesOnly,
-        showRating: _kind == ForumKind.review,
-      ),
-    );
+    final canteens = _category == ForumCategory.canteen
+        ? await _repo.listCanteens()
+        : const <String>[];
+    if (!mounted) return;
+    final result =
+        await showAppSheet<({bool high, bool fav, String canteen})>(
+          context: context,
+          isScrollControlled: false,
+          builder: (_) => _FilterSheet(
+            highRated: _highRatedOnly,
+            favoritesOnly: _favoritesOnly,
+            canteenFilter: _canteenFilter,
+            canteens: canteens,
+          ),
+        );
     if (result == null || !mounted) return;
     setState(() {
       _highRatedOnly = result.high;
       _favoritesOnly = result.fav;
+      _canteenFilter = result.canteen;
     });
     _refresh();
   }
 
-  Future<void> _openDetail(ForumPost post) async {
+  Future<void> _openDetail(ForumSubject subject) async {
     await Navigator.of(context).push<bool>(
       appRoute<bool>(
-        (_) => ForumDetailPage(repository: _repo, postId: post.id),
+        (_) => ForumDetailPage(
+          repository: _repo,
+          subjectId: subject.id,
+          formConfig: widget.formConfig,
+          submitHistory: widget.submitHistory,
+          studentIdOverride: widget.studentIdOverride,
+          onOpenForm: widget.onOpenForm,
+        ),
       ),
     );
     if (!mounted) return;
     _reloadLoadedPages();
   }
 
-  Future<void> _compose() async {
-    final created = await showAppSheet<ForumPost>(
+  Future<void> _openCompose() async {
+    final res = await showAppSheet<ForumFormResult>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => ComposeSheet(repository: _repo, kind: _kind),
+      builder: (_) => ComposeSheet(
+        repository: _repo,
+        category: _category,
+        formConfig: widget.formConfig,
+        submitHistory: widget.submitHistory,
+        schoolCoursesOverride: widget.schoolCoursesOverride,
+        studentIdOverride: widget.studentIdOverride,
+      ),
     );
-    if (created == null || !mounted) return;
-    if (created.kind != _kind) {
-      setState(() => _kind = created.kind);
-    }
-    // 发布后回到"最新"排序，否则新帖可能被挤在列表深处看不见
-    setState(() => _sort = ForumSort.latest);
-    await _refresh();
-    if (!mounted) return;
-    _toast(created.isReview ? '点评已发布，感谢分享' : '已发布，等待同学加入');
-  }
-
-  Future<void> _toggleLike(ForumPost post) async {
-    HapticFeedback.selectionClick();
-    try {
-      await _repo.toggleLike(post.id);
-    } on Object {
-      _toast('操作失败，请重试');
+    if (res == null || !mounted) return;
+    final opener = widget.onOpenForm;
+    if (opener != null) {
+      await opener(res.target, res.uri);
+    } else {
+      await openForumFormWebView(context, res.target, res.uri);
     }
   }
 
-  Future<void> _toggleFavorite(ForumPost post) async {
+  Future<void> _toggleFavorite(ForumSubject subject) async {
     HapticFeedback.selectionClick();
     try {
-      final next = await _repo.toggleFavorite(post.id);
+      final next = await _repo.toggleFavorite(subject.id);
       _toast(next.favorited ? '已收藏' : '已取消收藏');
     } on Object {
       _toast('操作失败，请重试');
-    }
-  }
-
-  Future<void> _confirmDelete(ForumPost post) async {
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (_) => const AppAlertDialog<bool>(
-        title: '删除这条内容？',
-        message: '删除后无法恢复。',
-        actions: <AppAlertAction<bool>>[
-          AppAlertAction<bool>(label: '取消', result: false),
-          AppAlertAction<bool>(label: '删除', result: true, destructive: true),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      await _repo.remove(post.id);
-      if (!mounted) return;
-      _toast('已删除');
-    } on StateError catch (e) {
-      _toast(e.message);
     }
   }
 
@@ -280,15 +293,17 @@ class _ForumPageState extends State<ForumPage> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final filtering = _highRatedOnly || _favoritesOnly;
+    final filtering =
+        _highRatedOnly || _favoritesOnly || _canteenFilter.isNotEmpty;
+
     return Scaffold(
       backgroundColor: p.bg,
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _compose,
+        onPressed: _openCompose,
         backgroundColor: p.usstRed,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.rate_review_outlined, size: 19),
-        label: Text(_kind == ForumKind.review ? '写课程点评' : '发布找搭子'),
+        label: Text(_category == ForumCategory.course ? '写课程点评' : '评价食堂窗口'),
       ),
       body: SafeArea(
         child: Column(
@@ -296,8 +311,8 @@ class _ForumPageState extends State<ForumPage> {
           children: <Widget>[
             _header(),
             _toolbar(filtering: filtering),
+            _searchBar(),
             Expanded(
-              // 列表/分页/错误都在 controller 里，这一层只负责跟着重建
               child: ListenableBuilder(
                 listenable: _list,
                 builder: (context, _) => _content(),
@@ -332,7 +347,7 @@ class _ForumPageState extends State<ForumPage> {
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
-              '选课避坑 · 校园参考',
+              '课程评价库 · 食堂窗口指南',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -357,7 +372,14 @@ class _ForumPageState extends State<ForumPage> {
       ),
       child: Row(
         children: <Widget>[
-          _tabSwitcher(),
+          AppSegmentedControl<ForumCategory>(
+            segments: const <({ForumCategory value, String label})>[
+              (value: ForumCategory.course, label: '课程点评'),
+              (value: ForumCategory.canteen, label: '食堂窗口'),
+            ],
+            selected: _category,
+            onChanged: _switchCategory,
+          ),
           const Spacer(),
           _sortPill(),
           IconButton(
@@ -375,25 +397,37 @@ class _ForumPageState extends State<ForumPage> {
     );
   }
 
-  /// 课程点评 / 找搭子 分段
-  Widget _tabSwitcher() {
-    return AppSegmentedControl<ForumKind>(
-      segments: const <({ForumKind value, String label})>[
-        (value: ForumKind.review, label: '课程点评'),
-        (value: ForumKind.partner, label: '找搭子'),
-      ],
-      selected: _kind,
-      onChanged: _switchKind,
+  Widget _searchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.pageH,
+        0,
+        AppSpace.pageH,
+        AppSpace.sm,
+      ),
+      child: AppSearchField(
+        controller: _search,
+        hintText: _category == ForumCategory.course
+            ? '搜索课程名、教师或标签…'
+            : '搜索食堂、窗口名或菜品标签…',
+        onChanged: (value) {
+          setState(() => _query = value);
+          _refresh();
+        },
+      ),
     );
   }
 
   Widget _sortPill() {
     final p = context.palette;
+    final (icon, label) = switch (_sort) {
+      ForumSort.rating => (Icons.star_outline_rounded, '评分'),
+      ForumSort.count => (Icons.forum_outlined, '评价数'),
+      ForumSort.latest => (Icons.schedule, '更新'),
+    };
     return AppPressable(
       borderRadius: BorderRadius.circular(AppRadius.pill),
-      onTap: () => _switchSort(
-        _sort == ForumSort.latest ? ForumSort.hottest : ForumSort.latest,
-      ),
+      onTap: _cycleSort,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.sm,
@@ -402,16 +436,10 @@ class _ForumPageState extends State<ForumPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              _sort == ForumSort.latest
-                  ? Icons.schedule
-                  : Icons.local_fire_department_outlined,
-              size: 15,
-              color: p.textSecondary,
-            ),
+            Icon(icon, size: 15, color: p.textSecondary),
             const SizedBox(width: AppSpace.tight),
             Text(
-              _sort == ForumSort.latest ? '最新' : '最热',
+              label,
               style: TextStyle(
                 fontSize: AppType.caption1,
                 color: p.textSecondary,
@@ -428,20 +456,25 @@ class _ForumPageState extends State<ForumPage> {
       return const AsyncStateView(loading: true);
     }
     if (_error != null) {
-      return AsyncStateView(error: _error, onRetry: _refresh);
+      return AsyncStateView(
+        error: _error,
+        onRetry: () => _refresh(forceRemote: true),
+      );
     }
     if (_items.isEmpty) {
       return AppRefreshView(
-        onRefresh: _refresh,
+        onRefresh: () => _refresh(forceRemote: true),
         child: AppScrollList.children(
           physics: kAppListPhysics,
-          // 空态原来是一整页 ListView（没有内边距），这里保持原样：
-          // 套上滚动壳是为了滑条，不该顺手给空态加 16 的内缩
           padding: EdgeInsets.zero,
           children: <Widget>[
             SizedBox(height: MediaQuery.sizeOf(context).height * 0.12),
             AsyncStateView(
-              emptyText: _kind == ForumKind.review ? '还没有人写评价' : '还没有人找搭子',
+              emptyText: _query.trim().isNotEmpty
+                  ? '没有找到匹配的评价对象'
+                  : (_category == ForumCategory.course
+                        ? '还没有收录课程评价'
+                        : '还没有收录食堂窗口'),
             ),
           ],
         ),
@@ -449,7 +482,7 @@ class _ForumPageState extends State<ForumPage> {
     }
 
     return AppRefreshView(
-      onRefresh: _refresh,
+      onRefresh: () => _refresh(forceRemote: true),
       child: AppScrollList(
         controller: _scroll,
         physics: kAppListPhysics,
@@ -465,31 +498,12 @@ class _ForumPageState extends State<ForumPage> {
           if (index == _items.length) {
             return _footer();
           }
-          final post = _items[index];
-          void onLongPress() {
-            if (post.mine) _confirmDelete(post);
-          }
-
-          void onLike() => _toggleLike(post);
-          void onFavorite() => _toggleFavorite(post);
-          void onTap() => _openDetail(post);
-          return post.isReview
-              ? ReviewCard(
-                  post: post,
-                  onTap: onTap,
-                  onLike: onLike,
-                  onComment: onTap,
-                  onFavorite: onFavorite,
-                  onLongPress: post.mine ? onLongPress : null,
-                )
-              : PartnerCard(
-                  post: post,
-                  onTap: onTap,
-                  onLike: onLike,
-                  onComment: onTap,
-                  onFavorite: onFavorite,
-                  onLongPress: post.mine ? onLongPress : null,
-                );
+          final subject = _items[index];
+          return SubjectCard(
+            subject: subject,
+            onTap: () => _openDetail(subject),
+            onFavorite: () => _toggleFavorite(subject),
+          );
         },
       ),
     );
@@ -518,17 +532,19 @@ class _ForumPageState extends State<ForumPage> {
   }
 }
 
-/// 筛选面板：只看高分 / 只看收藏。
+/// 筛选面板：高分、收藏、食堂筛选。
 class _FilterSheet extends StatefulWidget {
   const _FilterSheet({
     required this.highRated,
     required this.favoritesOnly,
-    required this.showRating,
+    required this.canteenFilter,
+    required this.canteens,
   });
 
   final bool highRated;
   final bool favoritesOnly;
-  final bool showRating;
+  final String canteenFilter;
+  final List<String> canteens;
 
   @override
   State<_FilterSheet> createState() => _FilterSheetState();
@@ -537,6 +553,7 @@ class _FilterSheet extends StatefulWidget {
 class _FilterSheetState extends State<_FilterSheet> {
   late bool _high = widget.highRated;
   late bool _fav = widget.favoritesOnly;
+  late String _canteen = widget.canteenFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -562,20 +579,19 @@ class _FilterSheetState extends State<_FilterSheet> {
             ),
           ),
           const SizedBox(height: AppSpace.md),
-          if (widget.showRating)
-            SwitchListTile(
-              value: _high,
-              onChanged: (v) => setState(() => _high = v),
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                '只看 4 分以上',
-                style: TextStyle(
-                  fontSize: AppType.body,
-                  color: p.textPrimary,
-                  height: AppType.lineNormal,
-                ),
+          SwitchListTile(
+            value: _high,
+            onChanged: (v) => setState(() => _high = v),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '只看 4 分以上',
+              style: TextStyle(
+                fontSize: AppType.body,
+                color: p.textPrimary,
+                height: AppType.lineNormal,
               ),
             ),
+          ),
           SwitchListTile(
             value: _fav,
             onChanged: (v) => setState(() => _fav = v),
@@ -589,13 +605,47 @@ class _FilterSheetState extends State<_FilterSheet> {
               ),
             ),
           ),
+          if (widget.canteens.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              '按食堂筛选',
+              style: TextStyle(
+                fontSize: AppType.subhead,
+                fontWeight: FontWeight.w600,
+                color: p.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+              spacing: AppSpace.xs,
+              runSpacing: AppSpace.xs,
+              children: <Widget>[
+                AppChoiceChip(
+                  label: '全部食堂',
+                  selected: _canteen.isEmpty,
+                  dense: true,
+                  pill: true,
+                  onTap: () => setState(() => _canteen = ''),
+                ),
+                for (final c in widget.canteens)
+                  AppChoiceChip(
+                    label: c,
+                    selected: _canteen == c,
+                    dense: true,
+                    pill: true,
+                    onTap: () => setState(() => _canteen = c),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpace.lg),
           Row(
             children: <Widget>[
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop((high: false, fav: false)),
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).pop((high: false, fav: false, canteen: '')),
                   child: const Text('重置'),
                 ),
               ),
@@ -603,8 +653,9 @@ class _FilterSheetState extends State<_FilterSheet> {
               Expanded(
                 flex: 2,
                 child: FilledButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop((high: _high, fav: _fav)),
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).pop((high: _high, fav: _fav, canteen: _canteen)),
                   style: FilledButton.styleFrom(backgroundColor: p.usstRed),
                   child: const Text('应用'),
                 ),

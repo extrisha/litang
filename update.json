@@ -1,9 +1,9 @@
 {
-  "version": "0.8.3",
-  "versionCode": 97,
+  "version": "0.8.4",
+  "versionCode": 98,
   "minVersionCode": 0,
-  "notes": "① 培养计划 PDF 按专业/大类自动裁切与内嵌预览；② 新增列表「返回顶部」悬浮按钮并统一今日页课表左右滑动与「回到本周」过渡动画；③ 精简教室与排课、校园快捷入口提示文案，统一空间预约校园网错误提示；④ 修复桌面小组件待办色条与预览差异，更新极简版「理堂」应用图标。",
-  "apk_github": "https://github.com/extrisha/litang/releases/latest/download/app-release.apk",
-  "apk_gitee": "https://gitee.com/extrisha/litang/releases/download/0.8.3/app-release.apk",
-  "sha256": "8ff5ee3aff466d3186f5aeb93f69c4f9a05355fa55349df7dca018aa9fee4840"
+  "notes": "① 新增学习通位置/拍照/签到码原生签到与安全分流；② 理评改版为静态评价库与飞书表单预填投稿（含匿名校内校验码）；③ 修复点名监控与自动签到状态回写问题；④ 校历/通知/理评/更新源全面迁移至 Cloudflare Pages 与 Sawayaka516 静态分发。",
+  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/0.8.4/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/0.8.4/app-release.apk",
+  "sha256": "320cad27f6b3168e2146d6fd329444387e26e53ebf0347e330eda2041551290d"
 }

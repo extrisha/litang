@@ -51,6 +51,15 @@ void main() {
     expect(settings.buildingId, isNull);
   });
 
+  test('非字符串 radarMode 不会抛 TypeError 导致整份配置丢失', () {
+    final settings = InternalSettings.fromJson(<String, dynamic>{
+      'enabled': true,
+      'radarMode': 123,
+    });
+    expect(settings.enabled, isTrue);
+    expect(settings.radarMode, RadarLocationMode.auto);
+  });
+
   test('buildingId 能解析成教学楼', () {
     final settings = InternalSettings.fromJson(<String, dynamic>{
       'buildingId': 'b_516_3j_e',

@@ -4,10 +4,10 @@ import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../data/forum/forum_models.dart';
-import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/app_pressable.dart';
+import '../../../widgets/app_surfaces.dart';
 
-/// 相对时间：列表里「3 小时前」比「11-14 09:12」更好扫读。
+/// 相对时间：列表与评价卡片里更好扫读。
 String formatForumTime(DateTime at) {
   final diff = DateTime.now().difference(at);
   if (diff.inMinutes < 1) return '刚刚';
@@ -18,8 +18,6 @@ String formatForumTime(DateTime at) {
 }
 
 /// 评分徽章：星星 + 分数。
-///
-/// 金色系走警告色家族（同一 App 不再有两套琥珀）。
 class RatingBadge extends StatelessWidget {
   const RatingBadge({super.key, required this.rating});
 
@@ -58,132 +56,28 @@ class TagPill extends StatelessWidget {
   }
 }
 
-/// 帖子底部互动栏：点赞 / 评论数 / 收藏。
-class PostActionBar extends StatelessWidget {
-  const PostActionBar({
+/// 聚合评价库卡片（课程或食堂窗口）。
+class SubjectCard extends StatelessWidget {
+  const SubjectCard({
     super.key,
-    required this.post,
-    this.onLike,
-    this.onComment,
-    this.onFavorite,
-  });
-
-  final ForumPost post;
-  final VoidCallback? onLike;
-  final VoidCallback? onComment;
-  final VoidCallback? onFavorite;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Row(
-      children: <Widget>[
-        Text(
-          '${post.author} · ${formatForumTime(post.createdAt)}',
-          style: TextStyle(fontSize: AppType.caption2, color: p.textMuted),
-        ),
-        if (post.mine) ...<Widget>[
-          const SizedBox(width: AppSpace.tight),
-          const TagPill(label: '我发布的', highlighted: true),
-        ],
-        const Spacer(),
-        _action(
-          context,
-          icon: post.liked
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
-          label: '${post.likes}',
-          active: post.liked,
-          onTap: onLike,
-        ),
-        const SizedBox(width: AppSpace.md),
-        _action(
-          context,
-          icon: Icons.mode_comment_outlined,
-          label: '${post.comments.length}',
-          active: false,
-          onTap: onComment,
-        ),
-        const SizedBox(width: AppSpace.md),
-        _action(
-          context,
-          icon: post.favorited
-              ? Icons.bookmark_rounded
-              : Icons.bookmark_border_rounded,
-          label: '',
-          active: post.favorited,
-          onTap: onFavorite,
-        ),
-      ],
-    );
-  }
-
-  Widget _action(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required bool active,
-    VoidCallback? onTap,
-  }) {
-    final p = context.palette;
-    final color = active ? p.usstRedText : p.textMuted;
-    return AppPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.xs,
-          vertical: AppSpace.xxs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 16, color: color),
-            if (label.isNotEmpty) ...<Widget>[
-              const SizedBox(width: AppSpace.xxs),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  color: color,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 选课评价卡片
-class ReviewCard extends StatelessWidget {
-  const ReviewCard({
-    super.key,
-    required this.post,
+    required this.subject,
     this.onTap,
-    this.onLike,
-    this.onComment,
     this.onFavorite,
-    this.onLongPress,
   });
 
-  final ForumPost post;
+  final ForumSubject subject;
   final VoidCallback? onTap;
-  final VoidCallback? onLike;
-  final VoidCallback? onComment;
   final VoidCallback? onFavorite;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    // 可点卡片统一走 AppCard + AppPressable：全局关了水波纹（NoSplash），
-    // InkWell 那套高亮和别处的"按下去整块变暗"是两种观感。
+    final previewBody = subject.reviews.isNotEmpty
+        ? subject.reviews.first.body
+        : '';
+
     return AppCard(
       onTap: onTap,
-      onLongPress: onLongPress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -191,7 +85,7 @@ class ReviewCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  post.courseName,
+                  subject.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -203,13 +97,13 @@ class ReviewCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpace.sm),
-              RatingBadge(rating: post.rating),
+              RatingBadge(rating: subject.avgRating),
             ],
           ),
-          if (post.teacher.isNotEmpty) ...<Widget>[
+          if (subject.subtitle.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.xxs),
             Text(
-              post.teacher,
+              subject.subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -218,31 +112,83 @@ class ReviewCard extends StatelessWidget {
               ),
             ),
           ],
-          if (post.tags.isNotEmpty) ...<Widget>[
+          if (subject.topTags.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
             Wrap(
               spacing: AppRadius.xs,
               runSpacing: AppRadius.xs,
-              children: <Widget>[for (final t in post.tags) TagPill(label: t)],
+              children: <Widget>[
+                for (final t in subject.topTags.take(4)) TagPill(label: t),
+              ],
             ),
           ],
-          const SizedBox(height: AppSpace.sm),
-          Text(
-            post.body,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppType.subhead,
-              color: p.textPrimary,
-              height: AppType.lineNormal,
+          if (previewBody.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              previewBody,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppType.subhead,
+                color: p.textPrimary,
+                height: AppType.lineNormal,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: AppSpace.md),
-          PostActionBar(
-            post: post,
-            onLike: onLike,
-            onComment: onComment,
-            onFavorite: onFavorite,
+          Row(
+            children: <Widget>[
+              if (subject.meta.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    subject.meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.caption2,
+                      color: p.textMuted,
+                    ),
+                  ),
+                ),
+              if (subject.meta.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+                  child: Text(
+                    '·',
+                    style: TextStyle(
+                      fontSize: AppType.caption2,
+                      color: p.textMuted,
+                    ),
+                  ),
+                ),
+              Text(
+                '${subject.reviewCount} 条评价',
+                style: TextStyle(
+                  fontSize: AppType.caption2,
+                  fontWeight: FontWeight.w600,
+                  color: p.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              AppPressable(
+                tooltip: subject.favorited ? '取消收藏' : '收藏',
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                onTap: onFavorite,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.xs,
+                    vertical: AppSpace.xxs,
+                  ),
+                  child: Icon(
+                    subject.favorited
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    size: 17,
+                    color: subject.favorited ? p.usstRedText : p.textMuted,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -250,90 +196,61 @@ class ReviewCard extends StatelessWidget {
   }
 }
 
-/// 找搭子卡片
-class PartnerCard extends StatelessWidget {
-  const PartnerCard({
-    super.key,
-    required this.post,
-    this.onTap,
-    this.onLike,
-    this.onComment,
-    this.onFavorite,
-    this.onLongPress,
-  });
+/// 详情页中的单条历史评价卡片。
+class ReviewItemCard extends StatelessWidget {
+  const ReviewItemCard({super.key, required this.item});
 
-  final ForumPost post;
-  final VoidCallback? onTap;
-  final VoidCallback? onLike;
-  final VoidCallback? onComment;
-  final VoidCallback? onFavorite;
-  final VoidCallback? onLongPress;
+  final ForumReviewItem item;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final full = !post.joinable;
-    // 可点卡片统一走 AppCard + AppPressable：全局关了水波纹（NoSplash），
-    // InkWell 那套高亮和别处的"按下去整块变暗"是两种观感。
     return AppCard(
-      onTap: onTap,
-      onLongPress: onLongPress,
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.sm,
-                    vertical: AppSpace.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: full ? p.surfaceMuted : p.redTint,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
-                  ),
-                  child: Text(
-                    post.courseName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      fontWeight: FontWeight.w600,
-                      color: full ? p.textSecondary : p.usstRedText,
-                    ),
+              RatingBadge(rating: item.rating),
+              if (item.term.isNotEmpty) ...<Widget>[
+                const SizedBox(width: AppSpace.sm),
+                Text(
+                  item.term,
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: p.textSecondary,
                   ),
                 ),
-              ),
+              ],
               const Spacer(),
               Text(
-                full ? '已满员' : '还差 ${post.remaining} 人',
+                formatForumTime(item.createdAt),
                 style: TextStyle(
-                  fontSize: AppType.caption1,
-                  fontWeight: full ? FontWeight.w400 : FontWeight.w600,
-                  color: full ? p.textMuted : p.textSecondary,
+                  fontSize: AppType.caption2,
+                  color: p.textMuted,
                 ),
               ),
             ],
           ),
+          if (item.tags.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+              spacing: AppRadius.xs,
+              runSpacing: AppRadius.xs,
+              children: <Widget>[
+                for (final t in item.tags) TagPill(label: t),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpace.sm),
           Text(
-            post.body,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
+            item.body,
             style: TextStyle(
-              fontSize: AppType.body,
-              fontWeight: FontWeight.w600,
-              color: full ? p.textSecondary : p.textPrimary,
-              height: AppType.lineSnug,
+              fontSize: AppType.subhead,
+              color: p.textPrimary,
+              height: AppType.lineNormal,
             ),
-          ),
-          const SizedBox(height: AppSpace.md),
-          PostActionBar(
-            post: post,
-            onLike: onLike,
-            onComment: onComment,
-            onFavorite: onFavorite,
           ),
         ],
       ),

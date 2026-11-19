@@ -57,27 +57,35 @@ class RollcallSigner {
   ///
   /// 读不到码不记「已处理」——等班里有人签上、口令出现在花名册里，
   /// 下一轮还能再试；只是通知只弹一次。
-  Future<void> submitNumber(
+  Future<bool> submitNumber(
     CasClient client,
     Rollcall rollcall,
     InternalSettings settings,
   ) async {
     final api = RollcallApi(client);
-    final roster = await api.fetchRoster(rollcall);
-    if (roster == null) {
+    RosterInfo? roster;
+    try {
+      roster = await api.fetchRoster(rollcall);
+    } catch (error) {
+      log('${rollcall.courseName}：读取点名名单异常：$error');
+      return false;
+    }
+    if (roster == null || (settings.waitForMajority && roster.total <= 0)) {
       if (_warned.add('roster:${rollcall.id}')) {
         log('${rollcall.courseName}：读不到点名名单，暂不自动提交');
-        await notify(
-          settings,
-          '${rollcall.courseName} 正在${rollcall.typeLabel}',
-          '读不到点名名单，请手动签到',
-        );
+        if (roster == null) {
+          await notify(
+            settings,
+            '${rollcall.courseName} 正在${rollcall.typeLabel}',
+            '读不到点名名单，请手动签到',
+          );
+        }
       }
-      return;
+      return false;
     }
     if (settings.waitForMajority && !roster.isMajoritySigned) {
       _logWaiting(rollcall, roster);
-      return;
+      return false;
     }
     final code = roster.numberCode;
     if (code == null) {
@@ -90,7 +98,7 @@ class RollcallSigner {
           reason,
         );
       }
-      return;
+      return false;
     }
 
     final store = _store;
@@ -105,19 +113,21 @@ class RollcallSigner {
         method: '数字口令',
         successDetail: '口令 $code · 花名册已确认',
       );
+      return true;
     } catch (error) {
       await store.record(rollcall.id, RollcallWatchState.unknown);
       log('数字签到异常，已停止重试：$error');
+      return true;
     }
   }
 
   /// 自主签到：空 `{}` 直接提交，再复核花名册。
-  Future<void> submitSelfRegistration(
+  Future<bool> submitSelfRegistration(
     CasClient client,
     Rollcall rollcall,
     InternalSettings settings,
   ) async {
-    if (!await _majorityGate(client, rollcall, settings)) return;
+    if (!await _majorityGate(client, rollcall, settings)) return false;
     final store = _store;
     log('${rollcall.courseName}：自主签到提交中');
     try {
@@ -130,9 +140,11 @@ class RollcallSigner {
         method: '自主签到',
         successDetail: '花名册已确认',
       );
+      return true;
     } catch (error) {
       await store.record(rollcall.id, RollcallWatchState.unknown);
       log('自主签到异常，已停止重试：$error');
+      return true;
     }
   }
 
@@ -146,7 +158,13 @@ class RollcallSigner {
     InternalSettings settings,
   ) async {
     if (!settings.waitForMajority) return true;
-    final roster = await RollcallApi(client).fetchRoster(rollcall);
+    RosterInfo? roster;
+    try {
+      roster = await RollcallApi(client).fetchRoster(rollcall);
+    } catch (error) {
+      log('${rollcall.courseName}：读取点名名单异常：$error');
+      return false;
+    }
     if (roster == null || roster.total <= 0) {
       if (_warned.add('roster:${rollcall.id}')) {
         log('${rollcall.courseName}：读不到点名名单，暂不自动提交');
@@ -182,17 +200,20 @@ class RollcallSigner {
   }) async {
     final api = RollcallApi(client);
     final me = studentId() ?? '';
-    final recheck = me.isEmpty
-        ? null
-        : await api.recheckAttendance(rollcall, me);
-    final confirmed = recheck?.success ?? result.success;
+    // 只有提交接口返回成功时才需要回查花名册；已被明确拒绝时保留原失败原因
+    final recheck = (result.success && me.isNotEmpty)
+        ? await api.recheckAttendance(rollcall, me)
+        : null;
+    final confirmed = result.success && (recheck?.success ?? true);
     final state = confirmed
         ? RollcallWatchState.confirmed
         : result.success
         ? RollcallWatchState.unknown
         : RollcallWatchState.rejected;
     await _store.record(rollcall.id, state);
-    final detail = recheck?.message ?? result.message;
+    final detail = result.success
+        ? (recheck?.message ?? result.message)
+        : result.message;
     log(
       '$method ${rollcall.courseName}：'
       '${confirmed ? '成功' : (result.success ? '已提交待确认' : '失败')}'
@@ -202,21 +223,30 @@ class RollcallSigner {
       settings,
       confirmed
           ? '已自动签到：${rollcall.courseName}'
-          : '$method结果未确认：${rollcall.courseName}',
-      confirmed ? successDetail : (detail ?? '已提交，请到一网畅学核对'),
+          : result.success
+          ? '$method结果未确认：${rollcall.courseName}'
+          : '$method失败：${rollcall.courseName}',
+      confirmed
+          ? successDetail
+          : (detail ?? (result.success ? '已提交，请到一网畅学核对' : '请手动签到')),
     );
   }
 
-  Future<void> submitRadar(
+  Future<bool> submitRadar(
     CasClient client,
     Rollcall rollcall,
     InternalSettings settings,
   ) async {
-    if (!await _majorityGate(client, rollcall, settings)) return;
+    if (!await _majorityGate(client, rollcall, settings)) return false;
     DeviceLocation? device;
     if (settings.radarMode == RadarLocationMode.auto ||
         settings.radarMode == RadarLocationMode.device) {
-      device = await deviceLocation();
+      try {
+        device = await deviceLocation();
+      } catch (error) {
+        log('${rollcall.courseName}：获取定位失败：$error');
+        return false;
+      }
     }
     final target = resolveRadarTarget(
       rollcall: rollcall,
@@ -233,7 +263,7 @@ class RollcallSigner {
           '没能确定基准点（${settings.radarMode.name}），请手动签到',
         );
       }
-      return;
+      return false;
     }
 
     final store = _store;
@@ -244,29 +274,20 @@ class RollcallSigner {
         target.longitude,
         accuracy: target.accuracy,
       );
-      await store.record(
-        rollcall.id,
-        result.success
-            ? RollcallWatchState.confirmed
-            : RollcallWatchState.rejected,
-      );
-      log(
-        '自动签到 ${rollcall.courseName}：${result.success ? '成功' : '失败'}'
-        '（${target.label}）${result.success ? '' : ' ${result.message ?? ''}'}',
-      );
-      await notify(
+      await _recordSignOutcome(
+        client,
+        rollcall,
         settings,
-        result.success
-            ? '已自动签到：${rollcall.courseName}'
-            : '自动签到失败：${rollcall.courseName}',
-        result.success
-            ? '${target.label} · ${rollcall.timeText}'
-            : (result.message ?? '请手动签到'),
+        result: result,
+        method: '雷达签到',
+        successDetail: '${target.label} · ${rollcall.timeText}',
       );
+      return true;
     } catch (error) {
       // 请求结果未知：记成 unknown，之后不再自动重试（和参考实现一致）
       await store.record(rollcall.id, RollcallWatchState.unknown);
       log('自动签到异常，已停止重试：$error');
+      return true;
     }
   }
 }

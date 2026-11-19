@@ -217,5 +217,15 @@ void main() {
       );
       expect(target, isNull);
     });
+
+    test('auto：忽略旧的 preferredBuildingId，按教室名匹配教学楼', () {
+      final target = resolveRadarTarget(
+        rollcall: _rollcall(classroom: '三教101'),
+        mode: RadarLocationMode.auto,
+        preferredBuildingId: 'b_516_4j_w',
+      )!;
+      expect(target.source, RadarTargetSource.building);
+      expect(target.label, contains('三教'));
+    });
   });
 }

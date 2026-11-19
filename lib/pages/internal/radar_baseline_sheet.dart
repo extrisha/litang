@@ -86,13 +86,6 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
                 ),
               ],
             ),
-            Text(
-              '只影响雷达签到上报的坐标，不改变签到类型判断。',
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: p.textSecondary,
-              ),
-            ),
             const SizedBox(height: AppSpace.sm),
             Flexible(
               child: ListView(

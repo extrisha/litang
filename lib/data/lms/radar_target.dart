@@ -97,7 +97,7 @@ RadarTarget? resolveRadarTarget({
     case RadarLocationMode.auto:
       final teacher = _teacherTarget(rollcall, random ?? Random());
       if (teacher != null) return teacher;
-      final building = _buildingTarget(rollcall, preferredBuildingId);
+      final building = _buildingTarget(rollcall, null);
       if (building != null) return building;
       return _deviceTarget(devicePosition, snapToBuilding: true);
   }

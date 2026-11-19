@@ -110,7 +110,7 @@ final class ChaoxingSignTarget extends SignTarget {
   ChaoxingSignTarget(this.activity)
     : super(
         source: SignSource.chaoxing,
-        kind: SignKind.photo,
+        kind: _kindOf(activity),
         courseName: activity.courseName,
         detail: '${activity.typeLabel} · ${activity.name}',
         signed: false,
@@ -118,6 +118,15 @@ final class ChaoxingSignTarget extends SignTarget {
       );
 
   final ChaoxingActivity activity;
+
+  /// `otherId == '2'` 直接走扫码；`'5'` 走口令输入；其它已识别类型按详情分流；
+  /// 缺 `otherId`（如旧缓存）保留 `unknown` 兜底弹窗。
+  static SignKind _kindOf(ChaoxingActivity activity) {
+    if (activity.isQrSign) return SignKind.qr;
+    if (activity.otherId == '5') return SignKind.number;
+    if (activity.otherId.isNotEmpty) return SignKind.photo;
+    return SignKind.unknown;
+  }
 }
 
 /// 类型判定给测试用（卡片和页面都只走 [SignTarget]）

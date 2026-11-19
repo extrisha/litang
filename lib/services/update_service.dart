@@ -122,10 +122,12 @@ class UpdateService {
     return deleted;
   }
 
+  static const String pagesManifest =
+      'https://update.sawayaka516.top/update.json';
   static const String githubManifest =
-      'https://raw.githubusercontent.com/extrisha/litang/main/update.json';
+      'https://raw.githubusercontent.com/extrisha/Sawayaka516/main/update.json';
   static const String giteeManifest =
-      'https://gitee.com/extrisha/litang/raw/main/update.json?download=1';
+      'https://gitee.com/extrisha/Sawayaka516/raw/main/update.json?download=1';
 
   /// 返回新版本；没有更新或检查失败返回 null。
   ///
@@ -136,6 +138,7 @@ class UpdateService {
   /// 带状态的检查：多返回一个 `failed`，表示根本没能判断（两个源都拿不到清单）。
   static Future<({UpdateInfo? info, bool failed})> checkWithStatus() async {
     final info =
+        await _fetchManifest(pagesManifest) ??
         await _fetchManifest(giteeManifest) ??
         await _fetchManifest(githubManifest);
     if (info == null) {
@@ -163,7 +166,7 @@ class UpdateService {
 
   /// 手动下载兜底：自动下载失败时让用户去浏览器拿安装包。
   static const String releasePage =
-      'https://github.com/extrisha/litang/releases/latest';
+      'https://github.com/extrisha/Sawayaka516/releases/latest';
 
   static Future<int> _currentVersionCode() async {
     try {

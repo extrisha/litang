@@ -137,6 +137,30 @@ class SchoolScheduleRepository extends ChangeNotifier {
     return List<String>.unmodifiable(list);
   }
 
+  /// 仅从磁盘快照加载全校排课（不触发网络同步），供评价弹窗等轻量入口使用。
+  Future<void> loadCachedOnly() async {
+    if (!persist || hasData || _inFlight != null) return;
+    final term = _currentTermKey();
+    try {
+      final raw = await CacheStore.readRaw(_cacheKeyFor(term));
+      if (raw == null || raw.isEmpty) return;
+      final decoded = await compute(_decodeScheduleSnapshot, raw);
+      if (decoded != null && decoded.items.isNotEmpty) {
+        _state.seed(
+          SchoolScheduleSnapshot(
+            termKey: term,
+            items: List<LappScheduleItem>.unmodifiable(decoded.items),
+            courses: List<SchoolCourse>.unmodifiable(decoded.courses),
+            colleges: _extractColleges(decoded.courses),
+            savedAt: decoded.savedAt,
+          ),
+        );
+      }
+    } catch (_) {
+      // 忽略损坏或不可用的缓存
+    }
+  }
+
   /// 确保当前学期排课数据可用：优先内存 → 磁盘快照 → 网络全量同步。
   ///
   /// 若 [forceRefresh] 为 true 但同步失败且本地已有快照，会保留旧快照并通过
