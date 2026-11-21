@@ -316,7 +316,7 @@ class TraceSampler {
         point.latitude.abs() > 90 ||
         point.longitude.abs() > 180 ||
         !accuracy.isFinite ||
-        accuracy < 0 ||
+        accuracy <= 0 ||
         accuracy > 50 ||
         age.isNegative ||
         age > const Duration(seconds: 30)) {

@@ -17,23 +17,29 @@ class MapDetailCard extends StatelessWidget {
     required this.label,
     required this.distanceText,
     required this.routeText,
+    required this.isOrigin,
     required this.onClose,
     required this.onClearRoute,
     required this.onWalkRoute,
+    required this.onSetOrigin,
     required this.onNavigateExternal,
   });
 
   final CampusLabel label;
 
-  /// 「距您约 120 米」，没有定位时为 null
+  /// 「距您约 120 米」或「距起点约 120 米」，没有参考点时为 null
   final String? distanceText;
 
   /// 「步行 320 米 · 4 分钟」，没有路线时为 null
   final String? routeText;
 
+  /// 当前地标是否已设为自定义起点
+  final bool isOrigin;
+
   final VoidCallback onClose;
   final VoidCallback onClearRoute;
-  final VoidCallback onWalkRoute;
+  final VoidCallback? onWalkRoute;
+  final VoidCallback onSetOrigin;
   final VoidCallback onNavigateExternal;
 
   @override
@@ -102,15 +108,19 @@ class MapDetailCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.directions_walk, size: 15, color: p.usstRedText),
                 const SizedBox(width: AppSpace.tight),
-                Text(
-                  routeText!,
-                  style: TextStyle(
-                    fontSize: AppType.footnote,
-                    fontWeight: FontWeight.w600,
-                    color: p.usstRedText,
+                Expanded(
+                  child: Text(
+                    routeText!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.footnote,
+                      fontWeight: FontWeight.w600,
+                      color: p.usstRedText,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: AppSpace.sm),
                 AppPressable(
                   onTap: onClearRoute,
                   borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -140,6 +150,8 @@ class MapDetailCard extends StatelessWidget {
                   icon: const Icon(Icons.directions_walk, size: 16),
                   label: const Text(
                     '走过去',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: AppType.footnote),
                   ),
                   style: FilledButton.styleFrom(
@@ -153,14 +165,19 @@ class MapDetailCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: AppSpace.snug),
+              const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: onNavigateExternal,
-                  icon: const Icon(Icons.directions_outlined, size: 16),
-                  label: const Text(
-                    '导航到此处',
-                    style: TextStyle(fontSize: AppType.footnote),
+                  onPressed: onSetOrigin,
+                  icon: Icon(
+                    isOrigin ? Icons.close : Icons.trip_origin,
+                    size: 16,
+                  ),
+                  label: Text(
+                    isOrigin ? '取消起点' : '从这里出发',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: AppType.footnote),
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: p.usstRedText,
@@ -172,6 +189,21 @@ class MapDetailCard extends StatelessWidget {
                       vertical: AppSpace.snug,
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              IconButton(
+                tooltip: '外部地图导航',
+                onPressed: onNavigateExternal,
+                icon: const Icon(Icons.directions_outlined, size: 18),
+                style: IconButton.styleFrom(
+                  foregroundColor: p.textPrimary,
+                  backgroundColor: p.surfaceSubtle,
+                  fixedSize: const Size(44, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
               ),
             ],

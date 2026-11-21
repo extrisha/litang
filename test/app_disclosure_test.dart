@@ -469,4 +469,31 @@ void main() {
       reason: '副标题在标题下面，不是并排',
     );
   });
+
+  testWidgets('外部控制 expanded=true 时自动展开章节，行支持二级就地展开', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: AppDisclosureSection(
+            index: 1,
+            title: '第一章',
+            expanded: true,
+            children: <Widget>[
+              AppDisclosureRow(
+                title: '1.1 课件',
+                expandable: true,
+                expanded: true,
+                expandedChild: Text('内联附件：讲义.pdf'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1.1 课件'), findsOneWidget);
+    expect(find.text('内联附件：讲义.pdf'), findsOneWidget);
+  });
 }

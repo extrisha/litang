@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
+import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/attachment_opener.dart';
 import '../data/app_exception.dart';
 import '../data/async_controller.dart';
+import '../data/attachment_cache.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/download_prefs.dart';
 import '../data/file_size.dart';
 import '../data/lms/course_detail_api.dart';
+import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../data/task_deadline.dart';
@@ -23,8 +27,8 @@ import '../widgets/async_state.dart';
 import '../widgets/app_course_item_card.dart';
 import '../widgets/app_disclosure.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/course_download_ui.dart';
 import 'homework_page.dart';
-import 'tron_content_page.dart';
 import 'tron_exam_detail_page.dart';
 import 'tron_forum_detail_page.dart';
 import '../widgets/app_spinner.dart';
@@ -51,8 +55,23 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
 
   final TronAttachmentRunner _attachments = TronAttachmentRunner();
 
+  int _tabIndex = 0;
+  bool _selecting = false;
+  final Set<String> _expandedChapters = <String>{};
+  final Map<String, TronActivityDetail> _activityDetails =
+      <String, TronActivityDetail>{};
+  final Set<String> _loadingActivities = <String>{};
+  final Map<String, Set<int>> _selectedFiles = <String, Set<int>>{};
+
+  bool _batchDownloading = false;
+  int _batchDone = 0;
+  int _batchTotal = 0;
+  String? _batchCancelKey;
+  bool _batchCancelled = false;
+
   @override
   void dispose() {
+    if (_batchCancelKey != null) AttachmentCache.cancel(_batchCancelKey!);
     _attachments.dispose();
     _course.dispose();
     super.dispose();
@@ -103,6 +122,34 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
 
         return AppTabbedPage(
           title: widget.courseName,
+          onTabChanged: (index) {
+            if (!mounted) return;
+            setState(() {
+              _tabIndex = index;
+              if (index != 0 && _selecting && !_batchDownloading) {
+                _selecting = false;
+                _selectedFiles.clear();
+              }
+            });
+          },
+          actions: _tabIndex == 0 && detail.chapters.isNotEmpty
+              ? <Widget>[
+                  if (_selecting)
+                    TextButton(
+                      onPressed: _batchDownloading ? null : _exitSelecting,
+                      child: const Text('取消'),
+                    )
+                  else
+                    IconButton(
+                      tooltip: '多选下载',
+                      icon: const Icon(Icons.download_outlined, size: 20),
+                      onPressed: _enterSelecting,
+                    ),
+                ]
+              : null,
+          bottomNavigationBar: _selecting && _tabIndex == 0
+              ? _buildSelectionBar(detail.chapters)
+              : null,
           // 5 个 Tab 平分屏宽，标签必须能在空间不够时整体缩小而不是丢字，
           // 所以统一用 AppTabLabel（FittedBox + 收窄的 labelPadding）
           tabs: <Widget>[
@@ -130,6 +177,73 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return AsyncStateView(emptyText: text);
   }
 
+  String _chapterKey(TronCourseChapter item) => item.activityId.isNotEmpty
+      ? item.activityId
+      : '${item.moduleId}:${item.title}';
+
+  void _enterSelecting() {
+    setState(() {
+      _selecting = true;
+      _selectedFiles.clear();
+    });
+  }
+
+  void _exitSelecting() {
+    setState(() {
+      _selecting = false;
+      _selectedFiles.clear();
+    });
+  }
+
+  Widget _buildSelectionBar(List<TronCourseChapter> chapters) {
+    final downloadable = chapters
+        .where((c) => c.attachments.isNotEmpty)
+        .toList();
+    var selectedCount = 0;
+    var totalBytes = 0;
+    var allSelected = downloadable.isNotEmpty;
+    for (final c in downloadable) {
+      final key = _chapterKey(c);
+      final chosen = _selectedFiles[key] ?? const <int>{};
+      if (chosen.length != c.attachments.length) {
+        allSelected = false;
+      }
+      for (final att in c.attachments) {
+        if (chosen.contains(att.id)) {
+          selectedCount++;
+          totalBytes += att.size;
+        }
+      }
+    }
+    return CourseSelectionBar(
+      selectedCount: selectedCount,
+      totalCount: downloadable.length,
+      allSelected: allSelected,
+      totalBytes: totalBytes,
+      downloading: _batchDownloading,
+      downloadedCount: _batchDone,
+      downloadTotal: _batchTotal,
+      onToggleAll: () => setState(() {
+        if (allSelected) {
+          _selectedFiles.clear();
+        } else {
+          for (final c in downloadable) {
+            _selectedFiles[_chapterKey(c)] = c.attachments
+                .map((e) => e.id)
+                .toSet();
+          }
+        }
+      }),
+      onDownload: () => _startBatchDownload(chapters),
+      onCancelDownload: () {
+        _batchCancelled = true;
+        if (_batchCancelKey != null) {
+          AttachmentCache.cancel(_batchCancelKey!);
+        }
+      },
+    );
+  }
+
   Widget _chapterList(
     List<TronCourseChapter> items,
     Map<String, String> modules,
@@ -155,36 +269,323 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           index: i + 1,
           title: modules[entries[i].key] ?? '模块 ${i + 1}',
           countLabel: '${list.length} 个章节',
+          expanded: _selecting ? true : null,
           children: <Widget>[
-            for (final item in list)
-              AppDisclosureRow(
-                title: item.title,
-                // 一网畅学的章节常常只有「第1章 …」这种标题，真正的文件在附件里：
-                // 有描述用描述，没有描述时副标题就是那个文件名
-                subtitle: item.subtitle,
-                meta: item.typeLabel,
-                onTap: () => _openContent(context, item),
-              ),
+            for (final item in list) _buildChapterRow(context, item),
           ],
         );
       },
     );
   }
 
-  void _openContent(BuildContext context, TronCourseChapter item) {
-    if (item.activityId.isEmpty) {
-      _showContent(item.title, item.description);
-      return;
+  Widget _buildChapterRow(BuildContext context, TronCourseChapter item) {
+    final p = context.palette;
+    final key = _chapterKey(item);
+    if (_selecting) {
+      final hasFiles = item.attachments.isNotEmpty;
+      final selectedIds = _selectedFiles[key] ?? const <int>{};
+      final allChecked =
+          hasFiles && selectedIds.length == item.attachments.length;
+      final partial = hasFiles && selectedIds.isNotEmpty && !allChecked;
+      final meta = !hasFiles
+          ? '无附件'
+          : item.attachments.length > 1 && selectedIds.isNotEmpty
+          ? '已选 ${selectedIds.length}/${item.attachments.length}'
+          : item.attachments.length > 1
+          ? '${item.attachments.length} 个文件'
+          : item.typeLabel;
+      return AppDisclosureRow(
+        title: item.title,
+        subtitle: item.subtitle,
+        meta: meta,
+        enabled: hasFiles && !_batchDownloading,
+        showChevron: item.attachments.length > 1,
+        leading: Icon(
+          allChecked
+              ? Icons.check_box
+              : partial
+              ? Icons.indeterminate_check_box
+              : Icons.check_box_outline_blank,
+          size: 20,
+          color: !hasFiles
+              ? p.textMuted
+              : (allChecked || partial)
+              ? p.usstRedText
+              : p.textSecondary,
+        ),
+        onTap: () => _onSelectChapterTap(item),
+      );
     }
-    Navigator.of(context).push(
-      appRoute<void>(
-        (_) => TronContentPage(
-          courseName: widget.courseName,
-          activityId: item.activityId,
-          title: item.title,
+
+    final isOpen = _expandedChapters.contains(key);
+    return AppDisclosureRow(
+      title: item.title,
+      // 一网畅学的章节常常只有「第1章 …」这种标题，真正的文件在附件里：
+      // 有描述用描述，没有描述时副标题就是那个文件名
+      subtitle: item.subtitle,
+      meta: item.typeLabel,
+      expandable: true,
+      expanded: isOpen,
+      expandedChild: _chapterExpandedContent(item),
+      onTap: () => _toggleChapter(item),
+    );
+  }
+
+  void _toggleChapter(TronCourseChapter item) {
+    final key = _chapterKey(item);
+    final willOpen = !_expandedChapters.contains(key);
+    setState(() {
+      if (willOpen) {
+        _expandedChapters.add(key);
+      } else {
+        _expandedChapters.remove(key);
+      }
+    });
+    if (willOpen &&
+        item.attachments.isEmpty &&
+        item.activityId.isNotEmpty &&
+        !_activityDetails.containsKey(key) &&
+        !_loadingActivities.contains(key)) {
+      _loadActivityDetail(item);
+    }
+  }
+
+  Future<void> _loadActivityDetail(TronCourseChapter item) async {
+    final key = _chapterKey(item);
+    setState(() => _loadingActivities.add(key));
+    try {
+      await TronclassAuth.instance.ensureLoggedIn();
+      final client = JwglAuth.instance.client;
+      if (client == null) return;
+      final detail = await TronCourseDetailApi(client)
+          .fetchActivity(item.activityId);
+      if (!mounted) return;
+      setState(() => _activityDetails[key] = detail);
+    } catch (_) {
+      // 懒加载失败时保留章节列表原有描述，不打断用户
+    } finally {
+      if (mounted) {
+        setState(() => _loadingActivities.remove(key));
+      }
+    }
+  }
+
+  Widget _chapterExpandedContent(TronCourseChapter item) {
+    final p = context.palette;
+    final key = _chapterKey(item);
+    final detail = _activityDetails[key];
+    final loading = _loadingActivities.contains(key);
+    final attachments = item.attachments.isNotEmpty
+        ? item.attachments
+        : (detail?.attachments ?? const <TronAttachment>[]);
+    final textBlocks = <String>[
+      if (detail != null && detail.description.isNotEmpty)
+        detail.description
+      else if (item.description.isNotEmpty)
+        item.description,
+      if (detail != null &&
+          detail.content.isNotEmpty &&
+          detail.content != detail.description &&
+          detail.content != item.description)
+        detail.content,
+    ];
+
+    return ListenableBuilder(
+      listenable: _attachments,
+      builder: (context, _) => Padding(
+        padding: EdgeInsets.only(
+          left: AppDisclosureSection.rowIndent(context) - AppSpace.md,
+          right: AppSpace.sm,
+          bottom: AppSpace.sm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final text in textBlocks)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.md,
+                  vertical: AppSpace.xs,
+                ),
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    height: AppType.lineNormal,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+            if (loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpace.md),
+                child: Center(child: AppSpinner.inline()),
+              )
+            else if (attachments.isEmpty && textBlocks.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.md,
+                  vertical: AppSpace.xs,
+                ),
+                child: Text(
+                  '这个内容没有可下载附件',
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: p.textSecondary,
+                  ),
+                ),
+              )
+            else
+              for (final att in attachments)
+                CourseInlineAttachmentTile(
+                  name: att.name,
+                  typeLabel: att.typeLabel,
+                  size: att.size,
+                  busy: _attachments.isOpening(att.id),
+                  onCancel: _attachments.cancel,
+                  onTap: () => _attachments.open(
+                    context,
+                    id: att.id,
+                    name: att.name,
+                    size: att.size,
+                  ),
+                ),
+          ],
         ),
       ),
     );
+  }
+
+  Future<void> _onSelectChapterTap(TronCourseChapter item) async {
+    final key = _chapterKey(item);
+    if (item.attachments.length <= 1) {
+      final att = item.attachments.single;
+      setState(() {
+        final current = _selectedFiles[key];
+        if (current != null && current.contains(att.id)) {
+          _selectedFiles.remove(key);
+        } else {
+          _selectedFiles[key] = <int>{att.id};
+        }
+      });
+      return;
+    }
+    final picked = await showMultiFilePickerSheet(
+      context,
+      title: item.title,
+      items: <CourseDownloadItem>[
+        for (final att in item.attachments)
+          CourseDownloadItem(
+            id: '${att.id}',
+            name: att.name,
+            size: att.size,
+            typeLabel: att.typeLabel,
+          ),
+      ],
+      initialSelectedIds: (_selectedFiles[key] ?? const <int>{})
+          .map((e) => '$e')
+          .toSet(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (picked.isEmpty) {
+        _selectedFiles.remove(key);
+      } else {
+        _selectedFiles[key] = picked
+            .map((e) => int.tryParse(e))
+            .whereType<int>()
+            .toSet();
+      }
+    });
+  }
+
+  Future<void> _startBatchDownload(List<TronCourseChapter> chapters) async {
+    if (_batchDownloading) return;
+    final queue = <TronAttachment>[];
+    for (final chapter in chapters) {
+      final chosen = _selectedFiles[_chapterKey(chapter)];
+      if (chosen == null || chosen.isEmpty) continue;
+      for (final att in chapter.attachments) {
+        if (chosen.contains(att.id)) {
+          queue.add(att);
+        }
+      }
+    }
+    if (queue.isEmpty) return;
+
+    final dest = await ensureDownloadDestination(context);
+    if (dest == null || !mounted) return;
+
+    setState(() {
+      _batchDownloading = true;
+      _batchDone = 0;
+      _batchTotal = queue.length;
+      _batchCancelled = false;
+      _batchCancelKey = null;
+    });
+
+    var okCount = 0;
+    var failCount = 0;
+    var exportedCount = 0;
+    try {
+      await TronclassAuth.instance.ensureLoggedIn();
+      final client = JwglAuth.instance.client;
+      if (client == null) {
+        if (mounted) AppToast.show(context, AuthGate.jwgl.message);
+        return;
+      }
+      final api = HomeworkApi(client);
+      for (final att in queue) {
+        if (_batchCancelled || !mounted) break;
+        final key = api.attachmentKey(att.id, size: att.size);
+        _batchCancelKey = key;
+        try {
+          final path = await api.cachedAttachment(
+            att.id,
+            att.name,
+            size: att.size,
+          );
+          okCount++;
+          if (dest == DownloadDestination.systemDownloads) {
+            final exported = await exportToSystemDownloads(
+              sourcePath: path,
+              courseName: widget.courseName,
+              fileName: att.name,
+            );
+            if (exported) exportedCount++;
+          }
+        } catch (_) {
+          if (_batchCancelled) break;
+          failCount++;
+        }
+        if (mounted) {
+          setState(() => _batchDone++);
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _batchDownloading = false;
+          _batchCancelKey = null;
+          if (!_batchCancelled) {
+            _selecting = false;
+            _selectedFiles.clear();
+          }
+        });
+      }
+    }
+
+    if (!mounted) return;
+    if (_batchCancelled) {
+      AppToast.show(context, '已取消下载（已完成 $okCount 个）');
+      return;
+    }
+    final suffix =
+        dest == DownloadDestination.systemDownloads && exportedCount > 0
+        ? '，已导出到系统下载目录'
+        : '';
+    final failText = failCount > 0 ? '，$failCount 个失败' : '';
+    AppToast.show(context, '已下载 $okCount 个文件$suffix$failText');
   }
 
   Widget _announcementList(List<TronCourseAnnouncement> items) {
@@ -309,15 +710,32 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
       padding: const EdgeInsets.all(AppSpace.lg),
       itemBuilder: (context, i) {
         final item = items[i];
-        // 和学习通作业页同一张卡（AppCourseItemCard）：标题 / 副标题 /
-        // 状态 | 截止。学习通的"状态"来自接口（已交、已批阅），一网畅学没有
-        // 交没交的信息，就用倒计时占这一格——位置一致，内容各说各的实话。
+        final p = context.palette;
+        // 和学习通作业页同一张卡（AppCourseItemCard）：标题 / 副标题 / 状态 | 截止。
+        // 已提交/已批阅来自 `/activity-reads-for-user`，未提交时再展示倒计时/已逾期。
         final deadline = TaskDeadline.parse(item.deadline);
+        final String status;
+        final Color statusColor;
+        if (item.submitted) {
+          final score = item.score;
+          if (score == null) {
+            status = '已提交';
+          } else {
+            final scoreText = score == score.roundToDouble()
+                ? score.toStringAsFixed(0)
+                : score.toStringAsFixed(1);
+            status = '已批阅 · $scoreText 分';
+          }
+          statusColor = p.success;
+        } else {
+          status = TaskDeadline.remainingLabel(deadline);
+          statusColor = _ddlColor(context, deadline);
+        }
         return AppCourseItemCard(
           title: item.title,
           subtitle: item.description,
-          status: TaskDeadline.remainingLabel(deadline),
-          statusColor: _ddlColor(context, deadline),
+          status: status,
+          statusColor: statusColor,
           time: item.deadline.isEmpty ? null : '截止 ${item.deadline}',
           onTap: () {
             final id = int.tryParse(widget.courseId) ?? 0;

@@ -10,7 +10,7 @@
 /// | 返回 null | UpdateService.check（原） | 显示「已是最新」 |
 /// | 静默重试后仍空 | life_page 学习通分支（原） | 显示「暂无」 |
 ///
-/// 现约定（写进 docs/refactor-backlog.md，新代码必须遵守）：
+/// 现约定（写进 docs/02-data-and-async-state.md §2，新代码必须遵守）：
 ///
 /// 1. `fetch*` / `get*` 这类**取数据**的方法，失败必须抛 [AppException]；
 /// 2. 返回 `null` 只能表示「服务端确实没有这一项数据」；
@@ -46,6 +46,10 @@ class AppException implements Exception {
 
   /// 是否属于「重新登录就能解决」的问题。
   bool get needsRelogin => failure == AppFailure.auth;
+
+  /// 统一从任意异常提取可展示给用户的文案，避免各页面/控制器各写一遍 `is XxxException`。
+  static String messageOf(Object error, {String fallback = '加载失败，请稍后重试'}) =>
+      error is AppException ? error.message : fallback;
 
   @override
   String toString() => message;

@@ -257,6 +257,8 @@ class CacheStore {
   static const List<String> _durablePrefixes = <String>[
     'usst_appearance',
     'usst_user_profile',
+    'usst_rollcall_watch', // 内部模式已处理点名记录（防重复提交）
+    'usst_download_prefs', // 课件下载位置偏好
     'widget_appearance',
     'notice_prefs',
     'map.', // 地图校准 / 轨迹 / 草稿

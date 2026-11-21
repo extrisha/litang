@@ -30,6 +30,7 @@ class AppDisclosureSection extends StatefulWidget {
     required this.title,
     required this.children,
     this.countLabel,
+    this.expanded,
   });
 
   /// 序号（从 1 开始）。学习通的单元序号、一网畅学的模块序号都取它
@@ -43,6 +44,9 @@ class AppDisclosureSection extends StatefulWidget {
   /// 标题右侧的计数（「3 个章节」）
   final String? countLabel;
 
+  /// 外部控制展开状态（例如多选下载时自动展开全部章节）；为 null 时由组件内部自行切换。
+  final bool? expanded;
+
   /// 序号方块边长：跟着字号缩放，大字号下不裁字（写死 28 会在 2x 字号裁掉数字）
   static double badgeSize(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(28);
@@ -55,66 +59,19 @@ class AppDisclosureSection extends StatefulWidget {
   State<AppDisclosureSection> createState() => _AppDisclosureSectionState();
 }
 
-class _AppDisclosureSectionState extends State<AppDisclosureSection>
-    with SingleTickerProviderStateMixin {
-  bool _open = false;
-
-  /// 行是否在树上。收起且动画播完之后摘掉——几十行目录在收起态不该白布局一遍
-  /// （`shrinkWrap` 的面板会把每个分区都量一遍）。
-  bool _rowsBuilt = false;
-
-  /// 展开进度（0 = 收起，1 = 全展开）。两个方向的时长都是 arrowFlip：
-  /// 收起和展开必须一样快，否则同一颗箭头/同一块面板会有两种手感。
-  late final AnimationController _panel = AnimationController(
-    vsync: this,
-    duration: AppMotion.arrowFlip,
-    reverseDuration: AppMotion.arrowFlip,
-    value: 0,
-  );
-
-  /// 高度和透明度共用这条曲线。取 easeInOut：它对"反向播放"是对称的，
-  /// 而 easeOut 反过来播就是"先不动、后落下"，那正是"收回比展开慢"的来源。
-  late final CurvedAnimation _progress = CurvedAnimation(
-    parent: _panel,
-    curve: AppMotion.arrowFlipCurve,
-    reverseCurve: AppMotion.arrowFlipCurve,
-  );
+class _AppDisclosureSectionState extends State<AppDisclosureSection> {
+  late bool _open = widget.expanded ?? false;
 
   @override
-  void initState() {
-    super.initState();
-    _panel.addStatusListener(_onPanelStatus);
-  }
-
-  void _onPanelStatus(AnimationStatus status) {
-    // 收起动画播完 → 把行摘掉（此时高度已经是 0，摘掉看不出来）
-    if (status == AnimationStatus.dismissed && !_open && _rowsBuilt) {
-      setState(() => _rowsBuilt = false);
+  void didUpdateWidget(covariant AppDisclosureSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.expanded != null && widget.expanded != _open) {
+      _open = widget.expanded!;
     }
-  }
-
-  @override
-  void dispose() {
-    _panel.removeStatusListener(_onPanelStatus);
-    _progress.dispose();
-    _panel.dispose();
-    super.dispose();
   }
 
   void _toggle() {
-    final next = !_open;
-    setState(() {
-      _open = next;
-      if (next) _rowsBuilt = true;
-    });
-    if (AppMotion.reduce(context)) {
-      // 系统开了「移除动画」：一帧到终态
-      _panel.value = next ? 1 : 0;
-    } else if (next) {
-      _panel.forward();
-    } else {
-      _panel.reverse();
-    }
+    setState(() => _open = !_open);
   }
 
   Widget _badge(AppPalette p, double side) {
@@ -152,16 +109,6 @@ class _AppDisclosureSectionState extends State<AppDisclosureSection>
   Widget build(BuildContext context) {
     final p = context.palette;
     final side = AppDisclosureSection.badgeSize(context);
-    // 展开/收起的节奏从 AppMotion.disclosure 取（两个方向同长、对称曲线），
-    // 系统开了「移除动画」时自动退化成 0ms
-    final style = AppMotion.disclosure(context);
-    final duration = style.duration ?? AppMotion.arrowFlip;
-    final reverseDuration = style.reverseDuration ?? duration;
-    if (_panel.duration != duration ||
-        _panel.reverseDuration != reverseDuration) {
-      _panel.duration = duration;
-      _panel.reverseDuration = reverseDuration;
-    }
 
     // 分区本身**不再是卡片**：外面那层白底 + 圆角由 [AppDisclosureList] 的面板
     // 提供（一整块面板才装得下滑条，见那个类的注释）。这里只画"标题行 + 行"。
@@ -220,32 +167,105 @@ class _AppDisclosureSectionState extends State<AppDisclosureSection>
             ),
           ),
         ),
-        // 行只在"展开中 / 已展开 / 正在收起"时构建（[_rowsBuilt]），收起之后
-        // 整段从树上摘掉：`shrinkWrap` 的面板会把每个分区都量一遍，几十行目录
-        // 在收起态不该被布局。
-        //
-        // 展开时靠 [SizeTransition] 从 0 开始长；收起时它先裁到 0 高度，动画播完
-        // 再摘掉——所以看不出"突然消失"。语义树一起关掉，免得读屏把收起的内容
-        // 挨个念出来。
-        if (_rowsBuilt)
-          IgnorePointer(
-            ignoring: !_open,
-            child: ExcludeSemantics(
-              excluding: !_open,
-              child: SizeTransition(
-                sizeFactor: _progress,
-                alignment: Alignment.topCenter,
-                child: FadeTransition(
-                  opacity: _progress,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: _rows(context),
-                  ),
-                ),
-              ),
-            ),
+        _DisclosurePanel(
+          open: _open,
+          childBuilder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _rows(context),
           ),
+        ),
       ],
+    );
+  }
+}
+
+/// 折叠面板动画（[AppDisclosureSection] 与 [AppDisclosureRow] 二级展开共用）。
+class _DisclosurePanel extends StatefulWidget {
+  const _DisclosurePanel({required this.open, required this.childBuilder});
+
+  final bool open;
+  final WidgetBuilder childBuilder;
+
+  @override
+  State<_DisclosurePanel> createState() => _DisclosurePanelState();
+}
+
+class _DisclosurePanelState extends State<_DisclosurePanel>
+    with SingleTickerProviderStateMixin {
+  late bool _built = widget.open;
+  late final AnimationController _panel = AnimationController(
+    vsync: this,
+    duration: AppMotion.arrowFlip,
+    reverseDuration: AppMotion.arrowFlip,
+    value: widget.open ? 1 : 0,
+  );
+  late final CurvedAnimation _progress = CurvedAnimation(
+    parent: _panel,
+    curve: AppMotion.arrowFlipCurve,
+    reverseCurve: AppMotion.arrowFlipCurve,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _panel.addStatusListener(_onStatus);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && !widget.open && _built) {
+      setState(() => _built = false);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DisclosurePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.open == widget.open) return;
+    if (widget.open) {
+      _built = true;
+    }
+    if (AppMotion.reduce(context)) {
+      _panel.value = widget.open ? 1 : 0;
+      if (!widget.open) _built = false;
+    } else if (widget.open) {
+      _panel.forward();
+    } else {
+      _panel.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _panel.removeStatusListener(_onStatus);
+    _progress.dispose();
+    _panel.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppMotion.disclosure(context);
+    final duration = style.duration ?? AppMotion.arrowFlip;
+    final reverseDuration = style.reverseDuration ?? duration;
+    if (_panel.duration != duration ||
+        _panel.reverseDuration != reverseDuration) {
+      _panel.duration = duration;
+      _panel.reverseDuration = reverseDuration;
+    }
+    if (!_built) return const SizedBox.shrink();
+    return IgnorePointer(
+      ignoring: !widget.open,
+      child: ExcludeSemantics(
+        excluding: !widget.open,
+        child: SizeTransition(
+          sizeFactor: _progress,
+          alignment: Alignment.topCenter,
+          child: FadeTransition(
+            opacity: _progress,
+            child: widget.childBuilder(context),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -254,6 +274,7 @@ class _AppDisclosureSectionState extends State<AppDisclosureSection>
 ///
 /// 学习通给 [number]（`1.1`）+ [statusIcon]（学完 / 未学完），一网畅学给
 /// [meta]（资料 / 视频 / 页面）——同一行结构，两个平台各自的元信息落在同一格。
+/// 支持 [expandable] + [expandedChild] 就地二级展开，以及 [leading] 多选框。
 class AppDisclosureRow extends StatelessWidget {
   const AppDisclosureRow({
     super.key,
@@ -262,6 +283,12 @@ class AppDisclosureRow extends StatelessWidget {
     this.subtitle,
     this.meta,
     this.statusIcon,
+    this.leading,
+    this.enabled = true,
+    this.expandable = false,
+    this.expanded = false,
+    this.showChevron = true,
+    this.expandedChild,
     this.onTap,
   });
 
@@ -279,6 +306,22 @@ class AppDisclosureRow extends StatelessWidget {
   /// 行尾状态图标（已学完 / 未学完）
   final Widget? statusIcon;
 
+  /// 行首控件（例如多选模式下的勾选框）
+  final Widget? leading;
+
+  /// false 时置灰且不可点击（例如无下载内容时）
+  final bool enabled;
+
+  /// true 时行尾使用翻转箭头，并配合 [expanded] / [expandedChild] 就地展开
+  final bool expandable;
+  final bool expanded;
+
+  /// 是否显示行尾箭头（多选模式下仅不可再选或纯勾选时可关闭）
+  final bool showChevron;
+
+  /// 二级展开时渲染的内容
+  final Widget? expandedChild;
+
   final VoidCallback? onTap;
 
   @override
@@ -288,79 +331,105 @@ class AppDisclosureRow extends StatelessWidget {
     final subtitle = this.subtitle;
     final meta = this.meta;
     final statusIcon = this.statusIcon;
+    final leading = this.leading;
     final hasSubtitle = subtitle != null && subtitle.isNotEmpty;
-    return AppPressable(
-      onTap: onTap,
+    final row = AppPressable(
+      onTap: enabled ? onTap : null,
       builder: (context, pressed) => PressScaleContent(
-        pressed: pressed,
-        child: Padding(
-          // 行高比"一个字 + 内边距"要松一点：章节一多，贴着排的一行行看着像表格。
-          // 内容区保底 30（约一行标题）→ 单行行高 54、带副标题约 60，一屏少两三行，
-          // 但每行都点得准、扫得清。
-          padding: EdgeInsets.fromLTRB(
-            AppDisclosureSection.rowIndent(context),
-            AppSpace.md,
-            AppSpace.md,
-            AppSpace.md,
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: AppSpace.xl + AppSpace.snug,
+        pressed: enabled && pressed,
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.45,
+          child: Padding(
+            // 行高比"一个字 + 内边距"要松一点：章节一多，贴着排的一行行看着像表格。
+            // 内容区保底 30（约一行标题）→ 单行行高 54、带副标题约 60，一屏少两三行，
+            // 但每行都点得准、扫得清。
+            padding: EdgeInsets.fromLTRB(
+              AppDisclosureSection.rowIndent(context),
+              AppSpace.md,
+              AppSpace.md,
+              AppSpace.md,
             ),
-            child: Row(
-              children: <Widget>[
-                if (number != null && number.isNotEmpty) ...<Widget>[
-                  Text(
-                    number,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                ],
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: AppType.subhead),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSpace.xl + AppSpace.snug,
+              ),
+              child: Row(
+                children: <Widget>[
+                  if (leading != null) ...<Widget>[
+                    leading,
+                    const SizedBox(width: AppSpace.sm),
+                  ],
+                  if (number != null && number.isNotEmpty) ...<Widget>[
+                    Text(
+                      number,
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textSecondary,
                       ),
-                      if (hasSubtitle) ...<Widget>[
-                        const SizedBox(height: AppSpace.xxs),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
                         Text(
-                          subtitle,
+                          title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppType.caption1,
-                            height: AppType.lineNormal,
-                            color: p.textSecondary,
-                          ),
+                          style: const TextStyle(fontSize: AppType.subhead),
                         ),
+                        if (hasSubtitle) ...<Widget>[
+                          const SizedBox(height: AppSpace.xxs),
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              height: AppType.lineNormal,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (meta != null) ...<Widget>[
-                  const SizedBox(width: AppSpace.sm),
-                  AppTag(meta, color: p.info, dense: true),
+                  if (meta != null) ...<Widget>[
+                    const SizedBox(width: AppSpace.sm),
+                    AppTag(meta, color: p.info, dense: true),
+                  ],
+                  if (statusIcon != null) ...<Widget>[
+                    const SizedBox(width: AppSpace.sm),
+                    statusIcon,
+                  ],
+                  if (expandable) ...<Widget>[
+                    const SizedBox(width: AppSpace.xs),
+                    AppChevronFlip(
+                      open: expanded,
+                      size: 18,
+                      color: p.textMuted,
+                    ),
+                  ] else if (showChevron) ...<Widget>[
+                    const SizedBox(width: AppSpace.xs),
+                    Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+                  ],
                 ],
-                if (statusIcon != null) ...<Widget>[
-                  const SizedBox(width: AppSpace.sm),
-                  statusIcon,
-                ],
-                const SizedBox(width: AppSpace.xs),
-                Icon(Icons.chevron_right, size: 16, color: p.textMuted),
-              ],
+              ),
             ),
           ),
         ),
       ),
+    );
+    final child = expandedChild;
+    if (!expandable || child == null) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        row,
+        _DisclosurePanel(open: expanded, childBuilder: (_) => child),
+      ],
     );
   }
 }

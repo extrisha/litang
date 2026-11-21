@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/forum/forum_form_helper.dart';
 import 'package:project_usst/data/forum/forum_models.dart';
@@ -245,7 +246,16 @@ void main() {
 
         await expectLater(
           repo.load(category: ForumCategory.course),
-          throwsA(isA<ForumLoadException>()),
+          throwsA(
+            allOf(
+              isA<ForumLoadException>(),
+              isA<AppException>().having(
+                (e) => e.failure,
+                'failure',
+                AppFailure.network,
+              ),
+            ),
+          ),
         );
 
         shouldFail = false;

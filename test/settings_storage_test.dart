@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/attachment_cache.dart';
 import 'package:project_usst/data/cache_store.dart';
+import 'package:project_usst/data/download_prefs.dart';
 import 'package:project_usst/data/jwc/training_plan_repository.dart';
 import 'package:project_usst/pages/settings_page.dart';
 import 'package:project_usst/services/update_service.dart';
@@ -98,6 +99,7 @@ void main() {
     });
 
     tearDown(() async {
+      exportToSystemDownloadsOverride = null;
       AttachmentCache.sizeNotifier.value = 0;
       AttachmentCache.directoryOverride = null;
       CacheStore.directoryOverride = null;
@@ -202,6 +204,104 @@ void main() {
       expect(apkFile.existsSync(), isFalse);
       expect(durableFile.existsSync(), isTrue);
       expect(find.text('临时缓存：暂无缓存'), findsOneWidget);
+    });
+
+    test('AttachmentCache.listFiles 与 deleteFiles 跳过 .part 并清理空目录', () async {
+      final dirA = Directory('${root.path}/downloads/hash_a')
+        ..createSync(recursive: true);
+      final dirB = Directory('${root.path}/downloads/hash_b')
+        ..createSync(recursive: true);
+      final fileA = File('${dirA.path}/a.pdf')
+        ..writeAsBytesSync(List<int>.filled(600, 1));
+      final fileB = File('${dirB.path}/b.pdf')
+        ..writeAsBytesSync(List<int>.filled(400, 2));
+      final partFile = File('${dirB.path}/b.pdf.part')
+        ..writeAsBytesSync(List<int>.filled(100, 3));
+
+      final listed = await AttachmentCache.listFiles();
+      final paths = listed.map((f) => f.path.replaceAll('\\', '/')).toSet();
+      expect(
+        paths,
+        equals(<String>{
+          fileA.path.replaceAll('\\', '/'),
+          fileB.path.replaceAll('\\', '/'),
+        }),
+      );
+
+      await AttachmentCache.deleteFiles(<File>[fileA]);
+      expect(fileA.existsSync(), isFalse);
+      expect(dirA.existsSync(), isFalse);
+      expect(fileB.existsSync(), isTrue);
+      expect(partFile.existsSync(), isTrue);
+      expect(AttachmentCache.sizeNotifier.value, 400);
+    });
+
+    testWidgets('转移下载文件：部分失败保留未成功项，全部成功后清零', (tester) async {
+      late File doc1;
+      late File doc2;
+
+      await tester.runAsync(() async {
+        final dirA = Directory('${root.path}/downloads/a')
+          ..createSync(recursive: true);
+        final dirB = Directory('${root.path}/downloads/b')
+          ..createSync(recursive: true);
+        doc1 = File('${dirA.path}/doc1.pdf')
+          ..writeAsBytesSync(List<int>.filled(1024, 1));
+        doc2 = File('${dirB.path}/doc2.pdf')
+          ..writeAsBytesSync(List<int>.filled(2048, 2));
+        await AttachmentCache.refreshSize();
+      });
+
+      exportToSystemDownloadsOverride =
+          ({
+            required String sourcePath,
+            String? courseName,
+            required String fileName,
+          }) async {
+            return fileName == 'doc1.pdf';
+          };
+
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.light(), home: const SettingsPage()),
+      );
+      await tester.scrollUntilVisible(
+        find.text('转移下载文件'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await waitUntilFound(tester, find.text('移至系统 Download/理堂/（3 KB）'));
+      await tester.pumpAndSettle();
+
+      // 1. 部分失败：doc1 成功、doc2 失败
+      await tester.tap(find.text('转移下载文件'));
+      await tester.pumpAndSettle();
+      expect(find.text('转移下载文件？'), findsOneWidget);
+
+      await tester.tap(find.text('转移').last);
+      await waitUntilFound(tester, find.text('已转移 1 个文件，1 个失败（已保留在缓存）'));
+      await tester.pumpAndSettle();
+
+      expect(doc1.existsSync(), isFalse);
+      expect(doc2.existsSync(), isTrue);
+      expect(AttachmentCache.sizeNotifier.value, 2048);
+
+      // 2. 全部成功：继续转移剩余 doc2
+      exportToSystemDownloadsOverride = ({
+        required String sourcePath,
+        String? courseName,
+        required String fileName,
+      }) async => true;
+
+      await tester.tap(find.text('转移下载文件'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('转移').last);
+      await waitUntilFound(tester, find.text('已转移 1 个文件到系统下载目录'));
+      await tester.pumpAndSettle();
+
+      expect(doc2.existsSync(), isFalse);
+      expect(AttachmentCache.sizeNotifier.value, 0);
+      expect(find.text('暂无可转移的下载文件'), findsOneWidget);
+      expect(find.text('已下载附件：暂无文件'), findsOneWidget);
     });
   });
 }

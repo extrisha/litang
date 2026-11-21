@@ -54,7 +54,7 @@ class AppChevronFlip extends StatelessWidget {
 /// 就是翻转本身，再压一层光影会让人以为整块卡被按亮了。
 ///
 /// 两处坑：
-///   * 热区必须 ≥44dp（`docs/project-standards.md` §11.5），所以是 44 的方块
+///   * 热区必须 ≥44dp（`docs/03-ui-visual-and-feedback.md` §11.5），所以是 44 的方块
 ///     包着 20 的图标，而不是图标本身；
 ///   * `Tooltip` 默认 `longPress`，长按识别器会赢下手势竞技场 —— 点一下立刻翻转、
 ///     按住一会儿要等抬手才翻转，看起来就是"长按让翻转变慢了"。这里传 `manual`。

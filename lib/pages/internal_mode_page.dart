@@ -12,6 +12,7 @@ import '../data/internal/internal_settings.dart';
 import '../data/internal/rollcall_watch_store.dart';
 import '../data/lms/radar_target.dart';
 import '../services/rollcall_monitor.dart';
+import 'map_diagnostics_page.dart';
 import 'internal/radar_baseline_sheet.dart';
 import 'internal/qr_diagnostic_page.dart';
 import 'internal/widgets/monitor_log_card.dart';
@@ -20,7 +21,7 @@ import '../widgets/app_scroll_list.dart';
 
 /// 内部模式：签到监控 + 自动雷达签到 + 选定基准点。
 ///
-/// 入口在「我的 → 关于 → 长按检查更新」，普通用户看不到。
+/// 入口在「我的 → 设置 → 长按检查更新」，普通用户看不到。
 class InternalModePage extends StatefulWidget {
   const InternalModePage({super.key});
 
@@ -85,6 +86,8 @@ class _InternalModePageState extends State<InternalModePage> {
               _qrCard(settings),
               const SizedBox(height: AppSpace.md),
               _baselineCard(settings),
+              const SizedBox(height: AppSpace.md),
+              _mapSurveyCard(settings),
               const SizedBox(height: AppSpace.md),
               MonitorLogCard(lines: RollcallMonitor.instance.log),
               const SizedBox(height: AppSpace.md),
@@ -316,6 +319,40 @@ class _InternalModePageState extends State<InternalModePage> {
               ),
             );
           },
+        ),
+      ],
+    );
+  }
+
+  Widget _mapSurveyCard(InternalSettings settings) {
+    final p = context.palette;
+    return SectionCard(
+      title: '地图采样',
+      children: <Widget>[
+        SwitchListTile(
+          value: settings.mapSurvey,
+          onChanged: (value) => _save(settings.copyWith(mapSurvey: value)),
+          title: const Text(
+            '开启地图采样工具',
+            style: TextStyle(fontSize: AppType.body),
+          ),
+          subtitle: Text(
+            '在校园地图显示录制轨迹、采集点标注与路网叠加，并允许长按校准',
+            style: TextStyle(
+              fontSize: AppType.caption1,
+              color: p.textSecondary,
+            ),
+          ),
+        ),
+        AppTile(
+          icon: Icons.explore_outlined,
+          iconColor: p.mapAccent,
+          title: '定位诊断与采样导出',
+          subtitle: '双路 GPS 对比、标定点、采集点与路线导出',
+          trailing: const Icon(Icons.chevron_right, size: 20),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(appRoute<void>((_) => const MapDiagnosticsPage())),
         ),
       ],
     );

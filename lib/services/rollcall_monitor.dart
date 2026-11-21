@@ -84,12 +84,14 @@ class RollcallMonitor {
   bool _busy = false;
   bool _paused = false;
   bool _listening = false;
+  Future<void>? _syncing;
+  bool _syncAgain = false;
 
   late final RollcallSigner _signer = RollcallSigner(
     log: _append,
     notify: _notify,
     deviceLocation: _deviceLocation,
-    studentId: () => JwglAuth.instance.studentId,
+    studentId: () => JwglAuth.instance.activeAccount,
   );
 
   bool get running => _timer != null;
@@ -107,6 +109,29 @@ class RollcallMonitor {
 
   /// 按当前配置启动或停止（配置改变、App 启动时调用）。
   Future<void> syncWithSettings() async {
+    if (_syncing != null) {
+      _syncAgain = true;
+      return _syncing!;
+    }
+    final future = _runSyncLoop();
+    _syncing = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_syncing, future)) {
+        _syncing = null;
+      }
+    }
+  }
+
+  Future<void> _runSyncLoop() async {
+    do {
+      _syncAgain = false;
+      await _syncWithSettingsOnce();
+    } while (_syncAgain);
+  }
+
+  Future<void> _syncWithSettingsOnce() async {
     _ensureListening();
     await InternalMode.instance.ensureLoaded();
     final settings = InternalMode.instance.settings.value;
@@ -150,12 +175,13 @@ class RollcallMonitor {
 
   /// 立刻检查一次（内部模式页的「立即检查」按钮也用它）。
   Future<void> checkNow() async {
-    if (_busy) return;
-    final settings = InternalMode.instance.settings.value;
-    if (!settings.enabled || !settings.monitor) return;
+    if (_busy || _paused) return;
     _busy = true;
-    state.value = state.value.copyWith(checking: true);
     try {
+      await InternalMode.instance.ensureLoaded();
+      final settings = InternalMode.instance.settings.value;
+      if (!settings.enabled || !settings.monitor || _paused) return;
+      state.value = state.value.copyWith(checking: true);
       final client = await _client();
       final list = await RollcallApi(client).fetchOngoing();
       final store = RollcallWatchStore.instance;
@@ -165,8 +191,12 @@ class RollcallMonitor {
       var acted = 0;
       for (final rollcall in pending) {
         final current = InternalMode.instance.settings.value;
-        if (!current.enabled || !current.monitor) break;
-        if (await store.isHandled(rollcall.id)) continue;
+        if (!current.enabled || !current.monitor || _paused) break;
+        final watchState = await store.stateOf(rollcall.id);
+        // 已提交过（confirmed / rejected / unknown）永久跳过，绝不重试
+        if (watchState != null && watchState != RollcallWatchState.notified) {
+          continue;
+        }
         // 类型判定只认 `SignKind`（data/sign/sign_target.dart）：后台自动签到
         // 曾经在这里又写了一份 if 链，页面里还有一份 `_signAction`，
         // 两边一旦对不上，就会出现"页面能签、后台只通知"这种诡异行为。
@@ -198,6 +228,7 @@ class RollcallMonitor {
           };
           if (submitted) acted++;
         } else {
+          if (watchState == RollcallWatchState.notified) continue;
           acted++;
           await store.record(rollcall.id, RollcallWatchState.notified);
           await _notify(
@@ -282,6 +313,8 @@ class RollcallMonitor {
     _busy = false;
     _paused = false;
     _listening = false;
+    _syncing = null;
+    _syncAgain = false;
     _signer.reset();
     log.value = const <String>[];
     state.value = const RollcallMonitorState();

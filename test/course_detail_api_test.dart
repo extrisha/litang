@@ -181,9 +181,13 @@ void main() {
 
     expect(byTitle['有描述']!.subtitle, '看这一份就够');
     expect(byTitle['有描述']!.uploadNames, <String>['课件.pdf']);
+    expect(byTitle['有描述']!.attachments.single.id, 11);
+    expect(byTitle['有描述']!.attachments.single.name, '课件.pdf');
     expect(byTitle['第1章 电路分析的基本定律']!.subtitle, '第1章  电路分析的基本定律.pdf');
     expect(byTitle['第3章 正弦交流电']!.subtitle, '2 个附件');
+    expect(byTitle['第3章 正弦交流电']!.attachments, hasLength(2));
     expect(byTitle['第4章 三相交流电路']!.uploadNames, <String>['第4章  三相交流电路.pdf']);
+    expect(byTitle['第4章 三相交流电路']!.attachments.single.id, 16);
     expect(byTitle['第4章 三相交流电路']!.subtitle, '第4章  三相交流电路.pdf');
   });
 
@@ -206,5 +210,43 @@ void main() {
     expect(announcement.attachments.single.name, '26271分组.rar');
     expect(announcement.attachments.single.id, 29627219);
     expect(announcement.attachments.single.size, 2048);
+  });
+
+  test('activity-reads-for-user 正确合并作业已批阅/已提交/仅查看/未访问状态', () async {
+    final api = TronCourseDetailApi(
+      _FakeCasClient(
+        _routes(
+          activities:
+              '{"activities":['
+              '{"id":1,"type":"homework","title":"作业1-已批阅","end_time":"2026-10-15T15:59:00Z"},'
+              '{"id":2,"type":"homework","title":"作业2-已提交未批","end_time":"2026-10-16T15:59:00Z"},'
+              '{"id":3,"type":"homework","title":"作业3-仅查看未交","end_time":"2026-10-17T15:59:00Z"},'
+              '{"id":4,"type":"homework","title":"作业4-未访问","end_time":"2026-10-18T15:59:00Z"}'
+              ']}',
+          extra: <String, String>{
+            '/api/course/42/activity-reads-for-user':
+                '{"activity_reads":['
+                '{"activity_id":1,"completeness":"full","data":{"actions":["submit"],"score":96}},'
+                '{"activity_id":2,"completeness":"full","data":{"actions":["submit"]}},'
+                '{"activity_id":3,"completeness":"part","data":{"actions":["view"]}}'
+                ']}',
+          },
+        ),
+      ),
+    );
+
+    final detail = await api.fetch('42');
+    final byId = <int, TronCourseHomework>{
+      for (final hw in detail.homeworks) hw.id: hw,
+    };
+
+    expect(byId[1]!.submitted, isTrue);
+    expect(byId[1]!.score, 96.0);
+    expect(byId[2]!.submitted, isTrue);
+    expect(byId[2]!.score, isNull);
+    expect(byId[3]!.submitted, isFalse);
+    expect(byId[3]!.score, isNull);
+    expect(byId[4]!.submitted, isFalse);
+    expect(byId[4]!.score, isNull);
   });
 }

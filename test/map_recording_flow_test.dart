@@ -7,6 +7,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/campus_tiles.dart';
+import 'package:project_usst/data/internal/internal_settings.dart';
+import 'package:project_usst/data/map_calibration.dart';
+import 'package:project_usst/data/map_survey_point.dart';
 import 'package:project_usst/data/map_trace.dart';
 import 'package:project_usst/pages/map_diagnostics_page.dart';
 import 'package:project_usst/pages/map_page.dart';
@@ -65,6 +68,11 @@ void main() {
   late _Location location;
   setUp(() async {
     MapTraces.memoryOnlyForTesting = true;
+    MapCalibration.memoryOnlyForTesting = true;
+    MapSurveyPoints.memoryOnlyForTesting = true;
+    InternalMode.instance.debugSet(
+      const InternalSettings(enabled: true, mapSurvey: true),
+    );
     previous = GeolocatorPlatform.instance;
     location = _Location();
     GeolocatorPlatform.instance = location;
@@ -78,6 +86,9 @@ void main() {
   });
   tearDown(() async {
     MapTraces.memoryOnlyForTesting = false;
+    MapCalibration.memoryOnlyForTesting = false;
+    MapSurveyPoints.memoryOnlyForTesting = false;
+    InternalMode.instance.debugReset();
     GeolocatorPlatform.instance = previous;
     await location.points.close();
     CacheStore.directoryOverride = null;
@@ -256,6 +267,51 @@ void main() {
     );
     expect(recordButton.onPressed, isNotNull);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+  });
+
+  testWidgets('诊断页清除全部标定点前弹出确认框，取消不删、确认才删', (tester) async {
+    await MapCalibration.add(
+      MapCalibrationSample(
+        gpsLat: 31.294,
+        gpsLng: 121.551,
+        mapLat: 31.2941,
+        mapLng: 121.5511,
+        accuracy: 8,
+        savedAt: DateTime(2026, 11, 5, 12),
+      ),
+    );
+    expect(MapCalibration.count, 1);
+
+    await tester.pumpWidget(const MaterialApp(home: MapDiagnosticsPage()));
+    await tester.pumpAndSettle();
+
+    final clearAll = find.text('清除全部').first;
+    await tester.ensureVisible(clearAll);
+    await tester.tap(clearAll);
+    await tester.pumpAndSettle();
+
+    expect(find.text('清除全部标定点'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(MapCalibration.count, 1);
+
+    await tester.tap(clearAll);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清除'));
+    await tester.pumpAndSettle();
+    expect(MapCalibration.count, 0);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+  });
+
+  testWidgets('未开启内部地图采样模式时隐藏录制与打点按钮', (tester) async {
+    InternalMode.instance.debugSet(const InternalSettings());
+    await tester.pumpWidget(const MaterialApp(home: MapPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('记录或恢复路线'), findsNothing);
+    expect(find.byTooltip('标注采样点'), findsNothing);
+    expect(find.byTooltip('定位到当前位置'), findsOneWidget);
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
   });
 }

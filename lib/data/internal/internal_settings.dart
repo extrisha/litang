@@ -15,7 +15,7 @@ RadarLocationMode _modeFromName(String? name) {
 
 /// 内部模式配置。
 ///
-/// 普通用户走不到这里：只有「我的 → 关于 → 长按检查更新」才打开。
+/// 普通用户走不到这里：只有「我的 → 设置 → 长按检查更新」才打开。
 @immutable
 class InternalSettings {
   const InternalSettings({
@@ -29,6 +29,7 @@ class InternalSettings {
     this.intervalSeconds = 20,
     this.radarMode = RadarLocationMode.auto,
     this.buildingId,
+    this.mapSurvey = false,
   });
 
   /// 内部模式总开关。
@@ -64,7 +65,13 @@ class InternalSettings {
   /// 锁定使用的教学楼 id（[RadarLocationMode.building] 生效）。
   final String? buildingId;
 
+  /// 是否在校园地图开启实地采样工具（录制路线、标注入口/台阶、路网叠加、长按校准）。
+  final bool mapSurvey;
+
   static const List<int> allowedIntervals = <int>[10, 20, 30, 60];
+
+  /// 地图采样工具是否实际生效（需先打开内部模式总开关）。
+  bool get mapSurveyEnabled => enabled && mapSurvey;
 
   /// 雷达是不是真的会提交：开了自动签到、开了雷达、且不是演练。
   bool get submitsInsteadOfNotify => enabled && autoSign && !dryRun;
@@ -93,6 +100,7 @@ class InternalSettings {
     int? intervalSeconds,
     RadarLocationMode? radarMode,
     Object? buildingId = _unset,
+    bool? mapSurvey,
   }) {
     return InternalSettings(
       enabled: enabled ?? this.enabled,
@@ -107,6 +115,7 @@ class InternalSettings {
       buildingId: identical(buildingId, _unset)
           ? this.buildingId
           : buildingId as String?,
+      mapSurvey: mapSurvey ?? this.mapSurvey,
     );
   }
 
@@ -123,6 +132,7 @@ class InternalSettings {
     'intervalSeconds': intervalSeconds,
     'radarMode': radarMode.name,
     'buildingId': buildingId,
+    'mapSurvey': mapSurvey,
   };
 
   static InternalSettings fromJson(Map<String, dynamic> json) {
@@ -147,6 +157,7 @@ class InternalSettings {
       intervalSeconds: interval,
       radarMode: _modeFromName(json['radarMode']?.toString()),
       buildingId: buildingId,
+      mapSurvey: json['mapSurvey'] == true,
     );
   }
 
@@ -162,7 +173,8 @@ class InternalSettings {
       other.notify == notify &&
       other.intervalSeconds == intervalSeconds &&
       other.radarMode == radarMode &&
-      other.buildingId == buildingId;
+      other.buildingId == buildingId &&
+      other.mapSurvey == mapSurvey;
 
   @override
   int get hashCode => Object.hash(
@@ -176,6 +188,7 @@ class InternalSettings {
     intervalSeconds,
     radarMode,
     buildingId,
+    mapSurvey,
   );
 }
 
@@ -230,7 +243,12 @@ class InternalMode {
   Future<void> setEnabled(bool enabled) => update(
     (value) => enabled
         ? value.copyWith(enabled: true)
-        : value.copyWith(enabled: false, monitor: false, autoSign: false),
+        : value.copyWith(
+            enabled: false,
+            monitor: false,
+            autoSign: false,
+            mapSurvey: false,
+          ),
   );
 
   /// 单测用：直接改内存值，不落盘。

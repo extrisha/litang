@@ -22,6 +22,16 @@ void main() {
       expect(results.any((l) => l.name == '第一教学楼'), isTrue);
       final names = results.map((l) => l.name).toList();
       expect(names.toSet().length, names.length, reason: '同名地标搜索结果应去重');
+
+      expect(
+        CampusLabelSearch.search('教超').any((l) => l.name == '上海教育超市'),
+        isTrue,
+      );
+      expect(CampusLabelSearch.search('二公三').first.name, '第二学生公寓三号楼');
+      expect(
+        CampusLabelSearch.search('图档').any((l) => l.name == '图书馆·档案馆'),
+        isTrue,
+      );
     });
   });
 
@@ -150,6 +160,18 @@ void main() {
         placedWithSelected.any((e) => e.label.name == '普通小屋' && e.selected),
         isTrue,
       );
+
+      // 当 a（高优先级）与 b（低优先级）重叠且 b 被选中时，b 优先占位并让 a 避让
+      final placedSelectedFirst = CampusLabelLayout.placeVisible(
+        labels: const <CampusLabel>[a, b],
+        showLabels: true,
+        zoom: 17.5,
+        visibleBounds: bounds,
+        screenSize: const Size(400, 800),
+        projectToScreen: (_) => const Offset(200, 300),
+        selected: b,
+      );
+      expect(placedSelectedFirst.map((e) => e.label.name), <String>['普通小屋']);
     });
   });
 }

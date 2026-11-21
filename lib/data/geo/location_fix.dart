@@ -128,6 +128,8 @@ class MapLocationFixer {
     final age = DateTime.now().difference(p.timestamp);
     return !age.isNegative &&
         age <= maxCachedAge &&
+        p.accuracy.isFinite &&
+        p.accuracy > 0 &&
         p.accuracy <= maxUsableAccuracy;
   }
 
@@ -199,6 +201,11 @@ class MapLocationFixer {
             ),
           ).listen(
             (p) {
+              if (!p.accuracy.isFinite ||
+                  p.accuracy <= 0 ||
+                  p.accuracy > maxUsableAccuracy) {
+                return;
+              }
               samples.add(p);
               if (p.accuracy <= goodEnoughAccuracy) finish();
             },
@@ -228,13 +235,17 @@ class MapLocationFixer {
   /// 纯 GPS（系统 LocationManager）兜底，用于没有 GMS / 融合定位超时。
   static Future<Position?> _tryGps() async {
     try {
-      return await Geolocator.getCurrentPosition(
-        locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: gpsFallbackBudget,
-          forceLocationManager: true,
-        ),
-      );
+      final settings = defaultTargetPlatform == TargetPlatform.android
+          ? AndroidSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: gpsFallbackBudget,
+              forceLocationManager: true,
+            )
+          : const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: gpsFallbackBudget,
+            );
+      return await Geolocator.getCurrentPosition(locationSettings: settings);
     } catch (_) {
       return null;
     }

@@ -14,7 +14,7 @@
 - **学业档案**：成绩、绩点、专业排名、培养方案进度
 - **提醒**：作业与考试提醒、校历联动、客户端版本自动检测与更新
 - **地图**：官方手绘校园图（已配准到真实经纬度）、地点检索、课表一键定位教室
-- **论坛**：仍在规划，当前页面为示例数据，入口暂时保留
+- **理评（论坛）**：课程点评与食堂窗口评价库。静态 JSON 评价库（`forum.sawayaka516.top`）+ 本地快照缓存，支持搜索、排序、高分/收藏筛选；投稿通过内嵌飞书表单并带匿名校内校验码
 
 ## 隐私
 
@@ -61,18 +61,22 @@ lib/
 
 ```bash
 # 1. 改版本号（两处都要，versionCode 必须递增）
-#    pubspec.yaml: version: 0.6.1+36
+#    pubspec.yaml: version: 0.8.5+99
 #    update.json : version / versionCode / notes / sha256
-# 2. 打包
+# 2. 打包（默认混淆 + 符号分离 + .so 压缩）
 node tools/release/build_apk.mjs
-# 3. 校验
+# 3. 写入清单
+node tools/release/set-update.mjs --apk dist/app-release.apk --version 0.8.x --code N --notes "…"
+# 4. 校验
 node tools/release/check-update.mjs
 ```
 
 - **产物**：`dist/app-release.apk` 与 `dist/app-release.apk.sha256`
-- **Release 标题**：`LiTang-<version>`；**tag**：`<version>`（不带 `v`，Gitee 下载地址按 tag 拼接）
-- **更新说明**：`node tools/release/build_apk.mjs --update --notes "…"` 会回写 `update.json`
-- **强制更新**：加 `--mandatory` 会把 `minVersionCode` 设为该版本，旧客户端打开即阻断；不加则为平滑可选更新
+- **源码仓**：仅 `git push origin main`（GitHub 私有仓库 `extrisha/litang`），不推送 `gitee`
+- **分发仓**：`github:extrisha/Sawayaka516`（公开）承载 `update.json`、`notices.json`、`forum.json`、校历配置与 Release 附件；Cloudflare Pages 提供 `*.sawayaka516.top`，APK 经 `dl.sawayaka516.top` 反代
+- **Release 标题**：`LiTang-<version>`；**tag**：`<version>`（不带 `v`）
+- **强制更新**：`minVersionCode` 设为该版本即可阻断旧客户端；否则为平滑可选更新
+- 完整规范见本地笔记 `docs/06-release-and-distribution.md`（`docs/` 不入库）
 
 > **为什么不用 GitHub Actions 发版**：正式包用本地密钥签名，且 `update.json` 钉住了 APK 的
 > SHA-256。CI 构建出的包哈希必然不同，没有签名密钥时还会退回 debug 签名，用户装不上也校验不过。

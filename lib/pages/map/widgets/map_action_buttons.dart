@@ -12,15 +12,20 @@ import '../../../widgets/app_spinner.dart';
 class MapActionButtons extends StatelessWidget {
   const MapActionButtons({
     super.key,
+    required this.showSurveyTools,
     required this.recording,
     required this.traceBusy,
     required this.draftLoading,
     required this.locating,
     required this.hasUserLocation,
+    required this.onAddSurveyPoint,
     required this.onRecord,
     required this.onLocate,
     required this.onLocateLongPress,
   });
+
+  /// 是否显示内部采样工具（标注采样点 + 录制路线）
+  final bool showSurveyTools;
 
   /// 正在记录路线（键变红、图标变停止）
   final bool recording;
@@ -37,6 +42,7 @@ class MapActionButtons extends StatelessWidget {
   /// 已经拿到过用户位置（定位键变红）
   final bool hasUserLocation;
 
+  final VoidCallback onAddSurveyPoint;
   final VoidCallback onRecord;
   final VoidCallback onLocate;
   final VoidCallback onLocateLongPress;
@@ -47,19 +53,31 @@ class MapActionButtons extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        FloatingActionButton.small(
-          heroTag: 'map-record',
-          backgroundColor: recording ? p.usstRed : p.card,
-          foregroundColor: recording ? Colors.white : p.textPrimary,
-          elevation: 3,
-          tooltip: recording ? '停止并保存路线' : '记录或恢复路线',
-          onPressed: traceBusy || draftLoading ? null : onRecord,
-          child: Icon(
-            recording ? Icons.stop : Icons.radio_button_checked,
-            size: 20,
+        if (showSurveyTools) ...<Widget>[
+          FloatingActionButton.small(
+            heroTag: 'map-survey-point',
+            backgroundColor: p.card,
+            foregroundColor: p.textPrimary,
+            elevation: 3,
+            tooltip: '标注采样点',
+            onPressed: onAddSurveyPoint,
+            child: const Icon(Icons.add_location_alt_outlined, size: 20),
           ),
-        ),
-        const SizedBox(height: AppSpace.snug),
+          const SizedBox(height: AppSpace.snug),
+          FloatingActionButton.small(
+            heroTag: 'map-record',
+            backgroundColor: recording ? p.usstRed : p.card,
+            foregroundColor: recording ? Colors.white : p.textPrimary,
+            elevation: 3,
+            tooltip: recording ? '停止并保存路线' : '记录或恢复路线',
+            onPressed: traceBusy || draftLoading ? null : onRecord,
+            child: Icon(
+              recording ? Icons.stop : Icons.radio_button_checked,
+              size: 20,
+            ),
+          ),
+          const SizedBox(height: AppSpace.snug),
+        ],
         GestureDetector(
           // 长按定位键进入定位诊断（隐藏入口，不打扰日常使用）
           onLongPress: onLocateLongPress,
@@ -68,6 +86,7 @@ class MapActionButtons extends StatelessWidget {
             backgroundColor: p.card,
             foregroundColor: hasUserLocation ? p.usstRedText : p.textPrimary,
             elevation: 3,
+            tooltip: '定位到当前位置',
             onPressed: onLocate,
             child: locating
                 ? AppSpinner.inline(color: p.usstRed)

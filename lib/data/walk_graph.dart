@@ -233,6 +233,20 @@ class WalkGraph {
     return meters;
   }
 
+  /// 调试/采样叠加用：所有无向路网边。
+  static List<(LatLng, LatLng)> get edges {
+    if (!_loaded) return const <(LatLng, LatLng)>[];
+    final out = <(LatLng, LatLng)>[];
+    for (var a = 0; a < _adjacency.length; a++) {
+      for (final (b, _) in _adjacency[a]) {
+        if (a < b) {
+          out.add((_nodes[a], _nodes[b]));
+        }
+      }
+    }
+    return out;
+  }
+
   /// 调试用：路网规模。
   static String get summary =>
       '${_nodes.length} 节点 / ${_connectors.length} 接地点';

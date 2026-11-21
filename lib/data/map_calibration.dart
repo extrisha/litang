@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'cache_store.dart';
@@ -84,7 +85,10 @@ class MapCalibration {
   static const double _mPerDegLng = 95124.9;
 
   static List<MapCalibrationSample> _samples = <MapCalibrationSample>[];
+  static (double east, double north)? _cachedOffset;
   static Future<void>? _operations;
+  @visibleForTesting
+  static bool memoryOnlyForTesting = false;
 
   static Future<void> _queue(Future<void> Function() operation) {
     late final Future<void> future;
@@ -106,6 +110,7 @@ class MapCalibration {
     final raw = entry?.data;
     if (raw is! List) {
       _samples = <MapCalibrationSample>[];
+      _cachedOffset = null;
       return;
     }
     _samples = raw
@@ -113,6 +118,7 @@ class MapCalibration {
         .map((e) => MapCalibrationSample.fromJson(Map<String, dynamic>.from(e)))
         .whereType<MapCalibrationSample>()
         .toList();
+    _cachedOffset = null;
   });
 
   static Future<void> add(MapCalibrationSample sample) => _queue(() async {
@@ -142,19 +148,27 @@ class MapCalibration {
   );
 
   static Future<void> clear() => _queue(() async {
-    await CacheStore.remove(_key, requirePersistence: true);
+    await CacheStore.remove(_key, requirePersistence: !memoryOnlyForTesting);
     _samples = <MapCalibrationSample>[];
+    _cachedOffset = null;
   });
 
   static Future<void> _save(List<MapCalibrationSample> samples) async {
     final data = samples.map((s) => s.toJson()).toList();
-    await CacheStore.write(_key, data, requirePersistence: true);
+    await CacheStore.write(
+      _key,
+      data,
+      requirePersistence: !memoryOnlyForTesting,
+    );
     _samples = samples;
+    _cachedOffset = null;
   }
 
   /// 当前的平均偏移（米）：东向、北向。
   static (double east, double north) get offsetMeters {
     if (_samples.isEmpty) return (0, 0);
+    final cached = _cachedOffset;
+    if (cached != null) return cached;
     var weightSum = 0.0;
     var east = 0.0;
     var north = 0.0;
@@ -164,7 +178,9 @@ class MapCalibration {
       east += (s.mapLng - s.gpsLng) * _mPerDegLng * w;
       north += (s.mapLat - s.gpsLat) * _mPerDegLat * w;
     }
-    return (east / weightSum, north / weightSum);
+    final result = (east / weightSum, north / weightSum);
+    _cachedOffset = result;
+    return result;
   }
 
   /// 把系统定位点加上标定偏移。

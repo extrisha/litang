@@ -113,7 +113,7 @@ class RollcallApi {
       final decoded = jsonDecode(body);
       final dynamic list = decoded is Map
           ? (decoded['student_rollcalls'] ?? decoded['studentRollcalls'])
-          : null;
+          : decoded;
       if (list is! List) return null;
       var total = 0;
       var signed = 0;
@@ -125,10 +125,12 @@ class RollcallApi {
             .toLowerCase();
         if (_signedStatuses.contains(status)) signed++;
       }
+      final lookup = parseNumberCode(body);
       return RosterInfo(
         total: total,
         signed: signed,
-        numberCode: parseNumberCode(body).code,
+        numberCode: lookup.code,
+        numberCodeMessage: lookup.message,
       );
     } catch (_) {
       return null;
@@ -231,15 +233,28 @@ class RollcallApi {
       return const NumberCodeLookup(message: '花名册响应不是合法 JSON');
     }
 
-    final codes = <String>{};
+    final signedCodes = <String>{};
+    final allCodes = <String>{};
     for (final record in records) {
       final raw = record['number_code'] ?? record['numberCode'];
       if (raw == null) continue;
-      final code = coerceNumberCode(raw);
-      if (code != null) {
-        codes.add(code);
+      final status = '${record['status'] ?? record['rollcall_status'] ?? ''}'
+          .trim()
+          .toLowerCase();
+      final isSignedRow = _signedStatuses.contains(status);
+      final rawText = '$raw'.trim();
+      // 未签行有时会带占位 0 / "0"，跳过以免和有效口令冲突
+      if (status.isNotEmpty && !isSignedRow && (raw == 0 || rawText == '0')) {
+        continue;
       }
+      final code = coerceNumberCode(raw);
+      if (code == null) continue;
+      if (isSignedRow) {
+        signedCodes.add(code);
+      }
+      allCodes.add(code);
     }
+    final codes = signedCodes.isNotEmpty ? signedCodes : allCodes;
     if (codes.isEmpty) {
       return const NumberCodeLookup(message: '花名册里没有数字口令，请手动输入');
     }
@@ -290,11 +305,8 @@ class RollcallApi {
         final status = '${item['status'] ?? item['rollcall_status'] ?? ''}'
             .trim()
             .toLowerCase();
-        // on_call_fine 是「已签到」；attended/present/late 是不同部署的叫法
-        return status == 'on_call_fine' ||
-            status == 'attended' ||
-            status == 'present' ||
-            status == 'late';
+        // 复用同一套已签到状态集合，和人数统计保持一致
+        return _signedStatuses.contains(status);
       }
       return false;
     } catch (_) {
@@ -413,22 +425,6 @@ class RollcallApi {
     } catch (_) {
       // 有些成功响应是空 body / HTML
     }
-    if (code >= 200 && code < 300) {
-      final lowerUrl = realUrl.toLowerCase();
-      final looksLikeLogin =
-          lowerUrl.contains('/auth/') ||
-          lowerUrl.contains('passport') ||
-          lowerUrl.endsWith('/login');
-      // 会话失效时 Dio 会跟到登录页并拿到 200 HTML，不能当成签到成功
-      if (looksLikeLogin) {
-        return const SignResult(success: false, message: '登录状态已失效，请重新登录教务系统');
-      }
-      if (body.trim().isEmpty || map != null) {
-        final statusName = map?['status_name']?.toString();
-        return SignResult(success: true, statusName: statusName);
-      }
-    }
-    var message = '签到失败（HTTP $code）';
     final errorCode =
         (map?['errorCode'] ?? map?['error_code'] ?? map?['code'])
             ?.toString()
@@ -441,6 +437,40 @@ class RollcallApi {
       'ROLLCALL_DEVICE_ALREADY_IN_USE': '这台设备已经给其他账号签过到了',
       'RADAR_SIGNAL_INVALID_NO_SIGNAL': '本堂课开启了蓝牙信标验证，需要教室蓝牙信号支持',
     };
+    if (code >= 200 && code < 300) {
+      final lowerUrl = realUrl.toLowerCase();
+      final looksLikeLogin =
+          lowerUrl.contains('/auth/') ||
+          lowerUrl.contains('passport') ||
+          lowerUrl.endsWith('/login');
+      // 会话失效时 Dio 会跟到登录页并拿到 200 HTML，不能当成签到成功
+      if (looksLikeLogin || body.trimLeft().startsWith('<')) {
+        return const SignResult(success: false, message: '登录状态已失效，请重新登录教务系统');
+      }
+      final rawErrorCode = map?['errorCode'] ?? map?['error_code'];
+      final hasExplicitErrorCode =
+          rawErrorCode != null &&
+          rawErrorCode != 0 &&
+          '$rawErrorCode'.trim().isNotEmpty &&
+          '$rawErrorCode'.trim() != '0';
+      final rawErrorField = map?['error'];
+      final hasErrorMessage =
+          rawErrorField != null &&
+          rawErrorField != false &&
+          '$rawErrorField'.trim().isNotEmpty &&
+          map?['status_name'] == null;
+      final hasErrorPayload =
+          map != null &&
+          (map['success'] == false ||
+              radarErrors.containsKey(errorCode) ||
+              hasExplicitErrorCode ||
+              hasErrorMessage);
+      if (!hasErrorPayload && (body.trim().isEmpty || map != null)) {
+        final statusName = map?['status_name']?.toString();
+        return SignResult(success: true, statusName: statusName);
+      }
+    }
+    var message = '签到失败（HTTP $code）';
     if (radarErrors.containsKey(errorCode)) {
       return SignResult(success: false, message: radarErrors[errorCode]);
     }

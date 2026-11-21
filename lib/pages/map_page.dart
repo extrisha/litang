@@ -14,8 +14,10 @@ import '../data/campus_labels.dart';
 import '../data/geo/campus_label_search.dart';
 import '../data/geo/campus_map_geometry.dart';
 import '../data/geo/location_fix.dart';
+import '../data/internal/internal_settings.dart';
 import '../data/map_calibration.dart';
 import '../data/map_focus.dart';
+import '../data/map_survey_point.dart';
 import '../data/map_trace.dart';
 import '../data/map_trace_recorder.dart';
 import '../data/walk_graph.dart';
@@ -28,6 +30,7 @@ import 'map/widgets/map_detail_card.dart';
 import 'map/widgets/map_dialogs.dart';
 import 'map/widgets/map_hud.dart';
 import 'map/widgets/map_search_panel.dart';
+import 'map/widgets/map_survey_sheet.dart';
 import 'map_diagnostics_page.dart';
 
 /// 是否启用地图功能（置 false 可在发版时整体下线）
@@ -57,9 +60,11 @@ class _MapPageState extends State<MapPage>
   final FocusNode _searchFocus = FocusNode();
 
   CampusLabel? _selected;
+  CampusLabel? _origin;
   CampusLabel? _pending;
   String _query = '';
   bool _showLabels = true;
+  bool _showWalkGraph = false;
 
   MapCamera? _camera;
   double _zoom = kMapInitialZoom;
@@ -93,11 +98,15 @@ class _MapPageState extends State<MapPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    InternalMode.instance.settings.addListener(_onInternalChanged);
     MapFocus.target.addListener(_onMapFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onMapFocus());
     MapCalibration.load().then((_) {
       if (mounted) setState(() {});
-    });
+    }, onError: (Object _) => _toast('标定数据暂未读取完成，请检查本地存储后重试'));
+    MapSurveyPoints.load().then((_) {
+      if (mounted) setState(() {});
+    }, onError: (Object _) => _toast('采集点暂未读取完成，请检查本地存储后重试'));
     // 路网与轨迹在后台加载，加载完不影响既有交互
     WalkGraph.load().then((_) {
       if (mounted) setState(() {});
@@ -114,6 +123,10 @@ class _MapPageState extends State<MapPage>
     if (mounted) setState(() {});
   }
 
+  void _onInternalChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
@@ -125,6 +138,7 @@ class _MapPageState extends State<MapPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    InternalMode.instance.settings.removeListener(_onInternalChanged);
     _traceRecorder
       ..removeListener(_onTraceChanged)
       ..dispose();
@@ -240,13 +254,22 @@ class _MapPageState extends State<MapPage>
   }
 
   void _focusLabel(CampusLabel label) {
+    final switching =
+        _selected == null || !CampusLabelLayout.isSame(_selected!, label);
     setState(() {
       _selected = label;
+      if (switching) _route = null;
       _query = '';
       _searchController.clear();
       _searchFocus.unfocus();
     });
     _flyTo(LatLng(label.lat, label.lng), math.max(_zoom, kMapFocusZoom));
+    final origin = _origin;
+    if (origin != null &&
+        !CampusLabelLayout.isSame(origin, label) &&
+        WalkGraph.isLoaded) {
+      _routeTo(label);
+    }
   }
 
   void _handleMapTap(LatLng point) {
@@ -289,8 +312,20 @@ class _MapPageState extends State<MapPage>
       if (!mounted) return;
       if (fix == null) {
         if (last != null) {
-          _flyTo(LatLng(last.latitude, last.longitude), math.max(_zoom, 18.0));
-          _toast('只拿到上次的定位记录，精度可能较差');
+          final point =
+              _userLocation ??
+              MapCalibration.apply(LatLng(last.latitude, last.longitude));
+          final meters = CampusMapGeometry.distance.as(
+            LengthUnit.Meter,
+            point,
+            kCampusCenter,
+          );
+          if (meters <= 2500) {
+            _flyTo(point, math.max(_zoom, 18.0));
+            _toast('只拿到上次的定位记录，精度可能较差');
+          } else {
+            _toast('当前不在上理主要校区范围内（上次定位记录）');
+          }
         } else {
           _toast('暂时拿不到定位，请到室外或稍后再试');
         }
@@ -345,6 +380,7 @@ class _MapPageState extends State<MapPage>
 
   /// 长按地图：把一个已知点存成校准样本（偏差 = 你指的位置 − 系统定位）。
   Future<void> _handleMapLongPress(LatLng point) async {
+    if (!InternalMode.instance.settings.value.mapSurveyEnabled) return;
     final raw = _rawFix;
     final accuracy = _accuracyMeters;
     if (raw == null || accuracy == null) {
@@ -356,7 +392,7 @@ class _MapPageState extends State<MapPage>
       _toast('这次定位已过期，请重新定位后再校准');
       return;
     }
-    if (accuracy > 25) {
+    if (!accuracy.isFinite || accuracy <= 0 || accuracy > 25) {
       _toast('当前精度约 ${accuracy.round()} m，请到室外再校准');
       return;
     }
@@ -402,10 +438,93 @@ class _MapPageState extends State<MapPage>
 
   // ---------------------------------------------------------------- 步行路线与采集
 
+  void _toggleOrigin(CampusLabel label) {
+    final origin = _origin;
+    if (origin != null && CampusLabelLayout.isSame(origin, label)) {
+      _clearOrigin();
+      return;
+    }
+    if (WalkGraph.isLoaded && WalkGraph.connectorFor(label.name) == null) {
+      _toast('该建筑尚无可用的道路接点，暂不能设为起点');
+      return;
+    }
+    setState(() {
+      _origin = label;
+      _route = null;
+    });
+    _toast('已设「${label.name}」为起点，点击或搜索目标建筑即可规划路线');
+  }
+
+  void _clearOrigin() {
+    setState(() {
+      _origin = null;
+      _route = null;
+    });
+    _toast('已取消自定义起点');
+  }
+
   void _routeTo(CampusLabel label) {
+    final origin = _origin;
+    if (origin != null) {
+      if (CampusLabelLayout.isSame(origin, label)) {
+        _toast('起点和终点是同一地点');
+        return;
+      }
+      if (!WalkGraph.isLoaded) {
+        _toast('路网数据还在加载，稍后再试');
+        return;
+      }
+      final fromConnector = WalkGraph.connectorFor(origin.name);
+      if (fromConnector == null) {
+        _toast('起点「${origin.name}」尚无可用的道路接点');
+        return;
+      }
+      final toConnector = WalkGraph.connectorFor(label.name);
+      if (toConnector == null) {
+        _toast('该建筑尚无可用的道路接点，请结合现场入口通行');
+        return;
+      }
+      final start = WalkGraph.nodeAt(fromConnector);
+      final target = WalkGraph.nodeAt(toConnector);
+      final route = WalkGraph.route(
+        start,
+        target,
+        fromNode: fromConnector,
+        toNode: toConnector,
+      );
+      if (route == null) {
+        _toast('没找到可走的路线');
+        return;
+      }
+      setState(() => _route = route);
+      final calStart = MapCalibration.apply(start);
+      final calTarget = MapCalibration.apply(target);
+      _flyTo(
+        LatLng(
+          (calStart.latitude + calTarget.latitude) / 2,
+          (calStart.longitude + calTarget.longitude) / 2,
+        ),
+        math.max(_zoom, 17.2),
+      );
+      final approx =
+          WalkGraph.hasApproximateConnector(origin.name) ||
+          WalkGraph.hasApproximateConnector(label.name);
+      _toast(
+        approx
+            ? '已导航至附近道路，建筑入口请现场确认 · ${route.distanceText}'
+            : '${origin.name} → ${label.name} · 步行 ${route.distanceText} · ${route.durationText}',
+      );
+      return;
+    }
+
     final start = _rawFix;
     if (start == null) {
       _toast('先点右下角定位，才能从当前位置算路线');
+      return;
+    }
+    if (CampusMapGeometry.distance.as(LengthUnit.Meter, start, kCampusCenter) >
+        2500) {
+      _toast('当前不在上理主要校区范围内，无法规划校内步行路线');
       return;
     }
     if (!WalkGraph.isLoaded) {
@@ -424,10 +543,12 @@ class _MapPageState extends State<MapPage>
       return;
     }
     setState(() => _route = route);
+    final calStart = MapCalibration.apply(start);
+    final calTarget = MapCalibration.apply(target);
     _flyTo(
       LatLng(
-        (start.latitude + target.latitude) / 2,
-        (start.longitude + target.longitude) / 2,
+        (calStart.latitude + calTarget.latitude) / 2,
+        (calStart.longitude + calTarget.longitude) / 2,
       ),
       math.max(_zoom, 17.2),
     );
@@ -436,6 +557,26 @@ class _MapPageState extends State<MapPage>
           ? '已导航至附近道路，建筑入口请现场确认 · ${route.distanceText}'
           : '步行 ${route.distanceText} · ${route.durationText}',
     );
+  }
+
+  Future<void> _openSurveyPointSheet() async {
+    final point = await showMapSurveyPointSheet(
+      context,
+      initialFix: _rawFix,
+      initialAccuracy: _accuracyMeters,
+      initialFixAt: _rawFixAt,
+    );
+    if (point == null || !mounted) return;
+    try {
+      await MapSurveyPoints.add(point);
+    } catch (e) {
+      debugPrint('[map] 采集点保存失败: $e');
+      if (mounted) _toast('采集点未保存，请检查存储空间后重试');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {});
+    _toast('已记录${point.kind.label}（精度 ±${point.accuracy.round()} m）');
   }
 
   Future<void> _chooseTraceMode() async {
@@ -481,13 +622,17 @@ class _MapPageState extends State<MapPage>
       final from = await showBuildingPickerDialog(
         context,
         title: '这次从哪里出发？',
-        candidates: CampusMapGeometry.nearestBuildings(points.first),
+        candidates: CampusMapGeometry.nearestBuildings(
+          MapCalibration.apply(points.first),
+        ),
       );
       if (from == null || !mounted) return;
       final to = await showBuildingPickerDialog(
         context,
         title: '走到哪栋楼？',
-        candidates: CampusMapGeometry.nearestBuildings(points.last),
+        candidates: CampusMapGeometry.nearestBuildings(
+          MapCalibration.apply(points.last),
+        ),
       );
       if (to == null || !mounted) return;
 
@@ -515,14 +660,11 @@ class _MapPageState extends State<MapPage>
     final geoUri = Uri.parse(
       'geo:${label.lat},${label.lng}?q=${label.lat},${label.lng}($name)',
     );
-    final amapUri = Uri.parse(
-      'https://uri.amap.com/marker?position=${label.lng},${label.lat}&name=$name',
-    );
     try {
       if (await canLaunchUrl(geoUri)) {
         await launchUrl(geoUri);
-      } else {
-        await launchUrl(amapUri, mode: LaunchMode.externalApplication);
+      } else if (mounted) {
+        _toast('未找到可用的外部地图应用');
       }
     } catch (_) {
       if (mounted) _toast('无法拉起外部地图应用');
@@ -577,7 +719,15 @@ class _MapPageState extends State<MapPage>
     }
 
     final selected = _selected;
+    final origin = _origin;
     final userLocation = _userLocation;
+    final surveyMode = InternalMode.instance.settings.value.mapSurveyEnabled;
+    final isOrigin =
+        selected != null &&
+        origin != null &&
+        CampusLabelLayout.isSame(origin, selected);
+    final hasTraceBanner =
+        _traceRecorder.recording || _traceRecorder.points.isNotEmpty;
     return Scaffold(
       backgroundColor: p.card,
       body: SafeArea(
@@ -593,6 +743,12 @@ class _MapPageState extends State<MapPage>
                 onToggleLabels: () {
                   setState(() => _showLabels = !_showLabels);
                   _toast(_showLabels ? '已显示地点标签' : '已隐藏地点标签');
+                },
+                showWalkGraphToggle: surveyMode,
+                showWalkGraph: _showWalkGraph,
+                onToggleWalkGraph: () {
+                  setState(() => _showWalkGraph = !_showWalkGraph);
+                  _toast(_showWalkGraph ? '已显示路网预览' : '已隐藏路网预览');
                 },
                 searchController: _searchController,
                 searchFocus: _searchFocus,
@@ -614,7 +770,7 @@ class _MapPageState extends State<MapPage>
                   onTapLabel: _focusLabel,
                 ),
               ),
-            if (_traceRecorder.recording || _traceRecorder.points.isNotEmpty)
+            if (_query.isEmpty && hasTraceBanner)
               Positioned(
                 left: 0,
                 right: 0,
@@ -625,20 +781,33 @@ class _MapPageState extends State<MapPage>
                   pointCount: _traceRecorder.points.length,
                 ),
               ),
+            if (_query.isEmpty && !hasTraceBanner && origin != null)
+              Positioned(
+                left: 14,
+                right: 14,
+                top: 104,
+                child: MapOriginBanner(
+                  originName: origin.name,
+                  onClear: _clearOrigin,
+                ),
+              ),
             Positioned(
               right: 14,
               bottom: selected == null ? 24 : 172,
               child: MapActionButtons(
+                showSurveyTools: surveyMode,
                 recording: _traceRecorder.recording,
                 traceBusy: _traceRecorder.busy,
                 draftLoading: _traceRecorder.draftLoading,
                 locating: _locating,
                 hasUserLocation: userLocation != null,
+                onAddSurveyPoint: _openSurveyPointSheet,
                 onRecord: _traceRecorder.recording
                     ? _stopTrace
                     : _chooseTraceMode,
                 onLocate: _locateUser,
                 onLocateLongPress: () async {
+                  if (!InternalMode.instance.settings.value.enabled) return;
                   await Navigator.of(context)
                       .push(appRoute<void>((_) => const MapDiagnosticsPage()));
                   if (mounted && _rawFix != null) {
@@ -656,7 +825,15 @@ class _MapPageState extends State<MapPage>
                 bottom: 16,
                 child: MapDetailCard(
                   label: selected,
-                  distanceText: userLocation == null
+                  distanceText: isOrigin
+                      ? '当前起点'
+                      : origin != null
+                      ? CampusMapGeometry.formatDistanceTo(
+                          LatLng(origin.lat, origin.lng),
+                          selected,
+                          prefix: '距起点约',
+                        )
+                      : userLocation == null
                       ? null
                       : CampusMapGeometry.formatDistanceTo(
                           userLocation,
@@ -664,10 +841,14 @@ class _MapPageState extends State<MapPage>
                         ),
                   routeText: _route == null
                       ? null
+                      : origin != null
+                      ? '从 ${origin.name} 出发 · ${_route!.distanceText} · ${_route!.durationText}'
                       : '步行 ${_route!.distanceText} · ${_route!.durationText}',
+                  isOrigin: isOrigin,
                   onClose: () => setState(() => _selected = null),
                   onClearRoute: () => setState(() => _route = null),
-                  onWalkRoute: () => _routeTo(selected),
+                  onWalkRoute: isOrigin ? null : () => _routeTo(selected),
+                  onSetOrigin: () => _toggleOrigin(selected),
                   onNavigateExternal: () => _openExternalNavigation(selected),
                 ),
               ),
@@ -679,6 +860,7 @@ class _MapPageState extends State<MapPage>
 
   Widget _buildMap() {
     final p = context.palette;
+    final surveyMode = InternalMode.instance.settings.value.mapSurveyEnabled;
     return FlutterMap(
       mapController: _mapController,
       options: MapOptions(
@@ -700,6 +882,20 @@ class _MapPageState extends State<MapPage>
       ),
       children: <Widget>[
         const CampusTileLayer(),
+        if (surveyMode && _showWalkGraph && WalkGraph.isLoaded)
+          PolylineLayer(
+            polylines: <Polyline>[
+              for (final (a, b) in WalkGraph.edges)
+                Polyline(
+                  points: <LatLng>[
+                    MapCalibration.apply(a),
+                    MapCalibration.apply(b),
+                  ],
+                  strokeWidth: 2,
+                  color: p.mapAccent.withValues(alpha: 0.45),
+                ),
+            ],
+          ),
         if (_userLocation != null && (_accuracyMeters ?? 0) > 0)
           CircleLayer(
             circles: <CircleMarker>[
@@ -726,6 +922,15 @@ class _MapPageState extends State<MapPage>
               ),
             ],
           ),
+        if (_origin != null)
+          MarkerLayer(
+            markers: <Marker>[
+              buildMapOriginMarker(
+                context,
+                point: LatLng(_origin!.lat, _origin!.lng),
+              ),
+            ],
+          ),
         if (_traceRecorder.points.length > 1)
           PolylineLayer(
             polylines: <Polyline>[
@@ -736,6 +941,17 @@ class _MapPageState extends State<MapPage>
                 strokeWidth: 4,
                 color: p.mapAccent,
               ),
+            ],
+          ),
+        if (surveyMode && MapSurveyPoints.points.isNotEmpty)
+          MarkerLayer(
+            markers: <Marker>[
+              for (final sp in MapSurveyPoints.points)
+                buildMapSurveyMarker(
+                  context,
+                  point: sp,
+                  displayPoint: MapCalibration.apply(LatLng(sp.lat, sp.lng)),
+                ),
             ],
           ),
         if (_userLocation != null)

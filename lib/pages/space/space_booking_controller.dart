@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/date_format.dart';
 import '../../data/jwc/space_booking_api.dart';
 import '../../data/jwc/space_filters.dart';
 import '../../data/request_guard.dart';
+import '../../widgets/auth_gate.dart';
 
 /// 空间预约主页面的业务与异步状态协调器（房间列表 / 当前预约 / 历史分页 / 筛选）。
 class SpaceBookingController extends ChangeNotifier {
@@ -129,7 +131,7 @@ class SpaceBookingController extends ChangeNotifier {
       a.year == b.year && a.month == b.month && a.day == b.day;
 
   String _message(Object error, String fallback) =>
-      error is SpaceBookingException ? error.message : fallback;
+      AppException.messageOf(error, fallback: fallback);
 
   Future<void> initAndLoad() async {
     final requestId = _initGuard.begin();
@@ -153,7 +155,7 @@ class SpaceBookingController extends ChangeNotifier {
         if (_disposed || !_initGuard.isCurrent(requestId)) return;
         final client = JwglAuth.instance.client;
         if (!sessionOk || client == null) {
-          _handleInitFailure('请先在“我的”页面登录统一身份认证（CAS）后再使用空间预约');
+          _handleInitFailure(AuthGate.jwgl.messageFor('使用空间预约'));
           return;
         }
         if (_api == null || !identical(_api!.casClient, client)) {
@@ -166,7 +168,11 @@ class SpaceBookingController extends ChangeNotifier {
       final ok = await _api!.ensureAuthenticated();
       if (_disposed || !_initGuard.isCurrent(requestId)) return;
       if (!ok) {
-        _handleInitFailure('统一身份认证（CAS）免密登录空间预约失败，请使用校园网访问');
+        _handleInitFailure(
+          _api!.lastLoginRequiredRelogin
+              ? AuthGate.jwgl.expiredMessage
+              : '统一身份认证（CAS）免密登录空间预约失败，请使用校园网访问',
+        );
         return;
       }
       await Future.wait<void>(<Future<void>>[
@@ -211,7 +217,7 @@ class SpaceBookingController extends ChangeNotifier {
     final api = _api;
     if (api == null) {
       _rooms = const <SpaceRoom>[];
-      _roomsError = '登录状态已失效，请返回上一页重新登录';
+      _roomsError = AuthGate.jwgl.expiredMessage;
       _loading = false;
       _notify();
       return;
@@ -227,9 +233,7 @@ class SpaceBookingController extends ChangeNotifier {
       if (_disposed || !_roomsGuard.isCurrent(requestId)) return;
       // 切日期失败时不能保留上一天的列表，否则变成「新日期 + 旧房间」
       _rooms = const <SpaceRoom>[];
-      _roomsError = e is SpaceBookingException
-          ? e.message
-          : '获取空间预约数据失败，请使用校园网访问';
+      _roomsError = _message(e, '获取空间预约数据失败，请使用校园网访问');
       _loading = false;
       _notify();
     }

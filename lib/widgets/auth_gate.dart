@@ -50,6 +50,14 @@ enum AuthGate {
       if (message == gate.expiredMessage) return gate;
       if (message.startsWith('请先登录${gate.name}')) return gate;
     }
+    const authCues = <String>['登录已失效', '登录失效', '未登录', '重新登录'];
+    if (authCues.any(message.contains)) {
+      if (message.contains('学习通')) return AuthGate.chaoxing;
+      if (message.contains('一网畅学')) return AuthGate.tron;
+      if (message.contains('教务') || message.contains('统一身份认证')) {
+        return AuthGate.jwgl;
+      }
+    }
     return null;
   }
 }

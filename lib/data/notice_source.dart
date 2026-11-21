@@ -86,8 +86,8 @@ class DemoNoticeSource implements NoticeSource {
 
 /// 远端数据源：读 CI 每天生成好的 `notices.json`。
 ///
-/// 顺序：本地缓存（6 小时内直接用）→ Gitee → GitHub → gh-proxy 镜像 →
-/// 过期缓存 → 现抓教务处列表页 → 演示数据。
+/// 顺序：本地缓存（6 小时内直接用）→ Cloudflare Pages (`notices.sawayaka516.top`) →
+/// GitHub 公开分发仓 (`Sawayaka516`) → gh-proxy 镜像 → 过期缓存 → 现抓教务处列表页 → 演示数据。
 ///
 /// 这样既不用每台设备去爬学校站点，也不会因为某一个源挂了就白屏。
 class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
@@ -121,12 +121,12 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
 
   static const String _cacheKey = 'notices_feed_v2';
 
-  /// 四个镜像，任意一个能用就行。Cloudflare Pages 国内直连最快，Gitee / GitHub 兜底。
+  /// 三个镜像，全部指向公开分发仓（Sawayaka516），任意一个能用就行。
+  /// Cloudflare Pages 国内直连最快，GitHub raw / gh-proxy 兜底。
   static const List<String> mirrors = <String>[
     'https://notices.sawayaka516.top/notices.json',
-    'https://gitee.com/extrisha/Sawayaka516/raw/main/notices.json',
-    'https://raw.githubusercontent.com/extrisha/litang/main/tools/notice-sync/out/notices.json',
-    'https://gh-proxy.com/https://raw.githubusercontent.com/extrisha/litang/main/tools/notice-sync/out/notices.json',
+    'https://raw.githubusercontent.com/extrisha/Sawayaka516/main/notices.json',
+    'https://gh-proxy.com/https://raw.githubusercontent.com/extrisha/Sawayaka516/main/notices.json',
   ];
 
   @override

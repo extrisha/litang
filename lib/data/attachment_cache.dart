@@ -124,6 +124,50 @@ class AttachmentCache {
     await size();
   }
 
+  /// 列出已下载完成的附件文件（跳过 `.part` 临时文件）。
+  static Future<List<File>> listFiles() async {
+    if (_clearing != null) {
+      await _clearing;
+    }
+    final root = await _dir();
+    if (!await root.exists()) return const <File>[];
+    final files = <File>[];
+    await for (final entity in root.list(recursive: true, followLinks: false)) {
+      if (entity is File && !entity.path.endsWith('.part')) {
+        files.add(entity);
+      }
+    }
+    return files;
+  }
+
+  /// 删除指定的缓存文件并顺带清理变空的哈希子目录，最后刷新体积统计。
+  static Future<void> deleteFiles(Iterable<File> files) async {
+    final root = await _dir();
+    final parents = <String, Directory>{};
+    for (final file in files) {
+      parents[file.parent.path] = file.parent;
+      try {
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } on FileSystemException catch (e) {
+        // 单个文件删除失败时不中断其余清理
+        debugPrint('[attachment] 删除已转移缓存文件失败 (${file.path}): $e');
+      }
+    }
+    for (final dir in parents.values) {
+      if (dir.path == root.path) continue;
+      try {
+        if (await dir.exists() && await dir.list().isEmpty) {
+          await dir.delete();
+        }
+      } catch (_) {
+        // 尽力清理空哈希目录，失败不影响主流程
+      }
+    }
+    await refreshSize();
+  }
+
   /// 按时间 + 容量清理附件缓存，返回删掉的文件个数。
   ///
   /// 和 [CacheStore.enforceRetention] 是同一个问题：下载过的附件没人用之后

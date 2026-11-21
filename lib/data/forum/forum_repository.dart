@@ -4,19 +4,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../app_exception.dart';
 import '../cache_store.dart';
 import '../http/api_client.dart';
 import 'forum_form_helper.dart';
 import 'forum_models.dart';
 
-/// 理评读取异常（仅用于展示明确提示）。
-class ForumLoadException implements Exception {
-  const ForumLoadException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => 'ForumLoadException($message)';
+/// 理评读取异常（已统一到 [AppException]）。
+class ForumLoadException extends AppException {
+  const ForumLoadException(
+    String message, {
+    AppFailure failure = AppFailure.network,
+    Object? cause,
+  }) : super(failure, message, cause);
 }
 
 /// 理评评价库的数据访问接口。

@@ -81,4 +81,24 @@ void main() {
       RollcallWatchState.notified,
     );
   });
+
+  test('clearCache 与 enforceRetention 不会删掉已处理点名记录', () async {
+    final store = RollcallWatchStore.instance;
+    await store.record('300', RollcallWatchState.confirmed);
+    final file = File(
+      '${temp.path}/cache/${RollcallWatchStore.storageKey}.json',
+    );
+    expect(file.existsSync(), isTrue);
+    await file.setLastModified(
+      DateTime.now().subtract(const Duration(days: 60)),
+    );
+
+    await CacheStore.clearCache();
+    await CacheStore.enforceRetention();
+    CacheStore.clearMemory();
+    await store.debugReset();
+
+    expect(file.existsSync(), isTrue);
+    expect(await store.stateOf('300'), RollcallWatchState.confirmed);
+  });
 }

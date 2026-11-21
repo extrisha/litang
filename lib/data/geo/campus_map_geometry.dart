@@ -142,15 +142,19 @@ class CampusMapGeometry {
     return scored.take(limit).toList();
   }
 
-  /// 格式化用户当前位置到目标建筑的直线距离提示。
-  static String formatDistanceTo(LatLng userLocation, CampusLabel target) {
+  /// 格式化参考点（当前位置或自定义起点）到目标建筑的直线距离提示。
+  static String formatDistanceTo(
+    LatLng userLocation,
+    CampusLabel target, {
+    String prefix = '距您约',
+  }) {
     final meters = distance.as(
       LengthUnit.Meter,
       userLocation,
       LatLng(target.lat, target.lng),
     );
     return meters >= 1000
-        ? '距您约 ${(meters / 1000).toStringAsFixed(1)} km'
-        : '距您约 ${meters.toStringAsFixed(0)} 米';
+        ? '$prefix ${(meters / 1000).toStringAsFixed(1)} km'
+        : '$prefix ${meters.toStringAsFixed(0)} 米';
   }
 }

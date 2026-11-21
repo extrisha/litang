@@ -111,7 +111,7 @@ class QrSample {
     out.add(('格式', kind, false));
     out.add(('原始长度', '${raw.length}', false));
     out.add(('courseId', '${courseId ?? '-'}', false));
-    out.add(('rollcallId', '${rollcallId ?? '-'}', roucallMissing));
+    out.add(('rollcallId', '${rollcallId ?? '-'}', rollcallMissing));
     if (data == null) {
       out.add(('data', '缺失', true));
       return out;
@@ -170,7 +170,7 @@ class QrSample {
     return out;
   }
 
-  bool get roucallMissing => rollcallId == null;
+  bool get rollcallMissing => rollcallId == null;
 
   static String _hms(DateTime time) {
     String two(int value) => value.toString().padLeft(2, '0');

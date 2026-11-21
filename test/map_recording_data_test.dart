@@ -234,6 +234,10 @@ void main() {
       isFalse,
     );
     expect(
+      sampler.accept(const LatLng(31.29003, 121.55), now, 0, now: now),
+      isFalse,
+    );
+    expect(
       sampler.accept(const LatLng(31.29003, 121.55), now, 10, now: now),
       isTrue,
     );

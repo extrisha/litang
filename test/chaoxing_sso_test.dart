@@ -62,7 +62,7 @@ class _RecoverableJwglAuth extends JwglAuth {
   }
 
   @override
-  Future<bool> reauthenticate() async {
+  Future<bool> reauthenticate({bool forcePassword = false}) async {
     reauthCalls++;
     if (!reauthOk) return false;
     _overrideClient = refreshedClient;

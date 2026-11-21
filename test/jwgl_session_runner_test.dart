@@ -39,6 +39,11 @@ class _OfflineClient extends CasClient {
   Future<bool> silentLogin() async => false;
 }
 
+class _OnlineClient extends CasClient {
+  @override
+  Future<bool> checkSession() async => true;
+}
+
 void main() {
   test('AsyncController.hydrate 读盘期间保持 loading=true，避免闪空态', () async {
     final controller = AsyncController<String>();
@@ -107,10 +112,40 @@ void main() {
     expect(controller.hasData, isFalse);
 
     cacheGate.complete('离线缓存数据');
-    await boot;
+    final ok = await boot;
 
+    expect(ok, isFalse);
     expect(controller.loading, isFalse);
     expect(controller.data, '离线缓存数据');
     expect(networkCalls, 0);
+  });
+
+  test('JwglSessionRunner.bootstrap 刷新成功返回 true', () async {
+    final store = _MemStore(
+      StoredSession(
+        username: '20260001',
+        password: null,
+        cookies: const <CasCookie>[],
+        savedAt: DateTime.now(),
+      ),
+    );
+    final auth = JwglAuth.forTesting(
+      store,
+      clientFactory: (_) => _OnlineClient(),
+    );
+    final controller = AsyncController<String>();
+    addTearDown(controller.dispose);
+
+    final ok = await JwglSessionRunner.bootstrap<String>(
+      controller,
+      auth: auth,
+      isMounted: () => true,
+      onAuthRestored: () {},
+      loadCache: () async => null,
+      fetch: (_) async => '网络最新数据',
+    );
+
+    expect(ok, isTrue);
+    expect(controller.data, '网络最新数据');
   });
 }

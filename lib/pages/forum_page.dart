@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
-import '../data/app_exception.dart';
 import '../data/async_controller.dart';
 import '../data/forum/forum_form_helper.dart';
 import '../data/forum/forum_models.dart';
@@ -133,24 +132,20 @@ class _ForumPageState extends State<ForumPage> {
 
     final ok = await _list.run(
       () async {
-        try {
-          if (forceRemote) {
-            await _repo.refresh(forceRemote: true);
-          }
-          final page = await _repo.load(
-            category: category,
-            sort: sort,
-            query: query,
-            canteenFilter: canteen,
-            page: 0,
-            pageSize: _pageSize,
-            highRatedOnly: high,
-            favoritesOnly: fav,
-          );
-          return (items: page.items, hasMore: page.hasMore);
-        } on ForumLoadException catch (e) {
-          throw AppException(AppFailure.unknown, e.message);
+        if (forceRemote) {
+          await _repo.refresh(forceRemote: true);
         }
+        final page = await _repo.load(
+          category: category,
+          sort: sort,
+          query: query,
+          canteenFilter: canteen,
+          page: 0,
+          pageSize: _pageSize,
+          highRatedOnly: high,
+          favoritesOnly: fav,
+        );
+        return (items: page.items, hasMore: page.hasMore);
       },
       onFailure: hadItems ? _toast : null,
       stillValid: () => mounted && epoch == _queryEpoch,

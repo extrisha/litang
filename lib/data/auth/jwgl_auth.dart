@@ -319,13 +319,18 @@ class JwglAuth extends ChangeNotifier {
 
   /// 强制后台重登：先试 CAS 静默，再用本地保存的密码重新登录。
   /// 用于「会话半失效」——checkSession 通过但业务接口已经不可用的情况。
-  Future<bool> reauthenticate() {
+  ///
+  /// [forcePassword] 为 true 时跳过 `silentLogin()`（它只检 jwglxt 会话），
+  /// 直接用保存的账号密码重登 CAS 换取当前网络下的新 `CASTGC`。
+  Future<bool> reauthenticate({bool forcePassword = false}) {
     if (_loginInFlight != null ||
         _restoreInFlight != null ||
         (_client == null && !_restored)) {
       return ensureSession();
     }
-    return _startSessionRecovery(_reauthenticateInner);
+    return _startSessionRecovery(
+      () => _reauthenticateInner(forcePassword: forcePassword),
+    );
   }
 
   Future<bool> _startSessionRecovery(Future<bool> Function() recover) {
@@ -351,10 +356,10 @@ class JwglAuth extends ChangeNotifier {
     return _sessionInFlight = operation;
   }
 
-  Future<bool> _reauthenticateInner() async {
+  Future<bool> _reauthenticateInner({bool forcePassword = false}) async {
     final generation = _generation;
     final current = _client;
-    if (current != null) {
+    if (!forcePassword && current != null) {
       _authenticatingClient = current;
       try {
         if (await current.silentLogin()) {

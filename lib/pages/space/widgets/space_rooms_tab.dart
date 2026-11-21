@@ -9,6 +9,7 @@ import '../../../widgets/app_refresh.dart';
 import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_spinner.dart';
 import '../../../widgets/async_state.dart';
+import '../../../widgets/auth_gate.dart';
 import '../../../widgets/filter_panel.dart';
 import '../space_booking_controller.dart';
 import 'space_controls_bar.dart';
@@ -122,8 +123,8 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
         children: <Widget>[
           _controlsBar,
           Expanded(
-            child: AsyncStateView(
-              error: roomsError,
+            child: AuthAwareErrorState(
+              message: roomsError,
               onRetry: widget.onRefresh,
               secondaryLabel: '在网页端打开',
               onSecondary: widget.onOpenWebBooking,

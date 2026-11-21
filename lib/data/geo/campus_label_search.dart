@@ -5,87 +5,75 @@ import 'package:latlong2/latlong.dart';
 
 import '../campus_labels.dart';
 import '../campus_places.dart';
+import '../place_search.dart';
 import 'campus_map_geometry.dart';
 
-/// 校园地点搜索匹配（支持「一教 / 二食 / 三公」等简称展开与去重）。
+/// 校园地点搜索匹配（支持「一教 / 二食 / 三公 / 教超 / 二公三」等简称展开与去重）。
 class CampusLabelSearch {
   CampusLabelSearch._();
 
-  static const Map<String, String> _zhToArabic = <String, String>{
-    '一': '1',
-    '二': '2',
-    '三': '3',
-    '四': '4',
-    '五': '5',
-    '六': '6',
-    '七': '7',
-    '八': '8',
-    '九': '9',
-    '十': '10',
-  };
+  static final RegExp _sportsShortPattern = RegExp(
+    r'^([0-9]{1,2}|[一二三四五六七八九十]{1,3})操(.*)$',
+  );
 
-  static const Map<String, String> _arabicToZh = <String, String>{
-    '1': '一',
-    '2': '二',
-    '3': '三',
-    '4': '四',
-    '5': '五',
-    '6': '六',
-    '7': '七',
-    '8': '八',
-    '9': '九',
-    '10': '十',
-  };
+  static String _expandSportsShort(String query) {
+    final m = _sportsShortPattern.firstMatch(query.trim());
+    if (m == null) return '';
+    return '第${m.group(1)!}运动场${m.group(2) ?? ''}';
+  }
+
+  static int? _scoreLabel(String name, String query, List<String> needles) {
+    int? top;
+    for (final needle in needles) {
+      final s = scorePlaceName(name, needle);
+      if (s != null && (top == null || s > top)) top = s;
+    }
+    if (top != null) return top;
+
+    final sports = _expandSportsShort(query);
+    if (sports.isNotEmpty) {
+      final norm = normalizePlaceText(sports);
+      if (norm.isNotEmpty) {
+        return scorePlaceName(name, norm);
+      }
+    }
+    return null;
+  }
 
   /// 判断地点名 [name] 是否命中查询词 [query]。
   static bool matches(String name, String query) {
-    final n = name.replaceAll(RegExp(r'\s'), '');
-    final q = query.replaceAll(RegExp(r'\s'), '');
-    if (q.isEmpty) return false;
-    if (n.contains(q)) return true;
-
-    // 简称：一教/1教 → 第一教学楼，二食/2食 → 第二食堂，三公/3公 → 第三学生公寓
-    final short = RegExp(r'^([0-9]{1,2}|[一二三四五六七八九十]{1,3})(教|食|公|宿|操)')
-        .firstMatch(q);
-    if (short != null) {
-      final digit = short.group(1)!;
-      final tail = switch (short.group(2)!) {
-        '教' => '教学楼',
-        '食' => '食堂',
-        '公' || '宿' => '学生公寓',
-        _ => '运动场',
-      };
-      final arabic = _parseDigit(digit);
-      final chinese = _arabicToZh[arabic] ?? arabic;
-      for (final numStr in <String>{arabic, chinese}) {
-        if (n.contains('第$numStr$tail') || n.contains('$numStr$tail')) {
-          return true;
-        }
-      }
-    }
-    return false;
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return false;
+    final needles = expandPlaceQuery(trimmed);
+    return _scoreLabel(name, trimmed, needles) != null;
   }
 
-  static String _parseDigit(String raw) {
-    if (_zhToArabic.containsKey(raw)) return _zhToArabic[raw]!;
-    if (raw.startsWith('十') && raw.length == 2) {
-      final tail = _zhToArabic[raw[1]];
-      if (tail != null && tail != '10') return '1$tail';
-    }
-    return raw;
-  }
-
-  /// 搜索最多 [limit] 个地标：按名称去重、最短匹配优先，并前置教室号精确反查。
+  /// 搜索最多 [limit] 个地标：按名称去重、相关度优先，并前置教室号精确反查。
   static List<CampusLabel> search(String rawQuery, {int limit = 8}) {
     final query = rawQuery.trim();
     if (query.isEmpty) return const <CampusLabel>[];
 
-    // 同名不同楼在地图上各留一个标签，搜索列表里只保留一条
-    final seen = <String>{};
-    final matchesList = <CampusLabel>[
-      for (final l in kCampusLabels)
-        if (matches(l.name, query) && seen.add(l.name)) l,
-    ]..sort((a, b) => a.name.length.compareTo(b.name.length));
+    final needles = expandPlaceQuery(query);
+    if (needles.isEmpty) return const <CampusLabel>[];
+
+    // 同名不同楼在地图上各留一个标签，搜索列表里只保留分数最高的一条
+    final best = <String, ({CampusLabel label, int score})>{};
+    for (final l in kCampusLabels) {
+      final score = _scoreLabel(l.name, query, needles);
+      if (score == null) continue;
+      final prev = best[l.name];
+      if (prev == null || score > prev.score) {
+        best[l.name] = (label: l, score: score);
+      }
+    }
+
+    final scored = best.values.toList()
+      ..sort((a, b) {
+        final byScore = b.score.compareTo(a.score);
+        if (byScore != 0) return byScore;
+        return a.label.name.length.compareTo(b.label.name.length);
+      });
+    final matchesList = <CampusLabel>[for (final e in scored) e.label];
 
     final direct = placeForRoom(query);
     if (direct != null) {
@@ -193,6 +181,9 @@ class CampusLabelLayout {
           for (final l in labels)
             if (visibleBounds.contains(LatLng(l.lat, l.lng))) l,
         ]..sort((a, b) {
+          final aSelected = selected != null && isSame(selected, a);
+          final bSelected = selected != null && isSame(selected, b);
+          if (aSelected != bSelected) return aSelected ? -1 : 1;
           final p = priority(a).compareTo(priority(b));
           if (p != 0) return p;
           return a.name.length.compareTo(b.name.length);

@@ -15,16 +15,23 @@ export 'space_booking_models.dart';
 
 /// 空间预约服务（对接 libspace.usst.edu.cn 原生接口）
 class SpaceBookingApi {
-  SpaceBookingApi([CasClient? client]) : _casClient = client;
+  SpaceBookingApi([CasClient? client, JwglAuth? auth])
+    : _casClient = client,
+      _auth = auth;
 
   CasClient? _casClient;
+  final JwglAuth? _auth;
 
-  CasClient get casClient =>
-      _casClient ?? JwglAuth.instance.client ?? CasClient();
+  JwglAuth get _authInstance => _auth ?? JwglAuth.instance;
+
+  CasClient get casClient => _casClient ?? _authInstance.client ?? CasClient();
 
   set casClient(CasClient client) {
     _casClient = client;
   }
+
+  /// 最近一次 [login] 是否因为 CAS 重定向回登录页且无法凭据重登而失败。
+  bool lastLoginRequiredRelogin = false;
 
   static const String _libspaceBase = 'https://libspace.usst.edu.cn';
 
@@ -113,6 +120,18 @@ class SpaceBookingApi {
         body.contains('password');
   }
 
+  Future<bool> _recoverCasSession() async {
+    final auth = _authInstance;
+    // CAS 已经把授权请求重定向回登录页，说明 CASTGC 失效或跨网不认；
+    // 不能调 ensureSession()（会被 15s TTL 或仍活着的 jwglxt 会话短路），
+    // 必须强制用保存的凭据重登 CAS 换取新的 CASTGC。
+    final ok = await auth.reauthenticate(forcePassword: true);
+    if (ok && auth.client != null) {
+      _casClient = auth.client;
+    }
+    return ok;
+  }
+
   /// 获取一个新鲜、未经使用的 authCode（用于免密跳转官方网页端）
   Future<String?> acquireFreshAuthCode({String? redirectPath}) async {
     try {
@@ -133,14 +152,11 @@ class SpaceBookingApi {
         }
       }
 
-      // 若未拿到 code，检查是否被 CAS 登录页拦截；若是则自动重登 CAS 恢复
+      // 若未拿到 code，检查是否被 CAS 登录页拦截；若是则强制重登 CAS 恢复
       if (code == null || code.isEmpty) {
         if (_isCasRedirect(realUri, resp.data)) {
-          final sessionOk = await JwglAuth.instance.ensureSession();
+          final sessionOk = await _recoverCasSession();
           if (sessionOk) {
-            if (JwglAuth.instance.client != null) {
-              _casClient = JwglAuth.instance.client;
-            }
             resp = await casClient.getApi(authorizeUri);
             realUri = resp.realUri;
             code = realUri.queryParameters['code'];
@@ -194,6 +210,7 @@ class SpaceBookingApi {
   }
 
   Future<bool> _loginOnce() async {
+    lastLoginRequiredRelogin = false;
     try {
       final authorizeUri = Uri.parse(
         '$_libspaceBase/api/oauth/v1/authorize?redirectURI=${Uri.encodeComponent('$_libspaceBase/student/studentIndex')}',
@@ -211,14 +228,13 @@ class SpaceBookingApi {
         }
       }
 
-      // 如果未拿到 code，说明 CAS SSO 会话已过期，被重定向到了统一身份认证登录页
+      // 如果未拿到 code，说明 CAS SSO 会话已过期或跨网失效，强制重登 CAS
+      var hitCasRedirect = false;
       if (code == null || code.isEmpty) {
         if (_isCasRedirect(realUri, resp.data)) {
-          final sessionOk = await JwglAuth.instance.ensureSession();
+          hitCasRedirect = true;
+          final sessionOk = await _recoverCasSession();
           if (sessionOk) {
-            if (JwglAuth.instance.client != null) {
-              _casClient = JwglAuth.instance.client;
-            }
             resp = await casClient.getApi(authorizeUri);
             realUri = resp.realUri;
             code = realUri.queryParameters['code'];
@@ -233,6 +249,9 @@ class SpaceBookingApi {
       }
 
       if (code == null || code.isEmpty) {
+        if (hitCasRedirect) {
+          lastLoginRequiredRelogin = true;
+        }
         // 拿不到授权码：CAS 没放行，也不像登录页（否则上面会尝试恢复会话）
         debugPrint(
           '[space] 登录失败：没拿到 code'

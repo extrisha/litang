@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 按压反馈守门：页面里不该再有裸 `InkWell` / `GestureDetector`。
 ///
-/// 全站的点击反馈只有一套（`docs/project-standards.md` §11.1）：
+/// 全站的点击反馈只有一套（`docs/03-ui-visual-and-feedback.md` §11.1）：
 ///   * 有自己底色的卡片/行 → `PressableCard`
 ///   * 只是变色（chip、标签、tab）→ `AppPressable`
 ///   * `ListTile` 行 → `AppTile`

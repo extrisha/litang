@@ -61,7 +61,8 @@ class _MutableAuth extends JwglAuth {
   Future<bool> ensureSession() async => client != null;
 
   @override
-  Future<bool> reauthenticate() async => client != null;
+  Future<bool> reauthenticate({bool forcePassword = false}) async =>
+      client != null;
 }
 
 void main() {

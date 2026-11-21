@@ -1,11 +1,20 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/auth/cas_client.dart';
+import 'package:project_usst/data/auth/jwgl_auth.dart';
+import 'package:project_usst/data/auth/session_store.dart';
+import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/jwc/grade_api.dart';
+import 'package:project_usst/data/jwc/grade_repository.dart';
+import 'package:project_usst/pages/grades_page.dart';
 
 const String _detailHtml =
     '<table><tbody>'
@@ -233,6 +242,122 @@ void main() {
       }
     });
   });
+
+  group('GradesPage 首屏自动补齐分项', () {
+    setUp(() async {
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      CacheStore.clearMemory();
+      await GradeRepository.clear();
+    });
+
+    tearDown(() async {
+      CacheStore.clearMemory();
+      await GradeRepository.clear();
+    });
+
+    testWidgets('进入成绩总览页自动加载并展示平时与期末成绩，无需手动下拉刷新', (tester) async {
+      final store = _MemSessionStore(
+        StoredSession(
+          username: '20260001',
+          password: null,
+          cookies: const <CasCookie>[],
+          savedAt: DateTime.now(),
+        ),
+      );
+      final auth = JwglAuth.forTesting(
+        store,
+        clientFactory: (_) => _OnlineGradeClient(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: GradesPage(auth: auth),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('高等数学'), findsOneWidget);
+      expect(find.text('平时 85（40%）'), findsOneWidget);
+      expect(find.text('期末 90（60%）'), findsOneWidget);
+    });
+  });
+}
+
+class _MemSessionStore extends SessionStore {
+  _MemSessionStore(this.stored);
+
+  StoredSession? stored;
+
+  @override
+  Future<StoredSession?> load() async => stored;
+
+  @override
+  Future<String> loadUsername() async => stored?.username ?? '';
+
+  @override
+  Future<void> save(
+    CasClient client, {
+    required String username,
+    String? password,
+  }) async {}
+
+  @override
+  Future<void> clear() async {
+    stored = null;
+  }
+}
+
+class _OnlineGradeClient extends CasClient {
+  @override
+  Future<bool> checkSession() async => true;
+
+  @override
+  Future<Response<String>> getJson(Uri uri, {Map<String, String>? data}) async {
+    final String body;
+    if (uri.path.contains('cxDgXscj')) {
+      body = jsonEncode(<String, Object>{
+        'totalCount': 1,
+        'items': <Map<String, Object>>[
+          <String, Object>{
+            'kcmc': '高等数学',
+            'kch': '1001',
+            'kch_id': 'kch1',
+            'jxb_id': 'jxb1',
+            'xnm': '2026',
+            'xqm': '3',
+            'xnmmc': '2026-2027',
+            'xqmmc': '1',
+            'xf': '4.0',
+            'jd': '3.50',
+            'bfzcj': '88',
+            'cj': '88',
+            'kcxzmc': '学科基础课程',
+          },
+        ],
+      });
+    } else if (uri.path.contains('cxXsfxcjIndex')) {
+      body = jsonEncode(<String, Object>{
+        'items': <Map<String, Object>>[
+          <String, Object>{
+            'jxb_id': 'jxb1',
+            'pscj': '85',
+            'psbl': '40',
+            'qmcj': '90',
+            'qmbl': '60',
+            'bfzcj': '88',
+          },
+        ],
+      });
+    } else {
+      body = '{}';
+    }
+    return Response<String>(
+      requestOptions: RequestOptions(path: uri.toString()),
+      statusCode: 200,
+      data: body,
+    );
+  }
 }
 
 double _linear(double v) =>

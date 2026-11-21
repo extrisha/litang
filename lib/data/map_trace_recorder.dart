@@ -129,7 +129,6 @@ class TraceRecorder extends ChangeNotifier {
   Future<void> start(TraceMode mode, {bool resume = false}) async {
     if (recording || busy) return;
     busy = true;
-    this.mode = mode;
     _notify();
     final generation = ++_generation;
     try {
@@ -151,6 +150,7 @@ class TraceRecorder extends ChangeNotifier {
 
       final sampler = TraceSampler(mode);
       var checkResumePoint = resume && points.isNotEmpty;
+      this.mode = mode;
       recording = true;
       if (!resume) {
         points.clear();

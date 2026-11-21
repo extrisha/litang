@@ -23,13 +23,17 @@ import '../widgets/app_scroll_list.dart';
 
 /// 成绩总览：按学期筛选、绩点配色、平时/期末分项。
 class GradesPage extends StatefulWidget {
-  const GradesPage({super.key});
+  const GradesPage({super.key, this.auth});
+
+  final JwglAuth? auth;
 
   @override
   State<GradesPage> createState() => _GradesPageState();
 }
 
 class _GradesPageState extends State<GradesPage> {
+  JwglAuth get _auth => widget.auth ?? JwglAuth.instance;
+
   /// 数据 / loading / error + 去重 + 代次守卫；页面只管 `_term` 这种视图状态
   final AsyncController<GradeSnapshot> _grades = AsyncController<GradeSnapshot>(
     fallbackError: '成绩更新失败，请稍后重试',
@@ -57,35 +61,45 @@ class _GradesPageState extends State<GradesPage> {
     super.dispose();
   }
 
-  Future<void> _bootstrap() => JwglSessionRunner.bootstrap(
-    _grades,
-    loadCache: GradeRepository.loadCache,
-    fetch: GradeRepository.refresh,
-    isMounted: () => mounted,
-    // 登录态决定空态文案（「登录后自动同步成绩」），不在 controller 里
-    onAuthRestored: () => setState(() {}),
-    expiredMessage: AuthGate.jwgl.expiredMessage,
-  );
+  Future<void> _bootstrap() async {
+    final ok = await JwglSessionRunner.bootstrap(
+      _grades,
+      loadCache: GradeRepository.loadCache,
+      fetch: GradeRepository.refresh,
+      isMounted: () => mounted,
+      auth: _auth,
+      // 登录态决定空态文案（「登录后自动同步成绩」），不在 controller 里
+      onAuthRestored: () => setState(() {}),
+      expiredMessage: AuthGate.jwgl.expiredMessage,
+    );
+    if (!ok || !mounted) return;
+    _onSnapshotLoaded();
+  }
 
   Future<void> _refresh({bool silent = false}) async {
     final ok = await JwglSessionRunner.refresh(
       _grades,
       fetch: GradeRepository.refresh,
       silent: silent,
+      auth: _auth,
       onUnauthenticated: _toast,
       // 静默刷新失败只落 error（界面不会显示成「还没有成绩数据」），不打扰用户
       onFailure: _toast,
       unauthenticatedMessage: AuthGate.jwgl.message,
       expiredMessage: AuthGate.jwgl.expiredMessage,
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    _onSnapshotLoaded();
+  }
 
-    final snapshot = _grades.data!;
+  void _onSnapshotLoaded() {
+    final snapshot = _grades.data;
+    if (snapshot == null) return;
     // 换了一批数据后，之前选中的学期可能不存在了
     if (_term != null && !snapshot.terms.contains(_term)) {
       setState(() => _term = null);
     }
-    final client = JwglAuth.instance.client;
+    final client = _auth.client;
     if (client != null) {
       unawaited(_loadDetails(client, snapshot));
     }
@@ -95,7 +109,7 @@ class _GradesPageState extends State<GradesPage> {
   Future<void> _loadDetails(CasClient client, GradeSnapshot snapshot) async {
     try {
       final enriched = await GradeRepository.enrich(client, snapshot);
-      if (!mounted || !identical(JwglAuth.instance.client, client)) return;
+      if (!mounted || !identical(_auth.client, client)) return;
       // 只在这个 snapshot 还是当前数据时替换：中途可能已经刷新过一轮
       _grades.update(
         (current) => identical(current, snapshot) ? enriched : current,
@@ -460,9 +474,7 @@ class _GradesPageState extends State<GradesPage> {
         AsyncStateView(
           loading: _grades.loading,
           error: _grades.error,
-          emptyText: JwglAuth.instance.isLoggedIn
-              ? '还没有成绩数据，下拉刷新试试'
-              : '登录后自动同步成绩',
+          emptyText: _auth.isLoggedIn ? '还没有成绩数据，下拉刷新试试' : '登录后自动同步成绩',
           onRetry: () => _refresh(),
         ),
       ],

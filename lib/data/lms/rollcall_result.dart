@@ -28,11 +28,13 @@ class RosterInfo {
     required this.total,
     required this.signed,
     this.numberCode,
+    this.numberCodeMessage,
   });
 
   final int total;
   final int signed;
   final String? numberCode;
+  final String? numberCodeMessage;
 
   /// 「过半」：严格多于一半。24/47 算过半，23/47 不算。
   bool get isMajoritySigned => total > 0 && signed * 2 > total;

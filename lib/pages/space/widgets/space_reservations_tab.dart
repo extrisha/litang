@@ -11,6 +11,7 @@ import '../../../widgets/app_refresh.dart';
 import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_spinner.dart';
 import '../../../widgets/async_state.dart';
+import '../../../widgets/auth_gate.dart';
 import '../space_booking_controller.dart';
 import 'space_reservation_actions_sheet.dart';
 import 'space_reservation_card.dart';
@@ -80,12 +81,11 @@ class _SpaceReservationsTabState extends State<SpaceReservationsTab> {
     }
 
     if (reservationsError != null && _c.reservations.isEmpty) {
-      return AsyncStateView(
-        error: reservationsError,
+      return AuthAwareErrorState(
+        message: reservationsError,
         onRetry: widget.onRefresh,
         secondaryLabel: '在网页端查看',
         onSecondary: widget.onOpenWebBooking,
-        emptyIcon: Icons.event_busy_outlined,
       );
     }
 

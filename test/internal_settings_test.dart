@@ -126,4 +126,20 @@ void main() {
   test('间隔只允许白名单里的值', () {
     expect(InternalSettings.allowedIntervals, <int>[10, 20, 30, 60]);
   });
+
+  test('mapSurvey 默认关闭，仅在内部模式开启且打开开关时生效并参与 JSON 往返', () {
+    const def = InternalSettings();
+    expect(def.mapSurvey, isFalse);
+    expect(def.mapSurveyEnabled, isFalse);
+
+    const onlyFlag = InternalSettings(enabled: false, mapSurvey: true);
+    expect(onlyFlag.mapSurveyEnabled, isFalse);
+
+    const active = InternalSettings(enabled: true, mapSurvey: true);
+    expect(active.mapSurveyEnabled, isTrue);
+
+    final restored = InternalSettings.fromJson(active.toJson());
+    expect(restored.mapSurvey, isTrue);
+    expect(restored.mapSurveyEnabled, isTrue);
+  });
 }

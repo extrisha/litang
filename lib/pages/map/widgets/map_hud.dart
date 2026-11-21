@@ -7,11 +7,12 @@ import 'package:latlong2/latlong.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/campus_labels.dart';
+import '../../../data/map_survey_point.dart';
 import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_pressable.dart';
 import 'map_search_panel.dart';
 
-/// 校园地图顶部栏：可选返回键、标题、地标显隐开关与搜索框。
+/// 校园地图顶部栏：可选返回键、标题、路网预览开关（采样模式）、地标显隐开关与搜索框。
 class MapTopBar extends StatelessWidget {
   const MapTopBar({
     super.key,
@@ -21,6 +22,9 @@ class MapTopBar extends StatelessWidget {
     required this.searchFocus,
     required this.onQueryChanged,
     required this.onClearQuery,
+    this.showWalkGraphToggle = false,
+    this.showWalkGraph = false,
+    this.onToggleWalkGraph,
   });
 
   final bool showLabels;
@@ -29,6 +33,9 @@ class MapTopBar extends StatelessWidget {
   final FocusNode searchFocus;
   final ValueChanged<String> onQueryChanged;
   final VoidCallback onClearQuery;
+  final bool showWalkGraphToggle;
+  final bool showWalkGraph;
+  final VoidCallback? onToggleWalkGraph;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +69,15 @@ class MapTopBar extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              if (showWalkGraphToggle && onToggleWalkGraph != null) ...<Widget>[
+                _roundButton(
+                  context,
+                  icon: showWalkGraph ? Icons.route : Icons.route_outlined,
+                  tooltip: showWalkGraph ? '隐藏路网预览' : '显示路网预览',
+                  onTap: onToggleWalkGraph!,
+                ),
+                const SizedBox(width: AppSpace.sm),
+              ],
               _roundButton(
                 context,
                 icon: showLabels ? Icons.label : Icons.label_off_outlined,
@@ -124,24 +140,29 @@ class MapTraceStatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return IgnorePointer(
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.tight,
-          ),
-          decoration: BoxDecoration(
-            color: p.usstRed.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(AppRadius.xxl),
-          ),
-          child: Text(
-            recording
-                ? '记录中（$modeLabel）· $pointCount 个点 · 再点一次停止'
-                : '已暂停 · $pointCount 个点 · 点录制按钮继续或保存',
-            style: const TextStyle(
-              fontSize: AppType.footnote,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.tight,
+            ),
+            decoration: BoxDecoration(
+              color: p.usstRed.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(AppRadius.xxl),
+            ),
+            child: Text(
+              recording
+                  ? '记录中（$modeLabel）· $pointCount 个点 · 再点一次停止'
+                  : '已暂停 · $pointCount 个点 · 点录制按钮继续或保存',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: AppType.footnote,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ),
@@ -206,6 +227,142 @@ class MapLabelChip extends StatelessWidget {
   }
 }
 
+/// 自定义起点悬浮提示胶囊：显示当前起点名并提供一键取消。
+class MapOriginBanner extends StatelessWidget {
+  const MapOriginBanner({
+    super.key,
+    required this.originName,
+    required this.onClear,
+  });
+
+  final String originName;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: Container(
+          padding: const EdgeInsets.only(
+            left: AppSpace.md,
+            top: AppSpace.xs,
+            right: AppSpace.xs,
+            bottom: AppSpace.xs,
+          ),
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
+            border: Border.all(color: p.border),
+            boxShadow: AppShadow.tile,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.trip_origin, size: 15, color: p.success),
+              const SizedBox(width: AppSpace.tight),
+              Flexible(
+                child: Text(
+                  '起点：$originName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.xs),
+              AppPressable(
+                tooltip: '取消起点',
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
+                onTap: onClear,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpace.xs),
+                  child: Icon(Icons.close, size: 16, color: p.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 构造地图上的自定义起点 Marker（绿色圆底白字「起」）。
+Marker buildMapOriginMarker(BuildContext context, {required LatLng point}) {
+  final p = context.palette;
+  return Marker(
+    point: point,
+    width: 26,
+    height: 26,
+    alignment: Alignment.center,
+    child: Container(
+      decoration: BoxDecoration(
+        color: p.success,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: <BoxShadow>[BoxShadow(color: p.scrim, blurRadius: 4)],
+      ),
+      alignment: Alignment.center,
+      child: const Text(
+        '起',
+        style: TextStyle(
+          fontSize: AppType.micro,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+          height: 1,
+        ),
+      ),
+    ),
+  );
+}
+
+/// 构造地图上的实地采样点 Marker（仅内部采样模式显示）。
+Marker buildMapSurveyMarker(
+  BuildContext context, {
+  required MapSurveyPoint point,
+  required LatLng displayPoint,
+}) {
+  final p = context.palette;
+  final color = switch (point.kind) {
+    SurveyPointKind.entrance => p.success,
+    SurveyPointKind.stairs => p.warning,
+    SurveyPointKind.ramp => p.info,
+    SurveyPointKind.barrier => p.danger,
+    SurveyPointKind.shortcut => p.usstRed,
+    SurveyPointKind.gcp => p.mapAccent,
+  };
+  final badge = point.kind.label.substring(0, 1);
+  return Marker(
+    point: displayPoint,
+    width: 22,
+    height: 22,
+    alignment: Alignment.center,
+    child: Container(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: <BoxShadow>[BoxShadow(color: p.scrim, blurRadius: 3)],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        badge,
+        style: const TextStyle(
+          fontSize: AppType.micro,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+          height: 1,
+        ),
+      ),
+    ),
+  );
+}
+
 /// 构造地图上的当前位置蓝点 Marker（含外圈光晕与可选朝向箭头）。
 Marker buildMapUserMarker(
   BuildContext context, {
@@ -232,13 +389,13 @@ Marker buildMapUserMarker(
         if (heading != null)
           Transform.rotate(
             angle: heading * math.pi / 180,
-            child: Icon(Icons.navigation, size: 16, color: p.info),
+            child: Icon(Icons.navigation, size: 16, color: p.mapAccent),
           ),
         Container(
           width: 14,
           height: 14,
           decoration: BoxDecoration(
-            color: p.info,
+            color: p.mapAccent,
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white, width: 2.5),
             boxShadow: <BoxShadow>[BoxShadow(color: p.scrim, blurRadius: 4)],

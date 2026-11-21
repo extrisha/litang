@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -11,11 +12,14 @@ import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/blocking_progress.dart';
+import '../widgets/course_download_ui.dart';
 import '../widgets/filter_panel.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/app_appearance.dart';
 import '../data/cache_store.dart';
+import '../data/download_prefs.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
 import '../data/jwc/training_plan_repository.dart';
@@ -48,6 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _checkingUpdate = false;
 
   int? _cacheBytes;
+  bool _transferringDownloads = false;
   bool _clearingDownloads = false;
   bool _clearingCache = false;
 
@@ -58,6 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     unawaited(_refreshStorageSizes());
+    unawaited(DownloadPrefs.instance.ensureLoaded());
   }
 
   Future<void> _refreshStorageSizes() async {
@@ -97,7 +103,14 @@ class _SettingsPageState extends State<SettingsPage> {
           const AppGroupHeader('桌面小组件'),
           const WidgetSettingsSection(),
           const AppGroupHeader('存储'),
-          AppListGroup(children: <Widget>[_downloadsTile(), _cacheTile()]),
+          AppListGroup(
+            children: <Widget>[
+              _downloadDestTile(),
+              _transferDownloadsTile(),
+              _downloadsTile(),
+              _cacheTile(),
+            ],
+          ),
           const AppGroupHeader('更新'),
           AppListGroup(children: <Widget>[_updateTile()]),
           ValueListenableBuilder<InternalSettings>(
@@ -336,28 +349,78 @@ class _SettingsPageState extends State<SettingsPage> {
     required bool hasData,
     required bool busy,
     required VoidCallback onTap,
+    String actionLabel = '清理',
+    String busyLabel = '清理中',
+    String emptyLabel = '无需清理',
+    bool disableWhenEmpty = false,
   }) {
     final p = context.palette;
+    final disabled = busy || (disableWhenEmpty && !hasData);
     return AppTile(
       icon: icon,
       title: title,
       subtitle: subtitle,
       busy: busy,
-      onTap: busy ? null : onTap,
+      onTap: disabled ? null : onTap,
       trailing: TextButton(
-        onPressed: busy ? null : onTap,
+        onPressed: disabled ? null : onTap,
         child: Text(
           busy
-              ? '清理中'
+              ? busyLabel
               : hasData
-              ? '清理'
-              : '无需清理',
+              ? actionLabel
+              : emptyLabel,
           style: TextStyle(
             fontSize: AppType.footnote,
             color: busy || !hasData ? p.textMuted : p.usstRedText,
           ),
         ),
       ),
+    );
+  }
+
+  Widget _downloadDestTile() {
+    return ValueListenableBuilder<DownloadDestination?>(
+      valueListenable: DownloadPrefs.instance.destination,
+      builder: (context, value, _) {
+        final effective = value ?? DownloadDestination.appCache;
+        return _tile(
+          icon: Icons.folder_outlined,
+          title: '课件下载位置',
+          subtitle: effective.title,
+          onTap: () async {
+            final picked = await showDownloadDestinationSheet(
+              context,
+              initial: effective,
+            );
+            if (picked == null) return;
+            await DownloadPrefs.instance.setDestination(picked);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _transferDownloadsTile() {
+    return ValueListenableBuilder<int>(
+      valueListenable: AttachmentCache.sizeNotifier,
+      builder: (context, bytes, _) {
+        final hasData = bytes > 0;
+        return _storageTile(
+          icon: Icons.drive_file_move_outlined,
+          title: '转移下载文件',
+          subtitle: hasData
+              ? '移至系统 Download/理堂/（${_formatBytes(bytes, emptyLabel: '暂无文件')}）'
+              : '暂无可转移的下载文件',
+          hasData: hasData,
+          busy: _transferringDownloads,
+          actionLabel: '转移',
+          busyLabel: '转移中',
+          emptyLabel: '暂无',
+          disableWhenEmpty: true,
+          onTap: () => _transferDownloads(bytes),
+        );
+      },
     );
   }
 
@@ -439,6 +502,76 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     return ok == true;
+  }
+
+  Future<void> _transferDownloads(int bytes) async {
+    if (_transferringDownloads || bytes <= 0) return;
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (_) => const AppAlertDialog<bool>(
+        title: '转移下载文件？',
+        message: '将把应用内已下载的课程资料与附件转移到系统下载目录（Download/理堂/），转移成功后会释放应用内下载缓存。',
+        actions: <AppAlertAction<bool>>[
+          AppAlertAction<bool>(label: '取消', result: false),
+          AppAlertAction<bool>(label: '转移', result: true),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => _transferringDownloads = true);
+    late final ({int total, int moved, int failed}) result;
+    try {
+      result =
+          await runWithBlockingProgress<({int total, int moved, int failed})>(
+            context,
+            '正在转移下载文件…',
+            () async {
+              final files = await AttachmentCache.listFiles();
+              if (files.isEmpty) {
+                await AttachmentCache.refreshSize();
+                return (total: 0, moved: 0, failed: 0);
+              }
+              final movedFiles = <File>[];
+              var failed = 0;
+              for (final file in files) {
+                final fileName = file.path.split(RegExp(r'[/\\]')).last;
+                final exported = await exportToSystemDownloads(
+                  sourcePath: file.path,
+                  fileName: fileName,
+                );
+                if (exported) {
+                  movedFiles.add(file);
+                } else {
+                  failed++;
+                }
+              }
+              if (movedFiles.isNotEmpty) {
+                await AttachmentCache.deleteFiles(movedFiles);
+              }
+              return (
+                total: files.length,
+                moved: movedFiles.length,
+                failed: failed,
+              );
+            },
+          );
+    } finally {
+      if (mounted) setState(() => _transferringDownloads = false);
+    }
+    if (!mounted) return;
+    if (result.total == 0) {
+      AppToast.show(context, '暂无可转移的下载文件');
+    } else if (result.failed == 0) {
+      AppToast.show(context, '已转移 ${result.moved} 个文件到系统下载目录');
+    } else if (result.moved > 0) {
+      AppToast.show(
+        context,
+        '已转移 ${result.moved} 个文件，${result.failed} 个失败（已保留在缓存）',
+      );
+    } else {
+      AppToast.show(context, '转移失败，请检查系统存储权限或稍后重试');
+    }
   }
 
   Future<void> _clearDownloads(int bytes) async {

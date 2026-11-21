@@ -10,7 +10,7 @@ import 'jwgl_auth.dart';
 class JwglSessionRunner {
   JwglSessionRunner._();
 
-  static Future<void> bootstrap<T extends Object>(
+  static Future<bool> bootstrap<T extends Object>(
     AsyncController<T> controller, {
     required Future<T?> Function() loadCache,
     required Future<T> Function(CasClient client) fetch,
@@ -23,18 +23,17 @@ class JwglSessionRunner {
     final jwgl = auth ?? JwglAuth.instance;
     if (!jwgl.isLoggedIn) {
       await jwgl.restore();
-      if (!isMounted()) return;
+      if (!isMounted()) return false;
       onAuthRestored();
     }
-    if (jwgl.isLoggedIn) {
-      await refresh(
-        controller,
-        fetch: fetch,
-        silent: true,
-        auth: jwgl,
-        expiredMessage: expiredMessage,
-      );
-    }
+    if (!jwgl.isLoggedIn) return false;
+    return refresh(
+      controller,
+      fetch: fetch,
+      silent: true,
+      auth: jwgl,
+      expiredMessage: expiredMessage,
+    );
   }
 
   static Future<bool> refresh<T extends Object>(

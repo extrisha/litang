@@ -322,6 +322,17 @@ void main() {
       expect(feed.origin, NoticeOrigin.cache);
       expect(feed.notices.single.title, '缓存里的通知');
     });
+
+    test('mirrors 优先使用 notices.sawayaka516.top 且不包含失效或私有仓链接', () {
+      expect(
+        RemoteNoticeSource.mirrors.first,
+        'https://notices.sawayaka516.top/notices.json',
+      );
+      for (final url in RemoteNoticeSource.mirrors) {
+        expect(url, isNot(contains('gitee.com')));
+        expect(url, isNot(contains('/extrisha/litang/')));
+      }
+    });
   });
 }
 

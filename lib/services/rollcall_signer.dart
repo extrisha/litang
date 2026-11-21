@@ -63,34 +63,12 @@ class RollcallSigner {
     InternalSettings settings,
   ) async {
     final api = RollcallApi(client);
-    RosterInfo? roster;
-    try {
-      roster = await api.fetchRoster(rollcall);
-    } catch (error) {
-      log('${rollcall.courseName}：读取点名名单异常：$error');
-      return false;
-    }
-    if (roster == null || (settings.waitForMajority && roster.total <= 0)) {
-      if (_warned.add('roster:${rollcall.id}')) {
-        log('${rollcall.courseName}：读不到点名名单，暂不自动提交');
-        if (roster == null) {
-          await notify(
-            settings,
-            '${rollcall.courseName} 正在${rollcall.typeLabel}',
-            '读不到点名名单，请手动签到',
-          );
-        }
-      }
-      return false;
-    }
-    if (settings.waitForMajority && !roster.isMajoritySigned) {
-      _logWaiting(rollcall, roster);
-      return false;
-    }
+    final roster = await _fetchGateRoster(api, rollcall, settings);
+    if (roster == null) return false;
     final code = roster.numberCode;
     if (code == null) {
       if (_warned.add(rollcall.id)) {
-        final reason = '花名册里没有数字口令，请手动输入';
+        final reason = roster.numberCodeMessage ?? '花名册里没有数字口令，请手动输入';
         log('${rollcall.courseName}：$reason');
         await notify(
           settings,
@@ -158,24 +136,41 @@ class RollcallSigner {
     InternalSettings settings,
   ) async {
     if (!settings.waitForMajority) return true;
-    RosterInfo? roster;
+    return await _fetchGateRoster(RollcallApi(client), rollcall, settings) !=
+        null;
+  }
+
+  /// 拉取花名册并执行人数过半校验；读不到或未过半时记录日志并按需发一次通知。
+  Future<RosterInfo?> _fetchGateRoster(
+    RollcallApi api,
+    Rollcall rollcall,
+    InternalSettings settings,
+  ) async {
+    final RosterInfo? roster;
     try {
-      roster = await RollcallApi(client).fetchRoster(rollcall);
+      roster = await api.fetchRoster(rollcall);
     } catch (error) {
       log('${rollcall.courseName}：读取点名名单异常：$error');
-      return false;
+      return null;
     }
-    if (roster == null || roster.total <= 0) {
+    if (roster == null || (settings.waitForMajority && roster.total <= 0)) {
       if (_warned.add('roster:${rollcall.id}')) {
         log('${rollcall.courseName}：读不到点名名单，暂不自动提交');
+        if (roster == null) {
+          await notify(
+            settings,
+            '${rollcall.courseName} 正在${rollcall.typeLabel}',
+            '读不到点名名单，请手动签到',
+          );
+        }
       }
-      return false;
+      return null;
     }
-    if (!roster.isMajoritySigned) {
+    if (settings.waitForMajority && !roster.isMajoritySigned) {
       _logWaiting(rollcall, roster);
-      return false;
+      return null;
     }
-    return true;
+    return roster;
   }
 
   /// 记录「还在等人签」的进度，只在人数变化时写一行，避免每轮刷屏。
@@ -199,19 +194,23 @@ class RollcallSigner {
     required String successDetail,
   }) async {
     final api = RollcallApi(client);
-    final me = studentId() ?? '';
-    // 只有提交接口返回成功时才需要回查花名册；已被明确拒绝时保留原失败原因
-    final recheck = (result.success && me.isNotEmpty)
+    final me = (studentId() ?? '').trim();
+    final missingStudentId = result.success && me.isEmpty;
+    // 只有提交接口返回成功且学号非空时才回查花名册；缺学号无法复核时 fail-closed 记 unknown
+    final recheck = (result.success && !missingStudentId)
         ? await api.recheckAttendance(rollcall, me)
         : null;
-    final confirmed = result.success && (recheck?.success ?? true);
+    final confirmed =
+        result.success && !missingStudentId && (recheck?.success ?? false);
     final state = confirmed
         ? RollcallWatchState.confirmed
         : result.success
         ? RollcallWatchState.unknown
         : RollcallWatchState.rejected;
     await _store.record(rollcall.id, state);
-    final detail = result.success
+    final detail = missingStudentId
+        ? '缺少学号，无法复核花名册，请到一网畅学核对'
+        : result.success
         ? (recheck?.message ?? result.message)
         : result.message;
     log(
@@ -238,22 +237,29 @@ class RollcallSigner {
     InternalSettings settings,
   ) async {
     if (!await _majorityGate(client, rollcall, settings)) return false;
-    DeviceLocation? device;
-    if (settings.radarMode == RadarLocationMode.auto ||
-        settings.radarMode == RadarLocationMode.device) {
+    // 教师基准点 / 教学楼基准点不需要本机定位，先解析避免室内 GPS 阻塞。
+    var target = resolveRadarTarget(
+      rollcall: rollcall,
+      mode: settings.radarMode,
+      preferredBuildingId: settings.buildingId,
+    );
+    if (target == null &&
+        (settings.radarMode == RadarLocationMode.auto ||
+            settings.radarMode == RadarLocationMode.device)) {
+      final DeviceLocation? device;
       try {
         device = await deviceLocation();
       } catch (error) {
         log('${rollcall.courseName}：获取定位失败：$error');
         return false;
       }
+      target = resolveRadarTarget(
+        rollcall: rollcall,
+        mode: settings.radarMode,
+        preferredBuildingId: settings.buildingId,
+        devicePosition: device,
+      );
     }
-    final target = resolveRadarTarget(
-      rollcall: rollcall,
-      mode: settings.radarMode,
-      preferredBuildingId: settings.buildingId,
-      devicePosition: device,
-    );
     if (target == null) {
       if (_warned.add(rollcall.id)) {
         log('${rollcall.courseName}：没能确定基准点，本条不提交');

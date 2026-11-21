@@ -40,6 +40,15 @@ void main() {
       expect(MapLocationFixer.isUsable(_position(accuracy: 100)), isTrue);
     });
 
+    test('精度非正或非有限值：不可用', () {
+      expect(MapLocationFixer.isUsable(_position(accuracy: 0)), isFalse);
+      expect(MapLocationFixer.isUsable(_position(accuracy: -1)), isFalse);
+      expect(
+        MapLocationFixer.isUsable(_position(accuracy: double.nan)),
+        isFalse,
+      );
+    });
+
     test('时间戳在未来（设备时间被改过）：不可用', () {
       expect(
         MapLocationFixer.isUsable(_position(age: const Duration(minutes: -1))),

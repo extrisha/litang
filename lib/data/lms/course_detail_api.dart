@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../bounded_requests.dart';
 
 import '../auth/cas_client.dart';
@@ -14,6 +16,7 @@ class TronCourseChapter {
     required this.description,
     required this.publishTime,
     this.uploadNames = const <String>[],
+    this.attachments = const <TronAttachment>[],
   });
 
   final String activityId;
@@ -28,6 +31,9 @@ class TronCourseChapter {
   /// 学习通的章节只有一个"课件"，一网畅学的活动可以是"一个课件 + 两份参考"——
   /// 章节名常常只有「第1章 电路分析的基本定律」这种，真正的文件在附件里。
   final List<String> uploadNames;
+
+  /// 完整附件列表（`id / name / size`），直接支持列表内展开和批量下载。
+  final List<TronAttachment> attachments;
 
   /// 章节行的副标题：先描述、再附件名。
   ///
@@ -47,12 +53,16 @@ class TronCourseHomework {
     required this.title,
     required this.description,
     required this.deadline,
+    this.submitted = false,
+    this.score,
   });
 
   final int id;
   final String title;
   final String description;
   final String deadline;
+  final bool submitted;
+  final double? score;
 }
 
 class TronAttachment {
@@ -166,15 +176,17 @@ class TronCourseDetailApi {
   final CasClient client;
 
   Future<TronCourseDetail> fetch(String courseId) async {
-    // 四个接口互不依赖，并发请求
+    // 五个接口互不依赖，并发请求（activity-reads 失败做局部降级，不影响主列表）
     final activitiesFuture = _activities(courseId);
     final modulesFuture = _modules(courseId);
     final bulletinsFuture = _bulletins(courseId);
     final examsFuture = _exams(courseId);
+    final readsFuture = _activityReads(courseId);
     final activities = await activitiesFuture;
     final modules = await modulesFuture;
     final bulletins = await bulletinsFuture;
     final exams = await examsFuture;
+    final reads = await readsFuture;
 
     final chapters = <TronCourseChapter>[];
     final homeworks = <TronCourseHomework>[];
@@ -197,18 +209,22 @@ class TronCourseDetailApi {
       if (type == 'homework') {
         final id = int.tryParse((item['id'] ?? '').toString()) ?? 0;
         if (id > 0) {
+          final read = reads[id];
           homeworks.add(
             TronCourseHomework(
               id: id,
               title: title,
               description: _plain(_dataString(item, 'description')),
               deadline: _date(_endTime(item)),
+              submitted: read?.submitted ?? false,
+              score: read?.score,
             ),
           );
         }
         continue;
       }
       if (type == 'exam') continue;
+      final uploads = parseUploads(item['uploads']);
       chapters.add(
         TronCourseChapter(
           activityId: (item['id'] ?? '').toString(),
@@ -217,7 +233,8 @@ class TronCourseDetailApi {
           typeLabel: _typeLabel(type),
           description: _plain(_dataString(item, 'description')),
           publishTime: _date(_dataString(item, 'publish_time')),
-          uploadNames: _uploadNames(item),
+          uploadNames: uploads.map((e) => e.name).toList(),
+          attachments: uploads,
         ),
       );
     }
@@ -241,6 +258,49 @@ class TronCourseDetailApi {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+  }
+
+  /// 本人在该课程下的活动完成与得分快照（用于区分作业「已提交/已批阅」与「已逾期」）。
+  Future<Map<int, ({bool submitted, double? score})>> _activityReads(
+    String courseId,
+  ) async {
+    try {
+      final response = await client.getApi(
+        Uri.parse(
+          'https://1906.usst.edu.cn/api/course/$courseId/activity-reads-for-user',
+        ),
+      );
+      final map = _json(response.data);
+      final list = map['activity_reads'] as List<dynamic>? ?? <dynamic>[];
+      final out = <int, ({bool submitted, double? score})>{};
+      for (final item in list) {
+        if (item is! Map) continue;
+        final m = item.cast<String, dynamic>();
+        final activityId = (m['activity_id'] as num?)?.toInt() ?? 0;
+        if (activityId <= 0) continue;
+        final completeness = (m['completeness'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+        final data = m['data'] is Map
+            ? (m['data'] as Map).cast<String, dynamic>()
+            : const <String, dynamic>{};
+        final actions = (data['actions'] as List<dynamic>? ?? const <dynamic>[])
+            .map((e) => e.toString().toLowerCase())
+            .toList();
+        final score = (data['score'] as num?)?.toDouble();
+        final submitted =
+            completeness == 'full' ||
+            actions.contains('submit') ||
+            score != null;
+        out[activityId] = (submitted: submitted, score: score);
+      }
+      return out;
+    } catch (e) {
+      // 有意的局部降级：拉不到完成记录只退回倒计时展示，不阻塞整页课程详情
+      debugPrint('[course-detail] 活动完成记录拉取失败（不影响作业列表）: $e');
+      return const <int, ({bool submitted, double? score})>{};
+    }
   }
 
   Future<Map<String, String>> _modules(String courseId) async {
@@ -296,34 +356,16 @@ class TronCourseDetailApi {
         .toList();
   }
 
-  /// 活动自带的附件名（章节行的副标题要用）。
-  ///
-  /// 只取 `name` / `file_name`：已删除的附件（`deleted: true`）跳过，否则列表里
-  /// 会显示一个点了打不开的文件名。
-  static List<String> _uploadNames(Map<String, dynamic> item) {
-    final raw = item['uploads'];
-    if (raw is! List) return const <String>[];
-    final out = <String>[];
-    for (final upload in raw) {
-      if (upload is! Map) continue;
-      if (upload['deleted'] == true) continue;
-      final name = (upload['name'] ?? upload['file_name'] ?? '')
-          .toString()
-          .trim();
-      if (name.isNotEmpty) out.add(name);
-    }
-    return out;
-  }
-
-  /// 解析活动 / 公告的 `uploads` 数组，保留 .rar 等普通文件。
+  /// 解析活动 / 公告的 `uploads` 数组，保留 .rar 等普通文件，跳过已删除附件。
   static List<TronAttachment> parseUploads(dynamic raw) {
     final list = raw is List ? raw : const <dynamic>[];
     final out = <TronAttachment>[];
     for (final upload in list) {
       if (upload is! Map) continue;
       final m = upload.cast<String, dynamic>();
+      if (m['deleted'] == true) continue;
       final id = int.tryParse('${m['id'] ?? ''}') ?? 0;
-      final name = (m['name'] ?? '').toString().trim();
+      final name = (m['name'] ?? m['file_name'] ?? '').toString().trim();
       if (id <= 0 || name.isEmpty) continue;
       out.add(
         TronAttachment(
