@@ -33,15 +33,21 @@ const RELATIVE_ROOT = relative(process.cwd(), ROOT) || '.';
 
 const args = process.argv.slice(2);
 const skipTest = args.includes('--skip-test') || args.includes('-s');
+const skipBuild = args.includes('--skip-build');
 const skipInstaller = args.includes('--skip-installer');
 const requireInstaller = args.includes('--require-installer');
 
-function runCmd(command, cmdArgs, { useShell = process.platform === 'win32' } = {}) {
+function runCmd(
+  command,
+  cmdArgs,
+  { useShell = process.platform === 'win32', env } = {},
+) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, cmdArgs, {
       cwd: ROOT,
       stdio: 'inherit',
       shell: useShell,
+      env: env ? { ...process.env, ...env } : process.env,
     });
     child.on('close', (code) => {
       if (code === 0) resolve();
@@ -116,19 +122,27 @@ async function main() {
     console.log('\n⚠️ 已跳过测试与静态分析 (--skip-test)');
   }
 
-  console.log('\n🔨 正在编译 Windows Release...');
-  const buildStamp = new Date().toISOString();
-  const buildStart = Date.now();
-  await runCmd('flutter', [
-    'build',
-    'windows',
-    '--release',
-    `--dart-define=BUILD_STAMP=${buildStamp}`,
-  ]);
-  const buildSec = ((Date.now() - buildStart) / 1000).toFixed(1);
-  console.log(`✅ Windows Release 编译完成（耗时 ${buildSec} 秒）`);
+  if (!skipBuild) {
+    console.log('\n🔨 正在编译 Windows Release...');
+    const buildStamp = new Date().toISOString();
+    const buildStart = Date.now();
+    await runCmd('flutter', [
+      'build',
+      'windows',
+      '--release',
+      `--dart-define=BUILD_STAMP=${buildStamp}`,
+    ]);
+    const buildSec = ((Date.now() - buildStart) / 1000).toFixed(1);
+    console.log(`✅ Windows Release 编译完成（耗时 ${buildSec} 秒）`);
+  } else {
+    console.log('\n⚠️ 已跳过编译，直接复用现有 Release 产物 (--skip-build)');
+  }
 
   const releaseDir = join(ROOT, 'build', 'windows', 'x64', 'runner', 'Release');
+  // 清理改名前遗留的旧可执行文件与旧命名压缩包，避免打入新包
+  await rm(join(releaseDir, 'project_usst.exe'), { force: true });
+  await rm(join(DIST_DIR, 'litang-windows-x64.zip'), { force: true });
+  await rm(join(DIST_DIR, 'litang-windows-x64.zip.sha256'), { force: true });
   for (const requiredFile of [
     'litang.exe',
     'litang_pdf_trim.dll',
@@ -142,6 +156,8 @@ async function main() {
     }
   }
 
+  await rm(join(releaseDir, 'project_usst.exe'), { force: true });
+
   await mkdir(DIST_DIR, { recursive: true });
   const portableName = 'litang-windows-x64-portable.zip';
   const targetZip = join(DIST_DIR, portableName);
@@ -150,14 +166,22 @@ async function main() {
 
   try {
     await cp(releaseDir, stageAppDir, { recursive: true });
+    await rm(targetZip, { force: true });
     console.log(`\n📦 正在压缩输出便携包 dist/${portableName}...`);
-    const psScript =
-      'param([string]$Src, [string]$Dest) ' +
-      'Compress-Archive -LiteralPath $Src -DestinationPath $Dest -Force';
     await runCmd(
       'powershell.exe',
-      ['-NoProfile', '-Command', psScript, stageAppDir, targetZip],
-      { useShell: false },
+      [
+        '-NoProfile',
+        '-Command',
+        'Compress-Archive -LiteralPath $env:LITANG_ZIP_SRC -DestinationPath $env:LITANG_ZIP_DEST',
+      ],
+      {
+        useShell: false,
+        env: {
+          LITANG_ZIP_SRC: stageAppDir,
+          LITANG_ZIP_DEST: targetZip,
+        },
+      },
     );
   } finally {
     await rm(stageRoot, { recursive: true, force: true });
