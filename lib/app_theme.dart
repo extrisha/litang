@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'app_palette.dart';
 import 'app_tokens.dart';
 import 'data/app_appearance.dart';
+import 'services/desktop_font_loader.dart';
 import 'widgets/app_motion.dart';
 import 'widgets/app_scroll_list.dart';
 
@@ -270,6 +273,22 @@ class AppTheme {
 
   /// 两套主题唯一的区别是 [AppPalette] 与 [Brightness]，其余皮肤参数共用。
   static ThemeData build(AppPalette p, Brightness brightness) {
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    final fontFamily = isWindows
+        ? (DesktopFontLoader.loadedFamily ?? 'Microsoft YaHei UI')
+        : null;
+    const fontFallback = <String>[
+      'Microsoft YaHei UI',
+      'Microsoft YaHei',
+      'Segoe UI',
+      'PingFang SC',
+      'Noto Sans CJK SC',
+    ];
+    TextStyle withFont(TextStyle style) => style.copyWith(
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
+    );
     final scheme = ColorScheme.fromSeed(
       seedColor: p.usstRed,
       brightness: brightness,
@@ -278,6 +297,8 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
       extensions: <ThemeExtension<dynamic>>[p],
       scaffoldBackgroundColor: p.bg,
       appBarTheme: AppBarTheme(
@@ -293,10 +314,12 @@ class AppTheme {
         centerTitle: false,
         // M3 默认标题是 22px/w400（`titleLarge`），比全站的区块标题(15/w700)
         // 和「今日」页的页头(18/w700)都大一号。统一到 18/w700。
-        titleTextStyle: TextStyle(
-          fontSize: AppType.title3,
-          fontWeight: FontWeight.w700,
-          color: p.textPrimary,
+        titleTextStyle: withFont(
+          TextStyle(
+            fontSize: AppType.title3,
+            fontWeight: FontWeight.w700,
+            color: p.textPrimary,
+          ),
         ),
       ),
       // 底部导航：M3 默认的「药丸指示器 + colorScheme 派生色」和全站不是一套。
@@ -318,12 +341,34 @@ class AppTheme {
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return TextStyle(
-            fontSize: AppType.caption2,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? p.usstRedText : p.textSecondary,
+          return withFont(
+            TextStyle(
+              fontSize: AppType.caption2,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? p.usstRedText : p.textSecondary,
+            ),
           );
         }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: p.card,
+        indicatorColor: Colors.transparent,
+        selectedIconTheme: IconThemeData(size: 24, color: p.usstRedText),
+        unselectedIconTheme: IconThemeData(size: 24, color: p.textSecondary),
+        selectedLabelTextStyle: withFont(
+          TextStyle(
+            fontSize: AppType.caption2,
+            fontWeight: FontWeight.w600,
+            color: p.usstRedText,
+          ),
+        ),
+        unselectedLabelTextStyle: withFont(
+          TextStyle(
+            fontSize: AppType.caption2,
+            fontWeight: FontWeight.w500,
+            color: p.textSecondary,
+          ),
+        ),
       ),
       // 默认文字阶梯：页面里绝大多数文字都显式取 AppType，但框架自带的
       // 那些（Tooltip、SnackBar、日期选择器等）吃的是 textTheme。
@@ -363,16 +408,20 @@ class AppTheme {
       ),
       // 列表行：M3 默认标题 16/w500、副标题 14，和全站的 14 / 11 不是一档。
       listTileTheme: ListTileThemeData(
-        titleTextStyle: TextStyle(
-          fontSize: AppType.body,
-          fontWeight: FontWeight.w400,
-          color: p.textPrimary,
-          height: AppType.lineSnug,
+        titleTextStyle: withFont(
+          TextStyle(
+            fontSize: AppType.body,
+            fontWeight: FontWeight.w400,
+            color: p.textPrimary,
+            height: AppType.lineSnug,
+          ),
         ),
-        subtitleTextStyle: TextStyle(
-          fontSize: AppType.caption1,
-          color: p.textSecondary,
-          height: AppType.lineNormal,
+        subtitleTextStyle: withFont(
+          TextStyle(
+            fontSize: AppType.caption1,
+            color: p.textSecondary,
+            height: AppType.lineNormal,
+          ),
         ),
         iconColor: p.textSecondary,
       ),
@@ -387,11 +436,15 @@ class AppTheme {
         // 横向内边距收到 6：默认 16×2 在 3~5 个 Tab 平分屏宽时太奢侈，
         // 「章节 55」这种带计数的标签会被挤到淡出（最后一个字只剩一半）。
         labelPadding: const EdgeInsets.symmetric(horizontal: AppSpace.tight),
-        labelStyle: const TextStyle(
-          fontSize: AppType.subhead,
-          fontWeight: FontWeight.w600,
+        labelStyle: withFont(
+          const TextStyle(
+            fontSize: AppType.subhead,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        unselectedLabelStyle: const TextStyle(fontSize: AppType.subhead),
+        unselectedLabelStyle: withFont(
+          const TextStyle(fontSize: AppType.subhead),
+        ),
       ),
       // 光标与选中底色。
       textSelectionTheme: TextSelectionThemeData(
@@ -403,7 +456,9 @@ class AppTheme {
       // InputDecoration（无边框的搜索框、填底的登录框），加全局 outline 会把
       // 它们变成「框住」的样子，属于改设计而不是统一。
       inputDecorationTheme: InputDecorationTheme(
-        hintStyle: TextStyle(fontSize: AppType.body, color: p.textMuted),
+        hintStyle: withFont(
+          TextStyle(fontSize: AppType.body, color: p.textMuted),
+        ),
         isDense: true,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
@@ -436,10 +491,12 @@ class AppTheme {
       // 兜底：正常情况下提示走 AppToast；万一有裸 SnackBar，也长成同一个胶囊。
       snackBarTheme: SnackBarThemeData(
         backgroundColor: p.hud,
-        contentTextStyle: const TextStyle(
-          fontSize: AppType.subhead,
-          color: Colors.white,
-          height: AppType.lineSnug,
+        contentTextStyle: withFont(
+          const TextStyle(
+            fontSize: AppType.subhead,
+            color: Colors.white,
+            height: AppType.lineSnug,
+          ),
         ),
         behavior: SnackBarBehavior.floating,
         elevation: 0,
@@ -467,9 +524,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          textStyle: const TextStyle(
-            fontSize: AppType.callout,
-            fontWeight: FontWeight.w600,
+          textStyle: withFont(
+            const TextStyle(
+              fontSize: AppType.callout,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -486,9 +545,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          textStyle: const TextStyle(
-            fontSize: AppType.callout,
-            fontWeight: FontWeight.w600,
+          textStyle: withFont(
+            const TextStyle(
+              fontSize: AppType.callout,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -503,7 +564,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          textStyle: const TextStyle(fontSize: AppType.callout),
+          textStyle: withFont(const TextStyle(fontSize: AppType.callout)),
         ),
       ),
       // 开关向 iOS 看齐：去掉 M3 的描边，纯色胶囊 + 圆点
@@ -551,9 +612,8 @@ class AppTheme {
         disabledThumbColor: p.iconMuted,
         showValueIndicator: ShowValueIndicator.onDrag,
         valueIndicatorColor: p.textPrimary,
-        valueIndicatorTextStyle: TextStyle(
-          fontSize: AppType.caption1,
-          color: p.card,
+        valueIndicatorTextStyle: withFont(
+          TextStyle(fontSize: AppType.caption1, color: p.card),
         ),
       ),
       // 选项 chip 全局统一：之前 5 处 ChoiceChip 各自 inline 重写皮肤。
@@ -575,13 +635,15 @@ class AppTheme {
           horizontal: AppSpace.sm,
           vertical: AppSpace.xxs,
         ),
-        labelStyle: TextStyle(
-          fontSize: AppType.caption1,
-          fontWeight: FontWeight.w500,
-          color: WidgetStateColor.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? Colors.white
-                : p.textPrimary,
+        labelStyle: withFont(
+          TextStyle(
+            fontSize: AppType.caption1,
+            fontWeight: FontWeight.w500,
+            color: WidgetStateColor.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : p.textPrimary,
+            ),
           ),
         ),
       ),
@@ -605,14 +667,9 @@ class AppTheme {
   }
 }
 
-/// 列表统一物理：iOS 回弹 + 内容不满一屏也能下拉刷新。
-///
-/// 页面里原本写 `AlwaysScrollableScrollPhysics()`（clamping），它会直接顶掉
-/// 全局的 `BouncingScrollPhysics`——于是「全站开了回弹，可这几页拉起来是硬的」。
-/// 下拉刷新组件靠越界量画圆环，没有回弹时手感明显发木，所以两者必须一起换。
-const ScrollPhysics kAppListPhysics = BouncingScrollPhysics(
-  parent: AlwaysScrollableScrollPhysics(),
-);
+/// 列表统一物理：允许内容不满一屏也能下拉刷新，并继承全局 [_AppScrollBehavior]
+/// 的平台滚动物理（移动端 iOS 回弹，Windows/Linux 桌面端 Clamping）。
+const ScrollPhysics kAppListPhysics = AlwaysScrollableScrollPhysics();
 
 /// 「滑到两头以后，把剩下的拖动交给外层滚动容器」的回调。
 ///
@@ -755,6 +812,14 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
   const _AppScrollBehavior();
 
   @override
+  Set<PointerDeviceKind> get dragDevices => const <PointerDeviceKind>{
+    PointerDeviceKind.touch,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.invertedStylus,
+  };
+
+  @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
     switch (getPlatform(context)) {
       case TargetPlatform.iOS:
@@ -769,21 +834,26 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
     }
   }
 
-  /// 越界反馈统一用「拉伸」（Android 12 那种）。
-  ///
-  /// 为什么显式覆盖：iOS 上 `MaterialScrollBehavior` 默认**不装指示器**，
-  /// 而待办模块用 `ClampingScrollPhysics`（不能让内容被拽出去），
-  /// 没有指示器就等于「拉到头什么也不发生」。Bouncing 的页面不发
-  /// `OverscrollNotification`，这一层不会启动，所以不影响它们的手感。
+  /// 移动端越界反馈统一用「拉伸」；桌面端（Windows/Linux/macOS）鼠标滚轮或
+  /// 触控板到边时不做整页拉伸变形。
   @override
   Widget buildOverscrollIndicator(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
   ) {
-    return StretchingOverscrollIndicator(
-      axisDirection: details.direction,
-      child: child,
-    );
+    switch (getPlatform(context)) {
+      case TargetPlatform.windows:
+      case TargetPlatform.linux:
+      case TargetPlatform.macOS:
+        return child;
+      case TargetPlatform.android:
+      case TargetPlatform.iOS:
+      case TargetPlatform.fuchsia:
+        return StretchingOverscrollIndicator(
+          axisDirection: details.direction,
+          child: child,
+        );
+    }
   }
 }

@@ -142,4 +142,27 @@ void main() {
     expect(find.text('详情页'), findsOneWidget);
     expect(find.text('处理中…'), findsNothing);
   });
+
+  testWidgets('桌面端 maybePop（Esc）不会关闭不可取消的阻塞遮罩', (tester) async {
+    final context = await host(tester);
+    final gate = Completer<void>();
+
+    final running = runWithBlockingProgress<void>(
+      context,
+      '处理中…',
+      () => gate.future,
+    );
+    await pumpFrames(tester, frames: 4);
+    expect(find.text('处理中…'), findsOneWidget);
+
+    final popped = await Navigator.of(context, rootNavigator: true).maybePop();
+    await pumpFrames(tester, frames: 2);
+    expect(popped, isTrue);
+    expect(find.text('处理中…'), findsOneWidget);
+
+    gate.complete();
+    await running;
+    await pumpFrames(tester);
+    expect(find.text('处理中…'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

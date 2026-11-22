@@ -1,18 +1,12 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import '../../services/webview_env.dart';
 import '../auth/cas_client.dart';
 
-/// 内嵌 WebView 登录后，把 cookie 读回来交给客户端。
-///
-/// 之所以要原生那一层：`webview_flutter` 4.x 没有读取 cookie 的 API，
-/// 而学习通的会话 cookie 是 httpOnly 的，`document.cookie` 也读不到。
-/// Android 侧在 `MainActivity` 里用 `CookieManager.getCookie(url)` 实现，
-/// 通道名 `litang/web_cookies`；桌面/其它平台没有通道，直接返回空。
+/// 内嵌 WebView 的 Cookie 读写与清理桥接（Android / iOS / Windows 统一走 `flutter_inappwebview`）。
 class WebCookieBridge {
   WebCookieBridge._();
-
-  static const MethodChannel _channel = MethodChannel('litang/web_cookies');
 
   /// 学习通的会话 cookie 挂在 `.chaoxing.com` 上，这几个域走一遍基本能全拿到。
   static const List<String> chaoxingUrls = <String>[
@@ -24,25 +18,40 @@ class WebCookieBridge {
 
   /// 读 cookie；读不到就是空列表（不抛异常，让调用方自己决定怎么提示）。
   static Future<List<CasCookie>> read({List<String>? urls}) async {
+    if (!await AppWebViewEnv.ensureInitialized()) {
+      return const <CasCookie>[];
+    }
     final targets = urls ?? chaoxingUrls;
     try {
-      final map = await _channel.invokeMapMethod<String, String>('read', {
-        'urls': targets,
-      });
-      if (map == null || map.isEmpty) return const <CasCookie>[];
+      final manager = AppWebViewEnv.cookieManager();
       final out = <CasCookie>[];
       final seen = <String>{};
-      for (final entry in map.entries) {
-        final domain = cookieDomain(entry.key);
-        for (final cookie in parseCookieHeader(entry.value, domain: domain)) {
+      for (final target in targets) {
+        final cookies = await manager.getCookies(url: WebUri(target));
+        final fallbackDomain = cookieDomain(target);
+        for (final c in cookies) {
+          final name = c.name.trim();
+          if (name.isEmpty) continue;
           // 同名 cookie 只在第一次出现时保留（chaoxing 各子域值通常一致）
-          if (seen.add(cookie.name)) out.add(cookie);
+          if (!seen.add(name)) continue;
+          final rawDomain = c.domain?.trim() ?? '';
+          final domain = rawDomain.isNotEmpty ? rawDomain : fallbackDomain;
+          final path = (c.path?.trim().isNotEmpty ?? false)
+              ? c.path!.trim()
+              : '/';
+          out.add(
+            CasCookie(
+              name: name,
+              value: '${c.value ?? ''}',
+              domain: domain,
+              path: path,
+            ),
+          );
         }
       }
       return out;
-    } on PlatformException {
-      return const <CasCookie>[];
-    } on MissingPluginException {
+    } catch (e) {
+      debugPrint('[web_cookies] 读取 cookie 失败: $e');
       return const <CasCookie>[];
     }
   }
@@ -51,47 +60,65 @@ class WebCookieBridge {
   ///
   /// 只清 cookie 会漏：上理体育（ydmap）把登录 token 放在 `window.localStorage`
   /// 里（`fe.put` 走 localStorage，JSON 编码），换账号后不清就是上一个人的登录态。
-  /// 这里一次性清空，代价是同一 App 内其它 WebView 的网页缓存也没了 —— 退出登录
-  /// 本来就要这个效果，和「换账号旧缓存不能留」一致。
   static Future<void> clear() async {
+    if (!await AppWebViewEnv.ensureInitialized()) return;
     try {
-      await _channel.invokeMethod<void>('clear');
-    } catch (_) {
-      // 没有通道（桌面端）就算了
+      await AppWebViewEnv.cookieManager().deleteAllCookies();
+    } catch (e) {
+      debugPrint('[web_cookies] 清理 cookie 失败: $e');
+    }
+    try {
+      if (!AppWebViewEnv.isWindows) {
+        await WebStorageManager.instance().deleteAllData();
+      } else {
+        await InAppWebViewController.clearAllCache();
+      }
+    } catch (e) {
+      debugPrint('[web_cookies] 清理网页存储/缓存失败: $e');
     }
   }
 
-  /// 把 cookie 写进系统 CookieManager（支持 `Domain` 属性）。
-  ///
-  /// 返回写入条数；**返回 -1 表示当前平台没有这个通道**，调用方应退回
-  /// `webview_flutter` 的 `WebViewCookieManager`（只能写 host-only cookie）。
-  static Future<int> writeAll(
-    List<({String url, String cookie})> entries,
+  /// 把 [cookies] 中与 [targetUrl] 同站的 cookie 注入 WebView（支持父域 `Domain` 与 `httpOnly`）。
+  static Future<int> writeCasCookies(
+    List<CasCookie> cookies,
+    String targetUrl,
   ) async {
-    if (entries.isEmpty) return 0;
-    try {
-      final count = await _channel.invokeMethod<int>('write', {
-        'cookies': <Map<String, String>>[
-          for (final e in entries)
-            <String, String>{'url': e.url, 'cookie': e.cookie},
-        ],
-      });
-      return count ?? 0;
-    } on PlatformException {
-      return -1;
-    } on MissingPluginException {
-      return -1;
+    if (cookies.isEmpty) return 0;
+    if (!await AppWebViewEnv.ensureInitialized()) return 0;
+    final targetHost = (Uri.tryParse(targetUrl)?.host ?? '').toLowerCase();
+    if (targetHost.isEmpty) return 0;
+    final site = siteOf(targetHost);
+    if (site.isEmpty) return 0;
+
+    final manager = AppWebViewEnv.cookieManager();
+    final seen = <String>{};
+    var count = 0;
+    for (final c in cookies) {
+      final bare = c.domain.replaceFirst(RegExp(r'^\.'), '').toLowerCase();
+      if (bare.isEmpty) continue;
+      if (bare != site && !bare.endsWith('.$site')) continue;
+      if (!seen.add('$bare|${c.path}|${c.name}')) continue;
+
+      final path = c.path.isEmpty ? '/' : c.path;
+      try {
+        await manager.setCookie(
+          url: WebUri('https://$bare/'),
+          name: c.name,
+          value: c.value,
+          path: path,
+          domain: c.domain.startsWith('.') ? c.domain : null,
+          isSecure: true,
+        );
+        count++;
+      } catch (e) {
+        debugPrint('[web_cookies] 写入 cookie 失败 (${c.name}): $e');
+      }
     }
+    return count;
   }
 
   /// 生成注入计划：把 [cookies] 里**与目标同站**的 cookie 转成
-  /// `(url, Set-Cookie 串)`，交给原生 `CookieManager.setCookie`。
-  ///
-  /// 两个要点：
-  /// 1. 只注入同一站点的 cookie（`usst.edu.cn` 的会话绝不带给 `chaoxing.com`）；
-  /// 2. 不再要求「cookie 域是目标主机的父域」——CAS 的 CASTGC 往往挂在
-  ///    `ids6.usst.edu.cn` 上，和 `libspace.usst.edu.cn` 是**兄弟**关系，
-  ///    旧逻辑会把它整条丢掉，于是 WebView 里的 CAS 那一跳必然要求重新登录。
+  /// `(url, Set-Cookie 串)`，供单测验证同站隔离与父域规则。
   static List<({String url, String cookie})> buildInjection(
     List<CasCookie> cookies,
     String targetUrl,

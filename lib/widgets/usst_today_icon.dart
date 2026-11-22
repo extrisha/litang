@@ -24,12 +24,15 @@ class UsstTodayNavIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final iconColor =
         color ?? IconTheme.of(context).color ?? context.palette.textPrimary;
+    final textStyle = DefaultTextStyle.of(context).style;
     return CustomPaint(
       size: Size(size, size),
       painter: _UsstTodayNavIconPainter(
         selected: selected,
         color: iconColor,
         day: DateTime.now().day,
+        fontFamily: textStyle.fontFamily ?? 'sans-serif',
+        fontFamilyFallback: textStyle.fontFamilyFallback,
       ),
     );
   }
@@ -39,11 +42,15 @@ class _UsstTodayNavIconPainter extends CustomPainter {
   final bool selected;
   final Color color;
   final int day;
+  final String fontFamily;
+  final List<String>? fontFamilyFallback;
 
   const _UsstTodayNavIconPainter({
     required this.selected,
     required this.color,
     required this.day,
+    required this.fontFamily,
+    this.fontFamilyFallback,
   });
 
   @override
@@ -121,7 +128,8 @@ class _UsstTodayNavIconPainter extends CustomPainter {
           color: color,
           fontSize: fontSize,
           fontWeight: FontWeight.w800,
-          fontFamily: 'sans-serif',
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
           // 这里刻意不取 AppType.line*：它不是排版行高，而是图标里的
           // 字形外框指标——1.0 才能让数字的视觉中心落在字形几何中心上，
           // 换成 1.15 会整体下沉约 1px（图标只有 24dp，看得出来）。
@@ -141,6 +149,7 @@ class _UsstTodayNavIconPainter extends CustomPainter {
   bool shouldRepaint(covariant _UsstTodayNavIconPainter oldDelegate) {
     return oldDelegate.selected != selected ||
         oldDelegate.color != color ||
-        oldDelegate.day != day;
+        oldDelegate.day != day ||
+        oldDelegate.fontFamily != fontFamily;
   }
 }

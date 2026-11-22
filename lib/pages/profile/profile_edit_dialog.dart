@@ -52,6 +52,7 @@ Future<UserProfile?> showProfileEditDialog(
                   for (final item in ProfileStore.avatars)
                     AppPressable(
                       tooltip: item,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: () => setDialogState(() => avatar = item),
                       child: Container(
                         width: 40,

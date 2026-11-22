@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/app_motion.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
@@ -90,7 +91,11 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
       await body();
     } catch (e) {
       debugPrint('[submit] $action 失败: $e');
-      _toast('$action失败，请检查存储/相册权限后重试');
+      _toast(
+        AppMotion.isDesktop
+            ? '$action失败，请检查文件是否可读后重试'
+            : '$action失败，请检查存储/相册权限后重试',
+      );
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -108,6 +113,15 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
   /// 原来只有一个「添加图片」直接开系统相册，想现拍就没路走（`pickMultiImage`
   /// 只开相册）。现在两步：拍照走相机单选，相册仍然支持多选。
   Future<void> _pickImages() async {
+    if (AppMotion.isDesktop) {
+      final files = await ImagePicker().pickMultiImage(imageQuality: 85);
+      if (files.isEmpty || !mounted) return;
+      for (var i = 0; i < files.length; i++) {
+        await _addFile(files[i], SubmitKind.image);
+      }
+      if (mounted) setState(() {});
+      return;
+    }
     final source = await showAppSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(

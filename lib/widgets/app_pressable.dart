@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
@@ -86,6 +88,7 @@ class AppPressable extends StatefulWidget {
 class _AppPressableState extends State<AppPressable>
     with SingleTickerProviderStateMixin {
   bool _pressed = false;
+  final ValueNotifier<bool> _hovered = ValueNotifier<bool>(false);
 
   /// 手指位置与控件尺寸：柔光的圆心和半径都从这里算。
   ///
@@ -114,10 +117,11 @@ class _AppPressableState extends State<AppPressable>
     reverseCurve: AppMotion.exit,
   );
 
-  /// 高亮层只订阅这两个：淡入进度 + 触点位置。
+  /// 高亮层只订阅这三个：淡入进度 + 触点位置 + 悬停态。
   late final Listenable _paint = Listenable.merge(<Listenable>[
     _tintValue,
     _geometry,
+    _hovered,
   ]);
 
   /// 祖先滚动视图的 `isScrollingNotifier`：任意外层开始滚动时立刻取消按下态。
@@ -132,6 +136,10 @@ class _AppPressableState extends State<AppPressable>
 
   void _handleDown(PointerDownEvent event) {
     if (!_interactive) return;
+    if (event.kind == PointerDeviceKind.mouse &&
+        (event.buttons & kPrimaryMouseButton) == 0) {
+      return;
+    }
     final wasPressed = _pressed;
     // 先更新触点：即使这一帧不重建内容，高亮也要立刻锚到手指下面
     _updateGeometry(event.localPosition);
@@ -147,6 +155,11 @@ class _AppPressableState extends State<AppPressable>
     if (!_pressed) return;
     setState(() => _pressed = false);
     if (widget.highlight) _tint.reverse();
+  }
+
+  void _setHovered(bool value) {
+    if (_hovered.value == value) return;
+    _hovered.value = value;
   }
 
   /// 记下触点（归一化 0..1）和当前尺寸。
@@ -178,9 +191,25 @@ class _AppPressableState extends State<AppPressable>
   ///
   /// `t` 是淡入进度（0..1），所有 stop 的 alpha 一起乘上它，抬手整体褪掉。
   BoxDecoration? _pressedDecoration(AppPalette p, double t) {
-    if (t <= 0 || !widget.highlight) return null;
-    final geometry = _geometry.value;
+    if (!widget.highlight) return null;
     final base = widget.pressedColor ?? p.pressOverlay;
+    if (AppMotion.isDesktop) {
+      final baseAlpha = _hovered.value ? AppMotion.hoverTint : 0.0;
+      final alpha = baseAlpha + (AppMotion.desktopPressTint - baseAlpha) * t;
+      if (alpha <= 0) return null;
+      return BoxDecoration(
+        borderRadius: widget.borderRadius,
+        color: base.withValues(alpha: alpha),
+      );
+    }
+    if (t <= 0) {
+      if (!_hovered.value) return null;
+      return BoxDecoration(
+        borderRadius: widget.borderRadius,
+        color: base.withValues(alpha: AppMotion.hoverTint),
+      );
+    }
+    final geometry = _geometry.value;
     final stops = <double>[];
     final colors = <Color>[];
     for (var i = 0; i < AppMotion.pressTintStops; i++) {
@@ -224,8 +253,9 @@ class _AppPressableState extends State<AppPressable>
     super.didUpdateWidget(oldWidget);
     // 按下途中被禁用（转圈、鉴权失败）：`onPointerUp` 不会再进来，
     // 不复位就会永久停在「高亮」那一帧。build 紧随其后，不需要 setState。
-    if (!_interactive && _pressed) {
+    if (!_interactive && (_pressed || _hovered.value)) {
       _pressed = false;
+      _hovered.value = false;
       _tint.value = 0;
     }
   }
@@ -272,6 +302,7 @@ class _AppPressableState extends State<AppPressable>
     _tintValue.dispose();
     _tint.dispose();
     _geometry.dispose();
+    _hovered.dispose();
     super.dispose();
   }
 
@@ -279,8 +310,13 @@ class _AppPressableState extends State<AppPressable>
   Widget build(BuildContext context) {
     final p = context.palette;
     final reduce = AppMotion.reduce(context);
-    final tintDuration = reduce ? Duration.zero : AppMotion.pressTintIn;
-    final tintReverse = reduce ? Duration.zero : AppMotion.pressTintOut;
+    final desktop = AppMotion.isDesktop;
+    final tintDuration = reduce
+        ? Duration.zero
+        : (desktop ? AppMotion.press : AppMotion.pressTintIn);
+    final tintReverse = reduce
+        ? Duration.zero
+        : (desktop ? AppMotion.press : AppMotion.pressTintOut);
     if (_tint.duration != tintDuration ||
         _tint.reverseDuration != tintReverse) {
       _tint.duration = tintDuration;
@@ -322,16 +358,21 @@ class _AppPressableState extends State<AppPressable>
       // 补上「按钮」角色：GestureDetector 只给点击动作，读屏不会说这是按钮。
       button: true,
       enabled: true,
-      child: Listener(
-        onPointerDown: _handleDown,
-        onPointerMove: _handleMove,
-        onPointerUp: (_) => _handleUp(),
-        onPointerCancel: (_) => _handleUp(),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          child: content,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => _setHovered(true),
+        onExit: (_) => _setHovered(false),
+        child: Listener(
+          onPointerDown: _handleDown,
+          onPointerMove: _handleMove,
+          onPointerUp: (_) => _handleUp(),
+          onPointerCancel: (_) => _handleUp(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            child: SelectionContainer.disabled(child: content),
+          ),
         ),
       ),
     );

@@ -41,22 +41,25 @@ Future<T> runWithBlockingProgress<T>(
     barrierDismissible: false,
     // iOS 的 HUD 只淡入，不从 1.15 弹出来
     startScale: 1,
-    builder: (_) => Center(
-      child: AppCard(
-        // 按内容收拢成一颗小胶囊，不铺满屏宽
-        width: null,
-        radius: AppRadius.xl,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.xxl,
-          vertical: AppSpace.lg,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const AppSpinner.hud(),
-            const SizedBox(width: AppSpace.lg),
-            Text(message, style: const TextStyle(fontSize: AppType.body)),
-          ],
+    builder: (_) => PopScope(
+      canPop: false,
+      child: Center(
+        child: AppCard(
+          // 按内容收拢成一颗小胶囊，不铺满屏宽
+          width: null,
+          radius: AppRadius.xl,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.xxl,
+            vertical: AppSpace.lg,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const AppSpinner.hud(),
+              const SizedBox(width: AppSpace.lg),
+              Text(message, style: const TextStyle(fontSize: AppType.body)),
+            ],
+          ),
         ),
       ),
     ),

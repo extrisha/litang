@@ -199,6 +199,103 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('sheet'), findsOneWidget);
     });
+
+    testWidgets('Windows 宽屏下改为居中限宽弹窗且隐藏抓手横条', (tester) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      String? result;
+      await tester.pumpWidget(
+        host(
+          onPressed: (context) async {
+            result = await showAppSheet<String>(
+              context: context,
+              builder: (sheetContext) => SizedBox(
+                height: 200,
+                child: TextButton(
+                  onPressed: () => Navigator.of(sheetContext).pop('desktop'),
+                  child: const Text('确认'),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSheetGrabber), findsNothing);
+      expect(find.text('确认'), findsOneWidget);
+
+      await tester.tap(find.text('确认'));
+      await tester.pumpAndSettle();
+      expect(result, 'desktop');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets(
+      'Windows 宽屏下手动 AppSheetGrabber 也隐藏且 isDismissible:false 防 maybePop',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        late BuildContext rootCtx;
+        await tester.pumpWidget(
+          host(
+            onPressed: (context) {
+              rootCtx = context;
+              showAppSheet<void>(
+                context: context,
+                isDismissible: false,
+                showGrabber: false,
+                builder: (sheetContext) => SizedBox(
+                  height: 160,
+                  child: Column(
+                    children: <Widget>[
+                      const AppSheetGrabber(),
+                      TextButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        child: const Text('关闭'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(AppSheetGrabber),
+            matching: find.byType(Container),
+          ),
+          findsNothing,
+        );
+
+        final popped = await Navigator.of(
+          rootCtx,
+          rootNavigator: true,
+        ).maybePop();
+        await tester.pumpAndSettle();
+        expect(popped, isTrue);
+        expect(find.text('关闭'), findsOneWidget);
+
+        await tester.tap(find.text('关闭'));
+        await tester.pumpAndSettle();
+        expect(find.text('关闭'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
   });
 
   test('弹层的时长/曲线都来自 AppMotion，不在调用点写字面量', () {

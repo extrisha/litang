@@ -843,41 +843,51 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   void _showContent(String title, String content) {
+    final isDesktopDialog =
+        AppMotion.isDesktop && MediaQuery.sizeOf(context).width >= 720;
     showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       // DraggableScrollableSheet 外面再套 Column 会改变高度约束，手柄自己加
       showGrabber: false,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        // 正文列表也走全站那个壳：controller 来自 sheet（拖动伸缩靠它）
-        builder: (context, controller) => AppScrollList.children(
-          controller: controller,
-          padding: const EdgeInsets.all(18),
-          children: <Widget>[
-            const AppSheetGrabber(
-              padding: EdgeInsets.only(bottom: AppSpace.sm),
-            ),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: AppType.headline,
-                fontWeight: FontWeight.w700,
+      builder: (context) {
+        Widget buildList(ScrollController? controller) {
+          return AppScrollList.children(
+            controller: controller,
+            shrinkWrap: controller == null,
+            padding: const EdgeInsets.all(18),
+            children: <Widget>[
+              const AppSheetGrabber(
+                padding: EdgeInsets.only(bottom: AppSpace.sm),
               ),
-            ),
-            const SizedBox(height: AppSpace.md),
-            Text(
-              content,
-              style: const TextStyle(
-                fontSize: AppType.subhead,
-                height: AppType.lineReading,
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: AppType.headline,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: AppSpace.md),
+              Text(
+                content,
+                style: const TextStyle(
+                  fontSize: AppType.subhead,
+                  height: AppType.lineReading,
+                ),
+              ),
+            ],
+          );
+        }
+
+        if (isDesktopDialog) return buildList(null);
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          maxChildSize: 0.9,
+          // 正文列表也走全站那个壳：controller 来自 sheet（拖动伸缩靠它）
+          builder: (context, controller) => buildList(controller),
+        );
+      },
     );
   }
 }

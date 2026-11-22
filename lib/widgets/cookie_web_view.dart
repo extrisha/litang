@@ -1,25 +1,25 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
-import 'app_progress.dart';
 import '../data/auth/cas_client.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
-import 'app_overlays.dart';
+import '../services/webview_env.dart';
+import 'app_progress.dart';
+import 'app_toast.dart';
 
-import 'package:webview_flutter_android/webview_flutter_android.dart';
-import 'package:image_picker/image_picker.dart';
-
-/// 带 cookie 注入的通用内嵌网页，可以单独塞进任意页面里用。
+/// 带 cookie 注入的通用内嵌网页（Android / iOS / Windows 统一走 `flutter_inappwebview`）。
 class CookieWebView extends StatefulWidget {
   const CookieWebView({
     super.key,
     required this.url,
     this.cookies = const <CasCookie>[],
     this.html,
+    this.onNavigationChanged,
   });
 
   final String url;
@@ -29,169 +29,194 @@ class CookieWebView extends StatefulWidget {
   /// 用来绕开"某些站点在 WebView 里认不出 cookie、跳登录页"的问题。
   final String? html;
 
+  /// 导航状态变化回调（供外层标题栏更新后退/前进按钮与当前 URL）。
+  final VoidCallback? onNavigationChanged;
+
   @override
   State<CookieWebView> createState() => CookieWebViewState();
 }
 
 class CookieWebViewState extends State<CookieWebView> {
-  static final bool _supported =
-      defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
+  static const String _webView2DownloadUrl =
+      'https://developer.microsoft.com/microsoft-edge/webview2/#download-section';
 
-  WebViewController? _controller;
+  InAppWebViewController? _controller;
+  bool _envReady = false;
+  bool _envSupported = false;
   bool _loading = true;
   String? _error;
+  late String _currentUrl = widget.url;
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+
+  String get currentUrl => _currentUrl;
+  bool get canGoBack => _canGoBack;
+  bool get canGoForward => _canGoForward;
 
   void reload() => _controller?.reload();
+
+  Future<void> goBack() async {
+    final c = _controller;
+    if (c != null && await c.canGoBack()) {
+      await c.goBack();
+    }
+  }
+
+  Future<void> goForward() async {
+    final c = _controller;
+    if (c != null && await c.canGoForward()) {
+      await c.goForward();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    if (!_supported) {
-      _loading = false;
+    unawaited(_prepare());
+  }
+
+  Future<void> _prepare() async {
+    final ok = await AppWebViewEnv.ensureInitialized();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _envReady = true;
+        _envSupported = false;
+        _loading = false;
+      });
       return;
     }
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (_) {
-            if (mounted) setState(() => _loading = true);
+    if (widget.cookies.isNotEmpty && widget.url.isNotEmpty) {
+      await WebCookieBridge.writeCasCookies(widget.cookies, widget.url);
+    }
+    if (!mounted) return;
+    setState(() {
+      _envReady = true;
+      _envSupported = true;
+    });
+  }
+
+  Future<void> _syncNavState(InAppWebViewController controller) async {
+    try {
+      final url = (await controller.getUrl())?.toString();
+      final back = await controller.canGoBack();
+      final forward = await controller.canGoForward();
+      if (!mounted) return;
+      final nextUrl = (url != null && url.isNotEmpty) ? url : _currentUrl;
+      if (nextUrl != _currentUrl ||
+          back != _canGoBack ||
+          forward != _canGoForward) {
+        setState(() {
+          _currentUrl = nextUrl;
+          _canGoBack = back;
+          _canGoForward = forward;
+        });
+        widget.onNavigationChanged?.call();
+      }
+    } catch (e) {
+      debugPrint('[webview] 同步导航状态失败: $e');
+    }
+  }
+
+  Future<void> _openExternal(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return;
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        AppToast.show(context, '未能打开系统浏览器');
+      }
+    } catch (e) {
+      debugPrint('[webview] 打开外部浏览器失败: $e');
+      if (mounted) AppToast.show(context, '打开系统浏览器失败');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    if (!_envReady) {
+      return const AppProgressBar();
+    }
+    if (!_envSupported) {
+      return _buildUnsupportedView(p);
+    }
+
+    final initialHtml = widget.html;
+    final hasHtml = initialHtml != null && initialHtml.isNotEmpty;
+    final initialUrl = WebUri(widget.url);
+
+    return Stack(
+      children: <Widget>[
+        InAppWebView(
+          webViewEnvironment: AppWebViewEnv.environment,
+          initialUrlRequest: hasHtml ? null : URLRequest(url: initialUrl),
+          initialData: hasHtml
+              ? InAppWebViewInitialData(
+                  data: initialHtml,
+                  baseUrl: initialUrl,
+                  historyUrl: initialUrl,
+                )
+              : null,
+          initialSettings: InAppWebViewSettings(
+            javaScriptEnabled: true,
+            useShouldOverrideUrlLoading: true,
+            supportMultipleWindows: false,
+            mediaPlaybackRequiresUserGesture: false,
+          ),
+          onWebViewCreated: (controller) {
+            _controller = controller;
           },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
+          onLoadStart: (controller, url) {
+            if (!mounted) return;
+            setState(() {
+              _loading = true;
+              _error = null;
+              if (url != null && url.toString().isNotEmpty) {
+                _currentUrl = url.toString();
+              }
+            });
+            widget.onNavigationChanged?.call();
           },
-          onWebResourceError: (error) {
-            if (mounted && (error.isForMainFrame ?? false)) {
+          onLoadStop: (controller, url) async {
+            if (!mounted) return;
+            setState(() => _loading = false);
+            await _syncNavState(controller);
+          },
+          onUpdateVisitedHistory: (controller, url, isReload) async {
+            await _syncNavState(controller);
+          },
+          onReceivedError: (controller, request, error) {
+            if (!mounted) return;
+            if (request.isForMainFrame ?? true) {
               setState(() {
                 _loading = false;
                 _error = '页面加载失败：${error.description}';
               });
             }
           },
-          onNavigationRequest: (request) async {
-            final uri = Uri.tryParse(request.url);
-            if (uri == null) return NavigationDecision.prevent;
-            if (uri.scheme == 'http' || uri.scheme == 'https') {
-              return NavigationDecision.navigate;
+          shouldOverrideUrlLoading: (controller, navigationAction) async {
+            final uri = navigationAction.request.url;
+            if (uri == null) return NavigationActionPolicy.CANCEL;
+            final scheme = uri.scheme.toLowerCase();
+            if (scheme == 'http' ||
+                scheme == 'https' ||
+                scheme == 'about' ||
+                scheme == 'data' ||
+                scheme == 'blob') {
+              return NavigationActionPolicy.ALLOW;
             }
             // 拦截非 http/https 协议（如 tel:, mailto:, intent:// 等），交给外部系统处理
             if (await canLaunchUrl(uri)) {
               try {
                 await launchUrl(uri, mode: LaunchMode.externalApplication);
-              } catch (_) {}
+              } catch (e) {
+                debugPrint('[webview] 打开外部协议失败: $e');
+              }
             }
-            return NavigationDecision.prevent;
+            return NavigationActionPolicy.CANCEL;
           },
         ),
-      );
-    _attachFileSelector();
-    _bootstrap();
-  }
-
-  /// 接管 Android 的 `<input type="file">`。
-  ///
-  /// 学习通的「拍照签到」是 H5 页面里的 file input，WebView 默认只会拉起系统
-  /// 相机，相册里的图用不上——但服务端要的只是一个图片文件，跟它从哪来无关。
-  /// 这里把文件选择权交给用户：拍照，或者从相册挑一张。
-  ///
-  /// iOS 的 WKWebView 本来就给「照片图库 / 拍照 / 选取文件」的菜单，不用管。
-  void _attachFileSelector() {
-    final controller = _controller;
-    if (controller == null) return;
-    final platform = controller.platform;
-    if (platform is! AndroidWebViewController) return;
-
-    platform.setOnShowFileSelector((params) async {
-      if (!mounted) return <String>[];
-      final picked = await _pickFile();
-      return picked == null ? <String>[] : <String>[picked];
-    });
-  }
-
-  Future<String?> _pickFile() async {
-    final source = await showAppSheet<ImageSource>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const AppSheetGrabber(),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('拍照'),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('从相册选择'),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
-            ),
-            const SizedBox(height: AppSpace.sm),
-          ],
-        ),
-      ),
-    );
-    if (source == null || !mounted) return null;
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: source,
-      imageQuality: 88,
-      maxWidth: 1600,
-    );
-    return file?.path;
-  }
-
-  Future<void> _bootstrap() async {
-    final controller = _controller;
-    if (controller == null) return;
-    final html = widget.html;
-    if (html != null && html.isNotEmpty) {
-      await controller.loadHtmlString(html, baseUrl: widget.url);
-      return;
-    }
-    final target = Uri.tryParse(widget.url);
-    if (target == null ||
-        (target.scheme != 'http' && target.scheme != 'https')) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = '不支持的网页地址协议';
-        });
-      }
-      return;
-    }
-    if (widget.cookies.isNotEmpty) {
-      final injected = await _injectCookies(
-        widget.cookies,
-        target.host.toLowerCase(),
-      );
-      debugPrint('[webview] cookie 注入 $injected 条 → ${target.host}');
-    }
-    await controller.loadRequest(target);
-  }
-
-  Future<int> _injectCookies(List<CasCookie> cookies, String host) =>
-      injectWebViewCookies(cookies, 'https://$host/');
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    if (!_supported) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.xxl),
-          child: Text(
-            '该页面只能在手机 App 内打开',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
-          ),
-        ),
-      );
-    }
-    return Stack(
-      children: <Widget>[
-        if (_controller != null) WebViewWidget(controller: _controller!),
         if (_loading) const AppProgressBar(),
         if (_error != null)
           Positioned.fill(
@@ -200,13 +225,24 @@ class CookieWebViewState extends State<CookieWebView> {
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpace.xxl),
-                  child: Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppType.body,
-                      color: p.textSecondary,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: AppType.body,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      OutlinedButton.icon(
+                        onPressed: reload,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('重试'),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -215,68 +251,47 @@ class CookieWebViewState extends State<CookieWebView> {
       ],
     );
   }
-}
 
-/// 把 [cookies] 注入平台 WebView。
-///
-/// 优先走原生 `CookieManager`（`litang/web_cookies` 通道的 `write`），支持父域
-/// `Domain=` 属性；无通道时（iOS/桌面）退回 `WebViewCookieManager` 按宿主注入。
-Future<int> injectWebViewCookies(
-  List<CasCookie> cookies,
-  String targetUrl,
-) async {
-  if (cookies.isEmpty) return 0;
-  final plan = WebCookieBridge.buildInjection(cookies, targetUrl);
-  if (plan.isEmpty) return 0;
-  final written = await WebCookieBridge.writeAll(plan);
-  if (written >= 0) return written;
-
-  try {
-    final manager = WebViewCookieManager();
-    var count = 0;
-    for (final cookie in plan) {
-      final cookieHost = Uri.tryParse(cookie.url)?.host ?? '';
-      if (cookieHost.isEmpty) continue;
-      // Android 侧 plugin 把 domain 当 URL 参数；iOS 要主机名。
-      final domain = defaultTargetPlatform == TargetPlatform.android
-          ? cookie.url
-          : cookieHost;
-      await manager.setCookie(
-        WebViewCookie(
-          name: _cookieNameOf(cookie.cookie),
-          value: _cookieValueOf(cookie.cookie),
-          domain: domain,
-          path: _cookiePathOf(cookie.cookie),
+  Widget _buildUnsupportedView(AppPalette p) {
+    final uri = Uri.tryParse(widget.url);
+    final canOpenExternally =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+    final missingRuntime = AppWebViewEnv.runtimeMissing;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              missingRuntime
+                  ? '系统缺少 Microsoft Edge WebView2 运行时，无法在应用内打开网页'
+                  : '当前平台暂不支持内嵌网页',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
+            ),
+            if (canOpenExternally) ...<Widget>[
+              const SizedBox(height: AppSpace.md),
+              OutlinedButton.icon(
+                onPressed: () => _openExternal(widget.url),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('在浏览器中打开'),
+              ),
+            ],
+            if (missingRuntime) ...<Widget>[
+              const SizedBox(height: AppSpace.sm),
+              TextButton(
+                onPressed: () => _openExternal(_webView2DownloadUrl),
+                child: const Text('下载 WebView2 运行时'),
+              ),
+            ],
+          ],
         ),
-      );
-      count++;
-    }
-    return count;
-  } catch (_) {
-    // 注入失败也继续打开
-    return 0;
+      ),
+    );
   }
 }
 
-String _cookieNameOf(String setCookie) {
-  final pair = setCookie.split(';').first;
-  final eq = pair.indexOf('=');
-  return eq <= 0 ? '' : pair.substring(0, eq).trim();
-}
-
-String _cookieValueOf(String setCookie) {
-  final pair = setCookie.split(';').first;
-  final eq = pair.indexOf('=');
-  return eq <= 0 ? '' : pair.substring(eq + 1).trim();
-}
-
-String _cookiePathOf(String setCookie) {
-  for (final part in setCookie.split(';').skip(1)) {
-    final text = part.trim();
-    if (text.toLowerCase().startsWith('path=')) {
-      final value = text.substring(5).trim();
-      return value.isEmpty ? '/' : value;
-    }
-  }
-  return '/';
-}
+/// 把 [cookies] 注入内嵌 WebView 的 Cookie 存储（支持父域 `Domain` 与 `httpOnly`）。
+Future<int> injectWebViewCookies(List<CasCookie> cookies, String targetUrl) =>
+    WebCookieBridge.writeCasCookies(cookies, targetUrl);

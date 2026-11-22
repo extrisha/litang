@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
 /// 全 App 共用的动效参数，按 iOS 观感统一。
@@ -70,6 +71,17 @@ class AppMotion {
   /// "碰到的地方都有反应"。
   static const double pressTintStrong = 0.16;
   static const double pressTintWeak = 0.03;
+
+  /// 桌面端悬停与按下的扁平态层透明度（不走触控径向光晕）。
+  static const double hoverTint = 0.05;
+  static const double desktopPressTint = 0.11;
+
+  /// 是否为桌面平台（Windows / Linux / macOS）。
+  static bool get isDesktop =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   /// 柔光半径：控件**对角线**的倍数（换算成 `RadialGradient` 要的短边单位）。
   ///
@@ -243,7 +255,7 @@ class PressScaleContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduce = AppMotion.reduce(context);
     return AnimatedScale(
-      scale: pressed && !reduce ? scale : 1,
+      scale: pressed && !reduce && !AppMotion.isDesktop ? scale : 1,
       duration: reduce ? Duration.zero : AppMotion.press,
       curve: AppMotion.standard,
       child: child,

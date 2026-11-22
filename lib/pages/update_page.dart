@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_progress.dart';
 import '../widgets/app_overlays.dart';
+import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../services/update_service.dart';
@@ -43,10 +44,7 @@ Future<void> showUpdateDialog(
               ),
               const SizedBox(height: AppSpace.md),
               Text(
-                force
-                    ? '当前版本 ${info.version} 已停止支持，更新完成前无法使用。'
-                          '下载后会自动打开系统安装器。'
-                    : '下载后会自动打开系统安装器；部分手机需要在系统设置里允许「安装未知应用」。',
+                _hintFor(info, force),
                 style: TextStyle(
                   fontSize: AppType.caption1,
                   color: p.textSecondary,
@@ -62,7 +60,12 @@ Future<void> showUpdateDialog(
           ),
           if (!force)
             AppAlertAction<bool>(label: startup ? '稍后' : '取消', result: false),
-          const AppAlertAction<bool>(label: '下载并更新', result: true),
+          AppAlertAction<bool>(
+            label: info.packageKind == UpdatePackageKind.windowsPortable
+                ? '下载便携包'
+                : '下载并更新',
+            result: true,
+          ),
         ],
       ),
     ),
@@ -84,6 +87,21 @@ Future<void> _openReleasePage() async {
     );
   } catch (_) {
     // 打不开就算了，用户还能自己搜
+  }
+}
+
+String _hintFor(UpdateInfo info, bool force) {
+  switch (info.packageKind) {
+    case UpdatePackageKind.apk:
+      return force
+          ? '当前版本已停止支持，更新完成前无法使用。下载后会自动打开系统安装器。'
+          : '下载后会自动打开系统安装器；部分手机需要在系统设置里允许「安装未知应用」。';
+    case UpdatePackageKind.windowsSetup:
+      return force
+          ? '当前版本已停止支持，更新完成前无法使用。下载后将自动覆盖更新并重启。'
+          : '下载校验后将自动运行安装器覆盖更新并在完成后重启；若弹出 SmartScreen 提示请点「仍要运行」。';
+    case UpdatePackageKind.windowsPortable:
+      return '当前为便携版：下载校验后将自动打开压缩包所在目录，请关闭理堂后解压替换。';
   }
 }
 
@@ -116,8 +134,12 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
         },
       );
       if (!mounted) return;
+      final kind = widget.info.packageKind;
       Navigator.of(context).pop();
-      await UpdateService.install(path);
+      await UpdateService.install(path, kind: kind);
+      if (kind == UpdatePackageKind.windowsPortable && mounted) {
+        AppToast.show(context, '已打开便携包所在目录，请解压替换');
+      }
     } catch (e) {
       if (mounted) {
         setState(() {

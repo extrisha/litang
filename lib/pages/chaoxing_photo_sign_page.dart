@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_client.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_surfaces.dart';
@@ -52,7 +53,10 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
         _filename = file.name.isNotEmpty ? file.name : 'sign.jpg';
       });
     } catch (e) {
-      if (mounted) AppToast.show(context, '获取图片失败：$e');
+      debugPrint('[sign] 获取图片失败: $e');
+      if (mounted) {
+        AppToast.show(context, '获取图片失败，请重新选择图片后重试');
+      }
     }
   }
 
@@ -124,20 +128,30 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                 child: AppCard(
                   padding: EdgeInsets.zero,
                   clipBehavior: Clip.antiAlias,
-                  onTap: bytes == null ? () => _pick(ImageSource.camera) : null,
+                  onTap: bytes == null
+                      ? () => _pick(
+                          AppMotion.isDesktop
+                              ? ImageSource.gallery
+                              : ImageSource.camera,
+                        )
+                      : null,
                   child: bytes == null
                       ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
                               Icon(
-                                Icons.camera_alt_outlined,
+                                AppMotion.isDesktop
+                                    ? Icons.photo_library_outlined
+                                    : Icons.camera_alt_outlined,
                                 size: 44,
                                 color: p.textMuted,
                               ),
                               const SizedBox(height: AppSpace.sm),
                               Text(
-                                '点击拍照或从下方选图',
+                                AppMotion.isDesktop
+                                    ? '点击选择图片或从下方选图'
+                                    : '点击拍照或从下方选图',
                                 style: TextStyle(
                                   fontSize: AppType.footnote,
                                   color: p.textSecondary,
@@ -152,23 +166,25 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
               const SizedBox(height: AppSpace.md),
               Row(
                 children: <Widget>[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _submitting
-                          ? null
-                          : () => _pick(ImageSource.camera),
-                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                      label: Text(bytes == null ? '拍照' : '重拍'),
+                  if (!AppMotion.isDesktop) ...<Widget>[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _submitting
+                            ? null
+                            : () => _pick(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                        label: Text(bytes == null ? '拍照' : '重拍'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
+                    const SizedBox(width: AppSpace.sm),
+                  ],
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _submitting
                           ? null
                           : () => _pick(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text('相册'),
+                      label: Text(AppMotion.isDesktop ? '选择图片' : '相册'),
                     ),
                   ),
                 ],

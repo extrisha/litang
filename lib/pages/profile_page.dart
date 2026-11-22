@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../main.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
@@ -393,29 +394,36 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpace.lg),
-            const AppSectionTitle(
-              '其他',
-              padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
-            ),
-            AppListGroup(
-              children: <Widget>[
-                ProfileRowTile(
-                  icon: Icons.settings_outlined,
-                  title: '设置',
-                  onTap: () =>
-                      Navigator.of(context)
-                          .push(appRoute<void>((_) => const SettingsPage())),
+            if (!AppDesktopNavRail.isActiveForWidth(
+              MediaQuery.sizeOf(context).width,
+            )) ...<Widget>[
+              const SizedBox(height: AppSpace.lg),
+              const AppSectionTitle(
+                '其他',
+                padding: EdgeInsets.only(
+                  left: AppSpace.xs,
+                  bottom: AppSpace.md,
                 ),
-                ProfileRowTile(
-                  icon: Icons.info_outline,
-                  title: '关于',
-                  onTap: () =>
-                      Navigator.of(context)
-                          .push(appRoute<void>((_) => const AboutPage())),
-                ),
-              ],
-            ),
+              ),
+              AppListGroup(
+                children: <Widget>[
+                  ProfileRowTile(
+                    icon: Icons.settings_outlined,
+                    title: '设置',
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(appRoute<void>((_) => const SettingsPage())),
+                  ),
+                  ProfileRowTile(
+                    icon: Icons.info_outline,
+                    title: '关于',
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(appRoute<void>((_) => const AboutPage())),
+                  ),
+                ],
+              ),
+            ],
             // 退出放在整页最底部：不占用户卡右侧空间，班级信息才能完整显示；
             // 也符合 iOS「危险操作放列表末尾」的惯例
             if (_auth.isLoggedIn) ...<Widget>[

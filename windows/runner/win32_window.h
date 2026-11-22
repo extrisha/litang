@@ -84,6 +84,13 @@ class Win32Window {
                                   WPARAM const wparam,
                                   LPARAM const lparam) noexcept;
 
+  // OS callback called by message pump for the hosted child window so resize
+  // border hit-testing can pass through to the top-level window.
+  static LRESULT CALLBACK ChildWndProc(HWND const window,
+                                       UINT const message,
+                                       WPARAM const wparam,
+                                       LPARAM const lparam) noexcept;
+
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
@@ -97,6 +104,9 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  // Original window proc for |child_content_| before subclassing.
+  WNDPROC original_child_wnd_proc_ = nullptr;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

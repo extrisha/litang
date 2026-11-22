@@ -40,9 +40,7 @@ dependencies:
   dio: ^5.7.0
   # 登录 cookie 与课表缓存的加密存储（Android Keystore / iOS Keychain）
   flutter_secure_storage: ^9.2.2
-  webview_flutter: ^4.14.1
-  # 显式依赖：要接管 Android 的 <input type=file>，让拍照签到也能选相册
-  webview_flutter_android: ^4.14.1
+  flutter_inappwebview: ^6.2.0-beta.3
   archive: ^4.5.2
   mobile_scanner: ^7.4.2
   geolocator: ^14.0.2

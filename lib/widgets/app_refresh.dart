@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
+import 'app_pressable.dart';
 import 'app_spinner.dart';
 
 /// iOS 观感的下拉刷新。
@@ -38,8 +41,21 @@ class AppRefreshView extends StatefulWidget {
 
   final Color? color;
 
+  /// 当前子树是否位于桌面端 [AppRefreshView] 内部（右下角存在「刷新 (F5)」按钮）。
+  static bool hasDesktopRefreshButton(BuildContext context) =>
+      AppMotion.isDesktop &&
+      context.dependOnInheritedWidgetOfExactType<_DesktopRefreshScope>() !=
+          null;
+
   @override
   State<AppRefreshView> createState() => _AppRefreshViewState();
+}
+
+class _DesktopRefreshScope extends InheritedWidget {
+  const _DesktopRefreshScope({required super.child});
+
+  @override
+  bool updateShouldNotify(covariant _DesktopRefreshScope oldWidget) => false;
 }
 
 class _AppRefreshViewState extends State<AppRefreshView> {
@@ -47,13 +63,39 @@ class _AppRefreshViewState extends State<AppRefreshView> {
 
   bool _refreshing = false;
   bool _fadingOut = false;
+  bool _keyHandlerAttached = false;
 
   static const double _indicatorSize = 22;
 
   @override
+  void initState() {
+    super.initState();
+    if (AppMotion.isDesktop) {
+      HardwareKeyboard.instance.addHandler(_onKeyEvent);
+      _keyHandlerAttached = true;
+    }
+  }
+
+  @override
   void dispose() {
+    if (_keyHandlerAttached) {
+      HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    }
     _pull.dispose();
     super.dispose();
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (!mounted || _refreshing || event is! KeyDownEvent) return false;
+    final isF5 = event.logicalKey == LogicalKeyboardKey.f5;
+    final isCtrlR =
+        event.logicalKey == LogicalKeyboardKey.keyR &&
+        HardwareKeyboard.instance.isControlPressed;
+    if (!isF5 && !isCtrlR) return false;
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? false;
+    if (!isCurrentRoute || !TickerMode.valuesOf(context).enabled) return false;
+    triggerRefresh();
+    return true;
   }
 
   bool _onScroll(ScrollNotification notification) {
@@ -99,6 +141,12 @@ class _AppRefreshViewState extends State<AppRefreshView> {
       _pull.value = 0;
       return;
     }
+    await triggerRefresh();
+  }
+
+  /// 触发一次刷新并展示顶部加载指示器（供下拉松手与桌面端刷新按钮/快捷键共用）。
+  Future<void> triggerRefresh() async {
+    if (_refreshing) return;
 
     setState(() => _refreshing = true);
     _pull.value = widget.trigger;
@@ -126,12 +174,13 @@ class _AppRefreshViewState extends State<AppRefreshView> {
 
   @override
   Widget build(BuildContext context) {
+    final child = NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: widget.child,
+    );
     return Stack(
       children: <Widget>[
-        NotificationListener<ScrollNotification>(
-          onNotification: _onScroll,
-          child: widget.child,
-        ),
+        if (AppMotion.isDesktop) _DesktopRefreshScope(child: child) else child,
         Positioned(
           top: 0,
           left: 0,
@@ -176,7 +225,49 @@ class _AppRefreshViewState extends State<AppRefreshView> {
             ),
           ),
         ),
+        if (AppMotion.isDesktop)
+          Positioned(
+            right: AppSpace.lg,
+            bottom: AppSpace.lg,
+            child: _DesktopRefreshButton(
+              refreshing: _refreshing,
+              onPressed: triggerRefresh,
+            ),
+          ),
       ],
+    );
+  }
+}
+
+class _DesktopRefreshButton extends StatelessWidget {
+  const _DesktopRefreshButton({
+    required this.refreshing,
+    required this.onPressed,
+  });
+
+  final bool refreshing;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: p.card,
+      shape: CircleBorder(side: BorderSide(color: p.border)),
+      clipBehavior: Clip.antiAlias,
+      child: AppPressable(
+        tooltip: '刷新 (F5)',
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        onTap: refreshing ? null : onPressed,
+        child: SizedBox.square(
+          dimension: 44,
+          child: Center(
+            child: refreshing
+                ? const AppSpinner.inline()
+                : Icon(Icons.refresh_rounded, size: 20, color: p.textSecondary),
+          ),
+        ),
+      ),
     );
   }
 }

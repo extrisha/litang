@@ -286,6 +286,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                 for (final image in detail.answerImages)
                   AppPressable(
                     tooltip: '查看图片',
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     onTap: () => _previewImage(image),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.sm),

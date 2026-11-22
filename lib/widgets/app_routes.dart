@@ -24,16 +24,20 @@ Route<T> appRoute<T>(
       defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
 
+  Widget wrapped(BuildContext context) => AppMotion.isDesktop
+      ? SelectionArea(child: builder(context))
+      : builder(context);
+
   if (apple) {
     return AppCupertinoPageRoute<T>(
-      builder: builder,
+      builder: wrapped,
       fullscreenDialog: fullscreenDialog,
       settings: settings,
       maintainState: maintainState,
     );
   }
   return MaterialPageRoute<T>(
-    builder: builder,
+    builder: wrapped,
     fullscreenDialog: fullscreenDialog,
     settings: settings,
     maintainState: maintainState,

@@ -1,19 +1,17 @@
 #!/usr/bin/env node
-// 发版助手：把打出来的 APK 写进 update.json（版本号 / sha256 / 下载地址 / 是否强制）
+// 发版助手：把打出来的 APK / Windows 安装器与便携包写进 update.json
 //
-// 用法：
+// 用法（Android 保持兼容）：
 //   node tools/release/set-update.mjs --apk path/to/app-release.apk \
-//        --version 0.4.2 --code 16 [--mandatory] [--notes "更新说明"]
+//        --version 0.8.7 --code 101 [--mandatory] [--notes "更新说明"]
 //
-// 说明：
-//   - 不给 --mandatory 时 minVersionCode 写 0，也就是「可选更新」，用户可以跳过；
-//   - 给了 --mandatory 就把它设成这次的 versionCode —— 低于这个版本的客户端
-//     （且是 0.4.2 及以后、认识这个字段的）会被要求先更新才能用；
-//   - GitHub 用 releases/latest/download，跟 tag 前缀无关（踩过 v0.4.0 的坑）；
-//   - Gitee 没有等价的最新版地址，只能写死 tag，所以发版时 tag 必须和 --version 一致。
+// 用法（同步/单独写入 Windows）：
+//   node tools/release/set-update.mjs --win-setup dist/litang-windows-x64-setup.exe \
+//        --win-portable dist/litang-windows-x64-portable.zip \
+//        --win-version 0.8.7 --win-code 101 [--win-mandatory] [--notes "…"]
 
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,50 +26,107 @@ const value = (name) => {
   return i >= 0 ? args[i + 1] : null;
 };
 
+async function sha256File(filePath, label) {
+  const info = await stat(filePath).catch(() => null);
+  if (!info || !info.isFile()) {
+    console.error(`找不到 ${label}: ${filePath}`);
+    process.exit(2);
+  }
+  const digest = createHash('sha256')
+    .update(await readFile(filePath))
+    .digest('hex');
+  return { digest, size: info.size };
+}
+
 const apkPath = value('apk');
 const version = value('version');
 const code = Number(value('code'));
-const notes = value('notes') ?? '';
+const notes = value('notes');
 const mandatory = flag('mandatory');
 const dry = flag('dry');
 
-if (!apkPath || !version || !Number.isFinite(code) || code <= 0) {
+const winSetupPath = value('win-setup');
+const winPortablePath = value('win-portable');
+const winVersionArg = value('win-version');
+const winCodeArg = value('win-code');
+const winMandatory = flag('win-mandatory') || mandatory;
+
+const hasAndroid = Boolean(apkPath);
+const hasWindows = Boolean(winSetupPath || winPortablePath);
+
+if (!hasAndroid && !hasWindows) {
   console.error(
-    '用法: node tools/release/set-update.mjs --apk <apk> --version 0.4.2 --code 16 [--mandatory] [--notes "…"] [--dry]',
+    '用法:\n' +
+      '  node tools/release/set-update.mjs --apk <apk> --version 0.8.7 --code 101 [--mandatory] [--notes "…"]\n' +
+      '  [--win-setup <setup.exe>] [--win-portable <portable.zip>] [--win-version <ver>] [--win-code <num>] [--win-mandatory] [--dry]',
   );
   process.exit(2);
 }
 
-const info = await stat(apkPath).catch(() => null);
-if (!info || !info.isFile()) {
-  console.error(`找不到 APK: ${apkPath}`);
-  process.exit(2);
+let existing = {};
+try {
+  existing = JSON.parse(await readFile(MANIFEST, 'utf8'));
+} catch {
+  existing = {};
 }
 
-const sha256 = createHash('sha256')
-  .update(await readFile(apkPath))
-  .digest('hex');
+const manifest = { ...existing };
 
-const manifest = {
-  version,
-  versionCode: code,
-  minVersionCode: mandatory ? code : 0,
-  notes:
-    notes ||
-    '修复若干问题，提升稳定性。',
-  apk_github: `https://github.com/extrisha/Sawayaka516/releases/download/${version}/app-release.apk`,
-  apk_gitee: `https://dl.sawayaka516.top/${version}/app-release.apk`,
-  sha256,
-};
+if (hasAndroid) {
+  if (!version || !Number.isFinite(code) || code <= 0) {
+    console.error('写入 Android 更新需要提供有效的 --version 与 --code');
+    process.exit(2);
+  }
+  const apkMeta = await sha256File(apkPath, 'APK');
+  manifest.version = version;
+  manifest.versionCode = code;
+  manifest.minVersionCode = mandatory ? code : 0;
+  manifest.notes = notes ?? manifest.notes ?? '修复若干问题，提升稳定性。';
+  manifest.apk_github = `https://github.com/extrisha/Sawayaka516/releases/download/${version}/app-release.apk`;
+  manifest.apk_gitee = `https://dl.sawayaka516.top/${version}/app-release.apk`;
+  manifest.sha256 = apkMeta.digest;
+  console.log(`\nAPK: ${(apkMeta.size / 1048576).toFixed(2)} MB`);
+} else if (notes != null) {
+  manifest.notes = notes;
+}
 
-console.log('即将写入 update.json:');
+if (hasWindows) {
+  const winVer = winVersionArg || version || manifest.version;
+  const winCode = winCodeArg ? Number(winCodeArg) : (Number.isFinite(code) && code > 0 ? code : manifest.versionCode);
+  if (!winVer || !Number.isFinite(winCode) || winCode <= 0) {
+    console.error('写入 Windows 更新需要提供 --win-version / --win-code（或 --version / --code）');
+    process.exit(2);
+  }
+
+  const winEntry = {
+    ...(existing.windows && typeof existing.windows === 'object' ? existing.windows : {}),
+    version: winVer,
+    versionCode: winCode,
+    minVersionCode: winMandatory ? winCode : 0,
+  };
+  if (notes != null) {
+    winEntry.notes = notes;
+  }
+
+  if (winSetupPath) {
+    const setupMeta = await sha256File(winSetupPath, 'Windows 安装器');
+    winEntry.setup_github = `https://github.com/extrisha/Sawayaka516/releases/download/${winVer}/litang-windows-x64-setup.exe`;
+    winEntry.setup_cdn = `https://dl.sawayaka516.top/${winVer}/litang-windows-x64-setup.exe`;
+    winEntry.setup_sha256 = setupMeta.digest;
+    console.log(`Windows Setup: ${(setupMeta.size / 1048576).toFixed(2)} MB`);
+  }
+  if (winPortablePath) {
+    const portableMeta = await sha256File(winPortablePath, 'Windows 便携包');
+    winEntry.portable_github = `https://github.com/extrisha/Sawayaka516/releases/download/${winVer}/litang-windows-x64-portable.zip`;
+    winEntry.portable_cdn = `https://dl.sawayaka516.top/${winVer}/litang-windows-x64-portable.zip`;
+    winEntry.portable_sha256 = portableMeta.digest;
+    console.log(`Windows Portable: ${(portableMeta.size / 1048576).toFixed(2)} MB`);
+  }
+  manifest.windows = winEntry;
+}
+
+console.log('\n即将写入 update.json:');
 console.log(JSON.stringify(manifest, null, 2));
-console.log(`\nAPK: ${(info.size / 1048576).toFixed(2)} MB`);
-console.log(`强制更新: ${mandatory ? `是（低于 ${code} 的版本必须升级）` : '否（用户可以跳过）'}`);
-console.log(`Release 仓库: github:extrisha/Sawayaka516`);
-console.log(`Release 标题: LiTang-${version}`);
-console.log(`Release tag: ${version}（严禁加 v 前缀）`);
-console.log('上传文件名: app-release.apk');
 
 if (dry) {
   console.log('\n--dry：没有写文件');

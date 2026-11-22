@@ -25,6 +25,61 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "litang/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        HWND hwnd = GetHandle();
+        const std::string& method = call.method_name();
+        if (method == "startDrag") {
+          result->Success();
+          ::ReleaseCapture();
+          ::PostMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+        } else if (method == "minimize") {
+          ::ShowWindow(hwnd, SW_MINIMIZE);
+          result->Success();
+        } else if (method == "toggleMaximize") {
+          ::ShowWindow(hwnd, ::IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+          result->Success();
+        } else if (method == "close") {
+          ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+          result->Success();
+        } else if (method == "isMaximized") {
+          result->Success(flutter::EncodableValue(::IsZoomed(hwnd) != FALSE));
+        } else if (method == "showSystemMenu") {
+          POINT cursor{};
+          ::GetCursorPos(&cursor);
+          HMENU menu = ::GetSystemMenu(hwnd, FALSE);
+          if (menu != nullptr) {
+            bool zoomed = ::IsZoomed(hwnd) != FALSE;
+            ::EnableMenuItem(
+                menu, SC_RESTORE,
+                MF_BYCOMMAND | (zoomed ? MF_ENABLED : MF_GRAYED));
+            ::EnableMenuItem(
+                menu, SC_MAXIMIZE,
+                MF_BYCOMMAND | (zoomed ? MF_GRAYED : MF_ENABLED));
+            ::EnableMenuItem(
+                menu, SC_MOVE,
+                MF_BYCOMMAND | (zoomed ? MF_GRAYED : MF_ENABLED));
+            ::EnableMenuItem(
+                menu, SC_SIZE,
+                MF_BYCOMMAND | (zoomed ? MF_GRAYED : MF_ENABLED));
+            UINT cmd = ::TrackPopupMenu(
+                menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y, 0,
+                hwnd, nullptr);
+            if (cmd != 0) {
+              ::PostMessage(hwnd, WM_SYSCOMMAND, cmd, 0);
+            }
+          }
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +95,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

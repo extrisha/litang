@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_pressable.dart';
@@ -48,13 +50,26 @@ class AppScannerView extends StatefulWidget {
 
 class _AppScannerViewState extends State<AppScannerView>
     with SingleTickerProviderStateMixin {
-  late final MobileScannerController _controller = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
-    formats: widget.formats,
-    // 关掉自动缩放：它会在识别到远处的码时自己拉近，和用户手动调的值打架，
-    // 表现就是"滑杆自己弹回去 / 偶尔闪一下最小倍率"
-    autoZoom: false,
-  );
+  static bool get _supported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  MobileScannerController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_supported) {
+      _controller = MobileScannerController(
+        detectionSpeed: DetectionSpeed.noDuplicates,
+        formats: widget.formats,
+        // 关掉自动缩放：它会在识别到远处的码时自己拉近，和用户手动调的值打架，
+        // 表现就是"滑杆自己弹回去 / 偶尔闪一下最小倍率"
+        autoZoom: false,
+      );
+    }
+  }
 
   bool _handled = false;
 
@@ -83,7 +98,7 @@ class _AppScannerViewState extends State<AppScannerView>
   void dispose() {
     _zoomTimer?.cancel();
     _sweep.dispose();
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -139,9 +154,11 @@ class _AppScannerViewState extends State<AppScannerView>
   }
 
   void _applyZoom() {
+    final controller = _controller;
+    if (controller == null) return;
     _lastZoomApplied = DateTime.now();
     unawaited(
-      _controller.setZoomScale(_zoomScale).catchError((Object _) {
+      controller.setZoomScale(_zoomScale).catchError((Object _) {
         // 相机还没初始化时忽略，等下一帧用户再拖即可
       }),
     );
@@ -149,12 +166,13 @@ class _AppScannerViewState extends State<AppScannerView>
 
   /// 从相册选一张图做识别（不会真的拍照，只是把图喂给扫描器）
   Future<void> _pickFromGallery() async {
-    if (_analyzing) return;
+    final controller = _controller;
+    if (_analyzing || controller == null) return;
     setState(() => _analyzing = true);
     try {
       final file = await ImagePicker().pickImage(source: ImageSource.gallery);
       if (file == null) return;
-      final capture = await _controller.analyzeImage(file.path);
+      final capture = await controller.analyzeImage(file.path);
       final raw = capture?.barcodes
           .map((barcode) => barcode.rawValue)
           .whereType<String>()
@@ -178,6 +196,20 @@ class _AppScannerViewState extends State<AppScannerView>
 
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      final p = context.palette;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Text(
+            '桌面端暂不支持摄像头扫码',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.textSecondary, fontSize: AppType.subhead),
+          ),
+        ),
+      );
+    }
     final reduce = AppMotion.reduce(context);
     // 移除动画时不跑光带；跑起来之后不再重复调用 repeat（否则每帧重启）
     if (reduce) {
@@ -189,7 +221,7 @@ class _AppScannerViewState extends State<AppScannerView>
     return Stack(
       children: <Widget>[
         MobileScanner(
-          controller: _controller,
+          controller: controller,
           onDetect: _onDetect,
           // 相机权限被拒 / 没有可用相机时默认是黑屏，用户不知道该怎么办
           errorBuilder: (context, error) => Center(
@@ -316,7 +348,7 @@ class _AppScannerViewState extends State<AppScannerView>
                         icon: Icons.cameraswitch_outlined,
                         label: '切换镜头',
                         onPressed: () => unawaited(
-                          _controller.switchCamera().catchError((Object e) {
+                          controller.switchCamera().catchError((Object e) {
                             debugPrint('[scan] 切换摄像头失败: $e');
                           }),
                         ),

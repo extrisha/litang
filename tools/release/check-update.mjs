@@ -60,6 +60,11 @@ for (const url of manifests) {
 console.log('\n=== 安装包地址 ===');
 const local = JSON.parse(await readFile(join(ROOT, 'update.json'), 'utf8'));
 const primary = [local.apk_github, local.apk_gitee].filter(Boolean);
+if (local.windows && typeof local.windows === 'object') {
+  for (const key of ['setup_github', 'setup_cdn', 'portable_github', 'portable_cdn']) {
+    if (local.windows[key]) primary.push(local.windows[key]);
+  }
+}
 let primaryOk = false;
 let reachable = 0;
 

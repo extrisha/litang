@@ -7,7 +7,6 @@ import '../../../services/dorm_electricity_service.dart';
 import '../../../widgets/app_spinner.dart';
 import '../../../widgets/app_notice.dart';
 import '../../../widgets/app_surfaces.dart';
-import '../../../widgets/app_pressable.dart';
 
 /// 宿舍电费状态与余量卡片
 ///
@@ -45,106 +44,104 @@ class DormElectricityCard extends StatelessWidget {
         ? '下拉可刷新余量'
         : '登录后可查询照明 / 空调余量';
 
-    return AppPressable(
+    return AppCard(
       // 未登录时整卡可点去登录；已登录的刷新统一走页面下拉
       onTap: canFetch ? null : onLogin,
-      child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: p.redTint,
-                  child: Icon(Icons.bolt, color: p.usstRedText),
-                ),
-                const SizedBox(width: AppSpace.lg),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.callout,
-                          fontWeight: FontWeight.w700,
-                          color: p.textPrimary,
-                          height: AppType.lineSnug,
-                        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: p.redTint,
+                child: Icon(Icons.bolt, color: p.usstRedText),
+              ),
+              const SizedBox(width: AppSpace.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.callout,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                        height: AppType.lineSnug,
                       ),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpace.xs),
-                if (loading)
-                  const Padding(
-                    padding: EdgeInsets.only(
-                      top: AppSpace.xs,
-                      right: AppSpace.xs,
                     ),
-                    child: AppSpinner(),
-                  )
-                else if (!canFetch)
-                  TextButton(
-                    onPressed: onLogin,
-                    style: TextButton.styleFrom(
-                      foregroundColor: p.usstRedText,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.sm,
+                    const SizedBox(height: AppSpace.xs),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textSecondary,
                       ),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('登录'),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpace.xs),
+              if (loading)
+                const Padding(
+                  padding: EdgeInsets.only(
+                    top: AppSpace.xs,
+                    right: AppSpace.xs,
                   ),
-              ],
+                  child: AppSpinner(),
+                )
+              else if (!canFetch)
+                TextButton(
+                  onPressed: onLogin,
+                  style: TextButton.styleFrom(
+                    foregroundColor: p.usstRedText,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm,
+                    ),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('登录'),
+                ),
+            ],
+          ),
+          if (info != null) ...<Widget>[
+            const SizedBox(height: AppSpace.md),
+            _electricityRow(
+              context,
+              '照明',
+              info!.zmKwh,
+              info!.zmMoney,
+              info!.zmMoneyValue,
             ),
-            if (info != null) ...<Widget>[
-              const SizedBox(height: AppSpace.md),
+            if (info!.hasAirConditioner) ...<Widget>[
+              const SizedBox(height: AppSpace.tight),
               _electricityRow(
                 context,
-                '照明',
-                info!.zmKwh,
-                info!.zmMoney,
-                info!.zmMoneyValue,
-              ),
-              if (info!.hasAirConditioner) ...<Widget>[
-                const SizedBox(height: AppSpace.tight),
-                _electricityRow(
-                  context,
-                  '空调',
-                  info!.ktKwh,
-                  info!.ktMoney,
-                  info!.ktMoneyValue,
-                ),
-              ],
-            ],
-            if (error != null) ...<Widget>[
-              const SizedBox(height: AppSpace.sm + 2),
-              // 和全站提示块同一套（浅底 + 图标 + 文案），不再是裸的红字
-              AppNoticeBlock(
-                tone: AppNoticeTone.danger,
-                dense: true,
-                message: error!.contains('校园网') || error!.contains('登录')
-                    ? error!
-                    : '$error（请使用校园网访问）',
+                '空调',
+                info!.ktKwh,
+                info!.ktMoney,
+                info!.ktMoneyValue,
               ),
             ],
           ],
-        ),
+          if (error != null) ...<Widget>[
+            const SizedBox(height: AppSpace.sm + 2),
+            // 和全站提示块同一套（浅底 + 图标 + 文案），不再是裸的红字
+            AppNoticeBlock(
+              tone: AppNoticeTone.danger,
+              dense: true,
+              message: error!.contains('校园网') || error!.contains('登录')
+                  ? error!
+                  : '$error（请使用校园网访问）',
+            ),
+          ],
+        ],
       ),
     );
   }

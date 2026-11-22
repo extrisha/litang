@@ -10,6 +10,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/http/api_client.dart';
 
+/// 更新包类型。
+enum UpdatePackageKind { apk, windowsSetup, windowsPortable }
+
 /// 线上版本信息。
 class UpdateInfo {
   const UpdateInfo({
@@ -21,6 +24,7 @@ class UpdateInfo {
     required this.sha256,
     this.minVersionCode = 0,
     this.mandatory = false,
+    this.packageKind = UpdatePackageKind.apk,
   });
 
   final String version;
@@ -37,6 +41,9 @@ class UpdateInfo {
   /// 这次更新是不是强制的（由 [UpdateService.check] 结合本机版本算出来）。
   final bool mandatory;
 
+  /// 当前平台命中的更新包类型。
+  final UpdatePackageKind packageKind;
+
   UpdateInfo withMandatory(bool value) => UpdateInfo(
     version: version,
     versionCode: versionCode,
@@ -46,9 +53,21 @@ class UpdateInfo {
     sha256: sha256,
     minVersionCode: minVersionCode,
     mandatory: value,
+    packageKind: packageKind,
   );
 
-  static UpdateInfo? fromJson(Map<String, dynamic> json) {
+  static UpdateInfo? fromJson(
+    Map<String, dynamic> json, {
+    TargetPlatform? platform,
+    bool? windowsInstalled,
+  }) {
+    final target = platform ?? defaultTargetPlatform;
+    if (target == TargetPlatform.windows) {
+      return _fromWindowsJson(
+        json,
+        installed: windowsInstalled ?? UpdateService.isWindowsInstalled(),
+      );
+    }
     final version = (json['version'] ?? '').toString().trim();
     final code = (json['versionCode'] as num?)?.toInt() ?? 0;
     if (version.isEmpty || code <= 0) return null;
@@ -60,17 +79,104 @@ class UpdateInfo {
       giteeUrl: (json['apk_gitee'] ?? '').toString(),
       sha256: (json['sha256'] ?? '').toString().toLowerCase(),
       minVersionCode: (json['minVersionCode'] as num?)?.toInt() ?? 0,
+      packageKind: UpdatePackageKind.apk,
+    );
+  }
+
+  static UpdateInfo? _fromWindowsJson(
+    Map<String, dynamic> json, {
+    required bool installed,
+  }) {
+    final rawWin = json['windows'];
+    if (rawWin is! Map) return null;
+    final win = Map<String, dynamic>.from(rawWin);
+    final version = (win['version'] ?? json['version'] ?? '').toString().trim();
+    final code =
+        (win['versionCode'] as num?)?.toInt() ??
+        (json['versionCode'] as num?)?.toInt() ??
+        0;
+    if (version.isEmpty || code <= 0) return null;
+
+    final setupGithub = (win['setup_github'] ?? '').toString().trim();
+    final setupCdn = (win['setup_cdn'] ?? '').toString().trim();
+    final setupSha = (win['setup_sha256'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final hasSetup =
+        (setupGithub.isNotEmpty || setupCdn.isNotEmpty) && setupSha.isNotEmpty;
+
+    final portableGithub = (win['portable_github'] ?? '').toString().trim();
+    final portableCdn = (win['portable_cdn'] ?? '').toString().trim();
+    final portableSha = (win['portable_sha256'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final hasPortable =
+        (portableGithub.isNotEmpty || portableCdn.isNotEmpty) &&
+        portableSha.isNotEmpty;
+
+    if (!hasSetup && !hasPortable) return null;
+
+    final useSetup = installed ? hasSetup : !hasPortable;
+    final notes = (win['notes'] ?? json['notes'] ?? '').toString();
+    final minCode = (win['minVersionCode'] as num?)?.toInt() ?? 0;
+
+    return UpdateInfo(
+      version: version,
+      versionCode: code,
+      notes: notes,
+      githubUrl: useSetup ? setupGithub : portableGithub,
+      giteeUrl: useSetup ? setupCdn : portableCdn,
+      sha256: useSetup ? setupSha : portableSha,
+      minVersionCode: minCode,
+      packageKind: useSetup
+          ? UpdatePackageKind.windowsSetup
+          : UpdatePackageKind.windowsPortable,
     );
   }
 }
 
-/// 自动更新：Gitee 优先（国内快），GitHub 兜底。
+/// 自动更新：CDN/镜像优先（国内快），GitHub 兜底。
 class UpdateService {
   UpdateService._();
+
+  /// 支持 Android `.apk` 与 Windows 安装器 / 便携包。
+  static bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.windows);
 
   /// 单测里替换临时目录用。
   @visibleForTesting
   static Future<Directory> Function()? tempDirectoryOverride;
+
+  /// 单测里覆盖 Windows 安装版判定（默认检测可执行文件同级 `.installed` 标记）。
+  @visibleForTesting
+  static bool? windowsInstalledOverride;
+
+  /// 单测里覆盖外部进程拉起。
+  @visibleForTesting
+  static Future<void> Function(String executable, List<String> arguments)?
+  processStarterOverride;
+
+  /// 单测里覆盖进程退出。
+  @visibleForTesting
+  static void Function(int code)? exitOverride;
+
+  /// 判断当前 Windows 客户端是否由安装器安装（用于选择静默覆盖更新或便携包更新）。
+  static bool isWindowsInstalled() {
+    if (windowsInstalledOverride != null) return windowsInstalledOverride!;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
+      return false;
+    }
+    try {
+      final exeDir = File(Platform.resolvedExecutable).parent.path;
+      return File('$exeDir${Platform.pathSeparator}.installed').existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Future<Directory?> _existingTempDir() async {
     try {
@@ -82,8 +188,9 @@ class UpdateService {
     }
   }
 
-  static bool _isCachedApk(String name) =>
-      name.startsWith('litang-') && name.endsWith('.apk');
+  static bool _isCachedInstaller(String name) =>
+      name.startsWith('litang-') &&
+      (name.endsWith('.apk') || name.endsWith('.exe') || name.endsWith('.zip'));
 
   /// 统计临时目录里残留安装包体积（字节）。
   static Future<int> cachedApkSize() async {
@@ -94,7 +201,7 @@ class UpdateService {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
         final name = entity.uri.pathSegments.last;
-        if (!_isCachedApk(name)) continue;
+        if (!_isCachedInstaller(name)) continue;
         try {
           total += (await entity.stat()).size;
         } catch (_) {}
@@ -112,7 +219,7 @@ class UpdateService {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
         final name = entity.uri.pathSegments.last;
-        if (!_isCachedApk(name)) continue;
+        if (!_isCachedInstaller(name)) continue;
         try {
           await entity.delete();
           deleted++;
@@ -135,15 +242,20 @@ class UpdateService {
   /// [checkWithStatus]——否则界面会把网络故障说成「已是最新版本」。
   static Future<UpdateInfo?> check() async => (await checkWithStatus()).info;
 
-  /// 带状态的检查：多返回一个 `failed`，表示根本没能判断（两个源都拿不到清单）。
+  /// 带状态的检查：多返回一个 `failed`，表示根本没能判断（镜像源均不可达或解析异常）。
   static Future<({UpdateInfo? info, bool failed})> checkWithStatus() async {
-    final info =
+    final fetched =
         await _fetchManifest(pagesManifest) ??
         await _fetchManifest(giteeManifest) ??
         await _fetchManifest(githubManifest);
-    if (info == null) {
-      // 两个镜像都没拿到清单：是网络/解析问题，不是「没有新版本」
+    if (fetched == null) {
+      // 镜像均没拿到合法清单：是网络/解析问题，不是「没有新版本」
       return (info: null, failed: true);
+    }
+    final info = UpdateInfo.fromJson(fetched);
+    if (info == null) {
+      // 清单合法但当前平台暂未发布新版本
+      return (info: null, failed: false);
     }
     final current = await _currentVersionCode();
     if (info.versionCode <= current) return (info: null, failed: false);
@@ -182,7 +294,7 @@ class UpdateService {
     receiveTimeout: const Duration(seconds: 10),
   );
 
-  static Future<UpdateInfo?> _fetchManifest(String url) async {
+  static Future<Map<String, dynamic>?> _fetchManifest(String url) async {
     try {
       final response = await _dio.get<String>(
         url,
@@ -192,14 +304,15 @@ class UpdateService {
         ),
       );
       if (response.statusCode != 200 || response.data == null) return null;
-      final map = jsonDecode(response.data!) as Map<String, dynamic>;
-      return UpdateInfo.fromJson(map);
+      final decoded = jsonDecode(response.data!);
+      if (decoded is! Map<String, dynamic>) return null;
+      return decoded;
     } catch (_) {
       return null;
     }
   }
 
-  /// 下载 APK，返回本地路径。默认 Gitee 优先（国内更快），失败自动切 GitHub。
+  /// 下载安装包，返回本地路径。默认 CDN/镜像优先，失败自动切 GitHub。
   static Future<String> download(
     UpdateInfo info, {
     void Function(double progress)? onProgress,
@@ -212,6 +325,7 @@ class UpdateService {
           urls[i],
           info.version,
           info.sha256,
+          info.packageKind,
           onProgress,
           allowFallback: i < urls.length - 1,
         );
@@ -224,13 +338,6 @@ class UpdateService {
   }
 
   /// 候选下载地址（按顺序试）。
-  ///
-  /// 顺序是 **Gitee → Gitee 的 v 前缀备选 → GitHub**：
-  /// 国内连 Gitee 更稳，GitHub 放最后兜底（海外或直连能通的场景）。
-  ///
-  /// Gitee 的地址里写死了 release tag，而 tag 有没有 `v` 前缀是靠人记的
-  /// （历史上 v0.2.x / v0.3.0 带 v，0.4.x 不带），写错就是 404，
-  /// 所以两种写法都排进去，谁通用谁。
   static List<String> candidateUrls(UpdateInfo info) {
     final out = <String>[];
     void add(String url) {
@@ -262,14 +369,26 @@ class UpdateService {
     return <String>[url.replaceFirst(match.group(0)!, '/download/$alt/')];
   }
 
+  static String _fileNameFor(String safeVersion, UpdatePackageKind kind) {
+    switch (kind) {
+      case UpdatePackageKind.apk:
+        return 'litang-$safeVersion.apk';
+      case UpdatePackageKind.windowsSetup:
+        return 'litang-$safeVersion-setup.exe';
+      case UpdatePackageKind.windowsPortable:
+        return 'litang-$safeVersion-portable.zip';
+    }
+  }
+
   static Future<String> _downloadOne(
     String url,
     String version,
     String expectedSha256,
+    UpdatePackageKind kind,
     void Function(double)? onProgress, {
     bool allowFallback = false,
   }) async {
-    // 下载单独一个客户端：30s 连接、300s 接收；APK 重下代价太大，
+    // 下载单独一个客户端：30s 连接、300s 接收；大包重下代价太大，
     // 用 `skipRetry` 关掉 ApiClient 的幂等重试
     final downloadDio = ApiClient.scoped(
       connectTimeout: const Duration(seconds: 30),
@@ -291,7 +410,9 @@ class UpdateService {
           await (tempDirectoryOverride?.call() ?? getTemporaryDirectory());
       // 防范路径穿越 (Path Traversal)
       final safeVersion = version.replaceAll(RegExp(r'[^0-9A-Za-z_.-]'), '_');
-      final file = File('${dir.path}/litang-$safeVersion.apk');
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}${_fileNameFor(safeVersion, kind)}',
+      );
       final sink = file.openWrite();
       var received = 0;
       final total = response.data!.contentLength;
@@ -343,9 +464,38 @@ class UpdateService {
     }
   }
 
-  /// 调系统安装器。
-  static Future<void> install(String path) async {
-    await OpenFilex.open(path);
+  /// 执行安装或打开更新包目录。
+  static Future<void> install(
+    String path, {
+    UpdatePackageKind kind = UpdatePackageKind.apk,
+  }) async {
+    switch (kind) {
+      case UpdatePackageKind.apk:
+        await OpenFilex.open(path);
+      case UpdatePackageKind.windowsSetup:
+        const args = <String>[
+          '/SILENT',
+          '/CLOSEAPPLICATIONS',
+          '/RESTARTAPPLICATIONS',
+        ];
+        if (processStarterOverride != null) {
+          await processStarterOverride!(path, args);
+        } else {
+          await Process.start(path, args, mode: ProcessStartMode.detached);
+        }
+        (exitOverride ?? exit)(0);
+      case UpdatePackageKind.windowsPortable:
+        final args = <String>['/select,', path];
+        if (processStarterOverride != null) {
+          await processStarterOverride!('explorer.exe', args);
+        } else {
+          await Process.start(
+            'explorer.exe',
+            args,
+            mode: ProcessStartMode.detached,
+          );
+        }
+    }
   }
 }
 

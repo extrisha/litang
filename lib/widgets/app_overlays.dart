@@ -39,6 +39,62 @@ Future<T?> showAppSheet<T>({
   BoxConstraints? constraints,
 }) {
   final reduce = AppMotion.reduce(context);
+  if (AppMotion.isDesktop && MediaQuery.sizeOf(context).width >= 720) {
+    return showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: isDismissible,
+      barrierLabel: '关闭',
+      barrierColor: context.palette.scrim,
+      transitionDuration: reduce ? Duration.zero : AppMotion.quick,
+      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+        if (reduce) return child;
+        final curved = animation.drive(
+          CurveTween(
+            curve: animation.status == AnimationStatus.reverse
+                ? AppMotion.exit
+                : AppMotion.standard,
+          ),
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(
+              begin: AppMotion.appearScale,
+              end: 1.0,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final maxHeight = MediaQuery.sizeOf(dialogContext).height * 0.82;
+        final content = Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xxl),
+            child: ConstrainedBox(
+              constraints:
+                  constraints ??
+                  BoxConstraints(maxWidth: 520, maxHeight: maxHeight),
+              child: Material(
+                color: backgroundColor ?? dialogContext.palette.card,
+                elevation: 0,
+                shape:
+                    shape ??
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                    ),
+                clipBehavior: Clip.antiAlias,
+                child: builder(dialogContext),
+              ),
+            ),
+          ),
+        );
+        return isDismissible
+            ? content
+            : PopScope(canPop: false, child: content);
+      },
+    );
+  }
   final style = reduce
       ? const AnimationStyle(
           duration: Duration.zero,
@@ -94,6 +150,9 @@ class AppSheetGrabber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AppMotion.isDesktop && MediaQuery.sizeOf(context).width >= 720) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding:
           padding ??

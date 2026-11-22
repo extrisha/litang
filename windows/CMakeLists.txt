@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(project_usst LANGUAGES CXX)
+project(litang LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "project_usst")
+set(BINARY_NAME "litang")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -53,9 +53,41 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# Ensure nuget.exe is discoverable by plugins (e.g. flutter_inappwebview_windows)
+find_program(LITANG_NUGET_EXE nuget)
+if(NOT LITANG_NUGET_EXE)
+  set(_NUGET_CACHE_DIR "${CMAKE_BINARY_DIR}/_deps/nuget-src")
+  set(_NUGET_CACHE_EXE "${_NUGET_CACHE_DIR}/nuget.exe")
+  if(NOT EXISTS "${_NUGET_CACHE_EXE}")
+    file(MAKE_DIRECTORY "${_NUGET_CACHE_DIR}")
+    file(DOWNLOAD
+      "https://dist.nuget.org/win-x86-commandline/latest/nuget.exe"
+      "${_NUGET_CACHE_EXE}"
+      SHOW_PROGRESS
+    )
+  endif()
+  if(EXISTS "${_NUGET_CACHE_EXE}")
+    list(PREPEND CMAKE_PROGRAM_PATH "${_NUGET_CACHE_DIR}")
+  endif()
+endif()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+
+# Build and bundle Rust pdf_trim library (litang_pdf_trim.dll)
+set(PDF_TRIM_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/../native/pdf_trim/Cargo.toml")
+set(PDF_TRIM_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../native/pdf_trim/target/release/litang_pdf_trim.dll")
+find_program(CARGO_EXECUTABLE cargo)
+if(NOT CARGO_EXECUTABLE)
+  message(FATAL_ERROR "cargo not found in PATH; install Rust toolchain to build litang_pdf_trim.dll")
+endif()
+add_custom_target(litang_pdf_trim_rust ALL
+  COMMAND "${CARGO_EXECUTABLE}" build --release --manifest-path "${PDF_TRIM_MANIFEST}"
+  COMMENT "Building Rust litang_pdf_trim.dll"
+  VERBATIM
+)
+add_dependencies(${BINARY_NAME} litang_pdf_trim_rust)
 
 
 # === Installation ===
@@ -78,7 +110,16 @@ install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/runner/resources/fonts")
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runner/resources/fonts"
+    DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+    COMPONENT Runtime)
+endif()
+
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+install(FILES "${PDF_TRIM_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 if(PLUGIN_BUNDLED_LIBRARIES)

@@ -24,6 +24,7 @@ import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../services/update_service.dart';
+import '../services/widget_sync_service.dart';
 import 'update_page.dart';
 import 'internal_mode_page.dart';
 import 'widget/widget_settings_section.dart';
@@ -95,48 +96,63 @@ class _SettingsPageState extends State<SettingsPage> {
       backgroundColor: p.bg,
       // 栏底色/去 tint 由 appBarTheme 统一给（和「关于」「内部模式」一致）
       appBar: AppBar(title: const Text('设置')),
-      body: AppScrollList.children(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: <Widget>[
-          const AppGroupHeader('外观'),
-          _appearanceGroup(),
-          const AppGroupHeader('桌面小组件'),
-          const WidgetSettingsSection(),
-          const AppGroupHeader('存储'),
-          AppListGroup(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final hPad = ((constraints.maxWidth - 820) / 2).clamp(
+            AppSpace.lg,
+            double.infinity,
+          );
+          return AppScrollList.children(
+            padding: EdgeInsets.only(
+              left: hPad,
+              right: hPad,
+              top: AppSpace.sm,
+              bottom: AppSpace.xxxl,
+            ),
             children: <Widget>[
-              _downloadDestTile(),
-              _transferDownloadsTile(),
-              _downloadsTile(),
-              _cacheTile(),
-            ],
-          ),
-          const AppGroupHeader('更新'),
-          AppListGroup(children: <Widget>[_updateTile()]),
-          ValueListenableBuilder<InternalSettings>(
-            valueListenable: InternalMode.instance.settings,
-            builder: (context, settings, _) {
-              if (!settings.enabled) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const AppGroupHeader('外观'),
+              _appearanceGroup(),
+              if (WidgetSyncService.isSupported) ...<Widget>[
+                const AppGroupHeader('桌面小组件'),
+                const WidgetSettingsSection(),
+              ],
+              const AppGroupHeader('存储'),
+              AppListGroup(
                 children: <Widget>[
-                  const AppGroupHeader('内部'),
-                  AppListGroup(
+                  _downloadDestTile(),
+                  _transferDownloadsTile(),
+                  _downloadsTile(),
+                  _cacheTile(),
+                ],
+              ),
+              const AppGroupHeader('更新'),
+              AppListGroup(children: <Widget>[_updateTile()]),
+              ValueListenableBuilder<InternalSettings>(
+                valueListenable: InternalMode.instance.settings,
+                builder: (context, settings, _) {
+                  if (!settings.enabled) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      _tile(
-                        icon: Icons.monitor_heart_outlined,
-                        title: '签到监控',
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(appRoute<void>((_) => const InternalModePage())),
+                      const AppGroupHeader('内部'),
+                      AppListGroup(
+                        children: <Widget>[
+                          _tile(
+                            icon: Icons.monitor_heart_outlined,
+                            title: '签到监控',
+                            onTap: () => Navigator.of(context).push(
+                              appRoute<void>((_) => const InternalModePage()),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
+                  );
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -627,6 +643,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _checkUpdate() async {
+    if (!UpdateService.isSupported) {
+      AppToast.show(context, '桌面端暂不支持应用内自动更新');
+      return;
+    }
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
     ({UpdateInfo? info, bool failed}) result;

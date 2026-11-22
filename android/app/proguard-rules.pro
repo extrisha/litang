@@ -6,6 +6,7 @@
 -keep class com.it_nomads.fluttersecurestorage.** { *; }
 -keep class com.baseflow.geolocator.** { *; }
 -keep class dev.steenbakker.mobile_scanner.** { *; }
+-keep class com.pichillilorenzo.flutter_inappwebview_android.** { *; }
 
 # ML Kit / barcode scanner JNI & reflection entrypoints
 # (GMS / ML Kit / Firebase AARs already bundle their own consumer-rules.pro)

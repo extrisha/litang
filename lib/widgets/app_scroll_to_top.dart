@@ -8,6 +8,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_pressable.dart';
+import 'app_refresh.dart';
 
 /// 悬浮于滚动容器右下角的「返回顶部」圆钮。
 ///
@@ -195,9 +196,12 @@ class _AppScrollToTopState extends State<AppScrollToTop>
             if (_anim.isDismissed && !_visible) {
               return const SizedBox.shrink();
             }
+            final extraBottom = AppRefreshView.hasDesktopRefreshButton(context)
+                ? 44.0 + AppSpace.sm
+                : 0.0;
             return Positioned(
               right: AppSpace.lg,
-              bottom: widget.bottomPadding,
+              bottom: widget.bottomPadding + extraBottom,
               child: SafeArea(
                 top: false,
                 left: false,

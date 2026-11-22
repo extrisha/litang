@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/app_refresh.dart';
+import 'package:project_usst/widgets/app_scroll_list.dart';
 import 'package:project_usst/widgets/app_spinner.dart';
 
 Widget host({
@@ -123,4 +125,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, 1);
   });
+
+  testWidgets('Windows 桌面端展示刷新按钮并可点击触发刷新', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(host(onRefresh: () async => calls++));
+
+    final refreshFinder = find.byTooltip('刷新 (F5)');
+    expect(refreshFinder, findsOneWidget);
+    await tester.tap(refreshFinder);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Windows 桌面端刷新按钮与返回顶部按钮纵向错开不重叠', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AppRefreshView(
+            onRefresh: () async {},
+            child: AppScrollList(
+              scrollToTop: true,
+              itemCount: 80,
+              itemBuilder: (_, i) =>
+                  SizedBox(height: 60, child: Text('item $i')),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
+
+    final refreshRect = tester.getRect(find.byTooltip('刷新 (F5)'));
+    final topRect = tester.getRect(find.byTooltip('返回顶部'));
+    expect(topRect.overlaps(refreshRect), isFalse);
+    expect(topRect.bottom, lessThanOrEqualTo(refreshRect.top));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

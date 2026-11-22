@@ -92,8 +92,6 @@ class AppTile extends StatelessWidget {
                     ),
                   ),
             trailing: busy ? const AppSpinner.inline() : trailing,
-            onTap: enabled ? onTap : null,
-            onLongPress: busy ? null : onLongPress,
           ),
         ),
       ),

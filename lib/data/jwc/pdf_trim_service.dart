@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import 'pdf_trim_ffi.dart';
 import 'training_plan_repository.dart';
 
 /// PDF 书签条目（1-based 页码）。
@@ -181,9 +182,40 @@ class MethodChannelPdfTrimPlatform implements PdfTrimPlatform {
   }
 }
 
+/// 自动选择 PDF 原生实现：优先使用跨平台 Rust FFI，未打包动态库时回退到 MethodChannel。
+class AutoPdfTrimPlatform implements PdfTrimPlatform {
+  const AutoPdfTrimPlatform({
+    this.ffi = const FfiPdfTrimPlatform(),
+    this.channel = const MethodChannelPdfTrimPlatform(),
+  });
+
+  final FfiPdfTrimPlatform ffi;
+  final MethodChannelPdfTrimPlatform channel;
+
+  PdfTrimPlatform get _delegate =>
+      FfiPdfTrimPlatform.isAvailable(
+        libraryPathOverride: ffi.libraryPathOverride,
+      )
+      ? ffi
+      : channel;
+
+  @override
+  Future<PdfInspection?> inspect(String path) => _delegate.inspect(path);
+
+  @override
+  Future<List<PdfPageHeading>?> scanPageHeadings(String path) =>
+      _delegate.scanPageHeadings(path);
+
+  @override
+  Future<int?> extractPages({
+    required List<PdfExtractSource> inputs,
+    required String outputPath,
+  }) => _delegate.extractPages(inputs: inputs, outputPath: outputPath);
+}
+
 /// 培养计划专业识别与 PDF 页码匹配服务。
 class PdfTrimService {
-  const PdfTrimService({this.platform = const MethodChannelPdfTrimPlatform()});
+  const PdfTrimService({this.platform = const AutoPdfTrimPlatform()});
 
   final PdfTrimPlatform platform;
 

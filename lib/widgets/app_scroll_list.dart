@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
+import 'app_motion.dart';
 import 'app_scroll_to_top.dart';
 
 /// 外层页面那个滚动视图（卡片上方第一个 `Scrollable`）。
@@ -95,6 +96,28 @@ ScrollbarThemeData appScrollbarThemeData({
   required bool isDark,
   double mainAxisMargin = AppScrollbar.inset,
 }) {
+  if (AppMotion.isDesktop) {
+    final base = isDark ? Colors.white : Colors.black;
+    return ScrollbarThemeData(
+      interactive: true,
+      thickness: WidgetStateProperty.resolveWith<double>((states) {
+        final active =
+            states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.dragged);
+        return active ? 8.0 : AppScrollbar.thickness;
+      }),
+      radius: const Radius.circular(AppRadius.xs),
+      crossAxisMargin: AppScrollbar.inset,
+      mainAxisMargin: mainAxisMargin,
+      minThumbLength: AppScrollbar.minThumbLength,
+      thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+        final active =
+            states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.dragged);
+        return base.withValues(alpha: active ? 0.55 : 0.35);
+      }),
+    );
+  }
   return ScrollbarThemeData(
     thickness: const WidgetStatePropertyAll<double>(AppScrollbar.thickness),
     radius: const Radius.circular(AppRadius.hairline),

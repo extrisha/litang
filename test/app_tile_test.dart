@@ -157,4 +157,20 @@ void main() {
     final text = tester.widget<Text>(find.text('清空全部数据'));
     expect(text.style!.color, AppColors.danger);
   });
+
+  testWidgets('点击由 AppPressable 单层接管，内层 ListTile 不重复绑回调', (tester) async {
+    await tester.pumpWidget(
+      host(
+        AppTile(
+          icon: Icons.dark_mode_outlined,
+          title: '深色模式',
+          onTap: () {},
+          onLongPress: () {},
+        ),
+      ),
+    );
+    final tile = tester.widget<ListTile>(find.byType(ListTile));
+    expect(tile.onTap, isNull);
+    expect(tile.onLongPress, isNull);
+  });
 }

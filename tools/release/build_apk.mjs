@@ -56,7 +56,7 @@ function runCmd(command, cmdArgs) {
 async function main() {
   const startTime = Date.now();
   console.log('==================================================');
-  console.log(' 🚀 立棠 Project_USST 本地极速打包助手');
+  console.log(' 🚀 理堂 LiTang Android Release 打包助手');
   console.log(` 📁 根目录: ${RELATIVE_ROOT} (纯相对定位)`);
   console.log('==================================================');
 

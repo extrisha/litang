@@ -2,6 +2,10 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <shellapi.h>
+#include <windowsx.h>
+
+#include <algorithm>
 
 #include "resource.h"
 
@@ -30,11 +34,31 @@ constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme"
 static int g_active_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
+using GetSystemMetricsForDpiFn = int WINAPI(int nIndex, UINT dpi);
 
 // Scale helper to convert logical scaler values to physical using passed in
 // scale factor
 int Scale(int source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
+}
+
+int GetMetricForDpi(int index, UINT dpi) {
+  static HMODULE user32 = ::GetModuleHandleA("User32.dll");
+  static auto get_metrics_for_dpi =
+      user32 ? reinterpret_cast<GetSystemMetricsForDpiFn*>(
+                   ::GetProcAddress(user32, "GetSystemMetricsForDpi"))
+             : nullptr;
+  if (get_metrics_for_dpi != nullptr && dpi > 0) {
+    return get_metrics_for_dpi(index, dpi);
+  }
+  return ::GetSystemMetrics(index);
+}
+
+int ResizeBorderForWindow(HWND hwnd) {
+  HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  double scale_factor = dpi > 0 ? dpi / 96.0 : 1.0;
+  return (std::max)(4, Scale(6, scale_factor));
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
@@ -146,6 +170,12 @@ bool Win32Window::Create(const std::wstring& title,
 
   UpdateTheme(window);
 
+  const MARGINS margins = {0, 0, 0, 1};
+  ::DwmExtendFrameIntoClientArea(window, &margins);
+  ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                     SWP_NOACTIVATE);
+
   return OnCreate();
 }
 
@@ -207,6 +237,100 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
 
+    case WM_NCCALCSIZE: {
+      if (wparam == TRUE) {
+        auto params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        if (::IsZoomed(hwnd)) {
+          HMONITOR monitor =
+              ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+          UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+          int pad_x = GetMetricForDpi(SM_CXFRAME, dpi) +
+                      GetMetricForDpi(SM_CXPADDEDBORDER, dpi);
+          int pad_y = GetMetricForDpi(SM_CYFRAME, dpi) +
+                      GetMetricForDpi(SM_CXPADDEDBORDER, dpi);
+          params->rgrc[0].left += pad_x;
+          params->rgrc[0].top += pad_y;
+          params->rgrc[0].right -= pad_x;
+          params->rgrc[0].bottom -= pad_y;
+
+          APPBARDATA abd{};
+          abd.cbSize = sizeof(abd);
+          UINT state = static_cast<UINT>(::SHAppBarMessage(ABM_GETSTATE, &abd));
+          if ((state & ABS_AUTOHIDE) != 0) {
+            APPBARDATA pos_data{};
+            pos_data.cbSize = sizeof(pos_data);
+            if (::SHAppBarMessage(ABM_GETTASKBARPOS, &pos_data)) {
+              HMONITOR tb_monitor =
+                  ::MonitorFromRect(&pos_data.rc, MONITOR_DEFAULTTONEAREST);
+              if (tb_monitor == monitor) {
+                switch (pos_data.uEdge) {
+                  case ABE_LEFT:
+                    params->rgrc[0].left += 1;
+                    break;
+                  case ABE_TOP:
+                    params->rgrc[0].top += 1;
+                    break;
+                  case ABE_RIGHT:
+                    params->rgrc[0].right -= 1;
+                    break;
+                  case ABE_BOTTOM:
+                    params->rgrc[0].bottom -= 1;
+                    break;
+                }
+              }
+            }
+          }
+        }
+      }
+      return 0;
+    }
+
+    case WM_NCACTIVATE:
+      return ::DefWindowProc(hwnd, message, wparam, static_cast<LPARAM>(-1));
+
+    case WM_NCHITTEST: {
+      if (!::IsZoomed(hwnd)) {
+        RECT rect;
+        ::GetWindowRect(hwnd, &rect);
+        int x = GET_X_LPARAM(lparam);
+        int y = GET_Y_LPARAM(lparam);
+        const int border = ResizeBorderForWindow(hwnd);
+        bool left = x >= rect.left && x < rect.left + border;
+        bool right = x <= rect.right && x > rect.right - border;
+        bool top = y >= rect.top && y < rect.top + border;
+        bool bottom = y <= rect.bottom && y > rect.bottom - border;
+        if (top && left) return HTTOPLEFT;
+        if (top && right) return HTTOPRIGHT;
+        if (bottom && left) return HTBOTTOMLEFT;
+        if (bottom && right) return HTBOTTOMRIGHT;
+        if (top) return HTTOP;
+        if (bottom) return HTBOTTOM;
+        if (left) return HTLEFT;
+        if (right) return HTRIGHT;
+      }
+      break;
+    }
+
+    case WM_GETMINMAXINFO: {
+      auto min_max = reinterpret_cast<MINMAXINFO*>(lparam);
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+      double scale_factor = dpi > 0 ? dpi / 96.0 : 1.0;
+      int min_w = Scale(520, scale_factor);
+      int min_h = Scale(600, scale_factor);
+      MONITORINFO mi{};
+      mi.cbSize = sizeof(mi);
+      if (::GetMonitorInfo(monitor, &mi)) {
+        int work_w = mi.rcWork.right - mi.rcWork.left;
+        int work_h = mi.rcWork.bottom - mi.rcWork.top;
+        if (work_w > 0) min_w = (std::min)(min_w, work_w);
+        if (work_h > 0) min_h = (std::min)(min_h, work_h);
+      }
+      min_max->ptMinTrackSize.x = min_w;
+      min_max->ptMinTrackSize.y = min_h;
+      return 0;
+    }
+
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
@@ -224,6 +348,14 @@ Win32Window::MessageHandler(HWND hwnd,
 void Win32Window::Destroy() {
   OnDestroy();
 
+  if (child_content_ != nullptr && original_child_wnd_proc_ != nullptr) {
+    SetWindowLongPtr(child_content_, GWLP_WNDPROC,
+                     reinterpret_cast<LONG_PTR>(original_child_wnd_proc_));
+    RemovePropW(child_content_, L"LitangOrigWndProc");
+    original_child_wnd_proc_ = nullptr;
+  }
+  child_content_ = nullptr;
+
   if (window_handle_) {
     DestroyWindow(window_handle_);
     window_handle_ = nullptr;
@@ -231,6 +363,34 @@ void Win32Window::Destroy() {
   if (g_active_window_count == 0) {
     WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
   }
+}
+
+// static
+LRESULT CALLBACK Win32Window::ChildWndProc(HWND const window,
+                                            UINT const message,
+                                            WPARAM const wparam,
+                                            LPARAM const lparam) noexcept {
+  auto orig_proc = reinterpret_cast<WNDPROC>(
+      GetPropW(window, L"LitangOrigWndProc"));
+  if (message == WM_NCHITTEST) {
+    HWND parent = ::GetParent(window);
+    if (parent != nullptr && !::IsZoomed(parent)) {
+      RECT rect;
+      if (::GetWindowRect(parent, &rect)) {
+        int x = GET_X_LPARAM(lparam);
+        int y = GET_Y_LPARAM(lparam);
+        const int border = ResizeBorderForWindow(parent);
+        if (x < rect.left + border || x > rect.right - border ||
+            y < rect.top + border || y > rect.bottom - border) {
+          return HTTRANSPARENT;
+        }
+      }
+    }
+  }
+  if (orig_proc != nullptr) {
+    return CallWindowProc(orig_proc, window, message, wparam, lparam);
+  }
+  return DefWindowProc(window, message, wparam, lparam);
 }
 
 Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
@@ -241,6 +401,14 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
+  original_child_wnd_proc_ = reinterpret_cast<WNDPROC>(
+      GetWindowLongPtr(content, GWLP_WNDPROC));
+  if (original_child_wnd_proc_ != nullptr) {
+    SetPropW(content, L"LitangOrigWndProc",
+             reinterpret_cast<HANDLE>(original_child_wnd_proc_));
+    SetWindowLongPtr(content, GWLP_WNDPROC,
+                     reinterpret_cast<LONG_PTR>(Win32Window::ChildWndProc));
+  }
   RECT frame = GetClientArea();
 
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,

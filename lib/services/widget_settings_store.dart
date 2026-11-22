@@ -49,42 +49,48 @@ class WidgetSettingsStore {
     int? weatherSyncedAt;
     String? weatherError;
     String? weatherSource;
-    try {
-      final rawStyle = await HomeWidget.getWidgetData<String>('widget_style');
-      final rawAlpha = await HomeWidget.getWidgetData<int>('widget_alpha');
-      final rawMode =
-          await HomeWidget.getWidgetData<String>('widget_view_mode_default') ??
-          await HomeWidget.getWidgetData<String>('widget_view_mode');
-      final rawUpcoming = await HomeWidget.getWidgetData<int>(
-        'widget_upcoming_minutes',
-      );
-      final rawTheme = await HomeWidget.getWidgetData<String>('widget_theme');
-      weatherSyncedAt = await HomeWidget.getWidgetData<int>(
-        'weather_synced_at',
-      );
-      weatherError = await HomeWidget.getWidgetData<String>(
-        'weather_last_error',
-      );
-      weatherSource = await HomeWidget.getWidgetData<String>('weather_source');
-
-      final hasWidgetData =
-          rawStyle != null ||
-          rawAlpha != null ||
-          rawMode != null ||
-          rawUpcoming != null ||
-          rawTheme != null;
-      if (hasWidgetData) {
-        appearance = WidgetAppearance.fromPrefs(
-          rawStyle,
-          rawAlpha,
-          rawViewMode: rawMode,
-          rawUpcoming: rawUpcoming,
-          rawTheme: rawTheme,
+    if (WidgetSyncService.isSupported) {
+      try {
+        final rawStyle = await HomeWidget.getWidgetData<String>('widget_style');
+        final rawAlpha = await HomeWidget.getWidgetData<int>('widget_alpha');
+        final rawMode =
+            await HomeWidget.getWidgetData<String>(
+              'widget_view_mode_default',
+            ) ??
+            await HomeWidget.getWidgetData<String>('widget_view_mode');
+        final rawUpcoming = await HomeWidget.getWidgetData<int>(
+          'widget_upcoming_minutes',
         );
-        await _saveLocal(appearance);
+        final rawTheme = await HomeWidget.getWidgetData<String>('widget_theme');
+        weatherSyncedAt = await HomeWidget.getWidgetData<int>(
+          'weather_synced_at',
+        );
+        weatherError = await HomeWidget.getWidgetData<String>(
+          'weather_last_error',
+        );
+        weatherSource = await HomeWidget.getWidgetData<String>(
+          'weather_source',
+        );
+
+        final hasWidgetData =
+            rawStyle != null ||
+            rawAlpha != null ||
+            rawMode != null ||
+            rawUpcoming != null ||
+            rawTheme != null;
+        if (hasWidgetData) {
+          appearance = WidgetAppearance.fromPrefs(
+            rawStyle,
+            rawAlpha,
+            rawViewMode: rawMode,
+            rawUpcoming: rawUpcoming,
+            rawTheme: rawTheme,
+          );
+          await _saveLocal(appearance);
+        }
+      } catch (error) {
+        debugPrint('[widget] 读取小组件数据失败: $error');
       }
-    } catch (error) {
-      debugPrint('[widget] 读取小组件数据失败: $error');
     }
     return WidgetSettingsSnapshot(
       appearance: appearance,
@@ -99,6 +105,7 @@ class WidgetSettingsStore {
     required WidgetAppearance previous,
   }) async {
     await _saveLocal(next);
+    if (!WidgetSyncService.isSupported) return;
     try {
       await HomeWidget.saveWidgetData<String>('widget_style', next.style.name);
       await HomeWidget.saveWidgetData<int>('widget_alpha', next.effectiveAlpha);
@@ -127,10 +134,12 @@ class WidgetSettingsStore {
   }) async {
     int? prevSyncedAt;
     String? prevSource;
-    try {
-      prevSyncedAt = await HomeWidget.getWidgetData<int>('weather_synced_at');
-      prevSource = await HomeWidget.getWidgetData<String>('weather_source');
-    } catch (_) {}
+    if (WidgetSyncService.isSupported) {
+      try {
+        prevSyncedAt = await HomeWidget.getWidgetData<int>('weather_synced_at');
+        prevSource = await HomeWidget.getWidgetData<String>('weather_source');
+      } catch (_) {}
+    }
 
     ({WeatherSummary summary, String? error}) fetched;
     try {
@@ -144,14 +153,16 @@ class WidgetSettingsStore {
 
     if (fetched.error == null && !fetched.summary.isFallback) {
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      try {
-        await WidgetSyncService.writeWeatherSummary(
-          fetched.summary,
-          syncedAtMs: nowMs,
-        );
-        await WidgetSyncService.notifyAndroidWidgets();
-      } catch (error) {
-        debugPrint('[widget] 写入天气状态失败: $error');
+      if (WidgetSyncService.isSupported) {
+        try {
+          await WidgetSyncService.writeWeatherSummary(
+            fetched.summary,
+            syncedAtMs: nowMs,
+          );
+          await WidgetSyncService.notifyAndroidWidgets();
+        } catch (error) {
+          debugPrint('[widget] 写入天气状态失败: $error');
+        }
       }
       return (syncedAt: nowMs, error: null, source: '中国天气网');
     }
@@ -159,10 +170,12 @@ class WidgetSettingsStore {
     final reason = (fetched.error != null && fetched.error!.isNotEmpty)
         ? fetched.error!
         : '天气抓取失败，请稍后重试';
-    try {
-      await HomeWidget.saveWidgetData<String>('weather_last_error', reason);
-    } catch (error) {
-      debugPrint('[widget] 写入天气错误失败: $error');
+    if (WidgetSyncService.isSupported) {
+      try {
+        await HomeWidget.saveWidgetData<String>('weather_last_error', reason);
+      } catch (error) {
+        debugPrint('[widget] 写入天气错误失败: $error');
+      }
     }
     return (syncedAt: prevSyncedAt, error: reason, source: prevSource);
   }

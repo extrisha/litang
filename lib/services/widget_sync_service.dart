@@ -65,12 +65,18 @@ class WidgetSyncService {
     }
   }
 
+  static bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   static const String androidWidgetProvider = 'TodayScheduleWidgetProvider';
   static const String androidCompactWidgetProvider =
       'TodayCompactWidgetProvider';
 
   /// 通知 4×2 与 4×1 两个原生小组件刷新（只放了其中一种尺寸时也能收到更新）。
   static Future<void> notifyAndroidWidgets() async {
+    if (!isSupported) return;
     for (final name in const <String>[
       androidWidgetProvider,
       androidCompactWidgetProvider,
@@ -130,6 +136,7 @@ class WidgetSyncService {
     bool forceWeather = false,
     bool awaitWeather = false,
   }) async {
+    if (!isSupported && saveData == null && notifyWidget == null) return;
     _requested++;
     _localInFlight ??= _drainLocal().whenComplete(() => _localInFlight = null);
     final local = _localInFlight!;

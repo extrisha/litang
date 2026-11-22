@@ -1,16 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
+import '../services/webview_env.dart';
 import '../widgets/app_notice.dart';
-import '../widgets/app_spinner.dart';
 import '../widgets/app_progress.dart';
+import '../widgets/app_spinner.dart';
 
 /// 学习通网页登录兜底：仅在 CAS 静默认证不可用（如超星账号未绑定学校 CAS）时，
 /// 打开超星官方机构登录页，登录完成后把 cookie 读回来交给 [ChaoxingAuth]。
@@ -66,7 +67,7 @@ class ChaoxingLoginPage extends StatefulWidget {
       return true;
     }
     // 认证/跳转网关不能当业务页：`tyrzfw.chaoxing.com` 是 SSO 网关，
-    // 它的中转页也会触发 onPageFinished。以前这里只排除了 passport 和 auth，
+    // 它的中转页也会触发 onLoadStop。以前这里只排除了 passport 和 auth，
     // 于是网关页一加载就被判成"已登录"，提前去读 cookie → 读到不完整的会话
     // → 提示「登录状态无效，请重新登录」。
     const gatewayHosts = <String>{'tyrzfw.chaoxing.com', 'sso.chaoxing.com'};
@@ -83,11 +84,9 @@ class ChaoxingLoginPage extends StatefulWidget {
 }
 
 class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
-  static final bool _supported =
-      defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-
-  WebViewController? _controller;
+  InAppWebViewController? _controller;
+  bool _ready = false;
+  bool _supported = false;
   bool _loading = true;
   bool _finishing = false;
   bool _autoLoginAttempted = false;
@@ -96,45 +95,17 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
   @override
   void initState() {
     super.initState();
-    if (!_supported) {
-      _loading = false;
-      return;
-    }
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (NavigationRequest request) {
-            return ChaoxingLoginPage.isAllowedNavigation(request.url)
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
-          },
-          onPageStarted: (_) {
-            if (!mounted) return;
-            setState(() {
-              _loading = true;
-              if (!_finishing) _error = null;
-            });
-          },
-          onPageFinished: (url) {
-            if (!mounted) return;
-            setState(() => _loading = false);
-            // 登录成功后超星会跳到 i.chaoxing.com（或课程首页），这时抓一次 cookie
-            if (!_finishing && ChaoxingLoginPage.looksLoggedIn(url)) {
-              _finish();
-              return;
-            }
-            if (!_autoLoginAttempted &&
-                ChaoxingLoginPage.isOfficialLoginPage(url) &&
-                (widget.username?.isNotEmpty ?? false) &&
-                (widget.password?.isNotEmpty ?? false)) {
-              _autoLoginAttempted = true;
-              _autoFillAndSubmit();
-            }
-          },
-        ),
-      );
-    _controller!.loadRequest(Uri.parse(ChaoxingLoginPage.loginUrl));
+    unawaited(_prepare());
+  }
+
+  Future<void> _prepare() async {
+    final ok = await AppWebViewEnv.ensureInitialized();
+    if (!mounted) return;
+    setState(() {
+      _ready = true;
+      _supported = ok;
+      if (!ok) _loading = false;
+    });
   }
 
   /// 用教务保存的学号/密码填超星官方登录页并提交。
@@ -154,7 +125,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     }
 
     // 执行前二次核实当前加载的实际 URL，防范竞态跳转
-    final current = await controller.currentUrl();
+    final current = (await controller.getUrl())?.toString();
     if (current == null || !ChaoxingLoginPage.isOfficialLoginPage(current)) {
       return;
     }
@@ -162,7 +133,9 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     final userJs = jsonEncode(username);
     final passJs = jsonEncode(password);
     try {
-      await controller.runJavaScript('''
+      await controller.evaluateJavascript(
+        source:
+            '''
         (function () {
           var phone = document.getElementById('phone');
           var pwd = document.getElementById('pwd');
@@ -172,9 +145,11 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
             loginByPhoneAndPwd();
           }
         })();
-      ''');
-    } catch (_) {
+      ''',
+      );
+    } catch (e) {
       // 页面结构变化/注入失败就退回手动登录，不阻塞用户。
+      debugPrint('[chaoxing_login] 自动填表失败: $e');
     }
   }
 
@@ -205,7 +180,8 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
           _error = '登录状态无效，请重新登录';
         });
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[chaoxing_login] 读取登录状态失败: $e');
       if (!mounted) return;
       setState(() {
         _finishing = false;
@@ -229,8 +205,14 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
             ),
         ],
       ),
-      body: !_supported
-          ? _message('网页登录只能在手机 App 内使用')
+      body: !_ready
+          ? const AppProgressBar()
+          : !_supported
+          ? _message(
+              AppWebViewEnv.runtimeMissing
+                  ? '系统缺少 Microsoft Edge WebView2 运行时，无法使用网页登录'
+                  : '当前平台暂不支持内嵌网页登录',
+            )
           : Column(
               children: <Widget>[
                 if (_error != null)
@@ -249,8 +231,53 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                 Expanded(
                   child: Stack(
                     children: <Widget>[
-                      if (_controller != null)
-                        WebViewWidget(controller: _controller!),
+                      InAppWebView(
+                        webViewEnvironment: AppWebViewEnv.environment,
+                        initialUrlRequest: URLRequest(
+                          url: WebUri(ChaoxingLoginPage.loginUrl),
+                        ),
+                        initialSettings: InAppWebViewSettings(
+                          javaScriptEnabled: true,
+                          useShouldOverrideUrlLoading: true,
+                          supportMultipleWindows: false,
+                        ),
+                        onWebViewCreated: (controller) {
+                          _controller = controller;
+                          if (mounted) setState(() {});
+                        },
+                        shouldOverrideUrlLoading: (controller, action) async {
+                          final url = action.request.url?.toString() ?? '';
+                          return ChaoxingLoginPage.isAllowedNavigation(url)
+                              ? NavigationActionPolicy.ALLOW
+                              : NavigationActionPolicy.CANCEL;
+                        },
+                        onLoadStart: (controller, url) {
+                          if (!mounted) return;
+                          setState(() {
+                            _loading = true;
+                            if (!_finishing) _error = null;
+                          });
+                        },
+                        onLoadStop: (controller, url) {
+                          if (!mounted) return;
+                          setState(() => _loading = false);
+                          final currentUrl = url?.toString() ?? '';
+                          if (!_finishing &&
+                              ChaoxingLoginPage.looksLoggedIn(currentUrl)) {
+                            unawaited(_finish());
+                            return;
+                          }
+                          if (!_autoLoginAttempted &&
+                              ChaoxingLoginPage.isOfficialLoginPage(
+                                currentUrl,
+                              ) &&
+                              (widget.username?.isNotEmpty ?? false) &&
+                              (widget.password?.isNotEmpty ?? false)) {
+                            _autoLoginAttempted = true;
+                            unawaited(_autoFillAndSubmit());
+                          }
+                        },
+                      ),
                       if (_finishing)
                         Positioned.fill(
                           child: ColoredBox(

@@ -1,11 +1,18 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 
 import 'app_theme.dart';
 import 'app_palette.dart';
+import 'app_tokens.dart';
+import 'widgets/app_motion.dart';
 import 'widgets/app_navigator_observer.dart';
+import 'widgets/app_pressable.dart';
 import 'widgets/app_routes.dart';
+import 'widgets/desktop_title_bar.dart';
 import 'data/auth/jwgl_auth.dart';
 import 'data/app_appearance.dart';
 import 'data/attachment_cache.dart';
@@ -16,11 +23,14 @@ import 'data/internal/internal_settings.dart';
 import 'data/lms/todo_api.dart';
 import 'data/map_focus.dart';
 import 'data/notice_source.dart';
+import 'pages/about_page.dart';
 import 'pages/chaoxing_homework_page.dart';
 import 'pages/home_page.dart';
 import 'pages/homework_page.dart';
+import 'pages/settings_page.dart';
 import 'pages/tron_exam_detail_page.dart';
 import 'pages/update_page.dart';
+import 'services/desktop_font_loader.dart';
 import 'services/reminder_service.dart';
 import 'services/rollcall_monitor.dart';
 import 'services/update_service.dart';
@@ -52,6 +62,7 @@ Map<String, dynamic> todoTargetFromWidgetUri(Uri uri) => <String, dynamic>{
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await DesktopFontLoader.loadIfAvailable();
   await CalendarService.instance.load();
   // 内部模式配置要在首帧前读好，否则「我的」页的入口会闪一下
   await InternalMode.instance.ensureLoaded();
@@ -69,6 +80,31 @@ Future<void> main() async {
   // 启动后后台清一次（过期 30 天的 JSON、14 天的附件），不阻塞首屏。
   unawaited(CacheStore.enforceRetention());
   unawaited(AttachmentCache.trim());
+}
+
+class _LitangMaterialLocalizations extends DefaultMaterialLocalizations {
+  const _LitangMaterialLocalizations();
+
+  static const LocalizationsDelegate<MaterialLocalizations> delegate =
+      _LitangMaterialLocalizationsDelegate();
+
+  @override
+  String get backButtonTooltip => '返回';
+}
+
+class _LitangMaterialLocalizationsDelegate
+    extends LocalizationsDelegate<MaterialLocalizations> {
+  const _LitangMaterialLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) =>
+      Future<MaterialLocalizations>.value(const _LitangMaterialLocalizations());
+
+  @override
+  bool shouldReload(_LitangMaterialLocalizationsDelegate old) => false;
 }
 
 class CampusApp extends StatelessWidget {
@@ -102,6 +138,14 @@ class CampusApp extends StatelessWidget {
           // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、
           // 键盘又弹出来（详见 DismissKeyboardObserver 的注释）
           navigatorObservers: <NavigatorObserver>[DismissKeyboardObserver()],
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            _LitangMaterialLocalizations.delegate,
+            DefaultWidgetsLocalizations.delegate,
+          ],
+          builder: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+              ? (context, child) =>
+                    DesktopWindowFrame(child: child ?? const SizedBox.shrink())
+              : null,
           home: const RootScaffold(),
         );
       },
@@ -133,12 +177,17 @@ class _RootScaffoldState extends State<RootScaffold>
     with WidgetsBindingObserver {
   int _index = 2;
   StreamSubscription<Uri?>? _widgetSubscription;
+  bool _keyHandlerAttached = false;
 
   static bool _checkedUpdate = false;
 
   @override
   void initState() {
     super.initState();
+    if (AppMotion.isDesktop) {
+      HardwareKeyboard.instance.addHandler(_onKeyEvent);
+      _keyHandlerAttached = true;
+    }
     CourseRepository.changes.addListener(_courseCacheChanged);
     unawaited(
       JwglAuth.instance.restore().catchError((Object error) {
@@ -148,9 +197,11 @@ class _RootScaffoldState extends State<RootScaffold>
     WidgetsBinding.instance.addObserver(this);
     MapFocus.target.addListener(_onMapFocus);
     ReminderService.pendingTarget.addListener(_onReminderTap);
-    HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetUri);
-    _widgetSubscription = HomeWidget.widgetClicked.listen(_handleWidgetUri);
-    HomeWidget.registerInteractivityCallback(backgroundWidgetCallback);
+    if (WidgetSyncService.isSupported) {
+      HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetUri);
+      _widgetSubscription = HomeWidget.widgetClicked.listen(_handleWidgetUri);
+      HomeWidget.registerInteractivityCallback(backgroundWidgetCallback);
+    }
     // App 是被通知点开的：首帧之后补一次跳转
     if (ReminderService.pendingTarget.value != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onReminderTap());
@@ -158,6 +209,7 @@ class _RootScaffoldState extends State<RootScaffold>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (_checkedUpdate || !mounted) return;
       _checkedUpdate = true;
+      if (!UpdateService.isSupported) return;
       final info = await UpdateService.check();
       if (info != null && mounted) {
         await showUpdateDialog(
@@ -185,12 +237,31 @@ class _RootScaffoldState extends State<RootScaffold>
 
   @override
   void dispose() {
+    if (_keyHandlerAttached) {
+      HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    }
     CourseRepository.changes.removeListener(_courseCacheChanged);
     WidgetsBinding.instance.removeObserver(this);
     MapFocus.target.removeListener(_onMapFocus);
     ReminderService.pendingTarget.removeListener(_onReminderTap);
     _widgetSubscription?.cancel();
     super.dispose();
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
+      return false;
+    }
+    final nav = appNavigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      unawaited(nav.maybePop());
+      return true;
+    }
+    return false;
   }
 
   void _courseCacheChanged() {
@@ -304,12 +375,33 @@ class _RootScaffoldState extends State<RootScaffold>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: LazyIndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: AppBottomNav(
-        index: _index,
-        onSelected: (i) => setState(() => _index = i),
-      ),
+    final rawStack = LazyIndexedStack(index: _index, children: _pages);
+    final stack = AppMotion.isDesktop
+        ? SelectionArea(child: rawStack)
+        : rawStack;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (AppDesktopNavRail.isActiveForWidth(constraints.maxWidth)) {
+          return Scaffold(
+            body: Row(
+              children: <Widget>[
+                AppDesktopNavRail(
+                  index: _index,
+                  onSelected: (i) => setState(() => _index = i),
+                ),
+                Expanded(child: stack),
+              ],
+            ),
+          );
+        }
+        return Scaffold(
+          body: stack,
+          bottomNavigationBar: AppBottomNav(
+            index: _index,
+            onSelected: (i) => setState(() => _index = i),
+          ),
+        );
+      },
     );
   }
 }
@@ -367,6 +459,163 @@ class AppBottomNav extends StatelessWidget {
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: '我的',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 桌面宽屏（>= 720dp）左侧现代图标导航栏：无文字标签、圆角方块悬停态、底部固定设置/关于。
+class AppDesktopNavRail extends StatelessWidget {
+  const AppDesktopNavRail({
+    super.key,
+    required this.index,
+    required this.onSelected,
+  });
+
+  static const double wideBreakpoint = 720;
+
+  static bool isActiveForWidth(double width) => width >= wideBreakpoint;
+
+  final int index;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: 56,
+      decoration: BoxDecoration(
+        color: p.card,
+        border: Border(right: BorderSide(color: p.border, width: 0.6)),
+      ),
+      child: Column(
+        children: <Widget>[
+          const SizedBox(height: AppSpace.sm),
+          _NavRailItem(
+            tooltip: '信息',
+            selected: index == 0,
+            icon: Icons.feed_outlined,
+            selectedIcon: Icons.feed,
+            onTap: () => onSelected(0),
+          ),
+          _NavRailItem(
+            tooltip: '校园',
+            selected: index == 1,
+            icon: Icons.account_balance_outlined,
+            selectedIcon: Icons.account_balance,
+            onTap: () => onSelected(1),
+          ),
+          _NavRailItem(
+            tooltip: '今日',
+            selected: index == 2,
+            customIcon: UsstTodayNavIcon(selected: index == 2, size: 22),
+            onTap: () => onSelected(2),
+          ),
+          _NavRailItem(
+            tooltip: '理评',
+            selected: index == 3,
+            icon: Icons.rate_review_outlined,
+            selectedIcon: Icons.rate_review,
+            onTap: () => onSelected(3),
+          ),
+          _NavRailItem(
+            tooltip: '我的',
+            selected: index == 4,
+            icon: Icons.person_outline,
+            selectedIcon: Icons.person,
+            onTap: () => onSelected(4),
+          ),
+          const Spacer(),
+          const Divider(indent: AppSpace.md, endIndent: AppSpace.md, height: 1),
+          const SizedBox(height: AppSpace.xs),
+          _NavRailItem(
+            tooltip: '设置',
+            selected: false,
+            icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings,
+            onTap: () =>
+                Navigator.of(context)
+                    .push(appRoute<void>((_) => const SettingsPage())),
+          ),
+          _NavRailItem(
+            tooltip: '关于',
+            selected: false,
+            icon: Icons.info_outline,
+            selectedIcon: Icons.info,
+            onTap: () =>
+                Navigator.of(context)
+                    .push(appRoute<void>((_) => const AboutPage())),
+          ),
+          const SizedBox(height: AppSpace.sm),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavRailItem extends StatelessWidget {
+  const _NavRailItem({
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.selectedIcon,
+    this.customIcon,
+  });
+
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final IconData? selectedIcon;
+  final Widget? customIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final fg = selected ? p.usstRedText : p.textSecondary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          if (selected)
+            Positioned(
+              left: 0,
+              child: Container(
+                width: 3,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: p.usstRed,
+                  borderRadius: BorderRadius.circular(AppRadius.hairline),
+                ),
+              ),
+            ),
+          AppPressable(
+            tooltip: tooltip,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: onTap,
+            child: Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? p.redTint : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: customIcon != null
+                  ? IconTheme(
+                      data: IconThemeData(color: fg, size: 22),
+                      child: customIcon!,
+                    )
+                  : Icon(
+                      selected ? (selectedIcon ?? icon) : icon,
+                      size: 22,
+                      color: fg,
+                    ),
+            ),
           ),
         ],
       ),

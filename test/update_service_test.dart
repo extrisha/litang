@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/services/update_service.dart';
 
@@ -119,6 +122,92 @@ void main() {
       );
       expect(urls.first, contains('gitee.com'));
       expect(urls.every((u) => u.isNotEmpty), isTrue);
+    });
+  });
+
+  group('Windows 更新解析与缓存清理', () {
+    Map<String, dynamic> manifestWithWin() => <String, dynamic>{
+      'version': '0.8.6',
+      'versionCode': 100,
+      'notes': '通用说明',
+      'apk_github': 'https://example.com/app.apk',
+      'apk_gitee': 'https://dl.example.com/app.apk',
+      'sha256': 'apksha',
+      'windows': <String, dynamic>{
+        'version': '0.8.7',
+        'versionCode': 101,
+        'minVersionCode': 101,
+        'notes': '桌面端更新说明',
+        'setup_github': 'https://github.com/o/r/setup.exe',
+        'setup_cdn': 'https://dl.example.com/setup.exe',
+        'setup_sha256': 'SETUPSHA',
+        'portable_github': 'https://github.com/o/r/portable.zip',
+        'portable_cdn': 'https://dl.example.com/portable.zip',
+        'portable_sha256': 'PORTABLESHA',
+      },
+    };
+
+    test('Windows 无 windows 字段时返回 null', () {
+      expect(
+        UpdateInfo.fromJson(<String, dynamic>{
+          'version': '0.8.6',
+          'versionCode': 100,
+          'apk_github': 'https://example.com/a.apk',
+          'sha256': 'abc',
+        }, platform: TargetPlatform.windows),
+        isNull,
+      );
+    });
+
+    test('Windows 安装版命中 setup 包，便携版命中 portable 包', () {
+      final setup = UpdateInfo.fromJson(
+        manifestWithWin(),
+        platform: TargetPlatform.windows,
+        windowsInstalled: true,
+      )!;
+      expect(setup.packageKind, UpdatePackageKind.windowsSetup);
+      expect(setup.version, '0.8.7');
+      expect(setup.versionCode, 101);
+      expect(setup.minVersionCode, 101);
+      expect(setup.notes, '桌面端更新说明');
+      expect(setup.giteeUrl, 'https://dl.example.com/setup.exe');
+      expect(setup.sha256, 'setupsha');
+
+      final portable = UpdateInfo.fromJson(
+        manifestWithWin(),
+        platform: TargetPlatform.windows,
+        windowsInstalled: false,
+      )!;
+      expect(portable.packageKind, UpdatePackageKind.windowsPortable);
+      expect(portable.giteeUrl, 'https://dl.example.com/portable.zip');
+      expect(portable.sha256, 'portablesha');
+    });
+
+    test('cachedApkSize 与 clearCachedApks 同时覆盖 apk / exe / zip', () async {
+      final temp = await Directory.systemTemp.createTemp('litang-update-test-');
+      UpdateService.tempDirectoryOverride = () async => temp;
+      addTearDown(() async {
+        UpdateService.tempDirectoryOverride = null;
+        if (await temp.exists()) await temp.delete(recursive: true);
+      });
+
+      await File('${temp.path}${Platform.pathSeparator}litang-0.8.6.apk')
+          .writeAsBytes(List<int>.filled(10, 1));
+      await File('${temp.path}${Platform.pathSeparator}litang-0.8.7-setup.exe')
+          .writeAsBytes(List<int>.filled(20, 2));
+      await File(
+        '${temp.path}${Platform.pathSeparator}litang-0.8.7-portable.zip',
+      ).writeAsBytes(List<int>.filled(30, 3));
+      await File('${temp.path}${Platform.pathSeparator}other.tmp')
+          .writeAsBytes(List<int>.filled(40, 4));
+
+      expect(await UpdateService.cachedApkSize(), 60);
+      expect(await UpdateService.clearCachedApks(), 3);
+      expect(await UpdateService.cachedApkSize(), 0);
+      expect(
+        File('${temp.path}${Platform.pathSeparator}other.tmp').existsSync(),
+        isTrue,
+      );
     });
   });
 }
