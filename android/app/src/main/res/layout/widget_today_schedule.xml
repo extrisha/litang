@@ -26,102 +26,128 @@
         android:orientation="horizontal"
         android:padding="10dp">
 
-        <!-- 左栏：日期为主 -->
+        <!-- 左栏：左上角消费码胶囊 + 居中日期天气信息 -->
         <LinearLayout
             android:id="@+id/widget_left_panel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="0.34"
-            android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingEnd="2dp">
 
-            <!-- 周次 + 日期（点击直达 App 课表） -->
-            <LinearLayout
-                android:id="@+id/widget_date_panel"
-                android:layout_width="match_parent"
+            <!-- 左上角消费码快捷入口（与右上角「查待办」左右对称） -->
+            <TextView
+                android:id="@+id/widget_ecard_btn"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:background="@drawable/widget_switch_btn_bg"
+                android:gravity="center"
+                android:minHeight="24dp"
+                android:minWidth="52dp"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2dp"
+                android:text="消费码"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/widget_week_text"
-                    android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingTop="4dp">
+
+                <!-- 周次 + 日期（点击直达 App 课表） -->
+                <LinearLayout
+                    android:id="@+id/widget_date_panel"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/widget_week_pill"
-                    android:paddingStart="6dp"
-                    android:paddingTop="1dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="1dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/widget_week_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/widget_week_pill"
+                        android:paddingStart="6dp"
+                        android:paddingTop="1dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="1dp"
+                        android:shadowColor="@color/widget_shadow"
+                        android:shadowDy="1"
+                        android:shadowRadius="3"
+                        android:text="第 9 周"
+                        android:textColor="@color/widget_accent_red"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/widget_date_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:shadowColor="@color/widget_shadow"
+                            android:shadowDy="1"
+                            android:shadowRadius="3"
+                            android:text="11月14日"
+                            android:textColor="@color/widget_text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/widget_weekday_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:shadowColor="@color/widget_shadow"
+                            android:shadowDy="1"
+                            android:shadowRadius="3"
+                            android:text="周五"
+                            android:textColor="@color/widget_text_muted"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 温度：独占一行，不再和概率挤 -->
+                <TextView
+                    android:id="@+id/widget_temp_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:shadowColor="@color/widget_shadow"
                     android:shadowDy="1"
                     android:shadowRadius="3"
-                    android:text="第 9 周"
-                    android:textColor="@color/widget_accent_red"
-                    android:textSize="9sp"
-                    android:textStyle="bold" />
+                    android:text="12°~19°"
+                    android:textColor="@color/widget_text_secondary"
+                    android:textSize="11sp" />
 
-                <LinearLayout
-                    android:layout_width="wrap_content"
+                <!-- 今日共几节课 / 未来日显示「周几 几节」 -->
+                <TextView
+                    android:id="@+id/widget_today_count"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/widget_date_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:shadowColor="@color/widget_shadow"
-                        android:shadowDy="1"
-                        android:shadowRadius="3"
-                        android:text="11月14日"
-                        android:textColor="@color/widget_text_primary"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/widget_weekday_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:shadowColor="@color/widget_shadow"
-                        android:shadowDy="1"
-                        android:shadowRadius="3"
-                        android:text="周五"
-                        android:textColor="@color/widget_text_muted"
-                        android:textSize="10sp" />
-                </LinearLayout>
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:shadowColor="@color/widget_shadow"
+                    android:shadowDy="1"
+                    android:shadowRadius="3"
+                    android:text="今日共 3 节课"
+                    android:textColor="@color/widget_text_faint"
+                    android:textSize="10sp" />
             </LinearLayout>
-
-            <!-- 温度：独占一行，不再和概率挤 -->
-            <TextView
-                android:id="@+id/widget_temp_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:shadowColor="@color/widget_shadow"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:text="12°~19°"
-                android:textColor="@color/widget_text_secondary"
-                android:textSize="11sp" />
-
-            <!-- 今日共几节课 / 未来日显示「周几 几节」 -->
-            <TextView
-                android:id="@+id/widget_today_count"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:shadowColor="@color/widget_shadow"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:text="今日共 3 节课"
-                android:textColor="@color/widget_text_faint"
-                android:textSize="10sp" />
         </LinearLayout>
 
         <!-- 中间分割线（RemoteViews 不认 View，用 ImageView） -->

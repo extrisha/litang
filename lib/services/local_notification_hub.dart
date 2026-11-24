@@ -1,0 +1,128 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+/// 全 App 唯一的本地通知插件实例与初始化入口。
+///
+/// 避免 `ReminderService` 与 `RollcallNotifications` 各自持有插件并用相同
+/// Windows `guid` 初始化时互相覆盖点击回调。
+class LocalNotificationHub {
+  LocalNotificationHub._();
+
+  static final LocalNotificationHub instance = LocalNotificationHub._();
+
+  final FlutterLocalNotificationsPlugin plugin =
+      FlutterLocalNotificationsPlugin();
+
+  bool _initialized = false;
+  bool _unavailable = false;
+  Future<bool>? _pendingInit;
+
+  void Function(String? payload)? _onTap;
+  String? _pendingLaunchPayload;
+
+  static const WindowsInitializationSettings windowsInit =
+      WindowsInitializationSettings(
+        appName: '理堂',
+        appUserModelId: 'LiTang.CampusAssistant.Desktop',
+        guid: '8e9a7a4c-5f31-4b87-9d5e-1a4e5d2b7c01',
+      );
+
+  static bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.windows);
+
+  void registerTapHandler(void Function(String? payload) handler) {
+    _onTap = handler;
+    final pending = _pendingLaunchPayload;
+    if (pending != null) {
+      _pendingLaunchPayload = null;
+      handler(pending);
+    }
+  }
+
+  Future<bool> ensureReady({bool requestExactAlarms = false}) async {
+    if (_initialized) return true;
+    if (_unavailable || !isSupported) return false;
+    final inflight = _pendingInit;
+    if (inflight != null) {
+      final ok = await inflight;
+      if (ok && requestExactAlarms) {
+        await _requestAndroidPermissions(exactAlarms: true);
+      }
+      return ok;
+    }
+    final future = _init(requestExactAlarms: requestExactAlarms);
+    _pendingInit = future;
+    try {
+      return await future;
+    } finally {
+      _pendingInit = null;
+    }
+  }
+
+  Future<bool> _init({required bool requestExactAlarms}) async {
+    try {
+      tz_data.initializeTimeZones();
+      try {
+        final info = await FlutterTimezone.getLocalTimezone();
+        tz.setLocalLocation(tz.getLocation(info.identifier));
+      } catch (_) {
+        tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
+      }
+      const settings = InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+        windows: windowsInit,
+      );
+      await plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: (response) =>
+            _onTap?.call(response.payload),
+      );
+      try {
+        final launch = await plugin.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp ?? false) {
+          final payload = launch?.notificationResponse?.payload;
+          if (_onTap != null) {
+            _onTap!(payload);
+          } else if (payload != null) {
+            _pendingLaunchPayload = payload;
+          }
+        }
+      } catch (_) {
+        // 忽略
+      }
+      await _requestAndroidPermissions(exactAlarms: requestExactAlarms);
+      _initialized = true;
+      return true;
+    } catch (_) {
+      _unavailable = true;
+      return false;
+    }
+  }
+
+  Future<void> _requestAndroidPermissions({required bool exactAlarms}) async {
+    final android = plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    try {
+      await android.requestNotificationsPermission();
+      if (exactAlarms) {
+        await android.requestExactAlarmsPermission();
+      }
+    } catch (_) {
+      // 权限被拒也能继续运行
+    }
+  }
+}

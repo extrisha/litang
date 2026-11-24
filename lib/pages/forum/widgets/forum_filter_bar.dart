@@ -23,6 +23,7 @@ class ForumFilterBar extends StatelessWidget {
     required this.sortAnchorKey,
     required this.canteenAnchorKey,
     required this.searchController,
+    this.searchFocusNode,
     required this.onCategoryChanged,
     required this.onQueryChanged,
     required this.onOpenSortMenu,
@@ -42,6 +43,7 @@ class ForumFilterBar extends StatelessWidget {
   final GlobalKey sortAnchorKey;
   final GlobalKey canteenAnchorKey;
   final TextEditingController searchController;
+  final FocusNode? searchFocusNode;
   final ValueChanged<ForumCategory> onCategoryChanged;
   final ValueChanged<String> onQueryChanged;
   final VoidCallback onOpenSortMenu;
@@ -137,6 +139,7 @@ class ForumFilterBar extends StatelessWidget {
           const SizedBox(height: AppSpace.snug),
           AppSearchField(
             controller: searchController,
+            focusNode: searchFocusNode,
             hintText: '搜索',
             onChanged: onQueryChanged,
           ),

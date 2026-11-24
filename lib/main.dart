@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
 import 'app_palette.dart';
@@ -19,12 +21,14 @@ import 'data/attachment_cache.dart';
 import 'data/cache_store.dart';
 import 'data/calendar/calendar_service.dart';
 import 'data/chaoxing/chaoxing_client.dart';
+import 'data/ecard/ecard_auth.dart';
 import 'data/internal/internal_settings.dart';
 import 'data/lms/todo_api.dart';
 import 'data/map_focus.dart';
 import 'data/notice_source.dart';
 import 'pages/about_page.dart';
 import 'pages/chaoxing_homework_page.dart';
+import 'pages/ecard/ecard_page.dart';
 import 'pages/home_page.dart';
 import 'pages/homework_page.dart';
 import 'pages/settings_page.dart';
@@ -62,24 +66,28 @@ Map<String, dynamic> todoTargetFromWidgetUri(Uri uri) => <String, dynamic>{
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await DesktopFontLoader.loadIfAvailable();
-  await CalendarService.instance.load();
-  // 内部模式配置要在首帧前读好，否则「我的」页的入口会闪一下
-  await InternalMode.instance.ensureLoaded();
-  // 主题模式同理：首帧就读好，避免先按浅色画一帧再跳成深色
-  await AppAppearance.instance.ensureLoaded();
-  // 本地学号首帧前预读，避免课表/校园页在 restore() 返回前闪「未登录」
-  await JwglAuth.instance.preloadSavedAccount();
+  // 首帧前仅并发等待首屏必需项（主题、校历、预读学号、桌面字体）
+  await Future.wait<void>(<Future<void>>[
+    DesktopFontLoader.loadIfAvailable(),
+    CalendarService.instance.load(),
+    AppAppearance.instance.ensureLoaded(),
+    JwglAuth.instance.preloadSavedAccount(),
+  ]);
   runApp(const CampusApp());
-  // 启动后在后台静默同步一次作业提醒（不阻塞首屏，6 小时内不会重复跑）
-  unawaited(ReminderService.instance.syncInBackground());
+  // 首帧后异步读内部模式、预热校园卡会话与刷新小组件
+  unawaited(
+    InternalMode.instance.ensureLoaded().then(
+      (_) => RollcallMonitor.instance.syncWithSettings(),
+    ),
+  );
+  unawaited(EcardAuth.instance.warmUp());
   unawaited(WidgetSyncService.instance.syncTodayWidget());
-  // 内部模式开了签到监控才会真正起定时器，否则直接返回
-  unawaited(RollcallMonitor.instance.syncWithSettings());
-  // 磁盘缓存没人删就会一直占着：按学期/账号累加的旧 JSON、下载过的附件。
-  // 启动后后台清一次（过期 30 天的 JSON、14 天的附件），不阻塞首屏。
-  unawaited(CacheStore.enforceRetention());
-  unawaited(AttachmentCache.trim());
+  // 低优先级后台维护任务错峰 2 秒启动，不与冷启动首屏及秒开消费码争抢 IO / 网络
+  Future<void>.delayed(const Duration(seconds: 2), () {
+    unawaited(ReminderService.instance.syncInBackground());
+    unawaited(CacheStore.enforceRetention());
+    unawaited(AttachmentCache.trim());
+  });
 }
 
 class _LitangMaterialLocalizations extends DefaultMaterialLocalizations {
@@ -140,7 +148,14 @@ class CampusApp extends StatelessWidget {
           navigatorObservers: <NavigatorObserver>[DismissKeyboardObserver()],
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
             _LitangMaterialLocalizations.delegate,
-            DefaultWidgetsLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const <Locale>[
+            Locale('zh', 'CN'),
+            Locale('en', 'US'),
           ],
           builder: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
               ? (context, child) =>
@@ -164,6 +179,7 @@ Future<void> backgroundWidgetCallback(Uri? uri) async {
       awaitWeather: true,
     );
   }
+  await EcardAuth.instance.warmUpIfMealWindow();
 }
 
 class RootScaffold extends StatefulWidget {
@@ -176,10 +192,28 @@ class RootScaffold extends StatefulWidget {
 class _RootScaffoldState extends State<RootScaffold>
     with WidgetsBindingObserver {
   int _index = 2;
+  final ValueNotifier<int> _tabIndex = ValueNotifier<int>(2);
+  final GlobalKey<NavigatorState> _contentNavigatorKey =
+      GlobalKey<NavigatorState>();
+  late final Widget _desktopContentNavigator = Navigator(
+    key: _contentNavigatorKey,
+    observers: <NavigatorObserver>[DismissKeyboardObserver()],
+    onGenerateRoute: (_) => appRoute<void>(
+      (_) => ValueListenableBuilder<int>(
+        valueListenable: _tabIndex,
+        builder: (context, idx, _) =>
+            LazyIndexedStack(index: idx, children: _pages),
+      ),
+    ),
+  );
   StreamSubscription<Uri?>? _widgetSubscription;
   bool _keyHandlerAttached = false;
+  bool _normalizingNarrow = false;
 
   static bool _checkedUpdate = false;
+  bool _ecardRouteOpen = false;
+  Timer? _updateCheckTimer;
+  DateTime? _lastResumeWidgetSync;
 
   @override
   void initState() {
@@ -187,6 +221,7 @@ class _RootScaffoldState extends State<RootScaffold>
     if (AppMotion.isDesktop) {
       HardwareKeyboard.instance.addHandler(_onKeyEvent);
       _keyHandlerAttached = true;
+      DesktopWindowFrame.onBackPressed = _popActiveNavigator;
     }
     CourseRepository.changes.addListener(_courseCacheChanged);
     unawaited(
@@ -206,28 +241,34 @@ class _RootScaffoldState extends State<RootScaffold>
     if (ReminderService.pendingTarget.value != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onReminderTap());
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_checkedUpdate || !mounted) return;
       _checkedUpdate = true;
       if (!UpdateService.isSupported) return;
-      final info = await UpdateService.check();
-      if (info != null && mounted) {
-        await showUpdateDialog(
-          context,
-          info,
-          startup: true,
-          mandatory: info.mandatory,
-        );
-      }
+      _updateCheckTimer = Timer(const Duration(seconds: 2), () async {
+        final info = await UpdateService.check();
+        if (info != null && mounted) {
+          await showUpdateDialog(
+            context,
+            info,
+            startup: true,
+            mandatory: info.mandatory,
+          );
+        }
+      });
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      unawaited(WidgetSyncService.instance.syncTodayWidget());
+      final now = DateTime.now();
+      final last = _lastResumeWidgetSync;
+      if (last == null || now.difference(last) >= const Duration(seconds: 30)) {
+        _lastResumeWidgetSync = now;
+        unawaited(WidgetSyncService.instance.syncTodayWidget());
+      }
       RollcallMonitor.instance.onAppResumed();
-      setState(() {});
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       // 前台监控只在 App 可见时跑，锁屏/切后台就停，避免无谓的请求
@@ -237,9 +278,14 @@ class _RootScaffoldState extends State<RootScaffold>
 
   @override
   void dispose() {
+    _updateCheckTimer?.cancel();
     if (_keyHandlerAttached) {
       HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+      if (identical(DesktopWindowFrame.onBackPressed, _popActiveNavigator)) {
+        DesktopWindowFrame.onBackPressed = null;
+      }
     }
+    _tabIndex.dispose();
     CourseRepository.changes.removeListener(_courseCacheChanged);
     WidgetsBinding.instance.removeObserver(this);
     MapFocus.target.removeListener(_onMapFocus);
@@ -248,20 +294,111 @@ class _RootScaffoldState extends State<RootScaffold>
     super.dispose();
   }
 
-  bool _onKeyEvent(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return false;
+  NavigatorState get _contentNavigator => AppMotion.isDesktop
+      ? (_contentNavigatorKey.currentState ?? Navigator.of(context))
+      : Navigator.of(context);
+
+  void _openEcard() {
+    if (_ecardRouteOpen || !mounted) return;
+    _ecardRouteOpen = true;
+    unawaited(
+      _contentNavigator
+          .push(appRoute<void>((_) => const EcardPage()))
+          .whenComplete(() => _ecardRouteOpen = false),
+    );
+  }
+
+  void _selectSection(int next) {
+    if (next == 2 && _index == 2) {
+      if (AppMotion.isDesktop) {
+        final contentNav = _contentNavigatorKey.currentState;
+        if (contentNav != null && contentNav.canPop()) {
+          contentNav.popUntil((route) => route.isFirst);
+          return;
+        }
+      }
+      _openEcard();
+      return;
     }
-    if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
-      return false;
+    if (AppMotion.isDesktop) {
+      final contentNav = _contentNavigatorKey.currentState;
+      if (contentNav != null && contentNav.canPop()) {
+        contentNav.popUntil((route) => route.isFirst);
+      }
     }
-    final nav = appNavigatorKey.currentState;
-    if (nav != null && nav.canPop()) {
-      unawaited(nav.maybePop());
+    if (_index != next && mounted) {
+      setState(() => _index = next);
+    }
+    _tabIndex.value = next;
+  }
+
+  bool _popActiveNavigator() {
+    final rootNav = appNavigatorKey.currentState;
+    if (rootNav != null && rootNav.canPop()) {
+      unawaited(rootNav.maybePop());
       return true;
     }
+    if (AppMotion.isDesktop) {
+      final contentNav = _contentNavigatorKey.currentState;
+      if (contentNav != null && contentNav.canPop()) {
+        unawaited(contentNav.maybePop());
+        return true;
+      }
+    }
     return false;
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (isTextInputFocused()) {
+      return false;
+    }
+    final hw = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.escape) {
+      return _popActiveNavigator();
+    }
+
+    if (hw.isAltPressed && key == LogicalKeyboardKey.arrowLeft) {
+      return _popActiveNavigator();
+    }
+
+    if (hw.isControlPressed && !hw.isAltPressed && !hw.isShiftPressed) {
+      final rootNav = appNavigatorKey.currentState;
+      if (rootNav != null && rootNav.canPop()) return false;
+      final tabIndex = switch (key) {
+        LogicalKeyboardKey.digit1 => 0,
+        LogicalKeyboardKey.digit2 => 1,
+        LogicalKeyboardKey.digit3 => 2,
+        LogicalKeyboardKey.digit4 => 3,
+        LogicalKeyboardKey.digit5 => 4,
+        _ => null,
+      };
+      if (tabIndex != null && mounted) {
+        _selectSection(tabIndex);
+        return true;
+      }
+      if (key == LogicalKeyboardKey.comma && mounted) {
+        final wide = AppDesktopNavRail.isActiveForWidth(
+          MediaQuery.sizeOf(context).width,
+        );
+        if (wide) {
+          _selectSection(5);
+        } else {
+          unawaited(
+            _contentNavigator.push(appRoute<void>((_) => const SettingsPage())),
+          );
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    if ((event.buttons & kBackMouseButton) == 0) return;
+    _popActiveNavigator();
   }
 
   void _courseCacheChanged() {
@@ -275,7 +412,7 @@ class _RootScaffoldState extends State<RootScaffold>
     }
     final target = MapFocus.target.value;
     if (target != null && mounted) {
-      Navigator.of(context).push(appRoute<void>((_) => const MapPage()));
+      _contentNavigator.push(appRoute<void>((_) => const MapPage()));
     }
   }
 
@@ -284,11 +421,14 @@ class _RootScaffoldState extends State<RootScaffold>
     final target = ReminderService.pendingTarget.value;
     if (target == null || !mounted) return;
     ReminderService.pendingTarget.value = null;
+    if (AppMotion.isDesktop) {
+      unawaited(DesktopTitleBar.bringToFront());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final page = _pageForReminder(target);
       if (page == null) return;
-      Navigator.of(context).push(appRoute<void>((_) => page));
+      _contentNavigator.push(appRoute<void>((_) => page));
     });
   }
 
@@ -302,13 +442,17 @@ class _RootScaffoldState extends State<RootScaffold>
           if (!mounted) return;
           final page = _pageForReminder(target);
           if (page != null) {
-            Navigator.of(context).push(appRoute<void>((_) => page));
+            _contentNavigator.push(appRoute<void>((_) => page));
           }
         });
       } else if (uri.host == 'schedule') {
         if (_index != 2 && mounted) {
-          setState(() => _index = 2);
+          _selectSection(2);
         }
+      } else if (uri.host == 'ecard') {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openEcard();
+        });
       } else if (uri.host == 'refresh') {
         unawaited(
           WidgetSyncService.instance.syncTodayWidget(forceWeather: true),
@@ -371,24 +515,59 @@ class _RootScaffoldState extends State<RootScaffold>
     const TodayPage(),
     const ForumPage(),
     const ProfilePage(),
+    const SettingsPage(),
+    const AboutPage(),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final rawStack = LazyIndexedStack(index: _index, children: _pages);
-    final stack = AppMotion.isDesktop
-        ? SelectionArea(child: rawStack)
-        : rawStack;
-    return LayoutBuilder(
+    final content = LayoutBuilder(
       builder: (context, constraints) {
+        if (AppMotion.isDesktop) {
+          if (AppDesktopNavRail.isActiveForWidth(constraints.maxWidth)) {
+            return Scaffold(
+              body: Row(
+                children: <Widget>[
+                  AppDesktopNavRail(index: _index, onSelected: _selectSection),
+                  Expanded(child: _desktopContentNavigator),
+                ],
+              ),
+            );
+          }
+          if (!AppDesktopNavRail.isActiveForWidth(constraints.maxWidth) &&
+              (_index == 5 || _index == 6) &&
+              !_normalizingNarrow) {
+            final targetIndex = _index;
+            _normalizingNarrow = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _normalizingNarrow = false;
+              if (!mounted) return;
+              _selectSection(4);
+              unawaited(
+                _contentNavigator.push(
+                  appRoute<void>(
+                    (_) => targetIndex == 5
+                        ? const SettingsPage()
+                        : const AboutPage(),
+                  ),
+                ),
+              );
+            });
+          }
+          return Scaffold(
+            body: _desktopContentNavigator,
+            bottomNavigationBar: AppBottomNav(
+              index: _index.clamp(0, 4),
+              onSelected: _selectSection,
+            ),
+          );
+        }
+        final stack = LazyIndexedStack(index: _index, children: _pages);
         if (AppDesktopNavRail.isActiveForWidth(constraints.maxWidth)) {
           return Scaffold(
             body: Row(
               children: <Widget>[
-                AppDesktopNavRail(
-                  index: _index,
-                  onSelected: (i) => setState(() => _index = i),
-                ),
+                AppDesktopNavRail(index: _index, onSelected: _selectSection),
                 Expanded(child: stack),
               ],
             ),
@@ -397,11 +576,17 @@ class _RootScaffoldState extends State<RootScaffold>
         return Scaffold(
           body: stack,
           bottomNavigationBar: AppBottomNav(
-            index: _index,
-            onSelected: (i) => setState(() => _index = i),
+            index: _index.clamp(0, 4),
+            onSelected: _selectSection,
           ),
         );
       },
+    );
+    if (!AppMotion.isDesktop || DesktopWindowFrame.isMounted) return content;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _onPointerDown,
+      child: content,
     );
   }
 }
@@ -432,13 +617,13 @@ class AppBottomNav extends StatelessWidget {
       child: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: onSelected,
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
+        destinations: <NavigationDestination>[
+          const NavigationDestination(
             icon: Icon(Icons.feed_outlined),
             selectedIcon: Icon(Icons.feed),
             label: '信息',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
             // 换回 Material 的柱廊建筑，和「信息 / 理评 / 我的」同一套线框风格。
             icon: Icon(Icons.account_balance_outlined),
@@ -446,16 +631,16 @@ class AppBottomNav extends StatelessWidget {
             label: '校园',
           ),
           NavigationDestination(
-            icon: UsstTodayNavIcon(selected: false),
-            selectedIcon: UsstTodayNavIcon(selected: true),
-            label: '今日',
+            icon: const UsstTodayNavIcon(selected: false),
+            selectedIcon: const Icon(Icons.qr_code_2),
+            label: index == 2 ? '二维码' : '今日',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.rate_review_outlined),
             selectedIcon: Icon(Icons.rate_review),
             label: '理评',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: '我的',
@@ -508,9 +693,13 @@ class AppDesktopNavRail extends StatelessWidget {
             onTap: () => onSelected(1),
           ),
           _NavRailItem(
-            tooltip: '今日',
+            tooltip: index == 2 ? '二维码' : '今日',
             selected: index == 2,
-            customIcon: UsstTodayNavIcon(selected: index == 2, size: 22),
+            icon: index == 2 ? Icons.qr_code_2 : null,
+            selectedIcon: index == 2 ? Icons.qr_code_2 : null,
+            customIcon: index == 2
+                ? null
+                : const UsstTodayNavIcon(selected: false, size: 22),
             onTap: () => onSelected(2),
           ),
           _NavRailItem(
@@ -532,21 +721,17 @@ class AppDesktopNavRail extends StatelessWidget {
           const SizedBox(height: AppSpace.xs),
           _NavRailItem(
             tooltip: '设置',
-            selected: false,
+            selected: index == 5,
             icon: Icons.settings_outlined,
             selectedIcon: Icons.settings,
-            onTap: () =>
-                Navigator.of(context)
-                    .push(appRoute<void>((_) => const SettingsPage())),
+            onTap: () => onSelected(5),
           ),
           _NavRailItem(
             tooltip: '关于',
-            selected: false,
+            selected: index == 6,
             icon: Icons.info_outline,
             selectedIcon: Icons.info,
-            onTap: () =>
-                Navigator.of(context)
-                    .push(appRoute<void>((_) => const AboutPage())),
+            onTap: () => onSelected(6),
           ),
           const SizedBox(height: AppSpace.sm),
         ],

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -21,6 +22,10 @@ import 'auth_gate.dart';
 class AttachmentPreview {
   AttachmentPreview._();
 
+  /// Windows 端直接交给系统默认软件打开，不走内置预览页。
+  static bool get useSystemOpener =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
   static bool canPreviewInApp(String name, {bool forcePdf = false}) {
     final lower = name.toLowerCase();
     return forcePdf ||
@@ -37,6 +42,10 @@ class AttachmentPreview {
     bool openOtherDirectly = false,
     String externalMessageSuffix = '建议使用 WPS Office 或 Microsoft Office 打开。',
   }) async {
+    if (useSystemOpener) {
+      await openWithSystem(context, path: path, name: name);
+      return;
+    }
     final lower = name.toLowerCase();
     if (isImageName(name)) {
       await Navigator.of(
@@ -121,7 +130,9 @@ class TronAttachmentRunner extends ChangeNotifier {
   }) async {
     if (_openingId != null) return;
     final canPreview = AttachmentPreview.canPreviewInApp(name);
-    if (confirmBeforeExternal && !canPreview) {
+    if (confirmBeforeExternal &&
+        !AttachmentPreview.useSystemOpener &&
+        !canPreview) {
       final ok = await showAppDialog<bool>(
         context: context,
         builder: (_) => AppAlertDialog<bool>(

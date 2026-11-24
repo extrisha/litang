@@ -14,6 +14,9 @@ class AppWebViewEnv {
   static WebViewEnvironment? _env;
   static Future<bool>? _initializing;
   static bool _runtimeMissing = false;
+  static String? _userDataDirPath;
+
+  static const String _pendingClearMarker = '.pending_clear';
 
   /// 测试环境跳过真实平台通道调用。
   @visibleForTesting
@@ -40,7 +43,6 @@ class AppWebViewEnv {
     if (!isSupported) return Future<bool>.value(false);
     if (!isWindows) return Future<bool>.value(true);
     if (_env != null) return Future<bool>.value(true);
-    if (_runtimeMissing) return Future<bool>.value(false);
     return _initializing ??= _initWindows().whenComplete(() {
       _initializing = null;
     });
@@ -53,22 +55,71 @@ class AppWebViewEnv {
         _runtimeMissing = true;
         return false;
       }
+      _runtimeMissing = false;
       final supportDir = await getApplicationSupportDirectory();
       final userDataDir = Directory(
         '${supportDir.path}${Platform.pathSeparator}webview2',
       );
+      _userDataDirPath = userDataDir.path;
+      final marker = File(
+        '${userDataDir.path}${Platform.pathSeparator}$_pendingClearMarker',
+      );
+      if (await marker.exists()) {
+        try {
+          if (await userDataDir.exists()) {
+            await userDataDir.delete(recursive: true);
+          }
+        } catch (e) {
+          debugPrint('[webview] 清理历史 WebView2 目录失败: $e');
+        }
+      }
       if (!await userDataDir.exists()) {
         await userDataDir.create(recursive: true);
       }
       _env = await WebViewEnvironment.create(
         settings: WebViewEnvironmentSettings(userDataFolder: userDataDir.path),
       );
-      _runtimeMissing = false;
       return true;
     } catch (e) {
       debugPrint('[webview] Windows WebView2 初始化失败: $e');
-      _runtimeMissing = true;
       return false;
+    }
+  }
+
+  /// Windows 退出登录时清理 WebView2 的 localStorage / sessionStorage 与磁盘缓存。
+  ///
+  /// 若当前进程仍持有文件锁，则写入待清理标记，在下次初始化 [WebViewEnvironment] 前整目录重建。
+  static Future<void> clearWindowsBrowsingData() async {
+    if (skipPlatformInitForTest || !isWindows) return;
+    final dirPath = _userDataDirPath;
+    if (dirPath == null || dirPath.isEmpty) return;
+
+    final userDataDir = Directory(dirPath);
+    if (!await userDataDir.exists()) return;
+
+    var needsDeferredClear = false;
+    for (final relative in const <String>[
+      'EBWebView\\Default\\Local Storage',
+      'EBWebView\\Default\\Session Storage',
+      'EBWebView\\Default\\IndexedDB',
+      'EBWebView\\Default\\Cache',
+    ]) {
+      final target = Directory('$dirPath${Platform.pathSeparator}$relative');
+      if (!await target.exists()) continue;
+      try {
+        await target.delete(recursive: true);
+      } catch (_) {
+        needsDeferredClear = true;
+      }
+    }
+
+    if (needsDeferredClear) {
+      try {
+        await File('$dirPath${Platform.pathSeparator}$_pendingClearMarker')
+            .writeAsString(DateTime.now().toIso8601String(), flush: true);
+      } catch (e) {
+        debugPrint('[webview] 写入延迟清理标记失败: $e');
+      }
     }
   }
 
@@ -77,6 +128,7 @@ class AppWebViewEnv {
     _env = null;
     _initializing = null;
     _runtimeMissing = false;
+    _userDataDirPath = null;
     skipPlatformInitForTest = false;
   }
 }

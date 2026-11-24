@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -33,6 +34,7 @@ class AppPressable extends StatefulWidget {
     this.enabled = true,
     this.pressedColor,
     this.highlight = true,
+    this.focusable = true,
     this.tooltip,
     this.tooltipTriggerMode = TooltipTriggerMode.manual,
   }) : assert(child != null || builder != null, '需要 child 或 builder');
@@ -63,6 +65,9 @@ class AppPressable extends StatefulWidget {
   /// 关掉只是不画高亮，热区、`onTap`、无障碍语义都不变。
   final bool highlight;
 
+  /// 桌面端是否参与键盘 Tab 焦点遍历（标题栏按钮设为 false）。
+  final bool focusable;
+
   /// 读屏文案 / 桌面悬停提示。
   ///
   /// **纯图标按钮必须传**（`test/ui_accessibility_test.dart` 会拦）：它的语义
@@ -89,6 +94,7 @@ class _AppPressableState extends State<AppPressable>
     with SingleTickerProviderStateMixin {
   bool _pressed = false;
   final ValueNotifier<bool> _hovered = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _focused = ValueNotifier<bool>(false);
 
   /// 手指位置与控件尺寸：柔光的圆心和半径都从这里算。
   ///
@@ -117,11 +123,12 @@ class _AppPressableState extends State<AppPressable>
     reverseCurve: AppMotion.exit,
   );
 
-  /// 高亮层只订阅这三个：淡入进度 + 触点位置 + 悬停态。
+  /// 高亮层只订阅这四个：淡入进度 + 触点位置 + 悬停态 + 键盘焦点态。
   late final Listenable _paint = Listenable.merge(<Listenable>[
     _tintValue,
     _geometry,
     _hovered,
+    _focused,
   ]);
 
   /// 祖先滚动视图的 `isScrollingNotifier`：任意外层开始滚动时立刻取消按下态。
@@ -196,10 +203,14 @@ class _AppPressableState extends State<AppPressable>
     if (AppMotion.isDesktop) {
       final baseAlpha = _hovered.value ? AppMotion.hoverTint : 0.0;
       final alpha = baseAlpha + (AppMotion.desktopPressTint - baseAlpha) * t;
-      if (alpha <= 0) return null;
+      final focused = _focused.value;
+      if (alpha <= 0 && !focused) return null;
       return BoxDecoration(
         borderRadius: widget.borderRadius,
-        color: base.withValues(alpha: alpha),
+        color: alpha > 0 ? base.withValues(alpha: alpha) : null,
+        border: focused
+            ? Border.all(color: p.usstRed.withValues(alpha: 0.65), width: 1.5)
+            : null,
       );
     }
     if (t <= 0) {
@@ -253,9 +264,10 @@ class _AppPressableState extends State<AppPressable>
     super.didUpdateWidget(oldWidget);
     // 按下途中被禁用（转圈、鉴权失败）：`onPointerUp` 不会再进来，
     // 不复位就会永久停在「高亮」那一帧。build 紧随其后，不需要 setState。
-    if (!_interactive && (_pressed || _hovered.value)) {
+    if (!_interactive && (_pressed || _hovered.value || _focused.value)) {
       _pressed = false;
       _hovered.value = false;
+      _focused.value = false;
       _tint.value = 0;
     }
   }
@@ -303,6 +315,7 @@ class _AppPressableState extends State<AppPressable>
     _tint.dispose();
     _geometry.dispose();
     _hovered.dispose();
+    _focused.dispose();
     super.dispose();
   }
 
@@ -354,7 +367,7 @@ class _AppPressableState extends State<AppPressable>
 
     if (!_interactive) return content;
 
-    final pressable = Semantics(
+    final basePressable = Semantics(
       // 补上「按钮」角色：GestureDetector 只给点击动作，读屏不会说这是按钮。
       button: true,
       enabled: true,
@@ -376,6 +389,30 @@ class _AppPressableState extends State<AppPressable>
         ),
       ),
     );
+
+    final pressable = desktop && widget.focusable
+        ? FocusableActionDetector(
+            enabled: _interactive,
+            shortcuts: const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+            },
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  widget.onTap?.call();
+                  return null;
+                },
+              ),
+            },
+            onShowFocusHighlight: (value) {
+              if (_focused.value != value) {
+                _focused.value = value;
+              }
+            },
+            child: basePressable,
+          )
+        : basePressable;
 
     final tooltip = widget.tooltip;
     if (tooltip == null) return pressable;

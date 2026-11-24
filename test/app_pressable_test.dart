@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/app_motion.dart';
@@ -455,6 +457,43 @@ void main() {
       expect(lastPressed, isFalse, reason: '列表开始滚动后必须取消 pressed');
 
       await release(tester, gesture);
+    });
+
+    testWidgets('桌面端支持 Tab 聚焦与 Enter / Space 触发', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        var tapped = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: Center(
+                child: AppPressable(
+                  onTap: () => tapped++,
+                  child: const SizedBox(
+                    width: 120,
+                    height: 44,
+                    child: Center(child: Text('可聚焦按钮')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tapped, 1);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(tapped, 2);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 }

@@ -35,9 +35,11 @@ class DesktopFontLoader {
             ..sort((a, b) => a.path.compareTo(b.path));
       if (files.isEmpty) return;
 
+      final allBytes = await Future.wait<Uint8List>(
+        files.map((file) => file.readAsBytes()),
+      );
       final loader = FontLoader(familyName);
-      for (final file in files) {
-        final bytes = await file.readAsBytes();
+      for (final bytes in allBytes) {
         loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
       }
       await loader.load();

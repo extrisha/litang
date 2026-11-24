@@ -1,8 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
-import 'package:timezone/timezone.dart' as tz;
+
+import 'local_notification_hub.dart';
 
 /// 签到监控用的本地通知通道（和作业提醒分开，方便单独关）。
 class RollcallNotifications {
@@ -17,53 +15,15 @@ class RollcallNotifications {
   /// 固定 id：新签到覆盖旧通知，不在通知栏堆一排。
   static const int _notificationId = 0x5A17;
 
-  final FlutterLocalNotificationsPlugin _plugin =
-      FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin get _plugin =>
+      LocalNotificationHub.instance.plugin;
 
   bool _initialized = false;
-  bool _unavailable = false;
-
-  bool get _supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
 
   Future<bool> _ensureReady() async {
-    if (_initialized) return true;
-    if (_unavailable || !_supported) return false;
-    try {
-      tz_data.initializeTimeZones();
-      try {
-        final info = await FlutterTimezone.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(info.identifier));
-      } catch (_) {
-        tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
-      }
-      await _plugin.initialize(
-        settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-          iOS: DarwinInitializationSettings(
-            requestAlertPermission: false,
-            requestBadgePermission: false,
-            requestSoundPermission: false,
-          ),
-        ),
-      );
-      final android = _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
-      try {
-        await android?.requestNotificationsPermission();
-      } catch (_) {
-        // 用户拒绝通知权限时监控照样跑，只是没有提醒
-      }
-      _initialized = true;
-      return true;
-    } catch (_) {
-      _unavailable = true;
-      return false;
-    }
+    final ok = await LocalNotificationHub.instance.ensureReady();
+    if (ok) _initialized = true;
+    return ok;
   }
 
   /// 弹一条签到提醒。同一时间只留最新一条。
@@ -81,6 +41,7 @@ class RollcallNotifications {
         styleInformation: BigTextStyleInformation(''),
       ),
       iOS: DarwinNotificationDetails(),
+      windows: WindowsNotificationDetails(),
     );
     try {
       await _plugin.show(

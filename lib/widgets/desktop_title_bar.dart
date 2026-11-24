@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart'
-    show kPrimaryMouseButton, kSecondaryMouseButton;
+    show kBackMouseButton, kPrimaryMouseButton, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import 'app_motion.dart';
 import 'app_pressable.dart';
 
 /// Windows 桌面端根壳：为位于 `Navigator` 外层的 [DesktopTitleBar] 提供整窗范围的
@@ -15,6 +16,10 @@ class DesktopWindowFrame extends StatefulWidget {
   const DesktopWindowFrame({super.key, required this.child});
 
   final Widget child;
+
+  /// 全局鼠标侧键（后退）回调，由 `RootScaffold` 注册以同时覆盖根弹窗与内容导航。
+  static bool Function()? onBackPressed;
+  static bool isMounted = false;
 
   @override
   State<DesktopWindowFrame> createState() => _DesktopWindowFrameState();
@@ -31,6 +36,12 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    DesktopWindowFrame.isMounted = true;
+  }
+
+  @override
   void didUpdateWidget(covariant DesktopWindowFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.child != widget.child) {
@@ -40,6 +51,7 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
 
   @override
   void dispose() {
+    DesktopWindowFrame.isMounted = false;
     _entry.remove();
     _entry.dispose();
     super.dispose();
@@ -47,7 +59,14 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
 
   @override
   Widget build(BuildContext context) {
-    return Overlay(initialEntries: <OverlayEntry>[_entry]);
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if ((event.buttons & kBackMouseButton) == 0) return;
+        DesktopWindowFrame.onBackPressed?.call();
+      },
+      child: Overlay(initialEntries: <OverlayEntry>[_entry]),
+    );
   }
 }
 
@@ -60,6 +79,14 @@ class DesktopTitleBar extends StatefulWidget {
   static const double height = 38;
   static const MethodChannel _channel = MethodChannel('litang/window');
 
+  static Future<void> bringToFront() async {
+    try {
+      await _channel.invokeMethod<void>('bringToFront');
+    } catch (_) {
+      // 忽略测试环境或不支持时的缺失实现
+    }
+  }
+
   @override
   State<DesktopTitleBar> createState() => _DesktopTitleBarState();
 }
@@ -67,6 +94,8 @@ class DesktopTitleBar extends StatefulWidget {
 class _DesktopTitleBarState extends State<DesktopTitleBar>
     with WidgetsBindingObserver {
   bool _maximized = false;
+  bool _windowActive = true;
+  bool? _lastDark;
   DateTime _lastTapAt = DateTime.fromMillisecondsSinceEpoch(0);
   Offset _lastTapPos = Offset.zero;
   Offset _downPos = Offset.zero;
@@ -76,13 +105,52 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    DesktopTitleBar._channel.setMethodCallHandler(_onChannelCall);
     unawaited(_syncMaximized());
+    unawaited(_syncFocused());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_lastDark != isDark) {
+      _lastDark = isDark;
+      unawaited(
+        DesktopTitleBar._channel
+            .invokeMethod<void>('setTheme', isDark)
+            .catchError((_) {}),
+      );
+    }
   }
 
   @override
   void dispose() {
+    DesktopTitleBar._channel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _onChannelCall(MethodCall call) async {
+    if (call.method == 'windowFocusChanged' && call.arguments is bool) {
+      final active = call.arguments as bool;
+      if (mounted && active != _windowActive) {
+        setState(() => _windowActive = active);
+      }
+    }
+  }
+
+  Future<void> _syncFocused() async {
+    try {
+      final focused = await DesktopTitleBar._channel.invokeMethod<bool>(
+        'isFocused',
+      );
+      if (mounted && focused != null && focused != _windowActive) {
+        setState(() => _windowActive = focused);
+      }
+    } catch (_) {
+      // 忽略测试环境或不支持时的缺失实现
+    }
   }
 
   @override
@@ -188,76 +256,95 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: p.border, width: 0.6)),
           ),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: _onPointerDown,
-                  onPointerMove: _onPointerMove,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.md,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 20,
-                          height: 20,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: p.usstRed,
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                          ),
-                          child: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '理',
-                              style: TextStyle(
-                                fontSize: AppType.caption2,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                height: 1,
+          child: SizedBox(
+            height: DesktopTitleBar.height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: _onPointerDown,
+                    onPointerMove: _onPointerMove,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                      ),
+                      child: AnimatedOpacity(
+                        opacity: _windowActive ? 1.0 : 0.58,
+                        duration: AppMotion.of(context, AppMotion.quick),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              width: 20,
+                              height: 20,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: p.usstRed,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.xs,
+                                ),
+                              ),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '理',
+                                  style: TextStyle(
+                                    fontSize: AppType.caption2,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                    height: 1,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            const SizedBox(width: AppSpace.sm),
+                            Text(
+                              '理堂',
+                              style: TextStyle(
+                                fontSize: AppType.footnote,
+                                fontWeight: FontWeight.w600,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: AppSpace.sm),
-                        Text(
-                          '理堂',
-                          style: TextStyle(
-                            fontSize: AppType.footnote,
-                            fontWeight: FontWeight.w600,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              _CaptionButton(
-                tooltip: '最小化',
-                icon: Icons.remove_rounded,
-                iconSize: 16,
-                onPressed: _minimize,
-              ),
-              _CaptionButton(
-                tooltip: _maximized ? '还原' : '最大化',
-                icon: _maximized
-                    ? Icons.filter_none_rounded
-                    : Icons.crop_square_rounded,
-                iconSize: _maximized ? 13 : 15,
-                onPressed: _toggleMaximize,
-              ),
-              _CaptionButton(
-                tooltip: '关闭',
-                icon: Icons.close_rounded,
-                iconSize: 16,
-                isClose: true,
-                onPressed: _close,
-              ),
-            ],
+                AnimatedOpacity(
+                  opacity: _windowActive ? 1.0 : 0.58,
+                  duration: AppMotion.of(context, AppMotion.quick),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _CaptionButton(
+                        tooltip: '最小化',
+                        icon: Icons.remove_rounded,
+                        iconSize: 16,
+                        onPressed: _minimize,
+                      ),
+                      _CaptionButton(
+                        tooltip: _maximized ? '还原' : '最大化',
+                        icon: _maximized
+                            ? Icons.filter_none_rounded
+                            : Icons.crop_square_rounded,
+                        iconSize: _maximized ? 13 : 15,
+                        onPressed: _toggleMaximize,
+                      ),
+                      _CaptionButton(
+                        tooltip: '关闭',
+                        icon: Icons.close_rounded,
+                        iconSize: 16,
+                        isClose: true,
+                        onPressed: _close,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -295,6 +382,8 @@ class _CaptionButtonState extends State<_CaptionButton> {
       onExit: (_) => setState(() => _hovered = false),
       child: AppPressable(
         tooltip: widget.tooltip,
+        focusable: false,
+        highlight: !widget.isClose,
         pressedColor: widget.isClose ? p.danger : null,
         onTap: widget.onPressed,
         child: ColoredBox(

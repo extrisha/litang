@@ -71,7 +71,7 @@ class WebCookieBridge {
       if (!AppWebViewEnv.isWindows) {
         await WebStorageManager.instance().deleteAllData();
       } else {
-        await InAppWebViewController.clearAllCache();
+        await AppWebViewEnv.clearWindowsBrowsingData();
       }
     } catch (e) {
       debugPrint('[web_cookies] 清理网页存储/缓存失败: $e');

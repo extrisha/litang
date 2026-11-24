@@ -8,6 +8,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_pressable.dart';
+import 'app_routes.dart';
 import 'app_spinner.dart';
 
 /// iOS 观感的下拉刷新。
@@ -87,13 +88,26 @@ class _AppRefreshViewState extends State<AppRefreshView> {
 
   bool _onKeyEvent(KeyEvent event) {
     if (!mounted || _refreshing || event is! KeyDownEvent) return false;
-    final isF5 = event.logicalKey == LogicalKeyboardKey.f5;
+    if (isTextInputFocused()) {
+      return false;
+    }
+    final hw = HardwareKeyboard.instance;
+    final isF5 =
+        event.logicalKey == LogicalKeyboardKey.f5 &&
+        !hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
     final isCtrlR =
         event.logicalKey == LogicalKeyboardKey.keyR &&
-        HardwareKeyboard.instance.isControlPressed;
+        hw.isControlPressed &&
+        !hw.isShiftPressed &&
+        !hw.isAltPressed &&
+        !hw.isMetaPressed;
     if (!isF5 && !isCtrlR) return false;
-    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? false;
-    if (!isCurrentRoute || !TickerMode.valuesOf(context).enabled) return false;
+    if (!isPageRouteTopmost(context) || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
     triggerRefresh();
     return true;
   }
@@ -131,6 +145,8 @@ class _AppRefreshViewState extends State<AppRefreshView> {
             notification.dragDetails == null);
     if (released && _pull.value >= widget.trigger) {
       _handleRelease();
+    } else if (released && _pull.value > 0) {
+      _pull.value = 0;
     }
     return false;
   }
@@ -251,16 +267,19 @@ class _DesktopRefreshButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Material(
-      color: p.card,
-      shape: CircleBorder(side: BorderSide(color: p.border)),
-      clipBehavior: Clip.antiAlias,
-      child: AppPressable(
-        tooltip: '刷新 (F5)',
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        onTap: refreshing ? null : onPressed,
-        child: SizedBox.square(
-          dimension: 44,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.card,
+        shape: BoxShape.circle,
+        border: Border.all(color: p.divider, width: 0.8),
+        boxShadow: AppShadow.overlay,
+      ),
+      child: SizedBox.square(
+        dimension: 44,
+        child: AppPressable(
+          tooltip: '刷新 (F5)',
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          onTap: refreshing ? null : onPressed,
           child: Center(
             child: refreshing
                 ? const AppSpinner.inline()

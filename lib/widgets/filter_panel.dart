@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../app_tokens.dart';
 import 'app_motion.dart';
@@ -64,8 +65,12 @@ Future<String?> showFilterPanel({
   double initialScrollOffset = 0,
   ValueChanged<OverlayEntry>? onEntryCreated,
 }) {
+  final rootNav = Navigator.of(context, rootNavigator: true);
   final box = anchorKey.currentContext?.findRenderObject() as RenderBox?;
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+  final overlay =
+      (rootNav.overlay?.context.findRenderObject() ??
+              Overlay.of(context).context.findRenderObject())
+          as RenderBox?;
   if (box == null || overlay == null) return Future<String?>.value();
 
   final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
@@ -105,86 +110,172 @@ Future<String?> showFilterPanel({
       .clamp(88.0, screenWidth - margin * 2)
       .toDouble();
 
-  final completer = Completer<String?>();
-  // 走 AppMotion 的唯一入口（只依赖"动画开关"这一个字段）
   final reduceMotion = AppMotion.reduce(context);
-
-  /// 退场：淡出 + 轻微回缩（iOS 的菜单是淡出，不是「啪」地消失）。
-  ///
-  /// 值立即回传给调用方，动画只是视觉效果——等 200ms 再 resolve future 会让
-  /// 「选完立刻跳转」的交互明显发钝。
-  final closing = ValueNotifier<bool>(false);
-  late OverlayEntry entry;
-  var removed = false;
-
-  void close(String? value) {
-    if (!completer.isCompleted) completer.complete(value);
-    if (removed) return;
-    removed = true;
-    if (reduceMotion) {
-      if (entry.mounted) entry.remove();
-      closing.dispose();
-      return;
-    }
-    closing.value = true;
-    Future<void>.delayed(AppMotion.quick).then((_) {
-      if (entry.mounted) entry.remove();
-      closing.dispose();
-    });
-  }
-
   final maxTop = math.max(margin, screenHeight - margin - height);
-  entry = OverlayEntry(
-    builder: (overlayContext) => ValueListenableBuilder<bool>(
-      valueListenable: closing,
-      builder: (context, isClosing, _) => Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => close(null),
-              // 不铺颜色：只用来接「点外面关闭」，罩一层会显得整个页面变暗
-              child: const SizedBox.expand(),
-            ),
-          ),
-          Positioned(
-            left: topLeft.dx.clamp(margin, screenWidth - width - margin),
-            top: math.min(topLeft.dy + size.height + gap, maxTop),
-            width: width,
-            height: height,
-            child: IgnorePointer(
-              ignoring: isClosing,
-              child: AnimatedOpacity(
-                opacity: isClosing ? 0 : 1,
-                duration: AppMotion.of(context, AppMotion.quick),
-                curve: AppMotion.exit,
-                child: AnimatedScale(
-                  scale: isClosing ? 0.98 : 1,
-                  duration: AppMotion.of(context, AppMotion.quick),
-                  curve: AppMotion.exit,
-                  child: MotionAppear(
-                    child: FilterPanel(
-                      items: items,
-                      searchable: searchable,
-                      searchHint: searchHint,
-                      emptyText: emptyText,
-                      initialScrollOffset: initialScrollOffset,
-                      dense: dense,
-                      scrollable: scrollable,
-                      onPick: close,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+  final left = topLeft.dx.clamp(margin, screenWidth - width - margin);
+  final top = math.min(topLeft.dy + size.height + gap, maxTop);
+
+  return rootNav.push<String>(
+    _FilterPanelRoute(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      initialOverlaySize: overlay.size,
+      reduce: reduceMotion,
+      child: FilterPanel(
+        items: items,
+        searchable: searchable,
+        searchHint: searchHint,
+        emptyText: emptyText,
+        initialScrollOffset: initialScrollOffset,
+        dense: dense,
+        scrollable: scrollable,
+        onPick: (value) => rootNav.pop(value),
       ),
     ),
   );
-  Overlay.of(context).insert(entry);
-  onEntryCreated?.call(entry);
-  return completer.future;
+}
+
+class _FilterPanelRoute extends PopupRoute<String> {
+  _FilterPanelRoute({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    required this.initialOverlaySize,
+    required this.reduce,
+    required this.child,
+  });
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+  final Size initialOverlaySize;
+  final bool reduce;
+  final Widget child;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String get barrierLabel => '关闭';
+
+  @override
+  Duration get transitionDuration => reduce ? Duration.zero : AppMotion.quick;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return _FilterPanelRouteHost(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      initialSize: initialOverlaySize,
+      child: child,
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (reduce) return child;
+    final curved = animation.drive(
+      CurveTween(
+        curve: animation.status == AnimationStatus.reverse
+            ? AppMotion.exit
+            : AppMotion.standard,
+      ),
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        scale: Tween<double>(
+          begin: AppMotion.appearScale,
+          end: 1.0,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _FilterPanelRouteHost extends StatefulWidget {
+  const _FilterPanelRouteHost({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    required this.initialSize,
+    required this.child,
+  });
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+  final Size initialSize;
+  final Widget child;
+
+  @override
+  State<_FilterPanelRouteHost> createState() => _FilterPanelRouteHostState();
+}
+
+class _FilterPanelRouteHostState extends State<_FilterPanelRouteHost>
+    with WidgetsBindingObserver {
+  bool _closingOnResize = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted || _closingOnResize) return;
+    final current = MediaQuery.sizeOf(context);
+    if ((current.width - widget.initialSize.width).abs() > 1 ||
+        (current.height - widget.initialSize.height).abs() > 1) {
+      _closingOnResize = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).maybePop();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: widget.left,
+          top: widget.top,
+          width: widget.width,
+          height: widget.height,
+          child: widget.child,
+        ),
+      ],
+    );
+  }
 }
 
 /// 固定高度的下拉面板：可选搜索框 + 常显滚动条。
@@ -231,6 +322,25 @@ class _FilterPanelState extends State<FilterPanel> {
   );
   final TextEditingController _query = TextEditingController();
   String _keyword = '';
+  int _highlightedIndex = -1;
+
+  List<FilterOption> get _visibleItems {
+    if (_keyword.isEmpty) return widget.items;
+    final lower = _keyword.toLowerCase();
+    return widget.items
+        .where(
+          (o) =>
+              o.label.toLowerCase().contains(lower) ||
+              (o.secondary?.toLowerCase().contains(lower) ?? false),
+        )
+        .toList(growable: false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _highlightedIndex = widget.items.indexWhere((o) => o.selected);
+  }
 
   @override
   void dispose() {
@@ -242,16 +352,45 @@ class _FilterPanelState extends State<FilterPanel> {
   void _setKeyword(String value) {
     setState(() {
       _keyword = value.trim();
+      _highlightedIndex = _visibleItems.isEmpty ? -1 : 0;
       if (_scroll.hasClients) _scroll.jumpTo(0);
     });
   }
 
+  void _moveHighlight(int delta) {
+    final items = _visibleItems;
+    if (items.isEmpty) return;
+    setState(() {
+      if (_highlightedIndex < 0) {
+        _highlightedIndex = delta > 0 ? 0 : items.length - 1;
+      } else {
+        _highlightedIndex = (_highlightedIndex + delta).clamp(
+          0,
+          items.length - 1,
+        );
+      }
+    });
+  }
+
+  void _confirmHighlight() {
+    final items = _visibleItems;
+    if (_highlightedIndex >= 0 && _highlightedIndex < items.length) {
+      widget.onPick(items[_highlightedIndex].value);
+    }
+  }
+
   /// 一行选项：勾选标记 + 主文案 +（可选）副文案 +（可选）星标。
-  Widget _optionTile(BuildContext context, FilterOption option) {
+  Widget _optionTile(
+    BuildContext context,
+    FilterOption option, {
+    bool highlighted = false,
+  }) {
+    final p = context.palette;
     return AppPressable(
       onTap: () => widget.onPick(option.value),
       child: Container(
         constraints: BoxConstraints(minHeight: widget.dense ? 38 : 44),
+        color: highlighted ? p.fill.withValues(alpha: 0.08) : null,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
         child: Row(
           children: <Widget>[
@@ -320,16 +459,12 @@ class _FilterPanelState extends State<FilterPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _keyword.isEmpty
-        ? widget.items
-        : widget.items
-              .where((o) => o.label.contains(_keyword))
-              .toList(growable: false);
+    final visible = _visibleItems;
 
     // 浮层投影走 AppShadow.overlay（和课表周次下拉面板同一档），不再用
     // Material 的 elevation: 12 —— 那是另一套阴影，两层叠在同屏会看出深浅不一。
     // Material 本身保留：列表里的 InkWell 需要一个 Material 祖先。
-    return DecoratedBox(
+    final panel = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.card),
         boxShadow: AppShadow.overlay,
@@ -368,6 +503,7 @@ class _FilterPanelState extends State<FilterPanel> {
                     Expanded(
                       child: TextField(
                         controller: _query,
+                        autofocus: true,
                         style: const TextStyle(fontSize: AppType.body),
                         cursorColor: context.palette.usstRedText,
                         cursorHeight: 16,
@@ -386,6 +522,7 @@ class _FilterPanelState extends State<FilterPanel> {
                           ),
                         ),
                         onChanged: _setKeyword,
+                        onSubmitted: (_) => _confirmHighlight(),
                       ),
                     ),
                     if (_keyword.isNotEmpty)
@@ -435,14 +572,29 @@ class _FilterPanelState extends State<FilterPanel> {
                         separator: const SizedBox.shrink(),
                         showBar: widget.scrollable,
                         itemCount: visible.length,
-                        itemBuilder: (context, index) =>
-                            _optionTile(context, visible[index]),
+                        itemBuilder: (context, index) => _optionTile(
+                          context,
+                          visible[index],
+                          highlighted:
+                              AppMotion.isDesktop && index == _highlightedIndex,
+                        ),
                       ),
                     ),
             ),
           ],
         ),
       ),
+    );
+    if (!AppMotion.isDesktop) return panel;
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _moveHighlight(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            _moveHighlight(-1),
+        const SingleActivator(LogicalKeyboardKey.enter): _confirmHighlight,
+      },
+      child: Focus(autofocus: !widget.searchable, child: panel),
     );
   }
 }

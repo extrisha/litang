@@ -2,7 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart'
+    show
+        HardwareKeyboard,
+        HapticFeedback,
+        KeyDownEvent,
+        KeyEvent,
+        LogicalKeyboardKey;
 
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
@@ -104,10 +110,15 @@ class _TodayPageState extends State<TodayPage>
   late final AnimationController _jumpController;
   int? _jumpFromWeek;
   int _jumpDirection = 0;
+  bool _keyHandlerAttached = false;
 
   @override
   void initState() {
     super.initState();
+    if (AppMotion.isDesktop) {
+      HardwareKeyboard.instance.addHandler(_onKeyEvent);
+      _keyHandlerAttached = true;
+    }
     WidgetsBinding.instance.addObserver(this);
     _jumpController = AnimationController(vsync: this, duration: AppMotion.base)
       ..addStatusListener((status) {
@@ -159,6 +170,9 @@ class _TodayPageState extends State<TodayPage>
 
   @override
   void dispose() {
+    if (_keyHandlerAttached) {
+      HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    }
     _minuteTimer?.cancel();
     _jumpController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -350,6 +364,29 @@ class _TodayPageState extends State<TodayPage>
 
   int get _maxWeek => 20;
 
+  bool _onKeyEvent(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) {
+      return false;
+    }
+    if (isTextInputFocused()) {
+      return false;
+    }
+    if (!isPageRouteTopmost(context) || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      _goWeek(_selectedWeek - 1);
+      return true;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      _goWeek(_selectedWeek + 1);
+      return true;
+    }
+    return false;
+  }
+
   /// 切换周次的唯一入口（左右滑动、下拉面板、「回到本周」按钮统一走这里）。
   void _goWeek(int week) {
     if (week < 1 || week > _maxWeek || week == _selectedWeek) return;
@@ -478,6 +515,9 @@ class _TodayPageState extends State<TodayPage>
                   onOpenWeekMenu: _openWeekMenu,
                   onBackToCurrentWeek: () => _goWeek(_currentWeek),
                   onOpenMap: _openMap,
+                  maxWeek: _maxWeek,
+                  onPrevWeek: () => _goWeek(_selectedWeek - 1),
+                  onNextWeek: () => _goWeek(_selectedWeek + 1),
                 ),
                 // 同步中不再另画一条红进度线：下拉刷新已经有圆环，
                 // 空态按钮自己会变成菊花，两处同时转反而像卡住

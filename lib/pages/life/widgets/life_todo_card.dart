@@ -602,7 +602,11 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           padding: _bodyPadding,
           shrinkWrap: true,
           separator: const SizedBox(height: _rowGap),
-          physics: _animating ? const NeverScrollableScrollPhysics() : _physics,
+          physics: _animating
+              ? const NeverScrollableScrollPhysics()
+              : (AppMotion.isDesktop
+                    ? const ClampingScrollPhysics()
+                    : _physics),
           itemCount: items.length,
           itemBuilder: (context, i) => i == 0
               ? KeyedSubtree(

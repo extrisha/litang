@@ -12,6 +12,7 @@ import '../data/lms/todo_api.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/auth_gate.dart';
 import 'chaoxing_course_detail_page.dart';
@@ -131,87 +132,144 @@ class _LifePageState extends State<LifePage> {
         final courses = _controller.courses;
         final dorm = _controller.dorm;
 
+        final rollcallCard = RollcallCard(
+          targets: _controller.signTargets,
+          error: _controller.rollcallDisplayError,
+          refreshing: _controller.loading,
+          onRetry: _controller.retryTronclass,
+          onSign: _actions.dispatchSign,
+        );
+        final hasExam =
+            _controller.exams.isNotEmpty || _controller.examsError != null;
+        final examCard = hasExam
+            ? LifeExamCard(
+                exams: _controller.exams,
+                error: _controller.examsError,
+                // 只刷考试这一块：整页重刷会把别的卡也转一遍
+                onRetry: () => _controller.refreshSlice(LifeSlice.exams),
+              )
+            : null;
+        final todoCard = LifeTodoCard(
+          todos: _controller.todos,
+          cxWorks: chaoxing.works,
+          cxExams: chaoxing.exams,
+          todosError: _controller.todosError,
+          cxError: chaoxing.error,
+          onOpenTodo: _actions.openTodo,
+          onOpenCxWork: _actions.openCxWork,
+          onOpenCxExam: _openCxExam,
+          onRetry: _controller.retryTodos,
+        );
+        final courseCard = LifeCourseCard(
+          courseInfos: courses.courseInfos,
+          onOpenCourse: _openCourse,
+          coursesLoading: courses.loading,
+          coursesError: courses.error,
+          showChaoxingCourses: courses.showChaoxingCourses,
+          onToggleSource: courses.toggleSource,
+          onRetry: () => courses.load(),
+          onLoginChaoxing: chaoxing.loginInteractively,
+        );
+        final dormCard = DormElectricityCard(
+          info: dorm.info,
+          fetchedAt: dorm.fetchedAt,
+          loading: dorm.loading,
+          error: dorm.error,
+          canFetch: dorm.canFetch,
+          onLogin: _loginThenLoadDorm,
+        );
+
         return Scaffold(
           backgroundColor: p.bg,
           body: SafeArea(
             child: AppRefreshView(
               onRefresh: _controller.refreshAllServices,
-              child: AppScrollList.children(
-                physics: kAppListPhysics,
-                padding: const EdgeInsets.only(
-                  left: AppSpace.pageH,
-                  top: AppSpace.lg,
-                  right: AppSpace.pageH,
-                  bottom: AppSpace.xxl,
-                ),
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-                    child: Text(
-                      '校园服务',
-                      style: TextStyle(
-                        fontSize: AppType.title2,
-                        fontWeight: FontWeight.w700,
-                        color: p.textPrimary,
-                        height: AppType.lineSnug,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final twoColumns = constraints.maxWidth >= 920;
+                  final hPad = desktopHorizontalInset(
+                    constraints.maxWidth,
+                    maxContentWidth: twoColumns ? 1120 : 820,
+                    minHorizontal: AppSpace.pageH,
+                  );
+                  return AppScrollList.children(
+                    physics: kAppListPhysics,
+                    padding: EdgeInsets.only(
+                      left: hPad,
+                      top: AppSpace.lg,
+                      right: hPad,
+                      bottom: AppSpace.xxl,
+                    ),
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpace.xs,
+                        ),
+                        child: Text(
+                          '校园服务',
+                          style: TextStyle(
+                            fontSize: AppType.title2,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                            height: AppType.lineSnug,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  // 快捷工具放最上面：它是这一页唯一"自己主动发起"的入口，其余卡片看状态
-                  const QuickToolsRow(),
-                  const SizedBox(height: AppSpace.md),
-                  RollcallCard(
-                    targets: _controller.signTargets,
-                    error: _controller.rollcallDisplayError,
-                    refreshing: _controller.loading,
-                    onRetry: _controller.retryTronclass,
-                    onSign: _actions.dispatchSign,
-                  ),
-                  // 有考试才占位；拉取失败且没有旧数据时也要出现（带重试）
-                  if (_controller.exams.isNotEmpty ||
-                      _controller.examsError != null) ...<Widget>[
-                    const SizedBox(height: AppSpace.md),
-                    LifeExamCard(
-                      exams: _controller.exams,
-                      error: _controller.examsError,
-                      // 只刷考试这一块：整页重刷会把别的卡也转一遍
-                      onRetry: () => _controller.refreshSlice(LifeSlice.exams),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpace.md),
-                  LifeTodoCard(
-                    todos: _controller.todos,
-                    cxWorks: chaoxing.works,
-                    cxExams: chaoxing.exams,
-                    todosError: _controller.todosError,
-                    cxError: chaoxing.error,
-                    onOpenTodo: _actions.openTodo,
-                    onOpenCxWork: _actions.openCxWork,
-                    onOpenCxExam: _openCxExam,
-                    onRetry: _controller.retryTodos,
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  LifeCourseCard(
-                    courseInfos: courses.courseInfos,
-                    onOpenCourse: _openCourse,
-                    coursesLoading: courses.loading,
-                    coursesError: courses.error,
-                    showChaoxingCourses: courses.showChaoxingCourses,
-                    onToggleSource: courses.toggleSource,
-                    onRetry: () => courses.load(),
-                    onLoginChaoxing: chaoxing.loginInteractively,
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  DormElectricityCard(
-                    info: dorm.info,
-                    fetchedAt: dorm.fetchedAt,
-                    loading: dorm.loading,
-                    error: dorm.error,
-                    canFetch: dorm.canFetch,
-                    onLogin: _loginThenLoadDorm,
-                  ),
-                ],
+                      const SizedBox(height: AppSpace.md),
+                      if (twoColumns)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Expanded(
+                              flex: 11,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  rollcallCard,
+                                  if (examCard != null) ...<Widget>[
+                                    const SizedBox(height: AppSpace.md),
+                                    examCard,
+                                  ],
+                                  const SizedBox(height: AppSpace.md),
+                                  todoCard,
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpace.lg),
+                            Expanded(
+                              flex: 9,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  const QuickToolsRow(),
+                                  const SizedBox(height: AppSpace.md),
+                                  courseCard,
+                                  const SizedBox(height: AppSpace.md),
+                                  dormCard,
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...<Widget>[
+                        // 快捷工具放最上面：它是这一页唯一"自己主动发起"的入口，其余卡片看状态
+                        const QuickToolsRow(),
+                        const SizedBox(height: AppSpace.md),
+                        rollcallCard,
+                        if (examCard != null) ...<Widget>[
+                          const SizedBox(height: AppSpace.md),
+                          examCard,
+                        ],
+                        const SizedBox(height: AppSpace.md),
+                        todoCard,
+                        const SizedBox(height: AppSpace.md),
+                        courseCard,
+                        const SizedBox(height: AppSpace.md),
+                        dormCard,
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
           ),

@@ -13,9 +13,9 @@
 class Win32Window {
  public:
   struct Point {
-    unsigned int x;
-    unsigned int y;
-    Point(unsigned int x, unsigned int y) : x(x), y(y) {}
+    int x;
+    int y;
+    Point(int x, int y) : x(x), y(y) {}
   };
 
   struct Size {
@@ -36,8 +36,26 @@ class Win32Window {
   // |Show| is called. Returns true if the window was created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
+  // Creates a win32 window using already-scaled physical screen coordinates.
+  bool CreatePhysical(const std::wstring& title, const RECT& rect);
+
+  // Controls whether Show() opens the window maximized.
+  void SetStartMaximized(bool maximized);
+
+  // Persists current window placement to HKCU\Software\LiTang\Window.
+  void SaveWindowState();
+
+  // Loads persisted window placement if available and valid.
+  static bool LoadSavedWindowState(RECT* rect, bool* maximized);
+
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // Updates DWM dark/light frame attribute to match app theme.
+  void SetDarkMode(bool dark);
+
+  // Restores (if minimized) and brings the window to foreground.
+  void BringToFront();
 
   // Release OS resources associated with window.
   void Destroy();
@@ -98,6 +116,7 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  bool start_maximized_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

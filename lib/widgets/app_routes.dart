@@ -4,6 +4,30 @@ import 'package:flutter/material.dart';
 
 import 'app_motion.dart';
 
+/// 当前页面路由是否处于最顶层且未被根级弹窗/浮层遮挡。
+bool isPageRouteTopmost(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isCurrent) return false;
+  final rootNav = Navigator.maybeOf(context, rootNavigator: true);
+  if (rootNav != null &&
+      !identical(rootNav, route.navigator) &&
+      rootNav.canPop()) {
+    return false;
+  }
+  return true;
+}
+
+/// 当前焦点是否位于文本输入框内（避免快捷键抢占输入）。
+bool isTextInputFocused() {
+  final focus = FocusManager.instance.primaryFocus;
+  if (focus == null) return false;
+  if (focus.debugLabel == 'EditableText') return true;
+  final ctx = focus.context;
+  if (ctx == null) return false;
+  return ctx.widget is EditableText ||
+      ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+}
+
 /// 全 App 的页面路由入口。别直接 `new MaterialPageRoute`。
 ///
 /// **Apple 平台**用 [AppCupertinoPageRoute]：只有 Cupertino 那套带**左边缘

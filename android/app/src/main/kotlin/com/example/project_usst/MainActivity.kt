@@ -8,5 +8,6 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         PdfTrimHandler.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         DownloadExportHandler.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        ScreenControlHandler.register(flutterEngine.dartExecutor.binaryMessenger, this)
     }
 }

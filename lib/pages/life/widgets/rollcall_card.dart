@@ -4,6 +4,7 @@ import '../../../app_palette.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/sign/sign_target.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_spinner.dart';
 import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_surfaces.dart';
@@ -261,7 +262,7 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
         padding: EdgeInsets.zero,
         separator: const SizedBox.shrink(),
         showBar: _overflowing,
-        physics: _physics,
+        physics: AppMotion.isDesktop ? const ClampingScrollPhysics() : _physics,
         itemCount: widget.itemCount,
         itemBuilder: (context, i) => widget.itemBuilder(i),
       ),

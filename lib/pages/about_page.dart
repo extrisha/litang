@@ -39,126 +39,140 @@ class _AboutPageState extends State<AboutPage> {
       backgroundColor: p.bg,
       // 栏底色/去 tint 由 appBarTheme 统一给
       appBar: AppBar(title: const Text('关于')),
-      body: AppScrollList.children(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
-        children: <Widget>[
-          Center(
-            child: Column(
-              children: <Widget>[
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: p.usstRed,
-                    borderRadius: BorderRadius.circular(AppRadius.xxl),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text(
-                    '理',
-                    style: TextStyle(
-                      fontSize: AppType.display,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final hPad = desktopHorizontalInset(
+            constraints.maxWidth,
+            maxContentWidth: 760,
+            minHorizontal: AppSpace.pageH,
+          );
+          return AppScrollList.children(
+            padding: EdgeInsets.fromLTRB(
+              hPad,
+              AppSpace.xxl,
+              hPad,
+              AppSpace.xxxl,
+            ),
+            children: <Widget>[
+              Center(
+                child: Column(
+                  children: <Widget>[
+                    Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        color: p.usstRed,
+                        borderRadius: BorderRadius.circular(AppRadius.xxl),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        '理',
+                        style: TextStyle(
+                          fontSize: AppType.display,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.md),
-                const Text(
-                  '理堂',
-                  style: TextStyle(
-                    fontSize: AppType.title2,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xs),
-                FutureBuilder<PackageInfo>(
-                  future: _packageInfo,
-                  builder: (context, snap) => Text(
-                    snap.data == null ? '' : '版本 ${snap.data!.version}',
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      color: p.textSecondary,
+                    const SizedBox(height: AppSpace.md),
+                    const Text(
+                      '理堂',
+                      style: TextStyle(
+                        fontSize: AppType.title2,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: AppSpace.xs),
+                    FutureBuilder<PackageInfo>(
+                      future: _packageInfo,
+                      builder: (context, snap) => Text(
+                        snap.data == null ? '' : '版本 ${snap.data!.version}',
+                        style: TextStyle(
+                          fontSize: AppType.footnote,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ),
+                    // 同版本号重打包时靠这行区分：装的到底是哪一次构建
+                    if (BuildInfo.hasStamp) ...<Widget>[
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        '构建于 ${BuildInfo.label}',
+                        style: TextStyle(
+                          fontSize: AppType.caption2,
+                          color: p.textMuted,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpace.tight),
+                    Text(
+                      '上海理工大学校园助手 · 非官方个人项目',
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
-                // 同版本号重打包时靠这行区分：装的到底是哪一次构建
-                if (BuildInfo.hasStamp) ...<Widget>[
-                  const SizedBox(height: AppSpace.xxs),
-                  Text(
-                    '构建于 ${BuildInfo.label}',
-                    style: TextStyle(
-                      fontSize: AppType.caption2,
+              ),
+              const SizedBox(height: 28),
+              const AppGroupHeader('作者', padding: _groupHeaderPadding),
+              AppListGroup(
+                children: <Widget>[
+                  _row(
+                    icon: Icons.person_outline,
+                    title: 'Xtris',
+                    subtitle: '独立开发与维护',
+                  ),
+                  _row(
+                    icon: Icons.code,
+                    title: 'GitHub 仓库',
+                    subtitle: _repoGithub,
+                    onTap: () => _open(_repoGithub),
+                  ),
+                  _row(
+                    icon: Icons.link,
+                    title: 'Gitee 仓库',
+                    subtitle: _repoGitee,
+                    onTap: () => _open(_repoGitee),
+                  ),
+                ],
+              ),
+              const AppGroupHeader('开源协议', padding: _groupHeaderPadding),
+              AppListGroup(
+                children: <Widget>[
+                  _row(
+                    icon: Icons.gavel_outlined,
+                    title: 'GNU General Public License v3.0',
+                    subtitle: '点击查看第三方开源许可',
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      size: 18,
                       color: p.textMuted,
+                    ),
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: '理堂',
+                      applicationLegalese: 'GPL-3.0 · 作者 Xtris',
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpace.tight),
-                Text(
-                  '上海理工大学校园助手 · 非官方个人项目',
+              ),
+              const SizedBox(height: 28),
+              Center(
+                child: Text(
+                  '理堂与上海理工大学无隶属关系，\n所有数据来自学校公开系统，仅供个人学习使用。',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.caption1,
+                    height: AppType.lineLoose,
                     color: p.textMuted,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          const AppGroupHeader('作者', padding: _groupHeaderPadding),
-          AppListGroup(
-            children: <Widget>[
-              _row(
-                icon: Icons.person_outline,
-                title: 'Xtris',
-                subtitle: '独立开发与维护',
-              ),
-              _row(
-                icon: Icons.code,
-                title: 'GitHub 仓库',
-                subtitle: _repoGithub,
-                onTap: () => _open(_repoGithub),
-              ),
-              _row(
-                icon: Icons.link,
-                title: 'Gitee 仓库',
-                subtitle: _repoGitee,
-                onTap: () => _open(_repoGitee),
               ),
             ],
-          ),
-          const AppGroupHeader('开源协议', padding: _groupHeaderPadding),
-          AppListGroup(
-            children: <Widget>[
-              _row(
-                icon: Icons.gavel_outlined,
-                title: 'GNU General Public License v3.0',
-                subtitle: '点击查看第三方开源许可',
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: p.textMuted,
-                ),
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: '理堂',
-                  applicationLegalese: 'GPL-3.0 · 作者 Xtris',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 28),
-          Center(
-            child: Text(
-              '理堂与上海理工大学无隶属关系，\n所有数据来自学校公开系统，仅供个人学习使用。',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                height: AppType.lineLoose,
-                color: p.textMuted,
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

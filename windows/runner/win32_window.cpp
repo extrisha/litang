@@ -29,6 +29,7 @@ constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
+constexpr const wchar_t kWindowStateRegKey[] = L"Software\\LiTang\\Window";
 
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
@@ -147,21 +148,29 @@ Win32Window::~Win32Window() {
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
                          const Size& size) {
+  const POINT target_point = {static_cast<LONG>(origin.x),
+                              static_cast<LONG>(origin.y)};
+  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
+  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  double scale_factor = dpi > 0 ? dpi / 96.0 : 1.0;
+
+  RECT physical_rect{};
+  physical_rect.left = Scale(origin.x, scale_factor);
+  physical_rect.top = Scale(origin.y, scale_factor);
+  physical_rect.right = physical_rect.left + Scale(static_cast<int>(size.width), scale_factor);
+  physical_rect.bottom = physical_rect.top + Scale(static_cast<int>(size.height), scale_factor);
+  return CreatePhysical(title, physical_rect);
+}
+
+bool Win32Window::CreatePhysical(const std::wstring& title, const RECT& rect) {
   Destroy();
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const POINT target_point = {static_cast<LONG>(origin.x),
-                              static_cast<LONG>(origin.y)};
-  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
-  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-  double scale_factor = dpi / 96.0;
-
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
@@ -179,8 +188,112 @@ bool Win32Window::Create(const std::wstring& title,
   return OnCreate();
 }
 
+void Win32Window::SetStartMaximized(bool maximized) {
+  start_maximized_ = maximized;
+}
+
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_,
+                    start_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+}
+
+void Win32Window::SaveWindowState() {
+  if (!window_handle_) return;
+  RECT r{};
+  const bool maximized_now = (::IsZoomed(window_handle_) != FALSE);
+  if (maximized_now) {
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(wp);
+    if (!::GetWindowPlacement(window_handle_, &wp)) return;
+    r = wp.rcNormalPosition;
+    HMONITOR monitor =
+        ::MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (::GetMonitorInfo(monitor, &mi)) {
+      const LONG dx = mi.rcWork.left - mi.rcMonitor.left;
+      const LONG dy = mi.rcWork.top - mi.rcMonitor.top;
+      ::OffsetRect(&r, dx, dy);
+    }
+  } else {
+    if (!::GetWindowRect(window_handle_, &r)) return;
+  }
+  if (r.right - r.left < 300 || r.bottom - r.top < 300) return;
+
+  HKEY key = nullptr;
+  if (::RegCreateKeyExW(HKEY_CURRENT_USER, kWindowStateRegKey, 0, nullptr,
+                        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &key,
+                        nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  DWORD left = static_cast<DWORD>(r.left);
+  DWORD top = static_cast<DWORD>(r.top);
+  DWORD width = static_cast<DWORD>(r.right - r.left);
+  DWORD height = static_cast<DWORD>(r.bottom - r.top);
+  DWORD maximized = maximized_now ? 1 : 0;
+  ::RegSetValueExW(key, L"Left", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&left), sizeof(left));
+  ::RegSetValueExW(key, L"Top", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&top), sizeof(top));
+  ::RegSetValueExW(key, L"Width", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&width), sizeof(width));
+  ::RegSetValueExW(key, L"Height", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&height), sizeof(height));
+  ::RegSetValueExW(key, L"Maximized", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&maximized),
+                   sizeof(maximized));
+  ::RegCloseKey(key);
+}
+
+bool Win32Window::LoadSavedWindowState(RECT* rect, bool* maximized) {
+  if (rect == nullptr || maximized == nullptr) return false;
+  HKEY key = nullptr;
+  if (::RegOpenKeyExW(HKEY_CURRENT_USER, kWindowStateRegKey, 0, KEY_READ,
+                      &key) != ERROR_SUCCESS) {
+    return false;
+  }
+  auto read_dword = [key](const wchar_t* name, DWORD* out) -> bool {
+    DWORD size = sizeof(DWORD);
+    DWORD type = 0;
+    return ::RegQueryValueExW(key, name, nullptr, &type,
+                              reinterpret_cast<BYTE*>(out), &size) ==
+               ERROR_SUCCESS &&
+           type == REG_DWORD && size == sizeof(DWORD);
+  };
+  DWORD left_raw = 0, top_raw = 0, width = 0, height = 0, max_raw = 0;
+  bool ok = read_dword(L"Left", &left_raw) && read_dword(L"Top", &top_raw) &&
+            read_dword(L"Width", &width) && read_dword(L"Height", &height);
+  read_dword(L"Maximized", &max_raw);
+  ::RegCloseKey(key);
+  if (!ok || width < 400 || height < 400 || width > 10000 || height > 10000) {
+    return false;
+  }
+  RECT candidate{};
+  candidate.left = static_cast<LONG>(static_cast<int32_t>(left_raw));
+  candidate.top = static_cast<LONG>(static_cast<int32_t>(top_raw));
+  candidate.right = candidate.left + static_cast<LONG>(width);
+  candidate.bottom = candidate.top + static_cast<LONG>(height);
+  RECT title_band{};
+  title_band.left = candidate.left;
+  title_band.top = candidate.top;
+  title_band.right =
+      candidate.left + (std::min)(static_cast<LONG>(width), LONG{160});
+  title_band.bottom = candidate.top + 38;
+  HMONITOR title_monitor =
+      ::MonitorFromRect(&title_band, MONITOR_DEFAULTTONULL);
+  if (title_monitor == nullptr) {
+    return false;
+  }
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  RECT intersection{};
+  if (!::GetMonitorInfo(title_monitor, &mi) ||
+      !::IntersectRect(&intersection, &title_band, &mi.rcWork)) {
+    return false;
+  }
+  *rect = candidate;
+  *maximized = (max_raw != 0);
+  return true;
 }
 
 // static
@@ -209,6 +322,10 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_CLOSE:
+      SaveWindowState();
+      break;
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();
@@ -332,7 +449,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      if (LOWORD(wparam) != WA_INACTIVE && child_content_ != nullptr) {
         SetFocus(child_content_);
       }
       return 0;
@@ -453,4 +570,19 @@ void Win32Window::UpdateTheme(HWND const window) {
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
   }
+}
+
+void Win32Window::SetDarkMode(bool dark) {
+  if (!window_handle_) return;
+  BOOL enable_dark_mode = dark ? TRUE : FALSE;
+  ::DwmSetWindowAttribute(window_handle_, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                          &enable_dark_mode, sizeof(enable_dark_mode));
+}
+
+void Win32Window::BringToFront() {
+  if (!window_handle_) return;
+  if (::IsIconic(window_handle_)) {
+    ::ShowWindow(window_handle_, SW_RESTORE);
+  }
+  ::SetForegroundWindow(window_handle_);
 }

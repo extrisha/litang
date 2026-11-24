@@ -15,7 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 const Map<String, int> _remaining = <String, int>{
   // 结构性豁免：它们不是"按钮"，用 AppPressable 包反而会出错。
   'app_scanner.dart': 1, // 扫码框双指捏合缩放手势
-  'filter_panel.dart': 1, // 面板外层透明关闭遮罩（overlay）
   'app_pressable.dart': 1, // AppPressable 自身实现（Listener + GestureDetector）
   // 地图浮层：拖拽/缩放手势与点击共存。位置随组件拆分挪到了 widgets/，
   // 数量不变（长按定位键进诊断），文件计数因此按文件算。

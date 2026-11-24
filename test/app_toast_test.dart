@@ -102,4 +102,19 @@ void main() {
     expect(find.text('已复制'), findsOneWidget);
     await tester.pumpAndSettle();
   });
+
+  testWidgets('桌面端 / 宽屏下 Toast 居中限宽 360px，不拉成横跨整屏的黑条', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(host());
+    await tester.tap(find.text('toast'));
+    await tester.pump();
+
+    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snack.width, 360);
+    expect(snack.margin, isNull);
+    await tester.pumpAndSettle();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

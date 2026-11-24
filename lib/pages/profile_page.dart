@@ -16,6 +16,7 @@ import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
 import '../data/auth/xuegong_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
+import '../data/ecard/ecard_auth.dart';
 import '../data/jwc/course_api.dart';
 import '../data/jwc/course_repository.dart';
 import '../data/jwc/academic_repository.dart';
@@ -282,6 +283,7 @@ class _ProfilePageState extends State<ProfilePage> {
       await XuegongAuth.instance.clear();
       await TronclassAuth.instance.clear();
       await DormElectricityCache.clear();
+      await EcardAuth.instance.clear();
       // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
       await ChaoxingAuth.instance.logout();
       if (mounted && _auth.activeAccount.isEmpty) {
@@ -319,118 +321,132 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: AppScrollList.children(
-          padding: const EdgeInsets.only(
-            left: AppSpace.pageH,
-            top: AppSpace.lg,
-            right: AppSpace.pageH,
-            bottom: AppSpace.xxl,
-          ),
-          children: <Widget>[
-            AnimatedBuilder(
-              animation: _auth,
-              builder: (context, _) {
-                final auth = _auth;
-                final profile = _profile;
-                return ProfileUserCard(
-                  nickname: (profile?.nickname.isNotEmpty ?? false)
-                      ? profile!.nickname
-                      : (_snapshot?.studentName.isNotEmpty ?? false)
-                      ? _snapshot!.studentName
-                      : '同学',
-                  avatar: profile?.avatar ?? '',
-                  loggedIn: auth.isLoggedIn,
-                  studentId: auth.studentId,
-                  collegeLine: _collegeLine(),
-                  onTap: _onUserCardTap,
-                );
-              },
-            ),
-            const SizedBox(height: AppSpace.lg),
-            const AppSectionTitle(
-              '学业',
-              padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
-            ),
-            ProfileEntryRow(
-              children: <Widget>[
-                ProfileEntryCard(
-                  icon: Icons.assessment_outlined,
-                  label: '成绩总览',
-                  onTap: _openGrades,
-                ),
-                ProfileEntryCard(
-                  icon: Icons.school_outlined,
-                  label: '学业情况',
-                  onTap: _openAcademic,
-                ),
-                ProfileEntryCard(
-                  icon: Icons.workspace_premium_outlined,
-                  label: '专业排名',
-                  onTap: _openRank,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.lg),
-            const AppSectionTitle(
-              '网页入口',
-              padding: EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.md),
-            ),
-            ProfileEntryRow(
-              children: <Widget>[
-                ProfileEntryCard(
-                  icon: Icons.sports_outlined,
-                  label: '上理体育',
-                  onTap: _openSport,
-                ),
-                ProfileEntryCard(
-                  icon: Icons.badge_outlined,
-                  label: '学工一体化',
-                  onTap: _openXuegong,
-                ),
-                ProfileEntryCard(
-                  icon: Icons.language_outlined,
-                  label: '教务网页版',
-                  onTap: _openJwglWeb,
-                ),
-              ],
-            ),
-            if (!AppDesktopNavRail.isActiveForWidth(
-              MediaQuery.sizeOf(context).width,
-            )) ...<Widget>[
-              const SizedBox(height: AppSpace.lg),
-              const AppSectionTitle(
-                '其他',
-                padding: EdgeInsets.only(
-                  left: AppSpace.xs,
-                  bottom: AppSpace.md,
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hPad = desktopHorizontalInset(
+              constraints.maxWidth,
+              maxContentWidth: 820,
+              minHorizontal: AppSpace.pageH,
+            );
+            return AppScrollList.children(
+              padding: EdgeInsets.only(
+                left: hPad,
+                top: AppSpace.lg,
+                right: hPad,
+                bottom: AppSpace.xxl,
               ),
-              AppListGroup(
-                children: <Widget>[
-                  ProfileRowTile(
-                    icon: Icons.settings_outlined,
-                    title: '设置',
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(appRoute<void>((_) => const SettingsPage())),
+              children: <Widget>[
+                AnimatedBuilder(
+                  animation: _auth,
+                  builder: (context, _) {
+                    final auth = _auth;
+                    final profile = _profile;
+                    return ProfileUserCard(
+                      nickname: (profile?.nickname.isNotEmpty ?? false)
+                          ? profile!.nickname
+                          : (_snapshot?.studentName.isNotEmpty ?? false)
+                          ? _snapshot!.studentName
+                          : '同学',
+                      avatar: profile?.avatar ?? '',
+                      loggedIn: auth.isLoggedIn,
+                      studentId: auth.studentId,
+                      collegeLine: _collegeLine(),
+                      onTap: _onUserCardTap,
+                    );
+                  },
+                ),
+                const SizedBox(height: AppSpace.lg),
+                const AppSectionTitle(
+                  '学业',
+                  padding: EdgeInsets.only(
+                    left: AppSpace.xs,
+                    bottom: AppSpace.md,
                   ),
-                  ProfileRowTile(
-                    icon: Icons.info_outline,
-                    title: '关于',
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(appRoute<void>((_) => const AboutPage())),
+                ),
+                ProfileEntryRow(
+                  children: <Widget>[
+                    ProfileEntryCard(
+                      icon: Icons.assessment_outlined,
+                      label: '成绩总览',
+                      onTap: _openGrades,
+                    ),
+                    ProfileEntryCard(
+                      icon: Icons.school_outlined,
+                      label: '学业情况',
+                      onTap: _openAcademic,
+                    ),
+                    ProfileEntryCard(
+                      icon: Icons.workspace_premium_outlined,
+                      label: '专业排名',
+                      onTap: _openRank,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.lg),
+                const AppSectionTitle(
+                  '网页入口',
+                  padding: EdgeInsets.only(
+                    left: AppSpace.xs,
+                    bottom: AppSpace.md,
+                  ),
+                ),
+                ProfileEntryRow(
+                  children: <Widget>[
+                    ProfileEntryCard(
+                      icon: Icons.sports_outlined,
+                      label: '上理体育',
+                      onTap: _openSport,
+                    ),
+                    ProfileEntryCard(
+                      icon: Icons.badge_outlined,
+                      label: '学工一体化',
+                      onTap: _openXuegong,
+                    ),
+                    ProfileEntryCard(
+                      icon: Icons.language_outlined,
+                      label: '教务网页版',
+                      onTap: _openJwglWeb,
+                    ),
+                  ],
+                ),
+                if (!AppDesktopNavRail.isActiveForWidth(
+                  MediaQuery.sizeOf(context).width,
+                )) ...<Widget>[
+                  const SizedBox(height: AppSpace.lg),
+                  const AppSectionTitle(
+                    '其他',
+                    padding: EdgeInsets.only(
+                      left: AppSpace.xs,
+                      bottom: AppSpace.md,
+                    ),
+                  ),
+                  AppListGroup(
+                    children: <Widget>[
+                      ProfileRowTile(
+                        icon: Icons.settings_outlined,
+                        title: '设置',
+                        onTap: () => Navigator.of(context)
+                            .push(appRoute<void>((_) => const SettingsPage())),
+                      ),
+                      ProfileRowTile(
+                        icon: Icons.info_outline,
+                        title: '关于',
+                        onTap: () =>
+                            Navigator.of(context)
+                                .push(appRoute<void>((_) => const AboutPage())),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
-            // 退出放在整页最底部：不占用户卡右侧空间，班级信息才能完整显示；
-            // 也符合 iOS「危险操作放列表末尾」的惯例
-            if (_auth.isLoggedIn) ...<Widget>[
-              const SizedBox(height: AppSpace.xxl),
-              ProfileLogoutButton(onPressed: _confirmLogout),
-            ],
-          ],
+                // 退出放在整页最底部：不占用户卡右侧空间，班级信息才能完整显示；
+                // 也符合 iOS「危险操作放列表末尾」的惯例
+                if (_auth.isLoggedIn) ...<Widget>[
+                  const SizedBox(height: AppSpace.xxl),
+                  ProfileLogoutButton(onPressed: _confirmLogout),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );

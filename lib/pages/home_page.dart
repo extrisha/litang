@@ -1,12 +1,15 @@
-import 'package:flutter/material.dart';
-
 import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../widgets/app_choice_chip.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
@@ -22,6 +25,7 @@ import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_surfaces.dart';
 
 /// 首页：AI 搜索框（搜索中心）+ 通知聚合流。数据来自可注入的 [NoticeSource]。
 ///
@@ -54,8 +58,12 @@ class _HomePageState extends State<HomePage> {
     final panel = _panelEntry;
     if (panel != null && panel.mounted) panel.remove();
     _panelEntry = null;
+    if (_keyHandlerAttached) {
+      HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    }
     _feedCtl.dispose();
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -84,11 +92,34 @@ class _HomePageState extends State<HomePage> {
   /// 页面内的实时搜索词（不再跳转到单独的搜索页）
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  bool _keyHandlerAttached = false;
 
   @override
   void initState() {
     super.initState();
+    if (AppMotion.isDesktop) {
+      HardwareKeyboard.instance.addHandler(_onKeyEvent);
+      _keyHandlerAttached = true;
+    }
     _load();
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    final hw = HardwareKeyboard.instance;
+    final isCtrlF =
+        event.logicalKey == LogicalKeyboardKey.keyF &&
+        hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
+    if (!isCtrlF) return false;
+    if (!isPageRouteTopmost(context) || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
+    _searchFocus.requestFocus();
+    return true;
   }
 
   Future<void> _load({bool force = false}) async {
@@ -195,24 +226,33 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: ListenableBuilder(
-          listenable: _feedCtl,
-          builder: (context, _) => Column(
-            children: [
-              _searchBar(context),
-              if (_feed?.isOffline ?? false) _offlineBanner(),
-              // 筛选条只要拿到数据就一直显示：之前它跟着列表一起消失，
-              // 筛出空结果就再也点不回来了
-              if (_feed != null) _filterBar(context),
-              Expanded(child: _body()),
-            ],
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hPad = desktopHorizontalInset(
+              constraints.maxWidth,
+              maxContentWidth: 880,
+              minHorizontal: AppSpace.md,
+            );
+            return ListenableBuilder(
+              listenable: _feedCtl,
+              builder: (context, _) => Column(
+                children: [
+                  _searchBar(context, hPad: hPad),
+                  if (_feed?.isOffline ?? false) _offlineBanner(hPad: hPad),
+                  // 筛选条只要拿到数据就一直显示：之前它跟着列表一起消失，
+                  // 筛出空结果就再也点不回来了
+                  if (_feed != null) _filterBar(context, hPad: hPad),
+                  Expanded(child: _body(hPad: hPad)),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _body() {
+  Widget _body({required double hPad}) {
     final p = context.palette;
     if (_loading && _feed == null) {
       return const Center(child: AppSpinner());
@@ -241,7 +281,12 @@ class _HomePageState extends State<HomePage> {
           : AppScrollList(
               physics: kAppListPhysics,
               scrollToTop: true,
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+              padding: EdgeInsets.fromLTRB(
+                hPad,
+                AppSpace.xs,
+                hPad,
+                AppSpace.xxl,
+              ),
               // 原来是 ListView.builder（行与行之间没有间隔，间距由通知卡自己的
               // 外边距给），换成 AppScrollList 时不能吃进默认的 10px 空行
               separator: const SizedBox.shrink(),
@@ -286,17 +331,18 @@ class _HomePageState extends State<HomePage> {
 
   // ---------------------------------------------------------------- 顶部
 
-  Widget _searchBar(BuildContext context) {
+  Widget _searchBar(BuildContext context, {required double hPad}) {
     // 就地搜索：输入即过滤，不再跳转搜索页
     return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpace.md,
+      padding: EdgeInsets.only(
+        left: hPad,
         top: AppSpace.md,
-        right: AppSpace.md,
+        right: hPad,
         bottom: AppSpace.sm,
       ),
       child: AppSearchField(
         controller: _searchController,
+        focusNode: _searchFocus,
         hintText: '搜索',
         onChanged: (value) {
           setState(() {
@@ -308,17 +354,12 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _offlineBanner() {
+  Widget _offlineBanner({required double hPad}) {
     final feed = _feed!;
     final at = feed.fetchedAt;
     final when = at == null ? '' : '（数据 ${at.month}-${at.day}）';
     return AppNoticeBlock(
-      margin: const EdgeInsets.fromLTRB(
-        AppSpace.pageH,
-        0,
-        AppSpace.pageH,
-        AppSpace.sm,
-      ),
+      margin: EdgeInsets.fromLTRB(hPad, 0, hPad, AppSpace.sm),
       tone: AppNoticeTone.warning,
       icon: Icons.cloud_off_outlined,
       dense: true,
@@ -341,18 +382,13 @@ class _HomePageState extends State<HomePage> {
   ///   未选：浅灰底 + 次要文字 + 下箭头
   ///   已选：主色淡底 + 主色文字（粗细加一档），两个可以同时亮
   /// 3:1 的分宽保留——学院名动辄 8~13 个字，类型名固定 2 个字。
-  Widget _filterBar(BuildContext context) {
+  Widget _filterBar(BuildContext context, {required double hPad}) {
     final collegeLabel = _selectedCollege ?? '学院';
     final collegeActive = _selectedCollege != null;
     final kindActive = _kind != '全部';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.md,
-        AppSpace.xxs,
-        AppSpace.md,
-        AppSpace.sm,
-      ),
+      padding: EdgeInsets.fromLTRB(hPad, AppSpace.xxs, hPad, AppSpace.sm),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -497,6 +533,56 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _noticeRow(Notice n) =>
-      NoticeRow(notice: n, onTap: () => _openNotice(n));
+  Future<void> _showNoticeContextMenu(Notice notice, Offset globalPos) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final localPos = overlay.globalToLocal(globalPos);
+    final rawUrl = notice.url?.trim() ?? '';
+    final uri = rawUrl.isEmpty ? null : Uri.tryParse(rawUrl);
+    final hasValidUrl = uri != null && uri.hasScheme && uri.host.isNotEmpty;
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(localPos.dx, localPos.dy, 0, 0),
+        Offset.zero & overlay.size,
+      ),
+      items: <PopupMenuEntry<String>>[
+        const PopupMenuItem<String>(value: 'open', child: Text('打开原文')),
+        const PopupMenuItem<String>(value: 'copy_title', child: Text('复制标题')),
+        if (hasValidUrl) ...<PopupMenuEntry<String>>[
+          const PopupMenuItem<String>(value: 'copy_url', child: Text('复制链接')),
+          const PopupMenuItem<String>(
+            value: 'open_external',
+            child: Text('在浏览器打开'),
+          ),
+        ],
+      ],
+    );
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case 'open':
+        await _openNotice(notice);
+      case 'copy_title':
+        await Clipboard.setData(ClipboardData(text: notice.title));
+        if (mounted) AppToast.show(context, '已复制标题');
+      case 'copy_url':
+        await Clipboard.setData(ClipboardData(text: rawUrl));
+        if (mounted) AppToast.show(context, '已复制链接');
+      case 'open_external':
+        if (uri == null) return;
+        try {
+          final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+          if (!ok && mounted) AppToast.show(context, '未能打开系统浏览器');
+        } catch (_) {
+          if (mounted) AppToast.show(context, '打开系统浏览器失败');
+        }
+    }
+  }
+
+  Widget _noticeRow(Notice n) => NoticeRow(
+    notice: n,
+    onTap: () => _openNotice(n),
+    onSecondaryTapPosition: (pos) => _showNoticeContextMenu(n, pos),
+  );
 }

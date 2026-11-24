@@ -6,6 +6,11 @@ import 'package:project_usst/data/date_format.dart';
 void main() {
   final t = DateTime(2026, 11, 2, 9, 5);
 
+  test('ym', () {
+    expect(DateFmt.ym(t), '2026-11');
+    expect(DateFmt.ym(DateTime(2026, 1, 2)), '2026-01');
+  });
+
   test('ymd：补零到 4/2/2 位', () {
     expect(DateFmt.ymd(t), '2026-11-02');
     expect(DateFmt.ymd(DateTime(2026, 1, 2)), '2026-01-02');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
@@ -453,4 +454,51 @@ void main() {
     final rect = tester.getRect(find.byType(FilterPanel));
     expect(rect.bottom, lessThanOrEqualTo(600 - 12 + 0.1));
   });
+
+  testWidgets('搜索忽略大小写且匹配副标题', (tester) async {
+    await mount(
+      tester,
+      searchable: true,
+      items: const <FilterOption>[
+        FilterOption(value: 'a', label: 'CS101', secondary: '计算机学院'),
+        FilterOption(value: 'b', label: 'ME201', secondary: '机械学院'),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'cs101');
+    await tester.pumpAndSettle();
+    expect(find.text('CS101'), findsOneWidget);
+    expect(find.text('ME201'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '机械');
+    await tester.pumpAndSettle();
+    expect(find.text('ME201'), findsOneWidget);
+    expect(find.text('CS101'), findsNothing);
+  });
+
+  testWidgets('桌面端支持 Esc 关闭且不误关底层页、支持方向键加回车选中', (tester) async {
+    final read = await mount(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+    expect(read(), isNull);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(read(), 'cs');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

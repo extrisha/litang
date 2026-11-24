@@ -53,6 +53,11 @@ class AppToast {
     _lastMessage = message;
     _lastAt = now;
 
+    final isWide =
+        AppMotion.isDesktop ||
+        (messenger.mounted &&
+            MediaQuery.sizeOf(messenger.context).width >= 600);
+
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -72,12 +77,15 @@ class AppToast {
           // 主题里的 hud，不另存一个色值（早先是硬写的 0xF01C1C1E）。
           backgroundColor: background ?? AppPalette.light.hud,
           elevation: 0,
-          margin: const EdgeInsets.fromLTRB(
-            AppSpace.xxl,
-            0,
-            AppSpace.xxl,
-            AppSpace.xxl,
-          ),
+          width: isWide ? 360 : null,
+          margin: isWide
+              ? null
+              : const EdgeInsets.fromLTRB(
+                  AppSpace.xxl,
+                  0,
+                  AppSpace.xxl,
+                  AppSpace.xxl,
+                ),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.lg,
             vertical: AppSpace.md,

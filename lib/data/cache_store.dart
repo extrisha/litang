@@ -75,26 +75,43 @@ class CacheStore {
   @visibleForTesting
   static Future<Directory> Function()? directoryOverride;
 
+  static Directory? _cachedDir;
+  static Future<Directory>? _dirFuture;
+
   static Future<Directory> _dir() async {
     final override = directoryOverride;
-    final base = override != null
-        ? await override()
-        : await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/cache');
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
+    if (override != null) {
+      final base = await override();
+      final dir = Directory('${base.path}/cache');
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      return dir;
     }
-    return dir;
+    final cached = _cachedDir;
+    if (cached != null) return cached;
+    return _dirFuture ??= () async {
+      final base = await getApplicationDocumentsDirectory();
+      final dir = Directory('${base.path}/cache');
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      _cachedDir = dir;
+      return dir;
+    }().whenComplete(() => _dirFuture = null);
   }
 
   static Future<Directory?> _existingDir() async {
     try {
       final override = directoryOverride;
+      if (override == null && _cachedDir != null) return _cachedDir;
       final base = override != null
           ? await override()
           : await getApplicationDocumentsDirectory();
       final dir = Directory('${base.path}/cache');
-      return await dir.exists() ? dir : null;
+      final exists = await dir.exists();
+      if (exists && override == null) _cachedDir = dir;
+      return exists ? dir : null;
     } catch (_) {
       return null;
     }

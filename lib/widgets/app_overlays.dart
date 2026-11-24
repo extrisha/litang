@@ -248,7 +248,8 @@ class AppDialogRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     final content = contentBuilder(context);
-    return useSafeArea ? SafeArea(child: content) : content;
+    final page = useSafeArea ? SafeArea(child: content) : content;
+    return barrierDismissible ? page : PopScope(canPop: false, child: page);
   }
 
   @override

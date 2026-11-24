@@ -163,4 +163,18 @@ void main() {
     expect(topRect.overlaps(refreshRect), isFalse);
     expect(topRect.bottom, lessThanOrEqualTo(refreshRect.top));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('未达阈值的轻度越界松手后拉环归零隐藏', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(host(onRefresh: () async => calls++));
+
+    await tester.drag(find.byType(ListView), const Offset(0, 30));
+    await tester.pumpAndSettle();
+
+    expect(calls, 0);
+    final visible = tester
+        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .where((o) => o.opacity > 0);
+    expect(visible, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

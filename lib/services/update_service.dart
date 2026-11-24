@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -160,9 +161,56 @@ class UpdateService {
   static Future<void> Function(String executable, List<String> arguments)?
   processStarterOverride;
 
+  /// 单测里覆盖当前可执行文件路径（用于验证自动检测安装目录）。
+  @visibleForTesting
+  static String? windowsExecutablePathOverride;
+
+  /// 单测里覆盖 Windows 提权安装启动器。
+  @visibleForTesting
+  static Future<String?> Function(String path, String args)?
+  elevatedLauncherOverride;
+
   /// 单测里覆盖进程退出。
   @visibleForTesting
   static void Function(int code)? exitOverride;
+
+  static const MethodChannel _windowChannel = MethodChannel('litang/window');
+
+  /// 返回当前 Windows 客户端所在目录，供更新器传入 `/DIR=...` 自动覆盖原路径。
+  static String? currentWindowsInstallDir() {
+    final override = windowsExecutablePathOverride;
+    if (override != null && override.trim().isNotEmpty) {
+      return File(override).parent.path;
+    }
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
+      return null;
+    }
+    try {
+      return File(Platform.resolvedExecutable).parent.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 生成 Windows 安装器命令行参数；若能识别当前 `litang.exe` 目录则自动附带 `/DIR=...`。
+  static List<String> windowsSetupArgs({String? installDir}) {
+    final dir = installDir?.trim() ?? '';
+    return <String>[
+      '/SILENT',
+      '/CLOSEAPPLICATIONS',
+      '/RESTARTAPPLICATIONS',
+      if (dir.isNotEmpty) '/DIR=$dir',
+    ];
+  }
+
+  /// 将参数列表拼装为 `ShellExecuteExW` 可安全解析的命令行字符串。
+  static String formatWindowsArgs(List<String> args) => args
+      .map((arg) {
+        if (!arg.contains(RegExp(r'[\s"]'))) return arg;
+        final escaped = arg.replaceAll('"', r'\"');
+        return '"$escaped"';
+      })
+      .join(' ');
 
   /// 判断当前 Windows 客户端是否由安装器安装（用于选择静默覆盖更新或便携包更新）。
   static bool isWindowsInstalled() {
@@ -316,10 +364,14 @@ class UpdateService {
   static Future<String> download(
     UpdateInfo info, {
     void Function(double progress)? onProgress,
+    CancelToken? cancelToken,
   }) async {
     final urls = candidateUrls(info);
     Object? lastError;
     for (var i = 0; i < urls.length; i++) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const UpdateCancelledException();
+      }
       try {
         final path = await _downloadOne(
           urls[i],
@@ -328,9 +380,15 @@ class UpdateService {
           info.packageKind,
           onProgress,
           allowFallback: i < urls.length - 1,
+          cancelToken: cancelToken,
         );
         return path;
+      } on UpdateCancelledException {
+        rethrow;
       } catch (e) {
+        if (e is DioException && e.type == DioExceptionType.cancel) {
+          throw const UpdateCancelledException();
+        }
         lastError = e;
       }
     }
@@ -387,6 +445,7 @@ class UpdateService {
     UpdatePackageKind kind,
     void Function(double)? onProgress, {
     bool allowFallback = false,
+    CancelToken? cancelToken,
   }) async {
     // 下载单独一个客户端：30s 连接、300s 接收；大包重下代价太大，
     // 用 `skipRetry` 关掉 ApiClient 的幂等重试
@@ -394,9 +453,12 @@ class UpdateService {
       connectTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 300),
     );
+    File? partialFile;
+    IOSink? sink;
     try {
       final response = await downloadDio.get<ResponseBody>(
         url,
+        cancelToken: cancelToken,
         options: Options(
           headers: <String, String>{'User-Agent': 'Litang-Updater'},
           responseType: ResponseType.stream,
@@ -413,12 +475,17 @@ class UpdateService {
       final file = File(
         '${dir.path}${Platform.pathSeparator}${_fileNameFor(safeVersion, kind)}',
       );
-      final sink = file.openWrite();
+      partialFile = file;
+      final activeSink = file.openWrite();
+      sink = activeSink;
       var received = 0;
       final total = response.data!.contentLength;
       final watch = Stopwatch()..start();
       await for (final chunk in response.data!.stream) {
-        sink.add(chunk);
+        if (cancelToken?.isCancelled ?? false) {
+          throw const UpdateCancelledException();
+        }
+        activeSink.add(chunk);
         received += chunk.length;
         if (total > 0) {
           onProgress?.call(received / total);
@@ -427,7 +494,8 @@ class UpdateService {
         if (allowFallback && watch.elapsed.inSeconds >= 5) {
           final seconds = watch.elapsedMilliseconds / 1000;
           if (seconds > 0 && received / seconds < 120 * 1024) {
-            await sink.close();
+            await activeSink.close();
+            sink = null;
             try {
               await file.delete();
             } catch (_) {
@@ -437,7 +505,8 @@ class UpdateService {
           }
         }
       }
-      await sink.close();
+      await activeSink.close();
+      sink = null;
 
       // 强制完整性核验：禁止空哈希跳过检查，流式计算防 OOM 崩溃
       final cleanExpected = expectedSha256.trim().toLowerCase();
@@ -459,6 +528,18 @@ class UpdateService {
       }
 
       return file.path;
+    } catch (e) {
+      await sink?.close();
+      if (e is UpdateCancelledException ||
+          (e is DioException && e.type == DioExceptionType.cancel)) {
+        try {
+          if (partialFile != null && await partialFile.exists()) {
+            await partialFile.delete();
+          }
+        } catch (_) {}
+        throw const UpdateCancelledException();
+      }
+      rethrow;
     } finally {
       downloadDio.close();
     }
@@ -473,19 +554,32 @@ class UpdateService {
       case UpdatePackageKind.apk:
         await OpenFilex.open(path);
       case UpdatePackageKind.windowsSetup:
-        const args = <String>[
-          '/SILENT',
-          '/CLOSEAPPLICATIONS',
-          '/RESTARTAPPLICATIONS',
-        ];
+        final args = windowsSetupArgs(installDir: currentWindowsInstallDir());
         if (processStarterOverride != null) {
           await processStarterOverride!(path, args);
         } else {
-          await Process.start(path, args, mode: ProcessStartMode.detached);
+          final formatted = formatWindowsArgs(args);
+          final status = elevatedLauncherOverride != null
+              ? await elevatedLauncherOverride!(path, formatted)
+              : await _windowChannel.invokeMethod<String>(
+                  'launchElevated',
+                  <String, String>{'path': path, 'args': formatted},
+                );
+          if (status == 'cancelled') {
+            throw Exception('已取消管理员授权，未能启动安装程序');
+          }
+          if (status != 'ok') {
+            throw Exception('未能启动安装程序（$status）');
+          }
+        }
+        if (exitOverride == null) {
+          try {
+            await _windowChannel.invokeMethod<void>('saveWindowState');
+          } catch (_) {}
         }
         (exitOverride ?? exit)(0);
       case UpdatePackageKind.windowsPortable:
-        final args = <String>['/select,', path];
+        final args = <String>['/select,$path'];
         if (processStarterOverride != null) {
           await processStarterOverride!('explorer.exe', args);
         } else {
@@ -500,3 +594,8 @@ class UpdateService {
 }
 
 class _SlowDownload implements Exception {}
+
+/// 用户主动取消更新下载。
+class UpdateCancelledException implements Exception {
+  const UpdateCancelledException();
+}

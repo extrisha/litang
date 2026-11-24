@@ -6,6 +6,10 @@
 class DateFmt {
   DateFmt._();
 
+  /// `2026-11`
+  static String ym(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-${_two(dt.month)}';
+
   /// `2026-11-02`
   static String ymd(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-${_two(dt.month)}-${_two(dt.day)}';

@@ -244,6 +244,10 @@ class AppScrollList extends StatefulWidget {
 ///   3. 自己挂 `Scrollbar`——手机端框架不补，不挂就等于没有。
 mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
   ScrollController? _own;
+  final ValueNotifier<bool> _barActive = ValueNotifier<bool>(false);
+  bool _barHovered = false;
+  bool _barDragging = false;
+  final GlobalKey _shellKey = GlobalKey();
 
   /// 关掉"框架自动补滑条"的滚动行为。
   ///
@@ -284,8 +288,46 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
+    _barActive.dispose();
     _own?.dispose();
     super.dispose();
+  }
+
+  void _syncBarActive() {
+    final next = _barHovered || _barDragging;
+    if (_barActive.value != next) {
+      _barActive.value = next;
+    }
+  }
+
+  void _setBarHovered(bool hovered) {
+    if (_barHovered == hovered) return;
+    _barHovered = hovered;
+    _syncBarActive();
+  }
+
+  bool _inBarHitZone(Offset localPosition) {
+    final box = _shellKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return false;
+    return localPosition.dx >= box.size.width - 16;
+  }
+
+  void _onShellHover(PointerHoverEvent event) {
+    _setBarHovered(_inBarHitZone(event.localPosition));
+  }
+
+  void _onShellPointerDown(PointerDownEvent event) {
+    if (_inBarHitZone(event.localPosition)) {
+      _barDragging = true;
+      _syncBarActive();
+    }
+  }
+
+  void _onShellPointerEnd(PointerEvent _) {
+    if (_barDragging) {
+      _barDragging = false;
+      _syncBarActive();
+    }
   }
 
   Widget buildShell(ScrollController controller, Widget view) {
@@ -294,30 +336,54 @@ mixin _AppScrollShell<T extends StatefulWidget> on State<T> {
       // 轨道两端 = 面板缩进 + 首行留白：滚到顶时滑条头贴第一行
       mainAxisMargin: shellBarInset + shellBarTopInset,
     );
-    // `RawScrollbar` **不读** `ScrollbarTheme`（只有 `Scrollbar` 会读），外观参数
-    // 必须显式传：不传就回落成 6px + `onSurface` 半透明灰——就是"滑条突然变粗变灰"。
-    final thumbColor = skin.thumbColor?.resolve(<WidgetState>{});
-    final shell = ScrollConfiguration(
-      // didChangeDependencies 里一定会赋值；这里给个兜底只是为了非空类型
-      behavior: _behavior ?? const ScrollBehavior(),
-      child: ScrollbarTheme(
-        data: skin,
-        child: RawScrollbar(
+    final desktop = AppMotion.isDesktop;
+    final scrollbar = ValueListenableBuilder<bool>(
+      valueListenable: _barActive,
+      child: view,
+      builder: (context, active, child) {
+        final states = desktop && active
+            ? const <WidgetState>{WidgetState.hovered}
+            : const <WidgetState>{};
+        // `RawScrollbar` **不读** `ScrollbarTheme`（只有 `Scrollbar` 会读），外观参数
+        // 必须显式传：不传就回落成 6px + `onSurface` 半透明灰——就是"滑条突然变粗变灰"。
+        final thumbColor = skin.thumbColor?.resolve(states);
+        return RawScrollbar(
           controller: controller,
-          thumbVisibility: shellShowBar ? true : null,
+          interactive: desktop ? true : null,
+          thumbVisibility: (shellShowBar || (desktop && active)) ? true : null,
           // 不让 Scrollbar 再按 MediaQuery.padding 缩一次：滚动视图已经由页面
           // 布局避开了状态栏/导航栏，轨道只需要避开列表自己的上下留白
           padding: EdgeInsets.zero,
-          thickness:
-              skin.thickness?.resolve(<WidgetState>{}) ??
-              AppScrollbar.thickness,
+          thickness: skin.thickness?.resolve(states) ?? AppScrollbar.thickness,
           radius: skin.radius,
           thumbColor: thumbColor,
           minThumbLength: skin.minThumbLength ?? AppScrollbar.minThumbLength,
           mainAxisMargin: skin.mainAxisMargin ?? AppScrollbar.inset,
           crossAxisMargin: skin.crossAxisMargin ?? AppScrollbar.inset,
-          child: view,
-        ),
+          child: child!,
+        );
+      },
+    );
+    final shell = ScrollConfiguration(
+      // didChangeDependencies 里一定会赋值；这里给个兜底只是为了非空类型
+      behavior: _behavior ?? const ScrollBehavior(),
+      child: ScrollbarTheme(
+        data: skin,
+        child: desktop
+            ? Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: _onShellPointerDown,
+                onPointerUp: _onShellPointerEnd,
+                onPointerCancel: _onShellPointerEnd,
+                child: MouseRegion(
+                  key: _shellKey,
+                  opaque: false,
+                  onHover: _onShellHover,
+                  onExit: (_) => _setBarHovered(false),
+                  child: scrollbar,
+                ),
+              )
+            : scrollbar,
       ),
     );
     if (!shellScrollToTop) return shell;

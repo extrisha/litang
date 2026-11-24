@@ -1,8 +1,26 @@
 #include "flutter_window.h"
 
+#include <shellapi.h>
+
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+std::wstring Utf16FromUtf8(const std::string& utf8) {
+  if (utf8.empty()) return std::wstring();
+  int len = ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                                  static_cast<int>(utf8.size()), nullptr, 0);
+  if (len <= 0) return std::wstring();
+  std::wstring out(static_cast<size_t>(len), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                        static_cast<int>(utf8.size()), out.data(), len);
+  return out;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -48,8 +66,23 @@ bool FlutterWindow::OnCreate() {
         } else if (method == "close") {
           ::PostMessage(hwnd, WM_CLOSE, 0, 0);
           result->Success();
+        } else if (method == "saveWindowState") {
+          SaveWindowState();
+          result->Success();
+        } else if (method == "setTheme") {
+          const auto* dark = std::get_if<bool>(call.arguments());
+          if (dark != nullptr) {
+            SetDarkMode(*dark);
+          }
+          result->Success();
+        } else if (method == "bringToFront") {
+          BringToFront();
+          result->Success();
         } else if (method == "isMaximized") {
           result->Success(flutter::EncodableValue(::IsZoomed(hwnd) != FALSE));
+        } else if (method == "isFocused") {
+          result->Success(
+              flutter::EncodableValue(::GetForegroundWindow() == hwnd));
         } else if (method == "showSystemMenu") {
           POINT cursor{};
           ::GetCursorPos(&cursor);
@@ -68,14 +101,55 @@ bool FlutterWindow::OnCreate() {
             ::EnableMenuItem(
                 menu, SC_SIZE,
                 MF_BYCOMMAND | (zoomed ? MF_GRAYED : MF_ENABLED));
+            ::SetForegroundWindow(hwnd);
             UINT cmd = ::TrackPopupMenu(
                 menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y, 0,
                 hwnd, nullptr);
             if (cmd != 0) {
               ::PostMessage(hwnd, WM_SYSCOMMAND, cmd, 0);
             }
+            ::PostMessage(hwnd, WM_NULL, 0, 0);
           }
           result->Success();
+        } else if (method == "launchElevated") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args == nullptr) {
+            result->Error("INVALID_ARGS", "Expected map arguments");
+            return;
+          }
+          auto path_it = args->find(flutter::EncodableValue("path"));
+          auto params_it = args->find(flutter::EncodableValue("args"));
+          const auto* path_str = path_it != args->end()
+                                     ? std::get_if<std::string>(&path_it->second)
+                                     : nullptr;
+          const auto* params_str =
+              params_it != args->end()
+                  ? std::get_if<std::string>(&params_it->second)
+                  : nullptr;
+          if (path_str == nullptr || path_str->empty()) {
+            result->Error("INVALID_ARGS", "Missing executable path");
+            return;
+          }
+          std::wstring wpath = Utf16FromUtf8(*path_str);
+          std::wstring wparams =
+              params_str != nullptr ? Utf16FromUtf8(*params_str) : L"";
+          SHELLEXECUTEINFOW sei{};
+          sei.cbSize = sizeof(sei);
+          sei.fMask = SEE_MASK_NOASYNC;
+          sei.hwnd = hwnd;
+          sei.lpVerb = L"runas";
+          sei.lpFile = wpath.c_str();
+          sei.lpParameters = wparams.empty() ? nullptr : wparams.c_str();
+          sei.nShow = SW_SHOWNORMAL;
+          if (::ShellExecuteExW(&sei)) {
+            result->Success(flutter::EncodableValue("ok"));
+          } else if (::GetLastError() == ERROR_CANCELLED) {
+            result->Success(flutter::EncodableValue("cancelled"));
+          } else {
+            result->Error("LAUNCH_FAILED",
+                          "Failed to launch elevated installer");
+          }
         } else {
           result->NotImplemented();
         }
@@ -118,8 +192,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_ACTIVATE:
+      if (window_channel_) {
+        bool active = LOWORD(wparam) != WA_INACTIVE;
+        window_channel_->InvokeMethod(
+            "windowFocusChanged",
+            std::make_unique<flutter::EncodableValue>(active));
+      }
+      break;
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
@@ -66,6 +69,13 @@ class LifeCourseCard extends StatelessWidget {
           else if (courseInfos.isEmpty)
             const Center(
               child: AsyncStateView(compact: true, emptyText: '本学期暂无课程'),
+            )
+          else if (AppMotion.isDesktop)
+            _DesktopCourseStrip(
+              height: 52 + MediaQuery.textScalerOf(context).scale(40),
+              itemCount: courseInfos.length,
+              itemBuilder: (context, i) =>
+                  _buildCourseTile(context, courseInfos[i]),
             )
           else
             SizedBox(
@@ -249,6 +259,182 @@ class LifeCourseCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DesktopCourseStrip extends StatefulWidget {
+  const _DesktopCourseStrip({
+    required this.height,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final double height;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  State<_DesktopCourseStrip> createState() => _DesktopCourseStripState();
+}
+
+class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
+  final ScrollController _controller = ScrollController();
+  bool _canLeft = false;
+  bool _canRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_syncButtons);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncButtons());
+  }
+
+  @override
+  void didUpdateWidget(covariant _DesktopCourseStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemCount != widget.itemCount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncButtons());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_syncButtons);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _syncButtons() {
+    if (!mounted || !_controller.hasClients) return;
+    final pos = _controller.position;
+    if (!pos.hasContentDimensions) return;
+    final left = pos.pixels > 1.0;
+    final right = pos.pixels < pos.maxScrollExtent - 1.0;
+    if (left != _canLeft || right != _canRight) {
+      setState(() {
+        _canLeft = left;
+        _canRight = right;
+      });
+    }
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_controller.hasClients) return;
+    final pos = _controller.position;
+    if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
+    final delta = event.scrollDelta.dx.abs() > event.scrollDelta.dy.abs()
+        ? event.scrollDelta.dx
+        : event.scrollDelta.dy;
+    if (delta == 0) return;
+    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
+    if ((target - pos.pixels).abs() < 0.5) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (_controller.hasClients) {
+        _controller.jumpTo(target);
+      }
+    });
+  }
+
+  void _scrollBy(double delta) {
+    if (!_controller.hasClients) return;
+    final pos = _controller.position;
+    if (!pos.hasContentDimensions) return;
+    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
+    unawaited(
+      _controller.animateTo(
+        target,
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.standard,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    const step = 2 * (148.0 + AppSpace.snug);
+    return SizedBox(
+      height: widget.height + AppSpace.sm,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          Listener(
+            onPointerSignal: _onPointerSignal,
+            child: RawScrollbar(
+              controller: _controller,
+              thumbVisibility: _canLeft || _canRight,
+              interactive: true,
+              thickness: AppScrollbar.thickness,
+              radius: const Radius.circular(AppRadius.xs),
+              padding: EdgeInsets.zero,
+              thumbColor: p.textMuted.withValues(alpha: 0.45),
+              child: ListView.separated(
+                controller: _controller,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                itemCount: widget.itemCount,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpace.snug),
+                itemBuilder: widget.itemBuilder,
+              ),
+            ),
+          ),
+          if (_canLeft)
+            Positioned(
+              left: 0,
+              child: _StripArrowButton(
+                icon: Icons.chevron_left_rounded,
+                tooltip: '向左滚动',
+                onTap: () => _scrollBy(-step),
+              ),
+            ),
+          if (_canRight)
+            Positioned(
+              right: 0,
+              child: _StripArrowButton(
+                icon: Icons.chevron_right_rounded,
+                tooltip: '向右滚动',
+                onTap: () => _scrollBy(step),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StripArrowButton extends StatelessWidget {
+  const _StripArrowButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.card,
+        shape: BoxShape.circle,
+        border: Border.all(color: p.border, width: 0.8),
+        boxShadow: AppShadow.tile,
+      ),
+      child: AppPressable(
+        tooltip: tooltip,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        onTap: onTap,
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Center(child: Icon(icon, size: 18, color: p.textPrimary)),
+        ),
       ),
     );
   }

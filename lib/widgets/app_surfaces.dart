@@ -16,6 +16,17 @@ import 'app_pressable.dart';
 ///     只有和更白的底叠在一起时才加 1px [AppColors.divider] 描边。
 ///   * 页面级卡片内边距 16（[AppSpace.lg]）；嵌在卡片里的小块用 12（[AppSpace.md]）。
 
+/// 桌面端宽屏下计算居中内容区的水平留白，让滚动条仍贴窗口最右缘，
+/// 同时把内容阅读宽度收敛在 [maxContentWidth] 以内。
+double desktopHorizontalInset(
+  double availableWidth, {
+  double maxContentWidth = 880,
+  double minHorizontal = AppSpace.pageH,
+}) => ((availableWidth - maxContentWidth) / 2).clamp(
+  minHorizontal,
+  double.infinity,
+);
+
 /// 白底卡片。
 ///
 /// 需要点击反馈时传 [onTap] / [onLongPress]：内部走 [PressableCard]——

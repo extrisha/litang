@@ -97,51 +97,59 @@ class _SimpleWebPageState extends State<SimpleWebPage> {
     final canBack = web?.canGoBack ?? false;
     final canForward = web?.canGoForward ?? false;
 
-    return Scaffold(
-      backgroundColor: p.bg,
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: <Widget>[
-          if (AppMotion.isDesktop) ...<Widget>[
+    return PopScope(
+      canPop: !canBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && canBack) {
+          unawaited(_webKey.currentState?.goBack());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: p.bg,
+        appBar: AppBar(
+          title: Text(widget.title),
+          actions: <Widget>[
+            if (AppMotion.isDesktop) ...<Widget>[
+              IconButton(
+                tooltip: '网页后退',
+                icon: const Icon(Icons.chevron_left_rounded, size: 22),
+                onPressed: canBack
+                    ? () => unawaited(_webKey.currentState?.goBack())
+                    : null,
+              ),
+              IconButton(
+                tooltip: '网页前进',
+                icon: const Icon(Icons.chevron_right_rounded, size: 22),
+                onPressed: canForward
+                    ? () => unawaited(_webKey.currentState?.goForward())
+                    : null,
+              ),
+            ],
             IconButton(
-              tooltip: '后退',
-              icon: const Icon(Icons.arrow_back_rounded, size: 20),
-              onPressed: canBack
-                  ? () => unawaited(_webKey.currentState?.goBack())
-                  : null,
+              tooltip: '刷新',
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: () => _webKey.currentState?.reload(),
             ),
             IconButton(
-              tooltip: '前进',
-              icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-              onPressed: canForward
-                  ? () => unawaited(_webKey.currentState?.goForward())
-                  : null,
+              tooltip: '复制链接',
+              icon: const Icon(Icons.link_rounded, size: 20),
+              onPressed: _copyLink,
+            ),
+            IconButton(
+              tooltip: '在浏览器打开',
+              icon: const Icon(Icons.open_in_new, size: 20),
+              onPressed: _openExternal,
             ),
           ],
-          IconButton(
-            tooltip: '刷新',
-            icon: const Icon(Icons.refresh, size: 20),
-            onPressed: () => _webKey.currentState?.reload(),
-          ),
-          IconButton(
-            tooltip: '复制链接',
-            icon: const Icon(Icons.link_rounded, size: 20),
-            onPressed: _copyLink,
-          ),
-          IconButton(
-            tooltip: '在浏览器打开',
-            icon: const Icon(Icons.open_in_new, size: 20),
-            onPressed: _openExternal,
-          ),
-        ],
-      ),
-      body: CookieWebView(
-        key: _webKey,
-        url: widget.url,
-        cookies: widget.cookies,
-        onNavigationChanged: () {
-          if (mounted) setState(() {});
-        },
+        ),
+        body: CookieWebView(
+          key: _webKey,
+          url: widget.url,
+          cookies: widget.cookies,
+          onNavigationChanged: () {
+            if (mounted) setState(() {});
+          },
+        ),
       ),
     );
   }

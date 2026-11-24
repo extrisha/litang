@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -120,6 +121,9 @@ class _SettingsPageState extends State<SettingsPage> {
               AppListGroup(
                 children: <Widget>[
                   _downloadDestTile(),
+                  if (!kIsWeb &&
+                      defaultTargetPlatform == TargetPlatform.windows)
+                    _openDownloadsDirTile(),
                   _transferDownloadsTile(),
                   _downloadsTile(),
                   _cacheTile(),
@@ -413,6 +417,20 @@ class _SettingsPageState extends State<SettingsPage> {
             await DownloadPrefs.instance.setDestination(picked);
           },
         );
+      },
+    );
+  }
+
+  Widget _openDownloadsDirTile() {
+    return _tile(
+      icon: Icons.folder_open_outlined,
+      title: '打开系统下载目录',
+      subtitle: 'Download/理堂/',
+      onTap: () async {
+        final ok = await openSystemDownloadsFolder();
+        if (!ok && mounted) {
+          AppToast.show(context, '未能打开系统下载目录');
+        }
       },
     );
   }

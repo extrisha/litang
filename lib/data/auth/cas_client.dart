@@ -26,6 +26,16 @@ Uri upgradeCasUrl(Uri uri) {
   }
   final host = uri.host;
   if (host == 'usst.edu.cn' || host.endsWith('.usst.edu.cn')) {
+    if (uri.hasPort && uri.port == 80) {
+      return Uri(
+        scheme: 'https',
+        userInfo: uri.userInfo,
+        host: uri.host,
+        path: uri.path,
+        query: uri.hasQuery ? uri.query : null,
+        fragment: uri.hasFragment ? uri.fragment : null,
+      );
+    }
     return uri.replace(scheme: 'https');
   }
   return uri;
@@ -353,7 +363,7 @@ class CasClient {
   static const String indexUrl =
       'https://jwgl.usst.edu.cn/jwglxt/xtgl/index_initMenu.html';
 
-  static const String _userAgent =
+  static const String userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
@@ -761,7 +771,7 @@ class CasClient {
             responseType: ResponseType.stream,
             headers: {
               'Accept': '*/*',
-              'User-Agent': _userAgent,
+              'User-Agent': userAgent,
               'Cookie': ?cookie,
             },
           ),
@@ -825,7 +835,7 @@ class CasClient {
       _checkCancelled(cancelToken);
       final headers = <String, String>{
         'Accept': '*/*',
-        'User-Agent': _userAgent,
+        'User-Agent': userAgent,
       };
       final cookie = jar.headerFor(current);
       if (cookie != null) {
@@ -970,7 +980,7 @@ class CasClient {
       _checkCancelled(cancelToken);
       final headers = <String, String>{
         'Accept': accept,
-        'User-Agent': _userAgent,
+        'User-Agent': userAgent,
         'Accept-Language': 'zh-CN,zh;q=0.9',
         ...extraHeaders,
       };

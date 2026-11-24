@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
@@ -18,17 +20,23 @@ import '../../../widgets/app_surfaces.dart';
 ///   * 缩放只套在内容 Row 上，色条不跟着缩。否则按下时色条会内缩一两像素，
 ///     左边露出一条白缝（看起来像"按下去卡片裂了"）。
 class NoticeRow extends StatelessWidget {
-  const NoticeRow({super.key, required this.notice, required this.onTap});
+  const NoticeRow({
+    super.key,
+    required this.notice,
+    required this.onTap,
+    this.onSecondaryTapPosition,
+  });
 
   final Notice notice;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onSecondaryTapPosition;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final color = p.noticeKind[notice.kind] ?? p.textMuted;
     final radius = BorderRadius.circular(AppRadius.lg);
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: AppPressable(
         borderRadius: radius,
@@ -117,6 +125,17 @@ class NoticeRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!AppMotion.isDesktop || onSecondaryTapPosition == null) return row;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (event.kind == PointerDeviceKind.mouse &&
+            (event.buttons & kSecondaryMouseButton) != 0) {
+          onSecondaryTapPosition!(event.position);
+        }
+      },
+      child: row,
     );
   }
 }

@@ -22,6 +22,7 @@ import '../data/jwc/pdf_trim_service.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_surfaces.dart';
+import '../widgets/attachment_opener.dart';
 import 'pdf_preview_page.dart';
 import 'simple_web_page.dart';
 import '../widgets/app_pressable.dart';
@@ -392,20 +393,11 @@ class _AcademicPageState extends State<AcademicPage> {
         _planStage = null;
         _planProgress = null;
       });
-      await Navigator.of(context).push(
-        appRoute<void>(
-          (_) => PdfPreviewPage(
-            title: result.title,
-            path: result.path,
-            trimBanner: _formatTrimBanner(result.meta),
-            onOpenFull: result.fullDocument == null
-                ? null
-                : () {
-                    Navigator.of(context).pop();
-                    _openFullDocument(result.fullDocument!);
-                  },
-          ),
-        ),
+      await _openPdf(
+        result.title,
+        result.path,
+        trimBanner: _formatTrimBanner(result.meta),
+        fullDocument: result.fullDocument,
       );
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
@@ -456,11 +448,7 @@ class _AcademicPageState extends State<AcademicPage> {
         _planStage = null;
         _planProgress = null;
       });
-      await Navigator.of(context).push(
-        appRoute<void>(
-          (_) => PdfPreviewPage(title: result.title, path: result.path),
-        ),
-      );
+      await _openPdf(result.title, result.path);
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
       setState(() {
@@ -506,9 +494,7 @@ class _AcademicPageState extends State<AcademicPage> {
         _planStage = null;
         _planProgress = null;
       });
-      await Navigator.of(context).push(
-        appRoute<void>((_) => PdfPreviewPage(title: doc.title, path: path)),
-      );
+      await _openPdf(doc.title, path);
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
       setState(() {
@@ -525,6 +511,37 @@ class _AcademicPageState extends State<AcademicPage> {
         });
       }
     }
+  }
+
+  Future<void> _openPdf(
+    String title,
+    String path, {
+    String? trimBanner,
+    TrainingPlan? fullDocument,
+  }) async {
+    if (AttachmentPreview.useSystemOpener) {
+      final name = title.toLowerCase().endsWith('.pdf') ? title : '$title.pdf';
+      await AttachmentPreview.openWithSystem(context, path: path, name: name);
+      if (trimBanner != null && mounted) {
+        AppToast.show(context, trimBanner);
+      }
+      return;
+    }
+    await Navigator.of(context).push(
+      appRoute<void>(
+        (_) => PdfPreviewPage(
+          title: title,
+          path: path,
+          trimBanner: trimBanner,
+          onOpenFull: fullDocument == null
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  _openFullDocument(fullDocument);
+                },
+        ),
+      ),
+    );
   }
 
   Widget _overallCard(AcademicProgress progress) {

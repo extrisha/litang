@@ -1,3 +1,6 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
@@ -179,4 +182,42 @@ void main() {
     expect(mid, closeTo(before, 0.5), reason: '过渡中宽度不该被撑开');
     expect(after, closeTo(before, 0.5), reason: '切换后宽度应与原来一致');
   });
+
+  testWidgets('桌面端支持翻页按钮与鼠标滚轮横向滚动课程卡片', (tester) async {
+    tester.view.physicalSize = const Size(420, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final many = <LmsCourseInfo>[
+      for (var i = 1; i <= 8; i++)
+        LmsCourseInfo(
+          id: '$i',
+          name: '课程 $i',
+          teacher: '教师 $i',
+          termCode: '2026-2027-1',
+        ),
+    ];
+
+    await tester.pumpWidget(host(list: many));
+    await tester.pumpAndSettle();
+
+    expect(find.text('课程 8'), findsNothing);
+    expect(find.byTooltip('向右滚动'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('向右滚动'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('向左滚动'), findsOneWidget);
+
+    final listCenter = tester.getCenter(find.byType(ListView));
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: listCenter,
+        scrollDelta: const Offset(0, 1200),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(pointer.pointer, 1);
+    expect(find.text('课程 8'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

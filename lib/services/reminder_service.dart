@@ -7,10 +7,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+import 'local_notification_hub.dart';
 
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -47,69 +47,16 @@ class ReminderService {
     Duration(hours: 2),
   ];
 
-  final FlutterLocalNotificationsPlugin _plugin =
-      FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin get _plugin =>
+      LocalNotificationHub.instance.plugin;
 
-  bool _initialized = false;
-  bool _unavailable = false;
   Set<String>? _scheduledKeys;
-
-  bool get _supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
 
   // ---------------------------------------------------------------- 初始化
 
-  Future<bool> _ensureReady() async {
-    if (_initialized) return true;
-    if (_unavailable || !_supported) return false;
-    try {
-      tz_data.initializeTimeZones();
-      try {
-        final info = await FlutterTimezone.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(info.identifier));
-      } catch (_) {
-        tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
-      }
-      const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      );
-      await _plugin.initialize(
-        settings: settings,
-        onDidReceiveNotificationResponse: (response) =>
-            _handleTap(response.payload),
-      );
-      // App 是被点通知拉起来的情况：这次回调不会走上面，要单独取一次
-      try {
-        final launch = await _plugin.getNotificationAppLaunchDetails();
-        if (launch?.didNotificationLaunchApp ?? false) {
-          _handleTap(launch?.notificationResponse?.payload);
-        }
-      } catch (_) {
-        // 忽略
-      }
-      final android = _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
-      try {
-        await android?.requestNotificationsPermission();
-        await android?.requestExactAlarmsPermission();
-      } catch (_) {
-        // 权限被拒也能用非精确闹钟兜底
-      }
-      _initialized = true;
-      return true;
-    } catch (_) {
-      _unavailable = true;
-      return false;
-    }
+  Future<bool> _ensureReady() {
+    LocalNotificationHub.instance.registerTapHandler(_handleTap);
+    return LocalNotificationHub.instance.ensureReady(requestExactAlarms: true);
   }
 
   /// 用户点了通知：主界面监听这个，跳转到对应作业详情。
@@ -187,7 +134,7 @@ class ReminderService {
   /// 只要 App 被打开过就会排上，不依赖用户切到「生活」页；
   /// 6 小时内重复启动不会重复跑，避免每次开 App 都打一堆请求。
   Future<void> syncInBackground({bool force = false}) async {
-    if (!_supported) return;
+    if (!LocalNotificationHub.isSupported) return;
     if (!force && await _syncedRecently()) return;
     try {
       final jwgl = JwglAuth.instance;
@@ -447,6 +394,7 @@ class ReminderService {
         priority: Priority.high,
       ),
       iOS: DarwinNotificationDetails(),
+      windows: WindowsNotificationDetails(),
     );
   }
 

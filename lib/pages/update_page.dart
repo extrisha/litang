@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -98,8 +99,8 @@ String _hintFor(UpdateInfo info, bool force) {
           : '下载后会自动打开系统安装器；部分手机需要在系统设置里允许「安装未知应用」。';
     case UpdatePackageKind.windowsSetup:
       return force
-          ? '当前版本已停止支持，更新完成前无法使用。下载后将自动覆盖更新并重启。'
-          : '下载校验后将自动运行安装器覆盖更新并在完成后重启；若弹出 SmartScreen 提示请点「仍要运行」。';
+          ? '当前版本已停止支持，更新完成前无法使用。下载后将请求管理员授权，并自动覆盖更新当前目录后重启。'
+          : '下载校验后将请求管理员授权并自动覆盖更新当前安装目录，完成后自动重启；若弹出 SmartScreen 提示请点「仍要运行」。';
     case UpdatePackageKind.windowsPortable:
       return '当前为便携版：下载校验后将自动打开压缩包所在目录，请关闭理堂后解压替换。';
   }
@@ -118,6 +119,7 @@ class _UpdateProgressDialog extends StatefulWidget {
 class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
   double _progress = 0;
   String? _error;
+  CancelToken _cancelToken = CancelToken();
 
   @override
   void initState() {
@@ -125,21 +127,34 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
     _run();
   }
 
+  @override
+  void dispose() {
+    if (!_cancelToken.isCancelled) {
+      _cancelToken.cancel('closed');
+    }
+    super.dispose();
+  }
+
   Future<void> _run() async {
+    final token = _cancelToken;
     try {
       final path = await UpdateService.download(
         widget.info,
+        cancelToken: token,
         onProgress: (value) {
           if (mounted) setState(() => _progress = value);
         },
       );
       if (!mounted) return;
       final kind = widget.info.packageKind;
-      Navigator.of(context).pop();
       await UpdateService.install(path, kind: kind);
-      if (kind == UpdatePackageKind.windowsPortable && mounted) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      if (kind == UpdatePackageKind.windowsPortable) {
         AppToast.show(context, '已打开便携包所在目录，请解压替换');
       }
+    } on UpdateCancelledException {
+      return;
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -152,55 +167,68 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return AppAlertDialog<void>(
-      title: '正在下载更新',
-      width: 300,
-      body: _error != null
-          ? Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: AppType.subhead, color: p.danger),
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                AppProgressBar(
-                  value: _progress <= 0 ? null : _progress,
-                  minHeight: 4,
-                  radius: AppRadius.micro,
-                ),
-                const SizedBox(height: AppSpace.snug),
-                Text(
-                  '${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                  style: TextStyle(
-                    fontSize: AppType.footnote,
-                    color: p.textSecondary,
+    return PopScope(
+      canPop: !widget.mandatory,
+      child: AppAlertDialog<void>(
+        title: '正在下载更新',
+        width: 300,
+        body: _error != null
+            ? Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: AppType.subhead, color: p.danger),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  AppProgressBar(
+                    value: _progress <= 0 ? null : _progress,
+                    minHeight: 4,
+                    radius: AppRadius.micro,
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpace.snug),
+                  Text(
+                    '${(_progress * 100).clamp(0, 100).toStringAsFixed(0)}%',
+                    style: TextStyle(
+                      fontSize: AppType.footnote,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+        actions: <AppAlertAction<void>>[
+          if (_error == null && !widget.mandatory)
+            AppAlertAction<void>(
+              label: '取消',
+              onPressed: () {
+                if (!_cancelToken.isCancelled) {
+                  _cancelToken.cancel('user');
+                }
+              },
             ),
-      actions: <AppAlertAction<void>>[
-        if (_error != null) ...<AppAlertAction<void>>[
-          AppAlertAction<void>(
-            label: '手动下载',
-            dismiss: false,
-            onPressed: _openReleasePage,
-          ),
-          AppAlertAction<void>(
-            label: '重试',
-            dismiss: false,
-            onPressed: () {
-              setState(() {
-                _error = null;
-                _progress = 0;
-              });
-              _run();
-            },
-          ),
-          if (!widget.mandatory) const AppAlertAction<void>(label: '关闭'),
+          if (_error != null) ...<AppAlertAction<void>>[
+            AppAlertAction<void>(
+              label: '手动下载',
+              dismiss: false,
+              onPressed: _openReleasePage,
+            ),
+            AppAlertAction<void>(
+              label: '重试',
+              dismiss: false,
+              onPressed: () {
+                setState(() {
+                  _error = null;
+                  _progress = 0;
+                  _cancelToken = CancelToken();
+                });
+                _run();
+              },
+            ),
+            if (!widget.mandatory) const AppAlertAction<void>(label: '关闭'),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

@@ -21,6 +21,9 @@ class TodayHeaderBar extends StatelessWidget {
     required this.onOpenWeekMenu,
     required this.onBackToCurrentWeek,
     required this.onOpenMap,
+    this.maxWeek = 20,
+    this.onPrevWeek,
+    this.onNextWeek,
   });
 
   final int selectedWeek;
@@ -38,6 +41,9 @@ class TodayHeaderBar extends StatelessWidget {
   final VoidCallback onOpenWeekMenu;
   final VoidCallback onBackToCurrentWeek;
   final VoidCallback onOpenMap;
+  final int maxWeek;
+  final VoidCallback? onPrevWeek;
+  final VoidCallback? onNextWeek;
 
   @override
   Widget build(BuildContext context) {
@@ -59,60 +65,90 @@ class TodayHeaderBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                AppPressable(
-                  // 面板要锚在这个控件下面，所以必须是它拿 key——
-                  // `showFilterPanel` 靠 `anchorKey.currentContext` 算位置，
-                  // key 没挂上会直接返回 null（点了什么都不发生）。
-                  key: weekAnchorKey,
-                  tooltip: '选择周次',
-                  // 高亮条只包住文字和箭头（Row 用 min 宽度），
-                  // 不然整块 Expanded 的宽度都会亮起来，像一根长条
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  onTap: onOpenWeekMenu,
-                  builder: (context, pressed) => Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpace.xxs,
-                      horizontal: AppSpace.xs,
-                    ),
-                    child: PressScaleContent(
-                      pressed: pressed,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Flexible(
-                            child: AnimatedSwitcher(
-                              duration: AppMotion.of(context, AppMotion.quick),
-                              switchInCurve: AppMotion.standard,
-                              switchOutCurve: AppMotion.exit,
-                              layoutBuilder: (current, previous) => Stack(
-                                alignment: Alignment.centerLeft,
-                                children: <Widget>[...previous, ?current],
-                              ),
-                              child: Text(
-                                '第$selectedWeek周${isCur ? ' (本周)' : ''}',
-                                key: ValueKey<String>('$selectedWeek-$isCur'),
-                                style: TextStyle(
-                                  fontSize: AppType.title3,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.textPrimary,
-                                  height: AppType.lineSnug,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Flexible(
+                      child: AppPressable(
+                        // 面板要锚在这个控件下面，所以必须是它拿 key——
+                        // `showFilterPanel` 靠 `anchorKey.currentContext` 算位置，
+                        // key 没挂上会直接返回 null（点了什么都不发生）。
+                        key: weekAnchorKey,
+                        tooltip: '选择周次',
+                        // 高亮条只包住文字和箭头（Row 用 min 宽度），
+                        // 不然整块 Expanded 的宽度都会亮起来，像一根长条
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        onTap: onOpenWeekMenu,
+                        builder: (context, pressed) => Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpace.xxs,
+                            horizontal: AppSpace.xs,
+                          ),
+                          child: PressScaleContent(
+                            pressed: pressed,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Flexible(
+                                  child: AnimatedSwitcher(
+                                    duration: AppMotion.of(
+                                      context,
+                                      AppMotion.quick,
+                                    ),
+                                    switchInCurve: AppMotion.standard,
+                                    switchOutCurve: AppMotion.exit,
+                                    layoutBuilder: (current, previous) => Stack(
+                                      alignment: Alignment.centerLeft,
+                                      children: <Widget>[...previous, ?current],
+                                    ),
+                                    child: Text(
+                                      '第$selectedWeek周${isCur ? ' (本周)' : ''}',
+                                      key: ValueKey<String>(
+                                        '$selectedWeek-$isCur',
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: AppType.title3,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.textPrimary,
+                                        height: AppType.lineSnug,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: AppSpace.xs),
+                                // 箭头跟着面板开合翻 180°。和待办卡、各下拉 chip
+                                // 用同一颗 AppChevronFlip（同一时长/曲线）。
+                                AppChevronFlip(
+                                  open: weekMenuOpen,
+                                  size: 20,
+                                  color: p.textSecondary,
+                                  icon: Icons.keyboard_arrow_down,
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: AppSpace.xs),
-                          // 箭头跟着面板开合翻 180°。和待办卡、各下拉 chip
-                          // 用同一颗 AppChevronFlip（同一时长/曲线）。
-                          AppChevronFlip(
-                            open: weekMenuOpen,
-                            size: 20,
-                            color: p.textSecondary,
-                            icon: Icons.keyboard_arrow_down,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    if (AppMotion.isDesktop &&
+                        onPrevWeek != null &&
+                        onNextWeek != null) ...<Widget>[
+                      const SizedBox(width: AppSpace.xs),
+                      _WeekStepButton(
+                        icon: Icons.chevron_left_rounded,
+                        tooltip: '上一周',
+                        enabled: selectedWeek > 1,
+                        onTap: onPrevWeek!,
+                      ),
+                      const SizedBox(width: AppSpace.xxs),
+                      _WeekStepButton(
+                        icon: Icons.chevron_right_rounded,
+                        tooltip: '下一周',
+                        enabled: selectedWeek < maxWeek,
+                        onTap: onNextWeek!,
+                      ),
+                    ],
+                  ],
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: AppSpace.xs),
@@ -155,6 +191,40 @@ class TodayHeaderBar extends StatelessWidget {
             onTap: onOpenMap,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WeekStepButton extends StatelessWidget {
+  const _WeekStepButton({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AppPressable(
+      tooltip: tooltip,
+      enabled: enabled,
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      onTap: enabled ? onTap : null,
+      child: SizedBox(
+        width: 24,
+        height: 24,
+        child: Icon(
+          icon,
+          size: 18,
+          color: enabled ? p.textSecondary : p.textMuted.withValues(alpha: 0.4),
+        ),
       ),
     );
   }

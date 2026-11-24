@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 
 import '../app_palette.dart';
 
+import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
 import '../data/cache_store.dart';
 import '../data/calendar/calendar_service.dart';
@@ -42,8 +43,13 @@ class WidgetSyncService {
   Future<void>? _localInFlight;
   Future<void>? _weatherInFlight;
 
-  Future<String> _identity() =>
-      identityLoader?.call() ?? SessionStore().loadUsername();
+  Future<String> _identity() async {
+    if (identityLoader != null) return identityLoader!();
+    final active = JwglAuth.instance.activeAccount;
+    if (active.isNotEmpty) return active;
+    return SessionStore().loadUsername();
+  }
+
   Future<void> _write<T>(String key, T value) async {
     if (saveData != null) {
       await saveData!(key, value);

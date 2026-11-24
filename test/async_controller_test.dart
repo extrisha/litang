@@ -294,6 +294,8 @@ void main() {
       'lib/pages/homework_page.dart',
       'lib/pages/academic_page.dart',
       'lib/pages/home_page.dart',
+      'lib/pages/ecard/ecard_page.dart',
+      'lib/pages/ecard/ecard_transactions_page.dart',
     ];
 
     test('试点页面用 AsyncController 管 loading / error', () {

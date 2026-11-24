@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,6 +121,41 @@ void main() {
         isDark ? Colors.white : Colors.black,
         reason: '深色下纯白，否则黑底上看不见',
       );
+    }
+  });
+
+  testWidgets('桌面端支持 interactive 拖拽且鼠标悬停右缘时滑条变宽并常显', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await host(tester);
+      final before = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
+      expect(before.interactive, isTrue);
+      expect(before.thickness, AppScrollbar.thickness);
+
+      final rect = tester.getRect(find.byType(RawScrollbar));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(Offset(rect.right - 4, rect.center.dy));
+      await tester.pump();
+
+      final hovered = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
+      expect(hovered.thickness, 8.0);
+      expect(hovered.thumbVisibility, isTrue);
+
+      // 按下后即使水平拖出右侧 16px 热区，松手前滑条仍保持加粗可见
+      await gesture.down(Offset(rect.right - 4, rect.center.dy));
+      await tester.pump();
+      await gesture.moveTo(Offset(rect.right - 60, rect.center.dy));
+      await tester.pump();
+      final dragging = tester.widget<RawScrollbar>(find.byType(RawScrollbar));
+      expect(dragging.thickness, 8.0);
+      expect(dragging.thumbVisibility, isTrue);
+
+      await gesture.up();
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
     }
   });
 }

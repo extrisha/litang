@@ -1,8 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/services/update_service.dart';
+import 'package:project_usst/widgets/attachment_opener.dart';
 
 void main() {
   group('UpdateInfo.fromJson', () {
@@ -207,6 +210,117 @@ void main() {
       expect(
         File('${temp.path}${Platform.pathSeparator}other.tmp').existsSync(),
         isTrue,
+      );
+    });
+
+    test('windowsSetupArgs 与 formatWindowsArgs 正确携带并转义安装目录', () {
+      UpdateService.windowsExecutablePathOverride =
+          r'C:\Program Files\LiTang\litang.exe';
+      addTearDown(() => UpdateService.windowsExecutablePathOverride = null);
+
+      final dir = UpdateService.currentWindowsInstallDir();
+      expect(dir, r'C:\Program Files\LiTang');
+
+      final args = UpdateService.windowsSetupArgs(installDir: dir);
+      expect(args, <String>[
+        '/SILENT',
+        '/CLOSEAPPLICATIONS',
+        '/RESTARTAPPLICATIONS',
+        r'/DIR=C:\Program Files\LiTang',
+      ]);
+      expect(
+        UpdateService.formatWindowsArgs(args),
+        r'/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS "/DIR=C:\Program Files\LiTang"',
+      );
+    });
+
+    test('UpdateService.install 在 UAC 授权成功时退出，取消时抛错且不退出', () async {
+      UpdateService.windowsExecutablePathOverride =
+          r'C:\Users\demo\AppData\Local\Programs\LiTang\litang.exe';
+      var exitedCode = -1;
+      UpdateService.exitOverride = (code) => exitedCode = code;
+      String? launchedPath;
+      String? launchedArgs;
+      UpdateService.elevatedLauncherOverride = (path, args) async {
+        launchedPath = path;
+        launchedArgs = args;
+        return 'ok';
+      };
+      addTearDown(() {
+        UpdateService.windowsExecutablePathOverride = null;
+        UpdateService.exitOverride = null;
+        UpdateService.elevatedLauncherOverride = null;
+      });
+
+      await UpdateService.install(
+        r'C:\temp\litang-0.8.7-setup.exe',
+        kind: UpdatePackageKind.windowsSetup,
+      );
+      expect(launchedPath, r'C:\temp\litang-0.8.7-setup.exe');
+      expect(
+        launchedArgs,
+        contains(r'/DIR=C:\Users\demo\AppData\Local\Programs\LiTang'),
+      );
+      expect(exitedCode, 0);
+
+      exitedCode = -1;
+      UpdateService.elevatedLauncherOverride = (path, args) async =>
+          'cancelled';
+      await expectLater(
+        () => UpdateService.install(
+          r'C:\temp\litang-0.8.7-setup.exe',
+          kind: UpdatePackageKind.windowsSetup,
+        ),
+        throwsException,
+      );
+      expect(exitedCode, -1);
+    });
+
+    test('AttachmentPreview.useSystemOpener 仅在 Windows 端启用', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(AttachmentPreview.useSystemOpener, isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(AttachmentPreview.useSystemOpener, isFalse);
+
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('Windows 便携版使用单参数 /select,<path> 拉起资源管理器', () async {
+      String? exe;
+      List<String>? args;
+      UpdateService.processStarterOverride = (executable, arguments) async {
+        exe = executable;
+        args = arguments;
+      };
+      addTearDown(() => UpdateService.processStarterOverride = null);
+
+      const zipPath = r'C:\temp\My App\litang-0.8.7-portable.zip';
+      await UpdateService.install(
+        zipPath,
+        kind: UpdatePackageKind.windowsPortable,
+      );
+      expect(exe, 'explorer.exe');
+      expect(args, <String>[
+        r'/select,C:\temp\My App\litang-0.8.7-portable.zip',
+      ]);
+    });
+
+    test('UpdateService.download 取消时抛出 UpdateCancelledException', () async {
+      final token = CancelToken()..cancel('user');
+      await expectLater(
+        () => UpdateService.download(
+          const UpdateInfo(
+            version: '0.8.7',
+            versionCode: 101,
+            notes: '',
+            githubUrl: 'https://example.com/a.zip',
+            giteeUrl: 'https://example.com/b.zip',
+            sha256: 'abc',
+          ),
+          cancelToken: token,
+        ),
+        throwsA(isA<UpdateCancelledException>()),
       );
     });
   });

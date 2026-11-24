@@ -14,11 +14,10 @@ AppName=理堂
 AppVersion={#MyAppVersion}
 AppPublisher=LiTang
 AppPublisherURL=https://github.com/extrisha/Sawayaka516
-DefaultDirName={localappdata}\Programs\LiTang
+DefaultDirName={code:GetDefaultDir}
 DefaultGroupName=理堂
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 OutputDir={#OutputDir}
 OutputBaseFilename=litang-windows-x64-setup
 SetupIconFile=..\..\windows\runner\resources\app_icon.ico
@@ -46,17 +45,46 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\理堂"; Filename: "{app}\litang.exe"
+Name: "{group}\理堂"; Filename: "{app}\litang.exe"; AppUserModelID: "LiTang.CampusAssistant.Desktop"
 Name: "{group}\{cm:UninstallProgram,理堂}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\理堂"; Filename: "{app}\litang.exe"; Tasks: desktopicon
+Name: "{autodesktop}\理堂"; Filename: "{app}\litang.exe"; Tasks: desktopicon; AppUserModelID: "LiTang.CampusAssistant.Desktop"
 
 [Run]
-Filename: "{app}\litang.exe"; Description: "{cm:LaunchProgram,理堂}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\litang.exe"; Description: "{cm:LaunchProgram,理堂}"; Flags: nowait postinstall runasoriginaluser
 
 [UninstallDelete]
 Type: files; Name: "{app}\.installed"
 
 [Code]
+function GetDefaultDir(Param: string): string;
+var
+  PrevDir: string;
+  LocalDir: string;
+begin
+  if RegQueryStringValue(
+       HKCU,
+       'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E9A7A4C-5F31-4B87-9D5E-1A4E5D2B7C01}_is1',
+       'InstallLocation',
+       PrevDir) then
+  begin
+    PrevDir := RemoveBackslashUnlessRoot(PrevDir);
+    if (PrevDir <> '') and FileExists(PrevDir + '\litang.exe') then
+    begin
+      Result := PrevDir;
+      Exit;
+    end;
+  end;
+
+  LocalDir := ExpandConstant('{localappdata}\Programs\LiTang');
+  if FileExists(LocalDir + '\litang.exe') then
+  begin
+    Result := LocalDir;
+    Exit;
+  end;
+
+  Result := ExpandConstant('{autopf}\LiTang');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then

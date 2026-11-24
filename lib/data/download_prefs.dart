@@ -96,6 +96,34 @@ Future<bool> Function({
 })?
 exportToSystemDownloadsOverride;
 
+@visibleForTesting
+Future<bool> Function()? openSystemDownloadsFolderOverride;
+
+/// 打开桌面端系统公共下载目录 `Download/理堂/`。
+Future<bool> openSystemDownloadsFolder() async {
+  if (openSystemDownloadsFolderOverride != null) {
+    return openSystemDownloadsFolderOverride!();
+  }
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
+    return false;
+  }
+  try {
+    final base = await getDownloadsDirectory();
+    if (base == null) return false;
+    final dir = Directory('${base.path}${Platform.pathSeparator}理堂');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    await Process.start('explorer.exe', <String>[
+      dir.path,
+    ], mode: ProcessStartMode.detached);
+    return true;
+  } catch (e) {
+    debugPrint('[download] 打开系统下载目录失败: $e');
+    return false;
+  }
+}
+
 /// 将已下载到离线缓存的文件导出到系统公共下载目录 `Download/理堂/<课程名>/`
 /// （未传 [courseName] 时直接导出到 `Download/理堂/`）。
 Future<bool> exportToSystemDownloads({

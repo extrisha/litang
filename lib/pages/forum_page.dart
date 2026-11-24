@@ -17,6 +17,7 @@ import '../widgets/app_pressable.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_surfaces.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/async_state.dart';
@@ -57,6 +58,8 @@ class ForumPage extends StatefulWidget {
 class _ForumPageState extends State<ForumPage> {
   late final ForumRepository _repo = widget.repository ?? ForumStore.instance;
   final TextEditingController _search = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  bool _keyHandlerAttached = false;
   final GlobalKey _sortPillKey = GlobalKey();
   final GlobalKey _canteenPillKey = GlobalKey();
 
@@ -97,19 +100,44 @@ class _ForumPageState extends State<ForumPage> {
   @override
   void initState() {
     super.initState();
+    if (AppMotion.isDesktop) {
+      HardwareKeyboard.instance.addHandler(_onKeyEvent);
+      _keyHandlerAttached = true;
+    }
     _repo.addListener(_onRepositoryChanged);
     _refresh();
   }
 
   @override
   void dispose() {
+    if (_keyHandlerAttached) {
+      HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    }
     final panel = _panelEntry;
     if (panel != null && panel.mounted) panel.remove();
     _panelEntry = null;
     _repo.removeListener(_onRepositoryChanged);
     _search.dispose();
+    _searchFocus.dispose();
     _list.dispose();
     super.dispose();
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    final hw = HardwareKeyboard.instance;
+    final isCtrlF =
+        event.logicalKey == LogicalKeyboardKey.keyF &&
+        hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
+    if (!isCtrlF) return false;
+    if (!isPageRouteTopmost(context) || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
+    _searchFocus.requestFocus();
+    return true;
   }
 
   void _onRepositoryChanged() {
@@ -409,51 +437,69 @@ class _ForumPageState extends State<ForumPage> {
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _header(),
-            ForumFilterBar(
-              category: _category,
-              sort: _sort,
-              highRatedOnly: _highRatedOnly,
-              favoritesOnly: _favoritesOnly,
-              canteenFilter: _canteenFilter,
-              hasActiveFilters: _hasActiveFilters,
-              openMenu: _openMenu,
-              sortAnchorKey: _sortPillKey,
-              canteenAnchorKey: _canteenPillKey,
-              searchController: _search,
-              onCategoryChanged: _switchCategory,
-              onQueryChanged: (value) {
-                setState(() => _query = value);
-                _refresh();
-              },
-              onOpenSortMenu: _openSortMenu,
-              onToggleHighRated: _toggleHighRated,
-              onToggleFavorites: _toggleFavorites,
-              onOpenCanteenMenu: _openCanteenMenu,
-              onResetFilters: _resetFilters,
-            ),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: _list,
-                builder: (context, _) => _content(),
-              ),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hPad = desktopHorizontalInset(
+              constraints.maxWidth,
+              maxContentWidth: 880,
+              minHorizontal: AppSpace.pageH,
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _header(hPad: hPad),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: (hPad - AppSpace.pageH).clamp(
+                      0.0,
+                      double.infinity,
+                    ),
+                  ),
+                  child: ForumFilterBar(
+                    category: _category,
+                    sort: _sort,
+                    highRatedOnly: _highRatedOnly,
+                    favoritesOnly: _favoritesOnly,
+                    canteenFilter: _canteenFilter,
+                    hasActiveFilters: _hasActiveFilters,
+                    openMenu: _openMenu,
+                    sortAnchorKey: _sortPillKey,
+                    canteenAnchorKey: _canteenPillKey,
+                    searchController: _search,
+                    searchFocusNode: _searchFocus,
+                    onCategoryChanged: _switchCategory,
+                    onQueryChanged: (value) {
+                      setState(() => _query = value);
+                      _refresh();
+                    },
+                    onOpenSortMenu: _openSortMenu,
+                    onToggleHighRated: _toggleHighRated,
+                    onToggleFavorites: _toggleFavorites,
+                    onOpenCanteenMenu: _openCanteenMenu,
+                    onResetFilters: _resetFilters,
+                  ),
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: _list,
+                    builder: (context, _) => _content(hPad: hPad),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _header() {
+  Widget _header({required double hPad}) {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpace.pageH,
+      padding: EdgeInsets.only(
+        left: hPad,
         top: AppSpace.lg,
-        right: AppSpace.pageH,
+        right: hPad,
         bottom: AppSpace.sm,
       ),
       child: Row(
@@ -524,7 +570,7 @@ class _ForumPageState extends State<ForumPage> {
     );
   }
 
-  Widget _content() {
+  Widget _content({required double hPad}) {
     if (_loading && _items.isEmpty) {
       return const MotionSwitcher(
         child: AsyncStateView(key: ValueKey<String>('loading'), loading: true),
@@ -592,7 +638,7 @@ class _ForumPageState extends State<ForumPage> {
           child: AppScrollList(
             scrollToTop: true,
             physics: kAppListPhysics,
-            padding: AppSpace.listInsets,
+            padding: EdgeInsets.fromLTRB(hPad, AppSpace.sm, hPad, AppSpace.xxl),
             itemCount: _items.length + 1,
             separator: const SizedBox(height: AppSpace.md),
             itemBuilder: (context, index) {
