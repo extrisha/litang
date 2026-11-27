@@ -15,6 +15,7 @@
  *   node tools/release/build_windows.mjs --skip-test
  *   node tools/release/build_windows.mjs --skip-installer
  *   node tools/release/build_windows.mjs --require-installer
+ *   node tools/release/build_windows.mjs --update --notes "…"
  */
 
 import { spawn } from 'node:child_process';
@@ -32,10 +33,27 @@ const ISS_PATH = join(__dirname, 'litang_setup.iss');
 const RELATIVE_ROOT = relative(process.cwd(), ROOT) || '.';
 
 const args = process.argv.slice(2);
-const skipTest = args.includes('--skip-test') || args.includes('-s');
-const skipBuild = args.includes('--skip-build');
-const skipInstaller = args.includes('--skip-installer');
-const requireInstaller = args.includes('--require-installer');
+const flag = (name) => args.includes(`--${name}`);
+const value = (name) => {
+  const prefix = `--${name}=`;
+  const eq = args.find((a) => a.startsWith(prefix));
+  if (eq) {
+    const v = eq.slice(prefix.length);
+    return v.length > 0 ? v : null;
+  }
+  const i = args.indexOf(`--${name}`);
+  if (i >= 0 && i + 1 < args.length && !args[i + 1].startsWith('--')) {
+    return args[i + 1];
+  }
+  return null;
+};
+
+const skipTest = flag('skip-test') || args.includes('-s');
+const skipBuild = flag('skip-build');
+const skipInstaller = flag('skip-installer');
+const requireInstaller = flag('require-installer');
+const updateManifest = flag('update');
+const notes = value('notes');
 
 function runCmd(
   command,
@@ -232,6 +250,36 @@ async function main() {
     console.log(`🔐 SHA-256: ${setupMeta.sha256}`);
   }
   console.log('==================================================');
+
+  if (updateManifest) {
+    console.log('\n📝 正在同步写入 update.json...');
+    const setUpdateScript = join(__dirname, 'set-update.mjs');
+    const setArgs = [
+      setUpdateScript,
+      '--win-portable',
+      targetZip,
+      '--win-version',
+      versionName,
+      '--win-code',
+      versionCode,
+    ];
+    if (setupMeta) {
+      setArgs.push('--win-setup', targetSetup);
+    }
+    if (notes != null) {
+      setArgs.push('--notes', notes);
+    }
+    await runCmd(process.execPath, setArgs, { useShell: false });
+  }
+
+  console.log('\n--------------------------------------------------');
+  console.log('⚠️ 发版与上传规范提示：');
+  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，与 Sawayaka516 路径严格一致）`);
+  console.log(`   2. Release 标题建议为: LiTang-${versionName}`);
+  console.log(
+    `   3. 上传附件文件名必须为: ${portableName}${setupMeta ? `、${setupName}` : ''}`,
+  );
+  console.log('--------------------------------------------------');
 }
 
 main().catch((err) => {

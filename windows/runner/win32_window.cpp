@@ -620,6 +620,9 @@ void Win32Window::SetDarkMode(bool dark) {
 
 void Win32Window::BringToFront() {
   if (!window_handle_) return;
+  if (!::IsWindowVisible(window_handle_)) {
+    ::ShowWindow(window_handle_, SW_SHOW);
+  }
   if (::IsIconic(window_handle_)) {
     ::ShowWindow(window_handle_, SW_RESTORE);
   }

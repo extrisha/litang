@@ -194,7 +194,7 @@ class _GradesPageState extends State<GradesPage> {
     final active = selected != null;
     return Material(
       color: p.card,
-      borderRadius: BorderRadius.circular(AppRadius.lg),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: AppPressable(
         key: _termPillKey,

@@ -20,7 +20,7 @@ class TodayHeaderBar extends StatelessWidget {
     required this.weekAnchorKey,
     required this.onOpenWeekMenu,
     required this.onBackToCurrentWeek,
-    required this.onOpenMap,
+    this.onOpenMap,
     this.maxWeek = 20,
     this.onPrevWeek,
     this.onNextWeek,
@@ -40,7 +40,7 @@ class TodayHeaderBar extends StatelessWidget {
 
   final VoidCallback onOpenWeekMenu;
   final VoidCallback onBackToCurrentWeek;
-  final VoidCallback onOpenMap;
+  final VoidCallback? onOpenMap;
   final int maxWeek;
   final VoidCallback? onPrevWeek;
   final VoidCallback? onNextWeek;
@@ -184,12 +184,14 @@ class TodayHeaderBar extends StatelessWidget {
                   )
                 : const SizedBox.shrink(key: ValueKey<String>('no-back')),
           ),
-          const SizedBox(width: AppSpace.sm),
-          TodayHeaderAction(
-            icon: Icons.map_outlined,
-            tooltip: '校园地图',
-            onTap: onOpenMap,
-          ),
+          if (onOpenMap != null) ...<Widget>[
+            const SizedBox(width: AppSpace.sm),
+            TodayHeaderAction(
+              icon: Icons.map_outlined,
+              tooltip: '校园地图',
+              onTap: onOpenMap!,
+            ),
+          ],
         ],
       ),
     );
@@ -233,8 +235,8 @@ class _WeekStepButton extends StatelessWidget {
 /// 页头右上角的动作：**同一个组件**渲染「回到本周」和「地图」。
 ///
 /// 之前一个是 `TextButton.icon`（红字、无底）、一个是裸 `IconButton`（48 热区、
-/// 主文字色），并排放着高度、颜色、形状三处都不一样。现在统一成小胶囊：
-/// 浅灰底、胶囊圆角、最小高度 32、图标 16/19，带文字时多 4 的间距。
+/// 主文字色），并排放着高度、颜色、形状三处都不一样。现在统一成轻量圆角操作键：
+/// 浅灰底、标准控件圆角（`AppRadius.md`）、最小高度 32、图标 16/19，带文字时多 4 的间距。
 class TodayHeaderAction extends StatelessWidget {
   const TodayHeaderAction({
     super.key,
@@ -248,7 +250,7 @@ class TodayHeaderAction extends StatelessWidget {
   final String tooltip;
   final VoidCallback onTap;
 
-  /// 带文字时是「回到本周」那种宽胶囊；不带文字就是图标键
+  /// 带文字时是「回到本周」那种宽按钮；不带文字就是图标键
   final String? label;
 
   @override
@@ -256,7 +258,7 @@ class TodayHeaderAction extends StatelessWidget {
     final p = context.palette;
     return AppPressable(
       tooltip: tooltip,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
@@ -265,7 +267,7 @@ class TodayHeaderAction extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: p.surfaceSubtle,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

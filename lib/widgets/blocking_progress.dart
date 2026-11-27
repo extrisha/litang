@@ -49,9 +49,9 @@ Future<T> runWithBlockingProgress<T>(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxl),
             child: AppCard(
-              // 按内容收拢成一颗小胶囊，不铺满屏宽
+              // 按内容收拢成居中卡片，不铺满屏宽
               width: null,
-              radius: AppRadius.xl,
+              radius: AppRadius.card,
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.xxl,
                 vertical: AppSpace.lg,

@@ -51,6 +51,66 @@ double _estimatedRowHeight(BuildContext context, {required bool dense}) {
   return (dense ? 38.0 : 44.0) * (scale < 1 ? 1.0 : scale);
 }
 
+double _measurePanelContentWidth(
+  BuildContext context, {
+  required List<FilterOption> items,
+  required bool dense,
+  required bool scrollable,
+  required bool searchable,
+  required String searchHint,
+}) {
+  final textDirection = Directionality.of(context);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final baseStyle = DefaultTextStyle.of(context).style;
+  final labelStyle = baseStyle.merge(
+    TextStyle(
+      fontSize: dense ? AppType.subhead : AppType.body,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+  final secondaryStyle = baseStyle.merge(
+    TextStyle(fontSize: dense ? AppType.caption2 : AppType.caption1),
+  );
+
+  double measure(String text, TextStyle style) {
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 1,
+      textDirection: textDirection,
+      textScaler: textScaler,
+    )..layout();
+    return tp.width.ceilToDouble();
+  }
+
+  var maxWidth = 0.0;
+  for (final option in items) {
+    final textWidth = option.secondary == null
+        ? measure(option.label, labelStyle)
+        : math.max(
+            measure(option.label, labelStyle),
+            measure(option.secondary!, secondaryStyle),
+          );
+    final rowChrome =
+        AppSpace.md * 2 +
+        20 +
+        AppSpace.xs +
+        (option.starred ? 16.0 : 0.0) +
+        (scrollable ? 12.0 : 6.0);
+    maxWidth = math.max(maxWidth, textWidth + rowChrome);
+  }
+
+  if (searchable) {
+    final hintWidth = measure(
+      searchHint,
+      baseStyle.merge(const TextStyle(fontSize: AppType.body)),
+    );
+    const searchChrome =
+        AppSpace.md * 2 + AppSpace.sm * 2 + 16 + AppSpace.xs + 34;
+    maxWidth = math.max(maxWidth, hintWidth + searchChrome);
+  }
+  return maxWidth;
+}
+
 /// 锚在某个按钮下方的固定高度面板（iOS 的 menu / popover 观感）。
 ///
 /// 不用 `showMenu`：Material 那个会按剩余空间自动上翻、50 多项时压成惯性
@@ -62,6 +122,7 @@ Future<String?> showFilterPanel({
   required GlobalKey anchorKey,
   required List<FilterOption> items,
   bool searchable = false,
+  bool autofocusSearch = false,
   String searchHint = '搜索',
   String emptyText = '没有匹配的项',
   int maxRows = kFilterPanelRows,
@@ -108,17 +169,29 @@ Future<String?> showFilterPanel({
       .clamp(88.0, math.max(88.0, availableHeight))
       .toDouble();
 
-  // 宽度：先跟锚点按钮同宽（点哪个按钮，面板就和哪个按钮一样宽），
-  // 但不超过 [minWidth]——「第3周」这种三四个字的锚点下面挂 20 行周次，
-  // 面板太窄会把「（本周）」挤掉。
+  // 宽度：不小于锚点按钮与 [minWidth]，同时按展开栏内最长文本自动撑开，
+  // 避免窄胶囊触发的下拉项被截断成 "..."。
+  final willScroll = contentHeight > height + 0.5;
+  final measuredWidth = _measurePanelContentWidth(
+    context,
+    items: items,
+    dense: dense,
+    scrollable: willScroll,
+    searchable: searchable,
+    searchHint: searchHint,
+  );
   final double width = math
-      .max(size.width, minWidth)
+      .max(math.max(size.width, minWidth), measuredWidth)
       .clamp(88.0, screenWidth - margin * 2)
       .toDouble();
 
   final reduceMotion = AppMotion.reduce(context);
   final maxTop = math.max(margin, screenHeight - bottomInset - margin - height);
-  final left = topLeft.dx.clamp(margin, screenWidth - width - margin);
+  final anchorCenterX = topLeft.dx + size.width / 2;
+  final preferredLeft = (width > size.width && anchorCenterX > screenWidth / 2)
+      ? topLeft.dx + size.width - width
+      : topLeft.dx;
+  final left = preferredLeft.clamp(margin, screenWidth - width - margin);
   final top = math.min(topLeft.dy + size.height + gap, maxTop);
 
   return rootNav.push<String>(
@@ -134,6 +207,7 @@ Future<String?> showFilterPanel({
       panelBuilder: (scrollable) => FilterPanel(
         items: items,
         searchable: searchable,
+        autofocusSearch: autofocusSearch,
         searchHint: searchHint,
         emptyText: emptyText,
         initialScrollOffset: initialScrollOffset,
@@ -309,6 +383,7 @@ class FilterPanel extends StatefulWidget {
     required this.items,
     required this.onPick,
     this.searchable = false,
+    this.autofocusSearch = false,
     this.searchHint = '搜索',
     this.emptyText = '没有匹配的项',
     this.initialScrollOffset = 0,
@@ -318,6 +393,7 @@ class FilterPanel extends StatefulWidget {
 
   final List<FilterOption> items;
   final bool searchable;
+  final bool autofocusSearch;
   final String searchHint;
   final String emptyText;
 
@@ -574,7 +650,7 @@ class _FilterPanelState extends State<FilterPanel> {
                       child: TextField(
                         controller: _query,
                         focusNode: _searchFocus,
-                        autofocus: true,
+                        autofocus: widget.autofocusSearch,
                         style: const TextStyle(fontSize: AppType.body),
                         cursorColor: context.palette.usstRedText,
                         decoration: InputDecoration(
@@ -667,7 +743,10 @@ class _FilterPanelState extends State<FilterPanel> {
             _moveHighlight(-1),
         const SingleActivator(LogicalKeyboardKey.enter): _confirmHighlight,
       },
-      child: Focus(autofocus: !widget.searchable, child: panel),
+      child: Focus(
+        autofocus: !(widget.searchable && widget.autofocusSearch),
+        child: panel,
+      ),
     );
   }
 }

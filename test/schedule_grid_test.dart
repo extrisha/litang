@@ -128,7 +128,7 @@ void main() {
     expect(longPressed?.name, '高等数学');
   });
 
-  testWidgets('触控横向拖动实时跟手、未达阈值松手回弹，桌面鼠标横划不翻周', (tester) async {
+  testWidgets('触控横向滑动达阈值触发翻周，短拖不触发且桌面鼠标横划不翻周', (tester) async {
     final pages = <int>[];
     await pumpGrid(
       tester,
@@ -139,24 +139,12 @@ void main() {
       ],
     );
 
-    // 触控轻拖（跨过 kTouchSlop 后再移 -16px，总计 40px < 48px 阈值）：
-    // 过程中应有实时 Transform 偏移，松手回弹且不翻周
+    // 触控轻拖（40px < 48px 阈值）：不翻周且无残留 Transform
     final touch = await tester.startGesture(
       tester.getCenter(find.byType(ScheduleGrid)),
     );
-    await touch.moveBy(const Offset(-24, 0));
+    await touch.moveBy(const Offset(-40, 0));
     await tester.pump();
-    await touch.moveBy(const Offset(-16, 0));
-    await tester.pump();
-    expect(
-      find.descendant(
-        of: find.byType(ScheduleGrid),
-        matching: find.byWidgetPredicate(
-          (w) => w is Transform && w.transform.getTranslation().x < 0,
-        ),
-      ),
-      findsOneWidget,
-    );
     await touch.up();
     await tester.pumpAndSettle();
     expect(pages, isEmpty);
@@ -171,6 +159,55 @@ void main() {
     await mouse.up();
     await tester.pumpAndSettle();
     expect(pages, isEmpty);
+
+    // 触控滑动超过阈值触发翻周
+    await tester.drag(find.byType(ScheduleGrid), const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(pages, <int>[2]);
+  });
+
+  testWidgets('课程卡片教师与教室信息贴底对齐，不留底部大空白', (tester) async {
+    await pumpGrid(
+      tester,
+      selectedWeek: 1,
+      courses: const <Course>[
+        Course(
+          name: '材料力学实验',
+          day: 0,
+          start: 2,
+          span: 2,
+          room: '公共实验楼100室',
+          teacher: '倪维宇等',
+        ),
+        Course(
+          name: '人体解剖学',
+          day: 1,
+          start: 2,
+          span: 3,
+          room: '一教146',
+          teacher: '王艳',
+        ),
+      ],
+    );
+
+    final twoSpanCard = tester.getRect(
+      find
+          .ancestor(of: find.text('材料力学实验'), matching: find.byType(Container))
+          .first,
+    );
+    final twoSpanRoom = tester.getRect(find.text('公共实验楼100室'));
+    expect(twoSpanCard.bottom - twoSpanRoom.bottom, lessThanOrEqualTo(10.0));
+
+    final threeSpanCard = tester.getRect(
+      find
+          .ancestor(of: find.text('人体解剖学'), matching: find.byType(Container))
+          .first,
+    );
+    final threeSpanRoom = tester.getRect(find.text('一教146'));
+    expect(
+      threeSpanCard.bottom - threeSpanRoom.bottom,
+      lessThanOrEqualTo(10.0),
+    );
   });
 
   testWidgets('没有周末课时不占位，有周六课才展开周六', (tester) async {
@@ -220,41 +257,6 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('高数'), findsOneWidget);
-  });
-
-  testWidgets('快速连续横向微拖触发两次回弹打断无异常且最终复位', (tester) async {
-    await pumpGrid(
-      tester,
-      selectedWeek: 2,
-      courses: const <Course>[
-        Course(name: '高数', day: 0, start: 0, span: 2, room: '1'),
-      ],
-    );
-
-    final center = tester.getCenter(find.byType(ScheduleGrid));
-    final g1 = await tester.startGesture(center);
-    await g1.moveBy(const Offset(-28, 0));
-    await tester.pump();
-    await g1.up();
-    await tester.pump(const Duration(milliseconds: 50));
-
-    // 第一次回弹未结束时立刻再次微拖并松手
-    final g2 = await tester.startGesture(center);
-    await g2.moveBy(const Offset(-28, 0));
-    await tester.pump();
-    await g2.up();
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(
-      find.descendant(
-        of: find.byType(ScheduleGrid),
-        matching: find.byWidgetPredicate(
-          (w) => w is Transform && w.transform.getTranslation().x != 0,
-        ),
-      ),
-      findsNothing,
-    );
   });
 
   test('GridPainter.shouldRepaint 在仅今天列变更时返回 true，相同今天列时返回 false', () {

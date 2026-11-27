@@ -17,6 +17,7 @@ import '../data/auth/session_store.dart';
 import '../data/auth/xuegong_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/ecard/ecard_auth.dart';
+import '../data/ext/ext_models.dart';
 import '../data/jwc/course_api.dart';
 import '../data/jwc/course_repository.dart';
 import '../data/jwc/academic_repository.dart';
@@ -25,9 +26,8 @@ import '../data/jwc/rank_repository.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../data/profile_store.dart';
 import '../services/dorm_electricity_service.dart';
+import '../services/ext/ext_host.dart';
 import '../services/reminder_service.dart';
-import '../services/rollcall_monitor.dart';
-import '../services/rollcall_notifications.dart';
 import 'academic_page.dart';
 import 'grades_page.dart';
 import 'jwgl_web.dart';
@@ -39,6 +39,7 @@ import 'about_page.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_surfaces.dart';
+import 'ext/ext_native_view.dart';
 import 'profile/profile_edit_dialog.dart';
 import 'profile/widgets/profile_widgets.dart';
 import '../widgets/app_scroll_list.dart';
@@ -301,12 +302,14 @@ class _ProfilePageState extends State<ProfilePage> {
         await TronclassAuth.instance.clear();
         await DormElectricityCache.clear(username: username);
         await EcardAuth.instance.clear();
-        await RollcallMonitor.instance.stop();
-        RollcallMonitor.instance.resetSigner();
-        await RollcallNotifications.instance.cancelAll();
         await ReminderService.instance.clearAll();
         // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
         await ChaoxingAuth.instance.logout();
+        await ExtHost.instance.onAccountChanged(
+          loggedIn: false,
+          studentId: '',
+          clearAccountData: true,
+        );
         if (mounted && _auth.activeAccount.isEmpty) {
           setState(() {
             _snapshot = null;
@@ -336,12 +339,15 @@ class _ProfilePageState extends State<ProfilePage> {
           await TronclassAuth.instance.clear();
           await DormElectricityCache.clear(username: previousAccount);
           await EcardAuth.instance.clear();
-          await RollcallMonitor.instance.stop();
-          RollcallMonitor.instance.resetSigner();
-          await RollcallNotifications.instance.cancelAll();
           await ReminderService.instance.clearAll();
           await ChaoxingAuth.instance.logout();
         }
+        await ExtHost.instance.onAccountChanged(
+          loggedIn: true,
+          studentId: account,
+          clearAccountData:
+              previousAccount.isNotEmpty && previousAccount != account,
+        );
         if (!mounted || !_isCurrent(generation, account)) return;
         _toast('已登录教务系统');
         // adopt 通知可能已同步成功，保留按账号隔离的课表和姓名。
@@ -445,6 +451,10 @@ class _ProfilePageState extends State<ProfilePage> {
                       onTap: _openJwglWeb,
                     ),
                   ],
+                ),
+                const ExtSlotCards(
+                  slot: kExtCardSlotProfile,
+                  topSpacing: AppSpace.lg,
                 ),
                 if (!AppDesktopNavRail.isActiveForWidth(
                   MediaQuery.sizeOf(context).width,

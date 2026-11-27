@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/ecard/ecard_models.dart';
+import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/jwc/rank_api.dart';
 import 'package:project_usst/data/jwc/space_booking_api.dart';
 import 'package:project_usst/services/dorm_electricity_service.dart';
@@ -51,5 +52,17 @@ void main() {
     const serverErr = EcardException(AppFailure.server, '服务繁忙');
     expect(serverErr.needsRelogin, isFalse);
     expect(serverErr.needsWebAuth, isFalse);
+  });
+
+  test('扩展异常继承 AppException', () {
+    const parseErr = ExtException.parse('格式错误');
+    expect(parseErr, isA<AppException>());
+    expect(parseErr.failure, AppFailure.parse);
+    expect(parseErr.needsRelogin, isFalse);
+
+    const authErr = ExtException.auth('签名校验失败');
+    expect(authErr, isA<AppException>());
+    expect(authErr.failure, AppFailure.auth);
+    expect(authErr.needsRelogin, isTrue);
   });
 }

@@ -3,8 +3,8 @@
  * 本地一键极速打包 Release APK 脚本
  *
  * 遵循项目规范文件 (tools/release/set-update.mjs 及 update.json)：
- * 1. 版本号统一不带 'v' 前缀（如 0.5.7，非 v0.5.7），保证 Gitee release tag 与 update.json 严格对应；
- * 2. 安装包统一命名为 app-release.apk，保证 GitHub latest 与 Gitee tag 下载直链可用；
+ * 1. 版本号统一不带 'v' 前缀（如 0.9.0，非 v0.9.0），保证 Sawayaka516 release tag 与 update.json 严格对应；
+ * 2. 安装包统一命名为 app-release.apk，保证 GitHub latest 与 dl.sawayaka516.top 下载直链可用；
  * 3. 100% 相对路径驱动，无任何机器环境绝对路径；
  * 4. 产物输出至 dist/app-release.apk 并生成 dist/app-release.apk.sha256；
  * 5. 可选联动 tools/release/set-update.mjs 自动更新 update.json 清单。
@@ -89,13 +89,17 @@ async function main() {
   console.log(`🏷️ Release Tag: ${versionName}`);
   console.log(`📋 Release 标题: LiTang-${versionName}`);
 
-  // 2. 静态分析检查
+  // 2. 静态分析与测试检查
   if (!skipTest) {
-    console.log('\n🔍 正在执行静态代码分析 (flutter analyze)...');
-    await runCmd('flutter', ['analyze']);
+    console.log('\n🔍 正在执行静态代码分析 (dart analyze lib test)...');
+    await runCmd('dart', ['analyze', 'lib', 'test']);
     console.log('✅ 静态代码分析通过');
+
+    console.log('\n🧪 正在执行 Flutter 测试 (flutter test)...');
+    await runCmd('flutter', ['test']);
+    console.log('✅ Flutter 测试通过');
   } else {
-    console.log('\n⚠️ 已跳过静态分析 (--skip-test)');
+    console.log('\n⚠️ 已跳过静态分析与测试 (--skip-test)');
   }
 
   // 3. 构建 APK
@@ -143,7 +147,7 @@ async function main() {
       await copyFile(src, dst);
       const bytes = await readFile(dst);
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      await writeFile(join(DIST_DIR, `${fileName}.sha256`), `${sha256} *${fileName}\n`, 'utf8');
+      await writeFile(join(DIST_DIR, `${fileName}.sha256`), `${sha256}  ${fileName}\n`, 'utf8');
       const sizeMb = (bytes.length / (1024 * 1024)).toFixed(2);
       console.log(` 📦 dist/${fileName} (${sizeMb} MB)  sha256=${sha256}`);
     }
@@ -162,7 +166,7 @@ async function main() {
   const apkBytes = await readFile(targetApk);
   const sha256 = createHash('sha256').update(apkBytes).digest('hex');
   const sha256Path = join(DIST_DIR, 'app-release.apk.sha256');
-  await writeFile(sha256Path, `${sha256} *app-release.apk\n`, 'utf8');
+  await writeFile(sha256Path, `${sha256}  app-release.apk\n`, 'utf8');
 
   const sizeMb = (apkStat.size / (1024 * 1024)).toFixed(2);
   const totalSec = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -194,7 +198,7 @@ async function main() {
 
   console.log('\n--------------------------------------------------');
   console.log('⚠️ 发版与上传规范提示：');
-  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，Gitee 依赖 tag 严格一致）`);
+  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，与 Sawayaka516 路径严格一致）`);
   console.log(`   2. Release 标题建议为: LiTang-${versionName}`);
   console.log(`   3. 上传附件文件名必须为: app-release.apk`);
   console.log('--------------------------------------------------');

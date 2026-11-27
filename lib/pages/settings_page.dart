@@ -20,6 +20,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/app_appearance.dart';
 import '../data/cache_store.dart';
+import '../data/desktop_window_prefs.dart';
 import '../data/ecard/ecard_config.dart';
 import '../data/download_prefs.dart';
 import '../data/internal/internal_settings.dart';
@@ -29,6 +30,8 @@ import '../data/jwc/training_plan_repository.dart';
 import '../data/notice_search.dart';
 import '../services/update_service.dart';
 import '../services/widget_sync_service.dart';
+import '../widgets/desktop_title_bar.dart';
+import 'ext/ext_page.dart';
 import 'update_page.dart';
 import 'internal_mode_page.dart';
 import 'widget/widget_settings_section.dart';
@@ -69,6 +72,9 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     unawaited(_refreshStorageSizes());
     unawaited(DownloadPrefs.instance.ensureLoaded());
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      unawaited(DesktopWindowPrefs.instance.ensureLoaded());
+    }
   }
 
   Future<void> _refreshStorageSizes() async {
@@ -134,6 +140,48 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const AppGroupHeader('更新'),
               AppListGroup(children: <Widget>[_updateTile()]),
+              const AppGroupHeader('扩展'),
+              AppListGroup(
+                children: <Widget>[
+                  _tile(
+                    icon: Icons.extension_outlined,
+                    title: '扩展管理',
+                    subtitle: '导入与管理本地扩展包',
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(appRoute<void>((_) => const ExtPage())),
+                  ),
+                  if (!kIsWeb &&
+                      defaultTargetPlatform == TargetPlatform.windows)
+                    ValueListenableBuilder<bool>(
+                      valueListenable:
+                          DesktopWindowPrefs.instance.minimizeToTray,
+                      builder: (context, toTray, _) {
+                        return SwitchListTile(
+                          dense: true,
+                          value: toTray,
+                          title: const Text(
+                            '关闭窗口时最小化到托盘',
+                            style: TextStyle(fontSize: AppType.body),
+                          ),
+                          subtitle: Text(
+                            '保留在右下角托盘静默运行，后台扩展定时器不中断',
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          onChanged: (value) async {
+                            await DesktopWindowPrefs.instance.setMinimizeToTray(
+                              value,
+                            );
+                            await DesktopTitleBar.setMinimizeToTray(value);
+                          },
+                        );
+                      },
+                    ),
+                ],
+              ),
               ValueListenableBuilder<InternalSettings>(
                 valueListenable: InternalMode.instance.settings,
                 builder: (context, settings, _) {
@@ -141,12 +189,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const AppGroupHeader('内部'),
+                      const AppGroupHeader('内部测试'),
                       AppListGroup(
                         children: <Widget>[
                           _tile(
-                            icon: Icons.monitor_heart_outlined,
-                            title: '签到监控',
+                            icon: Icons.science_outlined,
+                            title: '地图采样与定位诊断',
                             onTap: () => Navigator.of(context).push(
                               appRoute<void>((_) => const InternalModePage()),
                             ),
@@ -222,7 +270,6 @@ class _SettingsPageState extends State<SettingsPage> {
         child: AppChoiceChip(
           label: mode.label,
           selected: false,
-          pill: true,
           dense: true,
           open: _pickingAppearance,
           trailingIcon: Icons.keyboard_arrow_down_rounded,
@@ -273,7 +320,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             decoration: BoxDecoration(
               color: p.surfaceSubtle,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: p.border),
             ),
             child: Row(
@@ -688,7 +735,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await InternalMode.instance.setEnabled(true);
     if (!mounted) return;
     setState(() {});
-    AppToast.show(context, '已开启内部模式');
+    AppToast.show(context, '已开启内部测试');
   }
 }
 
@@ -761,7 +808,7 @@ class _AccentColorDialogState extends State<_AccentColorDialog> {
     return Dialog(
       backgroundColor: p.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpace.lg),
@@ -794,7 +841,7 @@ class _AccentColorDialogState extends State<_AccentColorDialog> {
                     ),
                     decoration: BoxDecoration(
                       color: preview.usstRed,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
                     ),
                     child: const Text(
                       '主按钮',
@@ -813,7 +860,7 @@ class _AccentColorDialogState extends State<_AccentColorDialog> {
                     ),
                     decoration: BoxDecoration(
                       color: preview.redTintBg,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: preview.usstRed),
                     ),
                     child: Text(

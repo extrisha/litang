@@ -341,7 +341,6 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             ),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
-            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -400,7 +399,6 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           const SizedBox(height: AppSpace.md),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
-            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -471,7 +469,6 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           const SizedBox(height: AppSpace.xl),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
-            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -582,7 +579,6 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           const SizedBox(height: AppSpace.xl),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
-            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -690,7 +686,6 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           const SizedBox(height: AppSpace.xl),
           AppCard(
             padding: const EdgeInsets.all(AppSpace.md),
-            bordered: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

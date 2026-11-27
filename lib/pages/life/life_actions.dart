@@ -7,8 +7,8 @@ import '../../data/auth/jwgl_auth.dart';
 import '../../data/chaoxing/chaoxing_auth.dart';
 import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/geo/radar_location.dart';
-import '../../data/internal/internal_settings.dart';
 import '../../data/lms/radar_target.dart';
+import '../../services/ext/ext_host.dart';
 import '../../data/lms/rollcall_api.dart';
 import '../../data/lms/todo_api.dart';
 import '../../data/lms/tronclass_auth.dart';
@@ -229,8 +229,8 @@ class LifeActions {
 
   /// 雷达签到。
   ///
-  /// 正常模式固定用本机室内 GPS（WGS-84 转 GCJ-02）上报；只有内部模式打开后
-  /// 才按「选定基准点」换成教师基准点/教学楼。坐标解析见 [resolveRadarTarget]。
+  /// 默认使用本机室内 GPS（WGS-84 转 GCJ-02）上报；若已启用声明
+  /// `rollcall.resolveLocation` 钩子的扩展，则优先询问扩展。
   Future<void> signByRadar(Rollcall rollcall) async {
     final client = JwglAuth.instance.client;
     if (client == null) {
@@ -240,39 +240,49 @@ class LifeActions {
     setBusy(true);
     var success = false;
     try {
-      await InternalMode.instance.ensureLoaded();
-      final settings = InternalMode.instance.settings.value;
-      final internal = settings.enabled;
-      final mode = internal ? settings.radarMode : RadarLocationMode.device;
-      final buildingId = internal ? settings.buildingId : null;
-
-      // 教师基准点 / 教学楼基准点不需要定位权限，先不申请。
-      var target = resolveRadarTarget(
-        rollcall: rollcall,
-        mode: mode,
-        preferredBuildingId: buildingId,
+      RadarTarget? target;
+      final hooked = await ExtHost.instance.invokeHook(
+        'rollcall.resolveLocation',
+        <String, dynamic>{
+          'rollcallId': rollcall.id,
+          'courseName': rollcall.courseName,
+          'classroom': rollcall.classroom,
+          'latitude': rollcall.latitude,
+          'longitude': rollcall.longitude,
+          'scope': rollcall.scope,
+        },
       );
-      if (target == null &&
-          (mode == RadarLocationMode.device ||
-              mode == RadarLocationMode.auto)) {
+      final hookLat = (hooked?['latitude'] as num?)?.toDouble();
+      final hookLng = (hooked?['longitude'] as num?)?.toDouble();
+      if (hookLat != null &&
+          hookLng != null &&
+          hookLat.isFinite &&
+          hookLng.isFinite &&
+          hookLat >= -90 &&
+          hookLat <= 90 &&
+          hookLng >= -180 &&
+          hookLng <= 180) {
+        final hookAcc = (hooked?['accuracy'] as num?)?.toDouble();
+        target = RadarTarget(
+          latitude: hookLat,
+          longitude: hookLng,
+          accuracy: (hookAcc != null && hookAcc.isFinite && hookAcc > 0)
+              ? hookAcc
+              : kRadarDefaultAccuracy,
+          label: '${hooked?['label'] ?? ''}'.trim(),
+        );
+      }
+
+      if (target == null) {
         final device = await _deviceRadarLocation();
         if (device == null) {
           // 定位失败已经提示过；这里把忙状态交回给 finally
           return;
         }
-        target = resolveRadarTarget(
-          rollcall: rollcall,
-          mode: mode,
-          preferredBuildingId: buildingId,
-          devicePosition: device,
-        );
+        target = resolveDeviceRadarTarget(device);
       }
       if (target == null) {
-        _toast(
-          mode == RadarLocationMode.teacher
-              ? '这次点名平台没有下发教师基准点，请在内部模式改成「自动」或「本机定位」'
-              : '定位失败：没能确定签到基准点，请到教室后重试',
-        );
+        _toast('定位失败：没能确定签到位置，请到教室后重试');
         return;
       }
       final SignResult result;
@@ -289,10 +299,7 @@ class LifeActions {
       }
       success = result.success;
       if (context.mounted) {
-        // 正常模式只说「已上报」，内部模式才显示用的是哪个基准点
-        final basis = target.source == RadarTargetSource.device || !internal
-            ? ''
-            : '（${target.label}）';
+        final basis = target.label.isEmpty ? '' : '（${target.label}）';
         _toast(result.success ? '雷达签到已上报$basis' : (result.message ?? '雷达签到失败'));
       }
     } finally {

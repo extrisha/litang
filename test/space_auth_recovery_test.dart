@@ -6,7 +6,7 @@ import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/jwgl_auth.dart';
 import 'package:project_usst/data/auth/session_store.dart';
-import 'package:project_usst/data/forum/forum_repository.dart';
+import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/jwc/space_booking_api.dart';
 import 'package:project_usst/widgets/auth_gate.dart';
 
@@ -183,7 +183,10 @@ void main() {
   group('错误文案与登录识别收敛', () {
     test('AppException.messageOf 统一提取 AppException 及其子类文案', () {
       expect(AppException.messageOf(SpaceBookingException('空间报错')), '空间报错');
-      expect(AppException.messageOf(const ForumLoadException('理评报错')), '理评报错');
+      expect(
+        AppException.messageOf(const ExtException.network('扩展报错')),
+        '扩展报错',
+      );
       expect(
         AppException.messageOf(StateError('raw'), fallback: '兜底文案'),
         '兜底文案',

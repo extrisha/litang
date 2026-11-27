@@ -46,10 +46,10 @@ class MapDetailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpace.lg),
       decoration: BoxDecoration(
         color: p.card,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: p.shadow,
@@ -156,9 +156,6 @@ class MapDetailCard extends StatelessWidget {
                   ),
                   style: FilledButton.styleFrom(
                     backgroundColor: p.usstRed,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
                     padding: const EdgeInsets.symmetric(
                       vertical: AppSpace.snug,
                     ),
@@ -182,9 +179,6 @@ class MapDetailCard extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: p.usstRedText,
                     side: BorderSide(color: p.usstRed, width: 1),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
                     padding: const EdgeInsets.symmetric(
                       vertical: AppSpace.snug,
                     ),
@@ -201,7 +195,7 @@ class MapDetailCard extends StatelessWidget {
                   backgroundColor: p.surfaceSubtle,
                   fixedSize: const Size(44, 44),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),

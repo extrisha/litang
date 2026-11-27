@@ -22,7 +22,9 @@ import 'data/attachment_cache.dart';
 import 'data/cache_store.dart';
 import 'data/calendar/calendar_service.dart';
 import 'data/chaoxing/chaoxing_client.dart';
+import 'data/desktop_window_prefs.dart';
 import 'data/ecard/ecard_auth.dart';
+import 'data/ext/ext_models.dart';
 import 'data/internal/internal_settings.dart';
 import 'data/lms/todo_api.dart';
 import 'data/map_focus.dart';
@@ -30,14 +32,16 @@ import 'data/notice_source.dart';
 import 'pages/about_page.dart';
 import 'pages/chaoxing_homework_page.dart';
 import 'pages/ecard/ecard_page.dart';
+import 'pages/ext/ext_native_view.dart';
+import 'pages/ext/ext_view_page.dart';
 import 'pages/home_page.dart';
 import 'pages/homework_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/tron_exam_detail_page.dart';
 import 'pages/update_page.dart';
 import 'services/desktop_font_loader.dart';
+import 'services/ext/ext_host.dart';
 import 'services/reminder_service.dart';
-import 'services/rollcall_monitor.dart';
 import 'services/update_service.dart';
 import 'services/widget_sync_service.dart';
 import 'data/jwc/course_repository.dart';
@@ -46,7 +50,6 @@ import 'package:home_widget/home_widget.dart';
 
 import 'pages/life_page.dart';
 import 'pages/map_page.dart';
-import 'pages/forum_page.dart';
 import 'pages/profile_page.dart';
 import 'pages/today_page.dart';
 import 'widgets/usst_today_icon.dart';
@@ -75,12 +78,18 @@ Future<void> main() async {
     JwglAuth.instance.preloadSavedAccount(),
   ]);
   runApp(const CampusApp());
-  // 首帧后异步读内部模式、预热校园卡会话与刷新小组件
-  unawaited(
-    InternalMode.instance.ensureLoaded().then(
-      (_) => RollcallMonitor.instance.syncWithSettings(),
-    ),
-  );
+  // 首帧后异步读内部测试开关、加载扩展、预热校园卡会话与刷新小组件
+  unawaited(InternalMode.instance.ensureLoaded());
+  unawaited(ExtHost.instance.bootstrap());
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+    unawaited(
+      DesktopWindowPrefs.instance.ensureLoaded().then(
+        (_) => DesktopTitleBar.setMinimizeToTray(
+          DesktopWindowPrefs.instance.minimizeToTray.value,
+        ),
+      ),
+    );
+  }
   unawaited(EcardAuth.instance.warmUp());
   unawaited(WidgetSyncService.instance.syncTodayWidget());
   // 低优先级后台维护任务错峰 2 秒启动，不与冷启动首屏及秒开消费码争抢 IO / 网络
@@ -172,7 +181,7 @@ class CampusApp extends StatelessWidget {
   }
 }
 
-/// 底部五 Tab 骨架：信息 / 校园 / 今日 / 理评 / 我的
+/// 底部五 Tab 骨架：信息 / 校园 / 今日 / 地图（或扩展接管槽位） / 我的
 /// 小组件静默后台刷新回调（由 Android HomeWidgetBackgroundWorker / WorkManager 调用）
 @pragma('vm:entry-point')
 Future<void> backgroundWidgetCallback(Uri? uri) async {
@@ -214,10 +223,18 @@ class _RootScaffoldState extends State<RootScaffold>
       appContentRouteObserver,
     ],
     onGenerateRoute: (_) => appRoute<void>(
-      (_) => ValueListenableBuilder<int>(
-        valueListenable: _tabIndex,
-        builder: (context, idx, _) =>
-            LazyIndexedStack(index: idx, children: _pages),
+      (_) => ValueListenableBuilder<List<ExtRecord>>(
+        valueListenable: ExtHost.instance.records,
+        builder: (context, _, _) {
+          final pages = _pagesFor(
+            ExtHost.instance.activeNavSlotRecord(kExtNavSlot3),
+          );
+          return ValueListenableBuilder<int>(
+            valueListenable: _tabIndex,
+            builder: (context, idx, _) =>
+                LazyIndexedStack(index: idx, children: pages),
+          );
+        },
       ),
     ),
   );
@@ -278,6 +295,8 @@ class _RootScaffoldState extends State<RootScaffold>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     if (state == AppLifecycleState.resumed && mounted) {
       final now = DateTime.now();
       final last = _lastResumeWidgetSync;
@@ -285,12 +304,13 @@ class _RootScaffoldState extends State<RootScaffold>
         _lastResumeWidgetSync = now;
         unawaited(WidgetSyncService.instance.syncTodayWidget());
       }
-      RollcallMonitor.instance.onAppResumed();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      // 前台监控只在 App 可见时跑，锁屏/切后台就停，避免无谓的请求
-      RollcallMonitor.instance.onAppPaused();
+      ExtHost.instance.onAppResumed();
+    } else if (state == AppLifecycleState.detached ||
+        (!isWindows &&
+            (state == AppLifecycleState.paused ||
+                state == AppLifecycleState.hidden))) {
+      // 移动端切后台/锁屏停定时器；Windows 最小化或托盘静默运行期间保持定时器活跃
+      ExtHost.instance.onAppPaused();
     }
   }
 
@@ -457,9 +477,13 @@ class _RootScaffoldState extends State<RootScaffold>
       return;
     }
     final target = MapFocus.target.value;
-    if (target != null && mounted) {
+    if (target == null || !mounted) return;
+    if (ExtHost.instance.hasNavSlotOverride(kExtNavSlot3)) {
       _contentNavigator.push(appRoute<void>((_) => const MapPage()));
+      return;
     }
+    _popEcardOrOverlaysToRoot();
+    _selectSection(3);
   }
 
   /// 点了提醒通知：直接跳到对应作业详情。
@@ -570,21 +594,50 @@ class _RootScaffoldState extends State<RootScaffold>
             taskUrl: taskUrl,
           ),
         );
+      case 'ext':
+        final pluginId = '${target['pluginId'] ?? ''}';
+        if (pluginId.isEmpty) return null;
+        return ExtViewPage(pluginId: pluginId);
       default:
         return null;
     }
   }
 
   /// 页面只构建一次；首页在这里注入真实数据源，页面本身仍可单独注入演示数据。
-  static final List<Widget> _pages = [
-    HomePage(source: RemoteNoticeSource()),
-    const LifePage(),
-    const TodayPage(),
-    const ForumPage(),
-    const ProfilePage(),
-    const SettingsPage(),
-    const AboutPage(),
-  ];
+  static final Widget _homePage = HomePage(source: RemoteNoticeSource());
+  static const Widget _lifePage = LifePage();
+  static const Widget _todayPage = TodayPage();
+  static const Widget _mapPage = KeyedSubtree(
+    key: ValueKey<String>('slot3-map'),
+    child: MapPage(),
+  );
+  static const Widget _profilePage = ProfilePage();
+  static const Widget _settingsPage = SettingsPage();
+  static const Widget _aboutPage = AboutPage();
+
+  static List<Widget> _pagesFor(ExtRecord? slot3) {
+    final slot3Page = slot3 == null
+        ? _mapPage
+        : SafeArea(
+            key: ValueKey<String>(
+              'slot3-ext-${slot3.package.isNativeUi ? 'native-' : ''}'
+              '${slot3.id}-${slot3.package.sha256Fingerprint}',
+            ),
+            bottom: false,
+            child: slot3.package.isNativeUi
+                ? ExtNativeView(pluginId: slot3.id)
+                : ExtEmbeddedView(pluginId: slot3.id),
+          );
+    return <Widget>[
+      _homePage,
+      _lifePage,
+      _todayPage,
+      slot3Page,
+      _profilePage,
+      _settingsPage,
+      _aboutPage,
+    ];
+  }
 
   void _scheduleNarrowNormalization(int targetIndex) {
     if (_normalizingNarrow) return;
@@ -611,48 +664,70 @@ class _RootScaffoldState extends State<RootScaffold>
 
   @override
   Widget build(BuildContext context) {
-    final content = LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = AppDesktopNavRail.isActiveForWidth(constraints.maxWidth);
-        if (!wide && (_index == 5 || _index == 6)) {
-          _scheduleNarrowNormalization(_index);
-        }
-        if (AppMotion.isDesktop) {
-          if (wide) {
+    final content = ValueListenableBuilder<List<ExtRecord>>(
+      valueListenable: ExtHost.instance.records,
+      builder: (context, _, _) {
+        final slot3Record = ExtHost.instance.activeNavSlotRecord(kExtNavSlot3);
+        final slot3 = slot3Record?.package.navSlot;
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = AppDesktopNavRail.isActiveForWidth(
+              constraints.maxWidth,
+            );
+            if (!wide && (_index == 5 || _index == 6)) {
+              _scheduleNarrowNormalization(_index);
+            }
+            if (AppMotion.isDesktop) {
+              if (wide) {
+                return Scaffold(
+                  body: Row(
+                    children: <Widget>[
+                      AppDesktopNavRail(
+                        index: _index,
+                        onSelected: _selectSection,
+                        slot3: slot3,
+                      ),
+                      Expanded(child: _desktopContentNavigator),
+                    ],
+                  ),
+                );
+              }
+              return Scaffold(
+                body: _desktopContentNavigator,
+                bottomNavigationBar: AppBottomNav(
+                  index: _index.clamp(0, 4),
+                  onSelected: _selectSection,
+                  slot3: slot3,
+                ),
+              );
+            }
+            final stack = LazyIndexedStack(
+              index: _index,
+              children: _pagesFor(slot3Record),
+            );
+            if (wide) {
+              return Scaffold(
+                body: Row(
+                  children: <Widget>[
+                    AppDesktopNavRail(
+                      index: _index,
+                      onSelected: _selectSection,
+                      slot3: slot3,
+                    ),
+                    Expanded(child: stack),
+                  ],
+                ),
+              );
+            }
             return Scaffold(
-              body: Row(
-                children: <Widget>[
-                  AppDesktopNavRail(index: _index, onSelected: _selectSection),
-                  Expanded(child: _desktopContentNavigator),
-                ],
+              body: stack,
+              bottomNavigationBar: AppBottomNav(
+                index: _index.clamp(0, 4),
+                onSelected: _selectSection,
+                slot3: slot3,
               ),
             );
-          }
-          return Scaffold(
-            body: _desktopContentNavigator,
-            bottomNavigationBar: AppBottomNav(
-              index: _index.clamp(0, 4),
-              onSelected: _selectSection,
-            ),
-          );
-        }
-        final stack = LazyIndexedStack(index: _index, children: _pages);
-        if (wide) {
-          return Scaffold(
-            body: Row(
-              children: <Widget>[
-                AppDesktopNavRail(index: _index, onSelected: _selectSection),
-                Expanded(child: stack),
-              ],
-            ),
-          );
-        }
-        return Scaffold(
-          body: stack,
-          bottomNavigationBar: AppBottomNav(
-            index: _index.clamp(0, 4),
-            onSelected: _selectSection,
-          ),
+          },
         );
       },
     );
@@ -665,6 +740,26 @@ class _RootScaffoldState extends State<RootScaffold>
   }
 }
 
+(IconData, IconData) _navSlotIconPair(String iconName) {
+  switch (iconName) {
+    case 'rate_review':
+      return (Icons.rate_review_outlined, Icons.rate_review);
+    case 'forum':
+      return (Icons.forum_outlined, Icons.forum);
+    case 'apps':
+      return (Icons.apps_outlined, Icons.apps);
+    case 'explore':
+      return (Icons.explore_outlined, Icons.explore);
+    case 'bookmark':
+      return (Icons.bookmark_border_rounded, Icons.bookmark_rounded);
+    case 'star':
+      return (Icons.star_border_rounded, Icons.star_rounded);
+    case 'extension':
+    default:
+      return (Icons.extension_outlined, Icons.extension);
+  }
+}
+
 /// 底部五个 tab。
 ///
 /// 皮肤（选中色、字号、高度、有没有药丸指示器）全在 `aNavigationBarTheme` 里，
@@ -674,10 +769,12 @@ class AppBottomNav extends StatelessWidget {
     super.key,
     required this.index,
     required this.onSelected,
+    this.slot3,
   });
 
   final int index;
   final ValueChanged<int> onSelected;
+  final ExtNavSlot? slot3;
 
   @override
   Widget build(BuildContext context) {
@@ -685,6 +782,10 @@ class AppBottomNav extends StatelessWidget {
     final scaledLabel = MediaQuery.textScalerOf(context)
         .scale(AppType.caption2);
     final navHeight = math.max(60.0, 44.0 + scaledLabel * 1.5).ceilToDouble();
+    final slot3Label = slot3?.label ?? '地图';
+    final (slot3Icon, slot3SelectedIcon) = slot3 == null
+        ? (Icons.map_outlined, Icons.map)
+        : _navSlotIconPair(slot3!.icon);
     return DecoratedBox(
       // 顶部 0.6px 细线：白栏压在浅灰页面上，只靠颜色差会显得"浮着"，
       // iOS 的 tab bar 同样是一条 hairline 收边。
@@ -703,7 +804,7 @@ class AppBottomNav extends StatelessWidget {
           ),
           const NavigationDestination(
             // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
-            // 换回 Material 的柱廊建筑，和「信息 / 理评 / 我的」同一套线框风格。
+            // 换回 Material 的柱廊建筑，和「信息 / 地图 / 我的」同一套线框风格。
             icon: Icon(Icons.account_balance_outlined),
             selectedIcon: Icon(Icons.account_balance),
             label: '校园',
@@ -713,10 +814,10 @@ class AppBottomNav extends StatelessWidget {
             selectedIcon: const Icon(Icons.qr_code_2),
             label: index == 2 ? '二维码' : '今日',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.rate_review_outlined),
-            selectedIcon: Icon(Icons.rate_review),
-            label: '理评',
+          NavigationDestination(
+            icon: Icon(slot3Icon),
+            selectedIcon: Icon(slot3SelectedIcon),
+            label: slot3Label,
           ),
           const NavigationDestination(
             icon: Icon(Icons.person_outline),
@@ -735,6 +836,7 @@ class AppDesktopNavRail extends StatelessWidget {
     super.key,
     required this.index,
     required this.onSelected,
+    this.slot3,
   });
 
   static const double wideBreakpoint = 720;
@@ -743,10 +845,15 @@ class AppDesktopNavRail extends StatelessWidget {
 
   final int index;
   final ValueChanged<int> onSelected;
+  final ExtNavSlot? slot3;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final slot3Label = slot3?.label ?? '地图';
+    final (slot3Icon, slot3SelectedIcon) = slot3 == null
+        ? (Icons.map_outlined, Icons.map)
+        : _navSlotIconPair(slot3!.icon);
     return Container(
       width: 56,
       decoration: BoxDecoration(
@@ -781,10 +888,10 @@ class AppDesktopNavRail extends StatelessWidget {
             onTap: () => onSelected(2),
           ),
           _NavRailItem(
-            tooltip: '理评',
+            tooltip: slot3Label,
             selected: index == 3,
-            icon: Icons.rate_review_outlined,
-            selectedIcon: Icons.rate_review,
+            icon: slot3Icon,
+            selectedIcon: slot3SelectedIcon,
             onTap: () => onSelected(3),
           ),
           _NavRailItem(

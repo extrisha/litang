@@ -66,7 +66,6 @@ class ClassroomCard extends StatelessWidget {
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.all(AppSpace.md),
-      bordered: true,
       child: Row(
         children: <Widget>[
           Container(

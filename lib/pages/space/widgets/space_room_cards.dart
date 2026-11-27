@@ -37,7 +37,6 @@ class SpaceRoomOverviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AppCard(
-      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -137,7 +136,6 @@ class SpaceDevicesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AppCard(
-      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -177,7 +175,6 @@ class SpaceRulesCard extends StatelessWidget {
     final maxHours = _hours(room.reservationMaxTime);
 
     return AppCard(
-      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

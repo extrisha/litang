@@ -59,6 +59,8 @@ android/key.properties
 *.jks
 *.keystore
 *.p12
+*.pem
+*.ltplug
 .env
 .env.*
 

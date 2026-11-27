@@ -158,7 +158,7 @@ class RollcallCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.xs),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
             ),
             child: Text(

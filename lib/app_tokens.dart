@@ -108,38 +108,48 @@ class AppType {
 // 圆角
 // ---------------------------------------------------------------------------
 
-/// 圆角阶梯。原项目 16 种圆角收敛到 9 档。
+/// 圆角阶梯。全站统一为克制的圆角矩形体系，各档有唯一语义角色：
+///   * [hairline] (2)：2~3px 细进度条、滚动条、底部抽屉 grabber
+///   * [micro] (4)：紧凑标签 `AppTag(dense: true)`、地图微标、粗进度条
+///   * [xs] (6)：`AppTag` 默认档、轻量文字小键（重置/清除/桌面步进箭头）
+///   * [sm] (8)：`AppIconBadge`、分段滑块内块、课表格子、时段格子、卡片内迷你按钮、内嵌紧凑搜索框
+///   * [md] (10)：全站标准交互控件（`AppChoiceChip` / `AppFilterPill` / `SpaceDateBar`、`AppSearchField`、`AppSegmentedControl` 外轨、输入框、卡片内嵌子行、`AppNoticeBlock`、页头轻量操作键、地图悬浮状态条）
+///   * [lg] (12)：主/次操作按钮（`FilledButton` / `ElevatedButton` / `OutlinedButton`）、`AppToast`、退出登录按钮、扫码框
+///   * [card] (14)：全站卡片、列表组、浮层面板与对话框（`AppCard`、`AppListGroup`、`NoticeRow`、`MapDetailCard`、`FilterPanel`、`AppAlertDialog`、`blocking_progress`、桌面端 `showAppSheet`）
+///   * [xl] (16)：仅限小组件预览（对齐 Android 原生），业务页面不再使用
+///   * [xxl] (20)：仅限移动端底部抽屉顶部圆角、关于页 App Logo、小组件预览外框
+///   * [pill] (999)：仅限正圆浮球 `AppPressable` 裁切与小组件原生预览，严禁用于页面按钮/Chip/状态条
 class AppRadius {
   AppRadius._();
 
-  /// 细条、进度条、分隔色带
+  /// 细条、进度条、滚动条、底部抽屉 grabber
   static const double hairline = 2;
 
-  /// 小控件：标签、徽标、勾选框
+  /// 小控件：紧凑标签、地图微标、粗进度条
   static const double micro = 4;
 
-  /// chip、小按钮
+  /// 默认标签、轻量文字小键
   static const double xs = 6;
 
-  /// 输入框、次级按钮
+  /// 图标块、分段滑块内块、课表格子、时段格子、卡内迷你按钮
   static const double sm = 8;
 
-  /// 列表项、菜单行
+  /// 标准交互控件：筛选 Chip、搜索框、分段外轨、输入框、提示块、页头操作键
   static const double md = 10;
 
-  /// 胶囊按钮、面板内小块
+  /// 主/次操作按钮、Toast、退出登录按钮、扫码框
   static const double lg = 12;
 
-  /// 卡片（最常用的一档）
+  /// 卡片、列表组、浮层面板、弹窗（最常用的一档）
   static const double card = 14;
 
-  /// 大面板、弹层
+  /// 仅限小组件预览（对齐 Android 原生）
   static const double xl = 16;
 
-  /// 大卡片、底部弹层
+  /// 仅限移动端底部抽屉顶部圆角、关于页 App Logo、小组件预览外框
   static const double xxl = 20;
 
-  /// 全圆（头像、胶囊）
+  /// 仅限正圆浮球裁切与小组件原生预览
   static const double pill = 999;
 }
 

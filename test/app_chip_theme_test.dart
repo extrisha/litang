@@ -27,8 +27,12 @@ void main() {
       isA<RoundedRectangleBorder>().having(
         (s) => s.borderRadius,
         'borderRadius',
-        BorderRadius.circular(AppRadius.sm),
+        BorderRadius.circular(AppRadius.md),
       ),
+    );
+    expect(
+      AppTheme.light().floatingActionButtonTheme.shape,
+      isA<CircleBorder>(),
     );
   });
 

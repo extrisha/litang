@@ -193,7 +193,6 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
         child: AppChoiceChip(
           label: label,
           selected: false,
-          pill: true,
           dense: true,
           open: open,
           trailingIcon: Icons.keyboard_arrow_down_rounded,

@@ -213,11 +213,7 @@ class _AcademicPageState extends State<AcademicPage> {
                 : (major.isEmpty ? _openPlanWeb : _openPlan),
             child: Row(
               children: <Widget>[
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: p.redTint,
-                  child: Icon(Icons.description_outlined, color: p.usstRedText),
-                ),
+                const AppIconBadge(icon: Icons.description_outlined, size: 40),
                 const SizedBox(width: AppSpace.lg),
                 Expanded(
                   child: Column(

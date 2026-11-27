@@ -285,7 +285,6 @@ class CacheStore {
     'usst_download_prefs', // 课件下载位置偏好
     'widget_appearance',
     'notice_prefs',
-    'forum_favorites', // 理评本地收藏（仅通过理评自身 clearCache 清理）
     'map.', // 地图校准 / 轨迹 / 草稿
   ];
 

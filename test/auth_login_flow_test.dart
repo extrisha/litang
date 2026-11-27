@@ -341,6 +341,55 @@ void main() {
     expect(await auth.reauthenticate(), isTrue);
     expect(auth.isLoggedIn, isTrue);
   });
+
+  test('reauthenticate(forcePassword: true) 不搭便车复用在途非强制恢复', () async {
+    final initial = _Client()..check.complete(true);
+    final hangingSilent = _HangingSilentClient();
+    final forcedClient = _Client()..loginResult.complete();
+    var created = 0;
+    final auth = JwglAuth.forTesting(
+      _Store(),
+      clientFactory: (_) {
+        created++;
+        return created == 1 ? initial : forcedClient;
+      },
+    );
+    _cleanUp(auth, [initial, forcedClient]);
+    addTearDown(() {
+      if (!hangingSilent.silentCompleter.isCompleted) {
+        hangingSilent.silentCompleter.complete(false);
+      }
+    });
+    await auth.restore();
+    expect(auth.isLoggedIn, isTrue);
+
+    await auth.adopt(hangingSilent, 'A', 'saved-password');
+    final pendingSoft = auth.reauthenticate(forcePassword: false);
+    await hangingSilent.silentStarted.future;
+
+    final forced = auth.reauthenticate(forcePassword: true);
+    await Future<void>.delayed(Duration.zero);
+    // 在软恢复结束前，不并发起第二个恢复；结束后必须执行强制密码登录
+    expect(forcedClient.logins, 0);
+    hangingSilent.silentCompleter.complete(true);
+    expect(await pendingSoft, isTrue);
+    expect(await forced, isTrue);
+    expect(forcedClient.logins, 1);
+  });
+}
+
+class _HangingSilentClient extends CasClient {
+  final Completer<void> silentStarted = Completer<void>();
+  final Completer<bool> silentCompleter = Completer<bool>();
+
+  @override
+  Future<bool> checkSession() async => false;
+
+  @override
+  Future<bool> silentLogin() {
+    if (!silentStarted.isCompleted) silentStarted.complete();
+    return silentCompleter.future;
+  }
 }
 
 class _FailingLoginClient extends CasClient {

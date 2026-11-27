@@ -13,7 +13,7 @@ import 'app_motion.dart';
 ///   3. 带 action 的多行 `SnackBar`；
 ///   4. `runWithBlockingProgress` 的全屏遮罩卡片。
 ///
-/// 统一成 iOS 的做法：一条**深色浮起胶囊**，[AppMotion.toast]（1.8 秒）后自动
+/// 统一成 iOS 的做法：一条**深色浮起圆角条（`AppRadius.lg`）**，[AppMotion.toast]（1.8 秒）后自动
 /// 消失，不挡内容、不带按钮。
 /// 需要用户做决定的（重试/取消/前往设置）应该用 `showAppDialog`，
 /// 长任务的等待应该用 `runWithBlockingProgress`，都不该塞进 toast。

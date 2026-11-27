@@ -1,0 +1,434 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../app_palette.dart';
+import '../../app_tokens.dart';
+import '../../data/ext/ext_models.dart';
+import '../../data/ext/ext_native_ui_models.dart';
+import '../../services/ext/ext_bridge.dart';
+import '../../services/ext/ext_host.dart';
+import '../../services/webview_env.dart';
+import '../../widgets/app_progress.dart';
+import '../../widgets/app_routes.dart';
+import '../../widgets/app_toast.dart';
+import '../qr_scan_page.dart';
+import '../simple_web_page.dart';
+import 'ext_native_blocks.dart';
+import 'ext_native_view.dart';
+
+/// 嵌入式扩展沙箱视图：可直接用于独立详情页 [ExtViewPage]，也可嵌入主导航槽位。
+class ExtEmbeddedView extends StatefulWidget {
+  const ExtEmbeddedView({super.key, required this.pluginId});
+
+  final String pluginId;
+
+  @override
+  State<ExtEmbeddedView> createState() => ExtEmbeddedViewState();
+}
+
+class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
+  static const String _webView2DownloadUrl =
+      'https://developer.microsoft.com/microsoft-edge/webview2/#download-section';
+
+  InAppWebViewController? _controller;
+  bool _envReady = false;
+  bool _envSupported = false;
+  bool _loading = true;
+  Brightness? _lastBrightness;
+  int? _lastAccentArgb;
+
+  late final ExtBridge _bridge = ExtBridge(
+    scanQrOverride: _scanQr,
+    openBrowserOverride: _openBrowser,
+    toastOverride: (msg) {
+      if (mounted) AppToast.show(context, msg);
+    },
+    busPostOverride: (id, source, channel, payload) async {
+      final pkg = _record?.package;
+      if (pkg == null) return;
+      await ExtHost.instance.bridge.handleCall(
+        pkg,
+        source,
+        'bus.post',
+        <String, dynamic>{'channel': channel, 'payload': payload},
+      );
+    },
+  );
+
+  ExtRecord? get _record => ExtHost.instance.findRecord(widget.pluginId);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_prepare());
+  }
+
+  @override
+  void didUpdateWidget(covariant ExtEmbeddedView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pluginId != widget.pluginId) {
+      final oldController = _controller;
+      if (oldController != null) {
+        ExtHost.instance.detachUiController(oldWidget.pluginId, oldController);
+        _controller = null;
+      }
+      _loading = true;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final brightness = Theme.of(context).brightness;
+    final accentArgb = context.palette.usstRed.toARGB32();
+    if ((_lastBrightness != null && _lastBrightness != brightness) ||
+        (_lastAccentArgb != null && _lastAccentArgb != accentArgb)) {
+      unawaited(_pushTheme());
+    }
+    _lastBrightness = brightness;
+    _lastAccentArgb = accentArgb;
+  }
+
+  @override
+  void dispose() {
+    final c = _controller;
+    if (c != null) {
+      ExtHost.instance.detachUiController(widget.pluginId, c);
+    }
+    super.dispose();
+  }
+
+  Future<void> _prepare() async {
+    await ExtHost.instance.bootstrap();
+    final ok = await AppWebViewEnv.ensureInitialized();
+    if (!mounted) return;
+    setState(() {
+      _envReady = true;
+      _envSupported = ok;
+    });
+  }
+
+  Future<String?> _scanQr() async {
+    if (!mounted) return null;
+    final record = _record;
+    return Navigator.of(context).push<String>(
+      appRoute<String>(
+        (_) =>
+            QrScanPage(title: record?.package.name ?? '扫码', hint: '扫描二维码以传回扩展'),
+      ),
+    );
+  }
+
+  Future<void> _openBrowser(
+    Uri uri, {
+    required String title,
+    required bool external,
+  }) async {
+    if (external) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      appRoute<void>((_) => SimpleWebPage(title: title, url: uri.toString())),
+    );
+  }
+
+  Map<String, dynamic> _themePayload(BuildContext context) {
+    final p = context.palette;
+    String hex(Color color) {
+      final rgb = color.toARGB32() & 0x00FFFFFF;
+      return '#${rgb.toRadixString(16).padLeft(6, '0')}';
+    }
+
+    return <String, dynamic>{
+      'dark': Theme.of(context).brightness == Brightness.dark,
+      'palette': <String, String>{
+        'bg': hex(p.bg),
+        'card': hex(p.card),
+        'textPrimary': hex(p.textPrimary),
+        'textSecondary': hex(p.textSecondary),
+        'accent': hex(p.usstRed),
+        'accentText': hex(p.usstRedText),
+        'border': hex(p.border),
+        'danger': hex(p.danger),
+        'success': hex(p.successText),
+      },
+    };
+  }
+
+  Future<void> _pushTheme() async {
+    final c = _controller;
+    if (c == null || !mounted) return;
+    final data = _themePayload(context);
+    try {
+      await c.evaluateJavascript(
+        source:
+            'window.__litangDispatch && '
+            'window.__litangDispatch("theme", ${jsonEncode(data)});',
+      );
+    } catch (_) {
+      // 忽略页面尚未就绪或已销毁的情况
+    }
+  }
+
+  Future<void> reload() async {
+    final c = _controller;
+    final pkg = _record?.package;
+    final html = pkg?.uiHtml;
+    if (c == null || pkg == null || html == null) return;
+    final origin = ExtHost.pluginOrigin(pkg.id);
+    if (mounted) setState(() => _loading = true);
+    await c.loadData(
+      data: ExtBridge.buildSandboxedHtml(
+        html,
+        sdkScript: ExtBridge.buildSdkScript(pkg, ExtEndpointSource.ui),
+      ),
+      baseUrl: origin,
+      historyUrl: origin,
+    );
+  }
+
+  Future<void> _openWebView2Download() async {
+    final uri = Uri.tryParse(_webView2DownloadUrl);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) AppToast.show(context, '打开系统浏览器失败');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final record = _record;
+    if (!_envReady) {
+      return const AppProgressBar();
+    }
+    if (record == null || !record.enabled) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Text(
+            record == null ? '未找到该扩展，可能已被卸载' : '该扩展已停用，请先在扩展管理中启用',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
+          ),
+        ),
+      );
+    }
+    final uiHtml = record.package.uiHtml;
+    if (uiHtml == null || uiHtml.trim().isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Text(
+            '该扩展仅包含后台脚本，没有交互界面',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
+          ),
+        ),
+      );
+    }
+    if (!_envSupported) {
+      final missingRuntime = AppWebViewEnv.runtimeMissing;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                missingRuntime
+                    ? '系统缺少 Microsoft Edge WebView2 运行时，无法渲染扩展界面'
+                    : '当前平台暂不支持运行扩展界面',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppType.body,
+                  color: p.textSecondary,
+                ),
+              ),
+              if (missingRuntime) ...<Widget>[
+                const SizedBox(height: AppSpace.sm),
+                TextButton(
+                  onPressed: _openWebView2Download,
+                  child: const Text('下载 WebView2 运行时'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final pkg = record.package;
+    final origin = ExtHost.pluginOrigin(pkg.id);
+
+    return Stack(
+      children: <Widget>[
+        InAppWebView(
+          key: ValueKey<String>(
+            'ext-webview-${pkg.id}-${pkg.sha256Fingerprint}',
+          ),
+          webViewEnvironment: AppWebViewEnv.environment,
+          initialSettings: InAppWebViewSettings(
+            javaScriptEnabled: true,
+            useShouldOverrideUrlLoading: true,
+            supportMultipleWindows: false,
+          ),
+          initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
+            UserScript(
+              source: ExtBridge.buildSdkScript(pkg, ExtEndpointSource.ui),
+              injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+            ),
+          ]),
+          onWebViewCreated: (controller) {
+            _controller = controller;
+            ExtHost.instance.attachUiController(pkg.id, controller);
+            controller.addJavaScriptHandler(
+              handlerName: 'litangBridge',
+              callback: (args) async {
+                final req = args.isNotEmpty && args.first is Map
+                    ? (args.first as Map).map(
+                        (k, v) => MapEntry(k.toString(), v),
+                      )
+                    : const <String, dynamic>{};
+                final method = '${req['method'] ?? ''}';
+                final rawParams = req['params'];
+                final params = rawParams is Map
+                    ? rawParams.map((k, v) => MapEntry(k.toString(), v))
+                    : const <String, dynamic>{};
+                final result = await _bridge.handleCall(
+                  pkg,
+                  ExtEndpointSource.ui,
+                  method,
+                  params,
+                );
+                if (method == 'host.info' &&
+                    result['ok'] == true &&
+                    result['data'] is Map &&
+                    mounted) {
+                  final info = Map<String, dynamic>.from(result['data'] as Map);
+                  info['theme'] = _themePayload(this.context);
+                  result['data'] = info;
+                }
+                return result;
+              },
+            );
+            unawaited(
+              controller.loadData(
+                data: ExtBridge.buildSandboxedHtml(
+                  uiHtml,
+                  sdkScript: ExtBridge.buildSdkScript(
+                    pkg,
+                    ExtEndpointSource.ui,
+                  ),
+                ),
+                baseUrl: origin,
+                historyUrl: origin,
+              ),
+            );
+          },
+          onLoadStop: (controller, url) async {
+            if (!mounted) return;
+            setState(() => _loading = false);
+            await _pushTheme();
+          },
+          shouldOverrideUrlLoading: (controller, action) async {
+            final uri = action.request.url;
+            if (ExtHost.isAllowedPluginUri(uri, origin)) {
+              return NavigationActionPolicy.ALLOW;
+            }
+            return NavigationActionPolicy.CANCEL;
+          },
+        ),
+        if (_loading) const AppProgressBar(),
+      ],
+    );
+  }
+}
+
+/// 渲染已安装扩展 `uiHtml` 的独立沙箱页面。
+class ExtViewPage extends StatefulWidget {
+  const ExtViewPage({super.key, required this.pluginId});
+
+  final String pluginId;
+
+  @override
+  State<ExtViewPage> createState() => _ExtViewPageState();
+}
+
+class _ExtViewPageState extends State<ExtViewPage> {
+  final GlobalKey<ExtEmbeddedViewState> _viewKey =
+      GlobalKey<ExtEmbeddedViewState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final record = ExtHost.instance.findRecord(widget.pluginId);
+    final title = record?.package.name ?? '扩展';
+
+    if (record != null && record.package.isNativeUi) {
+      return ValueListenableBuilder<ExtNativeUiState>(
+        valueListenable: ExtHost.instance.nativeUiNotifier(widget.pluginId),
+        builder: (context, state, _) {
+          final page = state.pageForSlot(kExtNativeMainSlot);
+          final effectiveTitle = (page != null && page.title.isNotEmpty)
+              ? page.title
+              : title;
+          return Scaffold(
+            backgroundColor: p.bg,
+            appBar: AppBar(
+              title: Text(effectiveTitle),
+              actions: <Widget>[
+                if (page != null)
+                  for (final action in page.headerActions)
+                    buildExtNativeHeaderAction(
+                      context,
+                      action,
+                      (actionId, {value, payload}) => unawaited(
+                        ExtHost.instance.dispatchNativeAction(
+                          widget.pluginId,
+                          actionId: actionId,
+                          value: value,
+                          payload: payload,
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+            body: ExtNativeView(
+              pluginId: widget.pluginId,
+              showHeaderBar: false,
+            ),
+          );
+        },
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      appBar: AppBar(
+        title: Text(title),
+        actions: <Widget>[
+          if (record != null && record.enabled && record.package.hasWebUi)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              iconSize: 20,
+              tooltip: '重新加载',
+              onPressed: () => unawaited(
+                _viewKey.currentState?.reload() ?? Future<void>.value(),
+              ),
+            ),
+        ],
+      ),
+      body: ExtEmbeddedView(key: _viewKey, pluginId: widget.pluginId),
+    );
+  }
+}

@@ -536,13 +536,11 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _wordChip(String text) {
-    // 热门搜索词也是"可点选的胶囊"：原来手拼 AppPressable + Container +
-    // 白底 + 描边 + 圆角 xl，和 AppChoiceChip 的未选中态是同一个东西。
+    // 热门搜索词也是"可点选的选项块"，统一走 AppChoiceChip 默认圆角（AppRadius.md）。
     return AppChoiceChip(
       label: text,
       selected: false,
       dense: true,
-      radius: AppRadius.xl,
       minHeight: 32,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.md,

@@ -52,11 +52,7 @@ class DormElectricityCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: p.redTint,
-                child: Icon(Icons.bolt, color: p.usstRedText),
-              ),
+              const AppIconBadge(icon: Icons.bolt, size: 40),
               const SizedBox(width: AppSpace.lg),
               Expanded(
                 child: Column(

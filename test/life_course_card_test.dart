@@ -68,11 +68,11 @@ void main() {
     expect(pill.top - card.top, lessThan(40));
   });
 
-  testWidgets('胶囊形状 + 按下柔光都是 pill（不能是直角方框）', (tester) async {
+  testWidgets('切源按钮形状 + 按下柔光都是 sm 圆角矩形（不能是直角方框）', (tester) async {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
 
-    // 在外层 AppPressable 之前，找到承载胶囊底色的那个 Container
+    // 在外层 AppPressable 之前，找到承载按钮底色的那个 Container
     final box = tester.widgetList<Container>(
       find.descendant(of: switchFinder(), matching: find.byType(Container)),
     );
@@ -84,14 +84,14 @@ void main() {
     final decoration = capsule.decoration! as BoxDecoration;
     expect(
       decoration.borderRadius,
-      BorderRadius.circular(AppRadius.pill),
-      reason: '胶囊应该是全圆角',
+      BorderRadius.circular(AppRadius.sm),
+      reason: '卡内切源按钮应为 sm 圆角矩形',
     );
 
     final pressable = tester.widget<AppPressable>(switchFinder());
     expect(
       pressable.borderRadius,
-      BorderRadius.circular(AppRadius.pill),
+      BorderRadius.circular(AppRadius.sm),
       reason: '柔光层必须按同一个圆角裁，否则按下会露出直角方框',
     );
   });
@@ -115,8 +115,8 @@ void main() {
     expect(glow, isNotEmpty, reason: '按下要有柔光');
     expect(
       glow.first.borderRadius,
-      BorderRadius.circular(AppRadius.pill),
-      reason: '柔光的圆角要跟胶囊一致',
+      BorderRadius.circular(AppRadius.sm),
+      reason: '柔光的圆角要跟按钮一致',
     );
 
     await gesture.up();

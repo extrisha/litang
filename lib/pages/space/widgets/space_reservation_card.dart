@@ -68,7 +68,6 @@ class SpaceReservationCard extends StatelessWidget {
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.md),
       padding: const EdgeInsets.all(AppSpace.md),
-      bordered: true,
       // 整块可点开操作面板：卡片只承载"看"，动作在面板里
       onTap: onTap,
       child: Column(

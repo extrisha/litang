@@ -9,59 +9,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/app_exception.dart';
-import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/cache_store.dart';
-import 'package:project_usst/data/internal/internal_settings.dart';
-import 'package:project_usst/data/internal/rollcall_watch_store.dart';
-import 'package:project_usst/data/lms/radar_target.dart';
-import 'package:project_usst/data/lms/rollcall_model.dart';
-import 'package:project_usst/data/sign/sign_target.dart';
+import 'package:project_usst/data/ext/ext_models.dart';
+import 'package:project_usst/data/ext/ext_store.dart';
 import 'package:project_usst/data/widget_appearance.dart';
 import 'package:project_usst/main.dart';
 import 'package:project_usst/services/desktop_font_loader.dart';
 import 'package:project_usst/services/dorm_electricity_service.dart';
+import 'package:project_usst/services/ext/ext_bridge.dart';
+import 'package:project_usst/services/ext/ext_host.dart';
 import 'package:project_usst/services/local_notification_hub.dart';
 import 'package:project_usst/services/reminder_service.dart';
-import 'package:project_usst/services/rollcall_monitor.dart';
-import 'package:project_usst/services/rollcall_signer.dart';
 import 'package:project_usst/services/screen_control.dart';
 import 'package:project_usst/services/update_service.dart';
 import 'package:project_usst/services/weather_service.dart';
 import 'package:project_usst/services/webview_env.dart';
 import 'package:project_usst/services/widget_settings_store.dart';
 import 'package:project_usst/services/widget_sync_service.dart';
-
-class _FakeRollcallClient extends CasClient {
-  String rosterBody = '{"student_rollcalls":[]}';
-  int rosterStatus = 200;
-  String putBody = '{"status_name":"已签到"}';
-  int putStatus = 200;
-  int putCount = 0;
-
-  @override
-  Future<Response<String>> getApi(
-    Uri uri, {
-    Map<String, String>? headers,
-  }) async => Response<String>(
-    requestOptions: RequestOptions(path: '$uri'),
-    statusCode: rosterStatus,
-    data: rosterBody,
-  );
-
-  @override
-  Future<Response<String>> sendJson(
-    Uri uri, {
-    String method = 'POST',
-    Map<String, dynamic> data = const <String, dynamic>{},
-  }) async {
-    putCount++;
-    return Response<String>(
-      requestOptions: RequestOptions(path: '$uri'),
-      statusCode: putStatus,
-      data: putBody,
-    );
-  }
-}
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter(this.handler);
@@ -258,155 +222,56 @@ void main() {
     });
   });
 
-  group('3. 内部模式签到红线（Fail-Closed）与监控生命周期', () {
+  group('3. 扩展宿主定时器与前后台生命周期', () {
     late Directory tempDir;
 
     setUp(() async {
-      FlutterSecureStorage.setMockInitialValues(<String, String>{});
-      tempDir = await Directory.systemTemp.createTemp('litang-l10-rc-');
-      CacheStore.directoryOverride = () async => tempDir;
-      CacheStore.clearMemory();
-      await RollcallWatchStore.instance.debugReset();
-      InternalMode.instance.debugReset();
-      RollcallMonitor.instance.debugReset();
+      tempDir = await Directory.systemTemp.createTemp('litang-l10-ext-');
+      ExtStore.directoryOverride = () async => tempDir;
+      await ExtHost.instance.debugReset();
     });
 
     tearDown(() async {
-      RollcallMonitor.instance.debugReset();
-      InternalMode.instance.debugReset();
-      await RollcallWatchStore.instance.debugReset();
-      CacheStore.directoryOverride = null;
-      CacheStore.clearMemory();
+      await ExtHost.instance.debugReset();
+      ExtStore.directoryOverride = null;
       if (await tempDir.exists()) await tempDir.delete(recursive: true);
     });
 
-    test('过半闸门严格拦截未过半/空名单/读不到名单，且 200 未进花名册记 unknown', () async {
-      final client = _FakeRollcallClient();
-      final logs = <String>[];
-      final notifications = <(String, String)>[];
-      final signer = RollcallSigner(
-        log: logs.add,
-        notify: (_, title, body) async => notifications.add((title, body)),
-        deviceLocation: () async => null,
-        studentId: () => '2023001',
-      );
-      const rollcall = Rollcall(
-        id: 'rc-gate',
-        courseName: '操作系统',
-        type: 'self_registration',
-        timeText: '08:00',
-        isSelfRegistration: true,
-      );
-      const settings = InternalSettings(
-        enabled: true,
-        monitor: true,
-        autoSign: true,
-        dryRun: false,
-        waitForMajority: true,
+    test('ExtHost.onAppPaused 立即停止宿主定时器，debugReset 彻底释放', () async {
+      const pkg = ExtPackage(
+        schemaVersion: 1,
+        id: 'com.litang.ext.timer',
+        name: 'Timer Test',
+        version: '1.0.0',
+        minHostApi: 1,
+        keyId: 'test',
+        description: '',
+        permissions: <ExtPermission>{},
+        hooks: <String>{},
+        workerHtml: '<html></html>',
+        uiHtml: null,
+        rawEnvelopeJson: '{}',
+        sha256Fingerprint:
+            '0000000000000000000000000000000000000000000000000000000000000000',
       );
 
-      // 读不到名单（非 JSON） -> fail-closed 不提交
-      client.rosterBody = 'invalid';
-      expect(
-        await signer.submitSelfRegistration(client, rollcall, settings),
-        isFalse,
+      final res = await ExtHost.instance.bridge.handleCall(
+        pkg,
+        ExtEndpointSource.worker,
+        'timer.set',
+        const <String, dynamic>{'intervalSeconds': 15},
       );
-      expect(client.putCount, 0);
+      expect(res['ok'], isTrue);
+      expect(ExtHost.instance.hasActiveTimers, isTrue);
+      expect(ExtHost.instance.timerIntervalOf(pkg.id), 15);
 
-      // 0/0 -> fail-closed 不提交
-      client.rosterBody = '{"student_rollcalls":[]}';
-      expect(
-        await signer.submitSelfRegistration(client, rollcall, settings),
-        isFalse,
-      );
-      expect(client.putCount, 0);
+      ExtHost.instance.onAppPaused();
+      expect(ExtHost.instance.hasActiveTimers, isFalse);
+      expect(ExtHost.instance.timerIntervalOf(pkg.id), 15);
 
-      // 1/2 未过半 -> 不提交
-      client.rosterBody =
-          '{"student_rollcalls":['
-          '{"user_no":"2023002","status":"on_call_fine"},'
-          '{"user_no":"2023003","status":"absent"}'
-          ']}';
-      expect(
-        await signer.submitSelfRegistration(client, rollcall, settings),
-        isFalse,
-      );
-      expect(client.putCount, 0);
-
-      // 2/3 过半 -> 提交，但花名册仍未出现本人 -> 200 不轻信，记 unknown
-      client.rosterBody =
-          '{"student_rollcalls":['
-          '{"user_no":"2023002","status":"on_call_fine"},'
-          '{"user_no":"2023003","status":"on_call_fine"},'
-          '{"user_no":"2023004","status":"absent"}'
-          ']}';
-      expect(
-        await signer.submitSelfRegistration(client, rollcall, settings),
-        isTrue,
-      );
-      expect(client.putCount, 1);
-      expect(
-        await RollcallWatchStore.instance.stateOf('rc-gate'),
-        RollcallWatchState.unknown,
-      );
-    });
-
-    test('提交前若 canSubmit 变为 false，则取消 PUT 且不写已处理记录', () async {
-      final client = _FakeRollcallClient()
-        ..rosterBody =
-            '{"student_rollcalls":['
-            '{"user_no":"2023002","status":"on_call_fine"}'
-            ']}';
-      var allow = true;
-      final signer = RollcallSigner(
-        log: (_) {},
-        notify: (_, _, _) async {},
-        deviceLocation: () async {
-          allow = false;
-          return const DeviceLocation(latitude: 31.29, longitude: 121.55);
-        },
-        studentId: () => '2023001',
-        canSubmit: (SignKind _) => allow,
-      );
-      const rollcall = Rollcall(
-        id: 'rc-abort',
-        courseName: '计算机网络',
-        type: 'radar_rollcall',
-        timeText: '14:00',
-        isRadar: true,
-      );
-      const settings = InternalSettings(
-        enabled: true,
-        monitor: true,
-        autoSign: true,
-        dryRun: false,
-        waitForMajority: false,
-        radarMode: RadarLocationMode.device,
-      );
-
-      final acted = await signer.submitRadar(client, rollcall, settings);
-      expect(acted, isFalse);
-      expect(client.putCount, 0);
-      expect(await RollcallWatchStore.instance.stateOf('rc-abort'), isNull);
-    });
-
-    test('RollcallMonitor.onAppPaused 立即停止定时器，debugReset 不泄漏监听器', () async {
-      InternalMode.instance.debugSet(
-        const InternalSettings(enabled: true, monitor: true),
-      );
-      await RollcallMonitor.instance.syncWithSettings();
-      expect(RollcallMonitor.instance.running, isTrue);
-
-      RollcallMonitor.instance.onAppPaused();
-      await Future<void>.delayed(Duration.zero);
-      expect(RollcallMonitor.instance.running, isFalse);
-
-      RollcallMonitor.instance.debugReset();
-      InternalMode.instance.debugSet(
-        const InternalSettings(enabled: true, monitor: true),
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(RollcallMonitor.instance.running, isFalse);
+      await ExtHost.instance.debugReset();
+      expect(ExtHost.instance.hasActiveTimers, isFalse);
+      expect(ExtHost.instance.timerIntervalOf(pkg.id), isNull);
     });
   });
 

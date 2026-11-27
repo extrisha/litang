@@ -258,7 +258,6 @@ class _SpaceReservationsTabState extends State<SpaceReservationsTab> {
       label: label,
       selected: _c.reservationFilterIndex == index,
       dense: true,
-      pill: true,
       onTap: () => _c.setReservationFilter(index),
     );
   }

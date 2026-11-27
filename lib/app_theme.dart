@@ -523,7 +523,7 @@ class AppTheme {
           ),
         ),
       ),
-      // 兜底：正常情况下提示走 AppToast；万一有裸 SnackBar，也长成同一个胶囊。
+      // 兜底：正常情况下提示走 AppToast；万一有裸 SnackBar，也长成同一个圆角条。
       snackBarTheme: SnackBarThemeData(
         backgroundColor: p.hud,
         contentTextStyle: withFont(
@@ -546,7 +546,7 @@ class AppTheme {
       // 会以为"点了没反应"。12% 是 iOS 列表行选中的量级。
       splashFactory: NoSplash.splashFactory,
       highlightColor: p.pressOverlay.withValues(alpha: 0.12),
-      // 按钮向 iOS 看齐：扁平方角胶囊，不要 Material 的阴影与波浪。
+      // 按钮向 iOS 看齐：扁平圆角矩形（AppRadius.lg），不要 Material 的阴影与波浪。
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: p.usstRed,
@@ -674,7 +674,7 @@ class AppTheme {
         checkmarkColor: Colors.transparent,
         side: BorderSide.none,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.sm,
@@ -691,6 +691,10 @@ class AppTheme {
             ),
           ),
         ),
+      ),
+      // 悬浮单图标按钮全站统一为正圆浮球
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        shape: CircleBorder(),
       ),
       // 分隔线：全项目 25 处 Divider，其中 14 处是裸 `Divider()`（默认 1px、
       // 颜色取 M3 outlineVariant）。这里只统一颜色与粗细，**不动 space/height**。

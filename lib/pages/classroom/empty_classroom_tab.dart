@@ -443,7 +443,6 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
                     : Icons.radio_button_unchecked,
                 selected: _onlyFree,
                 tone: AppChoiceTone.success,
-                radius: AppRadius.md,
                 minHeight: 40,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.snug),
                 onTap: () => setState(() => _onlyFree = !_onlyFree),

@@ -44,7 +44,6 @@ class SpaceRoomCard extends StatelessWidget {
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.snug),
-      bordered: true,
       // 内边距直接交给 AppCard：卡片自带跟手柔光 + 内容内收，
       // 不用再套 Material/InkWell（那层水波被卡片底色盖住，等于没有反馈）。
       onTap: onTap,

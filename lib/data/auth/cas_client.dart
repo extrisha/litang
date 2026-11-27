@@ -601,7 +601,7 @@ class CasClient {
       final bytes = await downloadBytes(imageUri, cancelToken: cancelToken);
       if (bytes.isEmpty) return null;
       return CasCaptchaRequired(
-        form: _hiddenFields(html),
+        form: parseHiddenFields(html),
         field: field,
         postUri: postUri,
         image: Uint8List.fromList(bytes),
@@ -613,8 +613,8 @@ class CasClient {
     }
   }
 
-  /// 收集页面里所有 hidden input，验证码重试时整包回传。
-  static Map<String, String> _hiddenFields(String html) {
+  /// 收集页面里所有 hidden input，表单提交/验证码重试时整包回传。
+  static Map<String, String> parseHiddenFields(String html) {
     final out = <String, String>{};
     final inputTag = RegExp(r'''<input[^>]*>''', caseSensitive: false);
     final hiddenType = RegExp(r'''type=["']hidden["']''', caseSensitive: false);

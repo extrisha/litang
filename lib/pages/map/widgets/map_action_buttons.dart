@@ -56,6 +56,7 @@ class MapActionButtons extends StatelessWidget {
         if (showSurveyTools) ...<Widget>[
           FloatingActionButton.small(
             heroTag: 'map-survey-point',
+            shape: const CircleBorder(),
             backgroundColor: p.card,
             foregroundColor: p.textPrimary,
             elevation: 3,
@@ -66,6 +67,7 @@ class MapActionButtons extends StatelessWidget {
           const SizedBox(height: AppSpace.snug),
           FloatingActionButton.small(
             heroTag: 'map-record',
+            shape: const CircleBorder(),
             backgroundColor: recording ? p.usstRed : p.card,
             foregroundColor: recording ? Colors.white : p.textPrimary,
             elevation: 3,
@@ -88,6 +90,7 @@ class MapActionButtons extends StatelessWidget {
             onLongPress: onLocateLongPress,
             child: FloatingActionButton.small(
               heroTag: 'map-locate',
+              shape: const CircleBorder(),
               backgroundColor: p.card,
               foregroundColor: hasUserLocation ? p.usstRedText : p.textPrimary,
               elevation: 3,

@@ -39,7 +39,6 @@ class SchoolCourseCard extends StatelessWidget {
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpace.md),
       padding: const EdgeInsets.all(AppSpace.md),
-      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

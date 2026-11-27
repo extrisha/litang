@@ -61,24 +61,15 @@ class _AboutPageState extends State<AboutPage> {
                       width: 76,
                       height: 76,
                       decoration: BoxDecoration(
-                        color: p.usstRed,
                         borderRadius: BorderRadius.circular(AppRadius.xxl),
+                        border: Border.all(color: p.border, width: 0.6),
                       ),
-                      alignment: Alignment.center,
-                      child: const Padding(
-                        padding: EdgeInsets.all(AppSpace.xs),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '理',
-                            style: TextStyle(
-                              fontSize: AppType.display,
-                              height: AppType.lineSingle,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        'assets/icon/app_icon.png',
+                        width: 76,
+                        height: 76,
+                        fit: BoxFit.cover,
                       ),
                     ),
                     const SizedBox(height: AppSpace.md),

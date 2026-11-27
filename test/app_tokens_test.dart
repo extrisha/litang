@@ -411,5 +411,56 @@ void main() {
             '${offenders.join('\n')}',
       );
     });
+
+    test('形状语言守门：AppRadius.pill / xxl / xl 与 CircleAvatar 仅限白名单', () {
+      const pillWhitelist = <String>{
+        'app_scroll_to_top.dart',
+        'app_refresh.dart',
+        'life_course_card.dart',
+        'widget_preview_card.dart',
+      };
+      const xxlWhitelist = <String>{
+        'app_overlays.dart',
+        'about_page.dart',
+        'widget_preview_card.dart',
+      };
+      const xlWhitelist = <String>{'widget_preview_card.dart'};
+      const circleAvatarWhitelist = <String>{'profile_widgets.dart'};
+
+      String basename(String path) => path.split(RegExp(r'[/\\]')).last;
+
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final name = basename(file.path);
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          final line = lines[i];
+          if (line.contains('AppRadius.pill') &&
+              !pillWhitelist.contains(name)) {
+            offenders.add('${file.path}:${i + 1}: AppRadius.pill');
+          }
+          if (line.contains('AppRadius.xxl') && !xxlWhitelist.contains(name)) {
+            offenders.add('${file.path}:${i + 1}: AppRadius.xxl');
+          }
+          if (RegExp(r'\bAppRadius\.xl\b').hasMatch(line) &&
+              !xlWhitelist.contains(name)) {
+            offenders.add('${file.path}:${i + 1}: AppRadius.xl');
+          }
+          if (line.contains('CircleAvatar(') &&
+              !circleAvatarWhitelist.contains(name)) {
+            offenders.add('${file.path}:${i + 1}: CircleAvatar');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '请遵守 §11.1.2 形状语言规范（禁用半圆胶囊，功能图标用 AppIconBadge）：\n'
+            '${offenders.join('\n')}',
+      );
+    });
   });
 }

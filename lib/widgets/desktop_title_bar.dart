@@ -87,6 +87,22 @@ class DesktopTitleBar extends StatefulWidget {
     }
   }
 
+  static Future<void> setMinimizeToTray(bool enabled) async {
+    try {
+      await _channel.invokeMethod<void>('setMinimizeToTray', enabled);
+    } catch (_) {
+      // 忽略测试环境或不支持时的缺失实现
+    }
+  }
+
+  static Future<void> hideToTray() async {
+    try {
+      await _channel.invokeMethod<void>('hideToTray');
+    } catch (_) {
+      // 忽略测试环境或不支持时的缺失实现
+    }
+  }
+
   @override
   State<DesktopTitleBar> createState() => _DesktopTitleBarState();
 }
@@ -279,24 +295,18 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
                             Container(
                               width: 20,
                               height: 20,
-                              alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: p.usstRed,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.xs,
                                 ),
+                                border: Border.all(color: p.border, width: 0.5),
                               ),
-                              child: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '理',
-                                  style: TextStyle(
-                                    fontSize: AppType.caption2,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                    height: AppType.lineSingle,
-                                  ),
-                                ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Image.asset(
+                                'assets/icon/app_icon.png',
+                                width: 20,
+                                height: 20,
+                                fit: BoxFit.cover,
                               ),
                             ),
                             const SizedBox(width: AppSpace.sm),

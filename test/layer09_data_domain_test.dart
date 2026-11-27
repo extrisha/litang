@@ -17,8 +17,6 @@ import 'package:project_usst/data/ecard/ecard_auth.dart';
 import 'package:project_usst/data/ecard/ecard_config.dart';
 import 'package:project_usst/data/ecard/ecard_models.dart';
 import 'package:project_usst/data/ecard/ecard_session_store.dart';
-import 'package:project_usst/data/forum/forum_models.dart';
-import 'package:project_usst/data/forum/forum_repository.dart';
 import 'package:project_usst/data/jwc/academic_api.dart';
 import 'package:project_usst/data/jwc/classroom_api.dart';
 import 'package:project_usst/data/jwc/course_api.dart';
@@ -28,7 +26,6 @@ import 'package:project_usst/data/jwc/rank_api.dart';
 import 'package:project_usst/data/jwc/space_booking_rules.dart';
 import 'package:project_usst/data/lms/course_detail_api.dart';
 import 'package:project_usst/data/lms/homework_api.dart';
-import 'package:project_usst/data/lms/qr_diagnosis.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
 import 'package:project_usst/data/map_trace.dart';
 import 'package:project_usst/data/notice_source.dart';
@@ -216,23 +213,7 @@ void main() {
       expect(parsed!.items.single.formattedAmount, '-12.50');
     });
 
-    test('ForumSubject.fromJson 畸形字段不抛 TypeError', () {
-      final s = ForumSubject.fromJson(<String, dynamic>{
-        'id': 1,
-        'category': 'course',
-        'title': '测试',
-        'avgRating': '4.5',
-        'reviewCount': '2',
-        'topTags': 'not-a-list',
-        'reviews': 'not-a-list',
-      });
-      expect(s.avgRating, 4.5);
-      expect(s.reviewCount, 2);
-      expect(s.topTags, isEmpty);
-      expect(s.reviews, isEmpty);
-    });
-
-    test('CacheStore.clearCache 保留 forum_favorites_v1 与 map.* 数据', () async {
+    test('CacheStore.clearCache 保留 map.* 数据并清理临时缓存', () async {
       final tempDir = await Directory.systemTemp.createTemp('litang_l09_cache');
       CacheStore.directoryOverride = () async => tempDir;
       CacheStore.clearMemory();
@@ -244,15 +225,13 @@ void main() {
         }
       });
 
-      await CacheStore.write('forum_favorites_v1', <String>['course:1']);
       await CacheStore.write('map.survey.points.v1', <String>['p1']);
-      await CacheStore.write('forum_static_snapshot_v1', <String>['s1']);
+      await CacheStore.write('ephemeral_test_v1', <String>['s1']);
 
       await CacheStore.clearCache();
 
-      expect(await CacheStore.read('forum_favorites_v1'), isNotNull);
       expect(await CacheStore.read('map.survey.points.v1'), isNotNull);
-      expect(await CacheStore.read('forum_static_snapshot_v1'), isNull);
+      expect(await CacheStore.read('ephemeral_test_v1'), isNull);
     });
 
     test('RemoteNoticeSource.parseFeed 单条畸形不破坏整批', () {
@@ -381,24 +360,6 @@ void main() {
         AcademicApi(serverCas).fetch(),
         throwsA(
           isA<AppException>().having(
-            (e) => e.failure,
-            'failure',
-            AppFailure.server,
-          ),
-        ),
-      );
-
-      final forumRepo = StaticForumRepository(
-        persist: false,
-        remoteFetcher: () async => throw const ForumLoadException(
-          'server',
-          failure: AppFailure.server,
-        ),
-      );
-      await expectLater(
-        forumRepo.load(category: ForumCategory.course),
-        throwsA(
-          isA<ForumLoadException>().having(
             (e) => e.failure,
             'failure',
             AppFailure.server,
@@ -582,18 +543,6 @@ void main() {
         ),
         throwsStateError,
       );
-
-      final sample = QrSample.fromJson(<String, dynamic>{
-        'scanned_at': '2026-11-26T10:00:00.000',
-        'raw': 'test',
-        'data': 12345,
-        'ts': 999999999999999,
-        'notes': 'not-a-list',
-      });
-      expect(sample, isNotNull);
-      expect(sample!.data, isNull);
-      expect(sample.ts, isNull);
-      expect(sample.notes, isEmpty);
     });
   });
 }

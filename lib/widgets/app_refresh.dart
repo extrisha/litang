@@ -235,46 +235,48 @@ class _AppRefreshViewState extends State<AppRefreshView> {
           top: 0,
           left: 0,
           right: 0,
-          child: IgnorePointer(
-            child: ValueListenableBuilder<double>(
-              valueListenable: _pull,
-              builder: (context, pull, _) {
-                final visible = pull > 0 || _refreshing;
-                // 下拉时圆环跟着手指往下走；刷新时停在顶部附近
-                final top = _refreshing
-                    ? AppSpace.md
-                    : (pull * 0.6).clamp(0.0, widget.trigger * 0.9);
-                return AnimatedOpacity(
-                  opacity: visible ? (_fadingOut ? 0 : 1) : 0,
-                  duration: AppMotion.of(context, AppMotion.quick),
-                  curve: AppMotion.standard,
-                  child: Transform.translate(
-                    offset: Offset(0, top),
-                    child: Center(
-                      // 下拉时是"拉多少画多少"的细弧；松手进入刷新后换成
-                      // iOS 的菊花（UIActivityIndicatorView），两者不是同一个
-                      // 形态——一直转同一个黑环看着像卡住了。
-                      child: AnimatedSwitcher(
-                        duration: AppMotion.of(context, AppMotion.quick),
-                        switchInCurve: AppMotion.standard,
-                        switchOutCurve: AppMotion.exit,
-                        child: _refreshing
-                            ? const AppSpinner(key: ValueKey<String>('busy'))
-                            : _Ring(
-                                key: const ValueKey<String>('pull'),
-                                size: _indicatorSize,
-                                progress: (pull / widget.trigger).clamp(
-                                  0.0,
-                                  1.0,
+          child: RepaintBoundary(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<double>(
+                valueListenable: _pull,
+                builder: (context, pull, _) {
+                  final visible = pull > 0 || _refreshing;
+                  // 下拉时圆环跟着手指往下走；刷新时停在顶部附近
+                  final top = _refreshing
+                      ? AppSpace.md
+                      : (pull * 0.6).clamp(0.0, widget.trigger * 0.9);
+                  return AnimatedOpacity(
+                    opacity: visible ? (_fadingOut ? 0 : 1) : 0,
+                    duration: AppMotion.of(context, AppMotion.quick),
+                    curve: AppMotion.standard,
+                    child: Transform.translate(
+                      offset: Offset(0, top),
+                      child: Center(
+                        // 下拉时是"拉多少画多少"的细弧；松手进入刷新后换成
+                        // iOS 的菊花（UIActivityIndicatorView），两者不是同一个
+                        // 形态——一直转同一个黑环看着像卡住了。
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.of(context, AppMotion.quick),
+                          switchInCurve: AppMotion.standard,
+                          switchOutCurve: AppMotion.exit,
+                          child: _refreshing
+                              ? const AppSpinner(key: ValueKey<String>('busy'))
+                              : _Ring(
+                                  key: const ValueKey<String>('pull'),
+                                  size: _indicatorSize,
+                                  progress: (pull / widget.trigger).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  armed: pull >= widget.trigger,
+                                  color: widget.color,
                                 ),
-                                armed: pull >= widget.trigger,
-                                color: widget.color,
-                              ),
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),

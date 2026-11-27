@@ -20,11 +20,13 @@ import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
 import '../data/calendar/calendar_service.dart';
 import '../data/campus_places.dart';
+import '../data/ext/ext_models.dart';
 import '../data/jwc/course_repository.dart';
 import '../data/jwc/course_api.dart';
 import '../data/jwc/jwgl_schedule.dart';
 import '../data/map_focus.dart';
 import '../data/models.dart';
+import '../services/ext/ext_host.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/filter_panel.dart';
 import '../widgets/app_routes.dart';
@@ -363,16 +365,23 @@ class _TodayPageState extends State<TodayPage>
     final requestGeneration = generation ?? ++_scheduleGeneration;
     if (!_isCurrent(requestGeneration, account)) return;
     if (silent && !auth.isLoggedIn) return;
-    // 手动刷新时给一条细进度线：原来这里是两个空的 `if (!silent) {}`，
-    // 点完按钮到 toast 出现之间界面毫无反应。
+    // 仅空态占位时才需要把按钮切为菊花；已有课表时避免整页无谓重建。
     if (!silent && mounted) {
-      setState(() => _syncing = true);
+      if (_snapshot == null) {
+        setState(() => _syncing = true);
+      } else {
+        _syncing = true;
+      }
     }
     try {
       if (!auth.isLoggedIn) await auth.restore();
       if (!_isCurrent(requestGeneration, account)) return;
       if (!auth.isLoggedIn) {
-        setState(() => _syncing = false);
+        if (_snapshot == null) {
+          setState(() => _syncing = false);
+        } else {
+          _syncing = false;
+        }
         if (!silent) {
           _showToast(
             _snapshot == null ? AuthGate.jwgl.message : '暂时无法连接教务系统，已保留本地课表',
@@ -401,10 +410,15 @@ class _TodayPageState extends State<TodayPage>
       }
     } catch (e) {
       if (_isCurrent(requestGeneration, account)) {
-        setState(() {
+        if (_snapshot == null || !_syncFailed) {
+          setState(() {
+            _syncFailed = true;
+            _syncing = false;
+          });
+        } else {
           _syncFailed = true;
           _syncing = false;
-        });
+        }
         if (!silent) {
           _showToast(AppException.messageOf(e, fallback: '课表更新失败，请重试'));
         }
@@ -558,20 +572,28 @@ class _TodayPageState extends State<TodayPage>
           children: <Widget>[
             Column(
               children: <Widget>[
-                TodayHeaderBar(
-                  selectedWeek: _selectedWeek,
-                  currentWeek: _currentWeek,
-                  termLabel: CalendarService.instance.termLabel.isNotEmpty
-                      ? CalendarService.instance.termLabel
-                      : (_snapshot?.termLabel ?? '本学期'),
-                  weekMenuOpen: _weekMenuOpen,
-                  weekAnchorKey: _weekAnchorKey,
-                  onOpenWeekMenu: _openWeekMenu,
-                  onBackToCurrentWeek: () => _goWeek(_currentWeek),
-                  onOpenMap: _openMap,
-                  maxWeek: _maxWeek,
-                  onPrevWeek: () => _goWeek(_selectedWeek - 1),
-                  onNextWeek: () => _goWeek(_selectedWeek + 1),
+                ValueListenableBuilder<List<ExtRecord>>(
+                  valueListenable: ExtHost.instance.records,
+                  builder: (context, _, _) {
+                    final showMapShortcut = ExtHost.instance.hasNavSlotOverride(
+                      kExtNavSlot3,
+                    );
+                    return TodayHeaderBar(
+                      selectedWeek: _selectedWeek,
+                      currentWeek: _currentWeek,
+                      termLabel: CalendarService.instance.termLabel.isNotEmpty
+                          ? CalendarService.instance.termLabel
+                          : (_snapshot?.termLabel ?? '本学期'),
+                      weekMenuOpen: _weekMenuOpen,
+                      weekAnchorKey: _weekAnchorKey,
+                      onOpenWeekMenu: _openWeekMenu,
+                      onBackToCurrentWeek: () => _goWeek(_currentWeek),
+                      onOpenMap: showMapShortcut ? _openMap : null,
+                      maxWeek: _maxWeek,
+                      onPrevWeek: () => _goWeek(_selectedWeek - 1),
+                      onNextWeek: () => _goWeek(_selectedWeek + 1),
+                    );
+                  },
                 ),
                 // 同步中不再另画一条红进度线：下拉刷新已经有圆环，
                 // 空态按钮自己会变成菊花，两处同时转反而像卡住

@@ -32,8 +32,7 @@ enum AppChoiceTone {
 /// |---|---|
 /// | `tone` | 选中配色（品牌红 / 成功绿 / 分段滑块） |
 /// | `dense` | 紧凑档：footnote + 最小高度 34 + 上下 5；默认档 subhead + 40 |
-/// | `pill` | 胶囊（`AppRadius.xxl`），默认 `AppRadius.sm` |
-/// | `radius` / `padding` / `minHeight` | 个别场景的几何微调，颜色不受影响 |
+/// | `radius` / `padding` / `minHeight` | 个别场景的几何微调，默认 `AppRadius.md` |
 /// | `muted` | 未选中时用弱化文字色（占位型 chip，如「学院」「全部」） |
 /// | `icon` / `trailingIcon` | 前置图标 / 尾部箭头（下拉、展开） |
 /// | `secondary` | 行内第二段小字（日期 chip 的「今天」） |
@@ -51,7 +50,6 @@ class AppChoiceChip extends StatelessWidget {
     this.tone = AppChoiceTone.brand,
     this.dense = false,
     this.muted = false,
-    this.pill = false,
     this.radius,
     this.padding,
     this.minHeight,
@@ -64,7 +62,7 @@ class AppChoiceChip extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
-  /// 「筛选胶囊」：图标 + 文案 +（可选）尾部箭头的紧凑档。
+  /// 「筛选选项块」：图标 + 文案 +（可选）尾部箭头的紧凑档。
   ///
   /// 这套几何（dense + 最小高 34 + 圆角 md + 内边距 8 + 居中 + 长文案缩放）
   /// 原来在四个页面各写一遍：两个 classroom tab 是逐字重复的
@@ -86,7 +84,6 @@ class AppChoiceChip extends StatelessWidget {
     this.fitLabel = true,
   }) : tone = AppChoiceTone.brand,
        dense = true,
-       pill = false,
        radius = AppRadius.md,
        padding = const EdgeInsets.symmetric(horizontal: AppSpace.sm),
        minHeight = 34;
@@ -108,9 +105,7 @@ class AppChoiceChip extends StatelessWidget {
   /// 未选中时文字用 `textMuted`（表示"还没选"的占位 chip）
   final bool muted;
 
-  final bool pill;
-
-  /// 覆盖圆角；不传按 [pill] 取 `xxl` / `sm`
+  /// 覆盖圆角；默认 `AppRadius.md`
   final double? radius;
 
   final EdgeInsetsGeometry? padding;
@@ -198,9 +193,7 @@ class AppChoiceChip extends StatelessWidget {
       selected: selected,
       child: AppPressable(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(
-          radius ?? (pill ? AppRadius.xxl : AppRadius.sm),
-        ),
+        borderRadius: BorderRadius.circular(radius ?? AppRadius.md),
         builder: (context, pressed) => AnimatedContainer(
           duration: quick,
           curve: AppMotion.standard,
@@ -215,9 +208,7 @@ class AppChoiceChip extends StatelessWidget {
               ),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(
-              radius ?? (pill ? AppRadius.xxl : AppRadius.sm),
-            ),
+            borderRadius: BorderRadius.circular(radius ?? AppRadius.md),
             border: border == null ? null : Border.all(color: border),
             boxShadow: tone == AppChoiceTone.segment && selected
                 ? <BoxShadow>[
@@ -247,7 +238,10 @@ class AppChoiceChip extends StatelessWidget {
                       Icon(icon, size: dense ? 14 : 15, color: effectiveFg),
                       SizedBox(width: dense ? AppSpace.xs : AppSpace.tight),
                     ],
-                    if (centered) Flexible(child: labelBlock) else labelBlock,
+                    if (centered || fitLabel)
+                      Flexible(child: labelBlock)
+                    else
+                      labelBlock,
                     if (trailingIcon != null) ...<Widget>[
                       const SizedBox(width: AppSpace.xs),
                       // 下拉箭头：面板开着时翻 180°，和「课表周次」「待办展开」同一颗
@@ -270,7 +264,7 @@ class AppChoiceChip extends StatelessWidget {
   }
 }
 
-/// 等分的「筛选胶囊」：`Expanded` + [AppChoiceChip.filter] + 下拉箭头。
+/// 等分的「筛选选项块」：`Expanded` + [AppChoiceChip.filter] + 下拉箭头。
 ///
 /// 存在的理由是「空教室」和「全校课表」两个 tab 里那份**逐字相同**的
 /// `_buildFilterPill`（8 个同名参数、同一串几何值）。两行代码一个 key 的变化

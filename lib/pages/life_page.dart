@@ -8,7 +8,9 @@ import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
+import '../data/ext/ext_models.dart';
 import '../data/lms/todo_api.dart';
+import 'ext/ext_native_view.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
@@ -246,6 +248,7 @@ class _LifePageState extends State<LifePage> {
                                   courseCard,
                                   const SizedBox(height: AppSpace.md),
                                   dormCard,
+                                  const ExtSlotCards(slot: kExtCardSlotLife),
                                 ],
                               ),
                             ),
@@ -266,6 +269,7 @@ class _LifePageState extends State<LifePage> {
                         courseCard,
                         const SizedBox(height: AppSpace.md),
                         dormCard,
+                        const ExtSlotCards(slot: kExtCardSlotLife),
                       ],
                     ],
                   );

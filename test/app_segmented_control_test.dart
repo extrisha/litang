@@ -164,4 +164,27 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('expanded: true 撑满父级宽度并等分各分段', (tester) async {
+    await tester.pumpWidget(
+      host(
+        AppSegmentedControl<int>(
+          segments: const <({int value, String label})>[
+            (value: 0, label: '课程点评'),
+            (value: 1, label: '食堂窗口'),
+          ],
+          selected: 0,
+          expanded: true,
+          onChanged: (_) {},
+        ),
+        maxWidth: 320,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSize(find.byType(AppSegmentedControl<int>)).width,
+      closeTo(320, 0.5),
+    );
+  });
 }

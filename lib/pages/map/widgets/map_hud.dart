@@ -150,7 +150,7 @@ class MapTraceStatusBanner extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               color: p.usstRed.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(AppRadius.xxl),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Text(
               recording
@@ -256,7 +256,7 @@ class MapOriginBanner extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: p.card,
-            borderRadius: BorderRadius.circular(AppRadius.xxl),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: p.border),
             boxShadow: AppShadow.tile,
           ),
@@ -280,7 +280,7 @@ class MapOriginBanner extends StatelessWidget {
               const SizedBox(width: AppSpace.xs),
               AppPressable(
                 tooltip: '取消起点',
-                borderRadius: BorderRadius.circular(AppRadius.xxl),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: onClear,
                 child: const SizedBox(
                   width: 44,

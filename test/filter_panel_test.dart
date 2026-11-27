@@ -662,4 +662,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(FilterPanel), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('窄锚点展开时自动按最长选项文本扩宽，右侧锚点向右边缘对齐', (tester) async {
+    tester.view.physicalSize = const Size(420, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topRight,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 40, right: 20),
+              child: SizedBox(
+                width: 88,
+                height: 34,
+                child: ElevatedButton(
+                  key: key,
+                  onPressed: () => showFilterPanel(
+                    context: key.currentContext!,
+                    anchorKey: key,
+                    items: const <FilterOption>[
+                      FilterOption(
+                        value: '',
+                        label: '按教室/课程名自动匹配',
+                        selected: true,
+                      ),
+                      FilterOption(
+                        value: 'b_1100_jt',
+                        label: '1100申阶梯·体育活动中心',
+                        secondary: '军工路1100号',
+                      ),
+                    ],
+                  ),
+                  child: const Text('选楼'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final anchorRect = tester.getRect(find.byKey(key));
+    await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+
+    final panelRect = tester.getRect(find.byType(FilterPanel));
+    expect(panelRect.width, greaterThan(anchorRect.width));
+    expect(panelRect.right, closeTo(anchorRect.right, 0.5));
+  });
+
+  testWidgets('可搜索面板默认不自动聚焦搜索框，点开不弹键盘仍可手动输入过滤', (tester) async {
+    await mount(tester, searchable: true, items: _items);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final textField = tester.widget<TextField>(find.byType(TextField));
+    expect(textField.autofocus, isFalse);
+    expect(textField.focusNode?.hasFocus, isFalse);
+
+    await tester.enterText(find.byType(TextField), '机械');
+    await tester.pumpAndSettle();
+    expect(find.text('机械学院'), findsOneWidget);
+    expect(find.text('计算机学院'), findsNothing);
+  });
 }

@@ -112,13 +112,12 @@ class LifeCourseCard extends StatelessWidget {
     return math.max(92.0, minNeeded.ceilToDouble());
   }
 
-  /// 一网畅学 / 学习通切换胶囊。
+  /// 一网畅学 / 学习通切换按钮。
   ///
   /// 形状和可点区必须对齐，否则按下去会"漏馅"：
-  ///   * 形状是**胶囊**（`AppRadius.pill`），不是卡片那种圆角——它比卡片小得多，
-  ///     用 `AppRadius.lg` 看着像块被磨圆的方块；
+  ///   * 形状是卡内迷你圆角矩形（`AppRadius.sm`），和全站圆角矩形体系一致；
   ///   * `AppPressable` 的 `borderRadius` 必须传同一个值：柔光层是按它裁的，
-  ///     不传就是**直角矩形**，压在胶囊上会露出四个角（"点一下出现方框"）。
+  ///     不传就是**直角矩形**，压在上面会露出四个角（"点一下出现方框"）。
   ///
   /// 切换动画只做两件事：**底色渐变 + 内容交叉淡化**。
   /// 之前还叠了 `AnimatedSize` 和 4px 上浮位移，两个问题：
@@ -132,7 +131,7 @@ class LifeCourseCard extends StatelessWidget {
     final p = context.palette;
     final isCx = showChaoxingCourses;
     final color = isCx ? p.usstRedText : p.info;
-    final radius = BorderRadius.circular(AppRadius.pill);
+    final radius = BorderRadius.circular(AppRadius.sm);
     final duration = AppMotion.of(context, AppMotion.quick);
     final textStyle = TextStyle(
       fontSize: AppType.caption2,

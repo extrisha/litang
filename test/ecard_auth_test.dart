@@ -41,12 +41,13 @@ class _MemoryEcardStore extends EcardSessionStore {
 }
 
 class _MemorySessionStore extends SessionStore {
-  _MemorySessionStore({this.storedUsername = ''});
+  _MemorySessionStore({this.storedUsername = '', this.storedSession});
 
   String storedUsername;
+  StoredSession? storedSession;
 
   @override
-  Future<StoredSession?> load() async => null;
+  Future<StoredSession?> load() async => storedSession;
 
   @override
   Future<void> save(
@@ -56,11 +57,13 @@ class _MemorySessionStore extends SessionStore {
   }) async {}
 
   @override
-  Future<String> loadUsername() async => storedUsername;
+  Future<String> loadUsername() async =>
+      storedSession?.username ?? storedUsername;
 
   @override
   Future<void> clear() async {
     storedUsername = '';
+    storedSession = null;
   }
 }
 
@@ -1383,6 +1386,303 @@ void main() {
     expect(bgCalls, 0);
     expect(store.stored, isNotNull);
   });
+
+  test('校外网 jwgl 不可达时仍可直连 ids6 并用保存密码就地静默登录', () async {
+    final store = _MemoryEcardStore();
+    final now = DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000);
+    final newSw = _makeJwtWithExp(1700007200);
+    var oauthState = '';
+    var jwglTouched = false;
+    var postedUsername = '';
+    var postedPassword = '';
+
+    final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
+      ..httpClientAdapter = _MockAdapter((options) async {
+        final uri = options.uri;
+        if (uri.path.endsWith('/oauth2.0/authorize')) {
+          oauthState = uri.queryParameters['state'] ?? '';
+          return ResponseBody.fromBytes(
+            Uint8List(0),
+            302,
+            headers: <String, List<String>>{
+              'location': <String>[
+                'https://ids6.usst.edu.cn/authserver/login?service=oauth',
+              ],
+            },
+          );
+        }
+        if (uri.path == '/authserver/login' && options.method == 'GET') {
+          return ResponseBody.fromString(
+            '<html><form>'
+            '<input type="hidden" name="lt" value="LT-123"/>'
+            '<input type="hidden" name="execution" value="e1s1"/>'
+            '<input type="hidden" name="_eventId" value="submit"/>'
+            '<input type="hidden" name="extraHidden" value="keepMe"/>'
+            '</form></html>',
+            200,
+          );
+        }
+        if (uri.path == '/authserver/needCaptcha.html') {
+          return ResponseBody.fromString('false', 200);
+        }
+        if (uri.path == '/authserver/login' && options.method == 'POST') {
+          final body = options.data as Map<String, dynamic>;
+          postedUsername = '${body['username'] ?? ''}';
+          postedPassword = '${body['password'] ?? ''}';
+          expect(body['lt'], 'LT-123');
+          expect(body['execution'], 'e1s1');
+          expect(body['extraHidden'], 'keepMe');
+          return ResponseBody.fromBytes(
+            Uint8List(0),
+            302,
+            headers: <String, List<String>>{
+              'set-cookie': <String>[
+                'CASTGC=TGT-NEW; Domain=ids6.usst.edu.cn; Path=/authserver',
+              ],
+              'location': <String>[
+                'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize?ticket=ST-99',
+              ],
+            },
+          );
+        }
+        if (uri.path.endsWith('/oauth2.0/callbackAuthorize')) {
+          return ResponseBody.fromBytes(
+            Uint8List(0),
+            302,
+            headers: <String, List<String>>{
+              'location': <String>[
+                'https://api.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=oauth-direct&state=$oauthState',
+              ],
+            },
+          );
+        }
+        if (uri.path.endsWith('/public_key')) {
+          return ResponseBody.fromString(
+            jsonEncode(<String, dynamic>{'code': '200', 'data': _testSpki3072}),
+            200,
+          );
+        }
+        if (uri.path.endsWith('/v9/callback/LoginPReg')) {
+          return ResponseBody.fromString(
+            jsonEncode(<String, dynamic>{
+              'crypt_token': 'mg-direct',
+              'expires_in': 7200,
+              'refresh_token': 'rt-direct',
+              'refresh_expires_in': 2592008,
+            }),
+            200,
+          );
+        }
+        if (uri.path.endsWith('/ssoauth/v1/code')) {
+          return ResponseBody.fromString(
+            jsonEncode(<String, dynamic>{'code': 'K' * 96}),
+            200,
+          );
+        }
+        if (uri.path.endsWith('/auth/token')) {
+          return ResponseBody.fromString(
+            jsonEncode(<String, dynamic>{
+              'code': 0,
+              'data': <String, dynamic>{'token': newSw},
+            }),
+            200,
+          );
+        }
+        return ResponseBody.fromString('{}', 404);
+      });
+
+    final sessionStore = _MemorySessionStore(
+      storedSession: StoredSession(
+        cookies: const <CasCookie>[],
+        username: '20240001',
+        password: 'secret-password',
+        savedAt: now,
+      ),
+    );
+    final jwgl = JwglAuth.forTesting(
+      sessionStore,
+      clientFactory: (_) {
+        jwglTouched = true;
+        return _FailingCasClient();
+      },
+    );
+    // 模拟冷启动时内存尚未恢复任何账号与密码
+    expect(jwgl.activeAccount, isEmpty);
+    expect(jwgl.isLoggedIn, isFalse);
+
+    final auth = EcardAuth.forTesting(
+      store: store,
+      configService: EcardConfigService.forTesting(
+        dio: dio,
+        remoteUrls: const <String>[],
+      ),
+      jwgl: jwgl,
+      dio: dio,
+      now: () => now,
+    );
+
+    final token = await auth.ensureSwToken();
+    expect(token, newSw);
+    expect(postedUsername, '20240001');
+    expect(postedPassword, 'secret-password');
+    expect(jwglTouched, isFalse);
+    expect(store.stored!.username, '20240001');
+    expect(store.stored!.refreshToken, 'rt-direct');
+  });
+
+  test('ids6 登录页触发验证码风控时不提交密码并回退网页认证', () async {
+    final store = _MemoryEcardStore();
+    final now = DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000);
+    var posted = false;
+
+    final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
+      ..httpClientAdapter = _MockAdapter((options) async {
+        final uri = options.uri;
+        if (uri.path.endsWith('/oauth2.0/authorize')) {
+          return ResponseBody.fromBytes(
+            Uint8List(0),
+            302,
+            headers: <String, List<String>>{
+              'location': <String>[
+                'https://ids6.usst.edu.cn/authserver/login?service=oauth',
+              ],
+            },
+          );
+        }
+        if (uri.path == '/authserver/login' && options.method == 'GET') {
+          return ResponseBody.fromString(
+            '<html><form>'
+            '<input type="hidden" name="lt" value="LT-1"/>'
+            '<input type="hidden" name="execution" value="e1s1"/>'
+            '</form></html>',
+            200,
+          );
+        }
+        if (uri.path == '/authserver/needCaptcha.html') {
+          return ResponseBody.fromString('true', 200);
+        }
+        if (uri.path == '/authserver/login' && options.method == 'POST') {
+          posted = true;
+          return ResponseBody.fromString('', 200);
+        }
+        return ResponseBody.fromString('{}', 404);
+      });
+
+    final jwgl = JwglAuth.forTesting(
+      _MemorySessionStore(
+        storedSession: StoredSession(
+          cookies: const <CasCookie>[],
+          username: '20240001',
+          password: 'secret-password',
+          savedAt: now,
+        ),
+      ),
+    );
+    final auth = EcardAuth.forTesting(
+      store: store,
+      configService: EcardConfigService.forTesting(
+        dio: dio,
+        remoteUrls: const <String>[],
+      ),
+      jwgl: jwgl,
+      dio: dio,
+      now: () => now,
+    );
+
+    await expectLater(
+      auth.ensureSwToken(),
+      throwsA(
+        isA<EcardException>().having(
+          (e) => e.needsWebAuth,
+          'needsWebAuth',
+          true,
+        ),
+      ),
+    );
+    expect(posted, isFalse);
+  });
+
+  test('非 authserver/usst.edu.cn 页面即使伪造 lt/execution 也不提交密码', () async {
+    final store = _MemoryEcardStore();
+    final now = DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000);
+    var posted = false;
+
+    final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
+      ..httpClientAdapter = _MockAdapter((options) async {
+        final uri = options.uri;
+        if (options.method == 'POST') {
+          posted = true;
+          return ResponseBody.fromString('', 200);
+        }
+        if (uri.path.endsWith('/oauth2.0/authorize')) {
+          return ResponseBody.fromBytes(
+            Uint8List(0),
+            302,
+            headers: <String, List<String>>{
+              'location': <String>[
+                'https://api.welink.huaweicloud.com/fake/login',
+              ],
+            },
+          );
+        }
+        if (uri.path == '/fake/login') {
+          return ResponseBody.fromString(
+            '<html><form>'
+            '<input type="hidden" name="lt" value="LT-FAKE"/>'
+            '<input type="hidden" name="execution" value="e1s1"/>'
+            '</form></html>',
+            200,
+          );
+        }
+        return ResponseBody.fromString('{}', 404);
+      });
+
+    final jwgl = JwglAuth.forTesting(
+      _MemorySessionStore(
+        storedSession: StoredSession(
+          cookies: const <CasCookie>[],
+          username: '20240001',
+          password: 'secret-password',
+          savedAt: now,
+        ),
+      ),
+    );
+    final auth = EcardAuth.forTesting(
+      store: store,
+      configService: EcardConfigService.forTesting(
+        dio: dio,
+        remoteUrls: const <String>[],
+      ),
+      jwgl: jwgl,
+      dio: dio,
+      now: () => now,
+    );
+
+    await expectLater(
+      auth.ensureSwToken(),
+      throwsA(
+        isA<EcardException>().having(
+          (e) => e.needsWebAuth,
+          'needsWebAuth',
+          true,
+        ),
+      ),
+    );
+    expect(posted, isFalse);
+  });
+}
+
+class _FailingCasClient extends CasClient {
+  @override
+  Future<bool> checkSession() async => false;
+
+  @override
+  Future<bool> silentLogin() async => false;
+
+  @override
+  Future<void> login(String username, String password) async {
+    throw const CasLoginException('offline');
+  }
 }
 
 class _SlowLoadEcardStore extends _MemoryEcardStore {

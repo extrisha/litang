@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../data/auth/jwgl_auth.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_routes.dart';
+import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../widgets/auth_gate.dart';
 
@@ -25,7 +26,6 @@ class QuickToolsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return Row(
       children: <Widget>[
         Expanded(
@@ -33,8 +33,7 @@ class QuickToolsRow extends StatelessWidget {
             context: context,
             icon: Icons.event_seat_outlined,
             title: '空间预约',
-            color: p.info,
-            bgColor: p.infoBg,
+            tone: AppIconTone.info,
             onTap: () => _pushIfLoggedIn(context, const SpaceBookingPage()),
           ),
         ),
@@ -44,8 +43,7 @@ class QuickToolsRow extends StatelessWidget {
             context: context,
             icon: Icons.meeting_room_outlined,
             title: '教室与排课',
-            color: p.usstRedText,
-            bgColor: p.redTintBg,
+            tone: AppIconTone.brand,
             onTap: () => _pushIfLoggedIn(context, const ClassroomQueryPage()),
           ),
         ),
@@ -58,8 +56,7 @@ class QuickToolsRow extends StatelessWidget {
     required IconData icon,
     required String title,
     String? desc,
-    required Color color,
-    required Color bgColor,
+    required AppIconTone tone,
     required VoidCallback onTap,
   }) {
     final p = context.palette;
@@ -68,7 +65,6 @@ class QuickToolsRow extends StatelessWidget {
     return PressableCard(
       borderRadius: AppRadius.card,
       color: p.card,
-      borderColor: p.divider,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
         vertical: AppSpace.md,
@@ -76,14 +72,7 @@ class QuickToolsRow extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(AppSpace.sm),
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
+          AppIconBadge(icon: icon, tone: tone, size: 36),
           const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(

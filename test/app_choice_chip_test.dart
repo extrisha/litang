@@ -47,6 +47,7 @@ void main() {
       host(const AppChoiceChip(label: '全部', selected: false)),
     );
     expect(deco(tester).color, p.card);
+    expect(deco(tester).borderRadius, BorderRadius.circular(AppRadius.md));
     expect(styleOf(tester).color, p.textPrimary);
 
     await tester.pumpWidget(
@@ -54,6 +55,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(deco(tester).color, p.redTintBg);
+    expect(deco(tester).borderRadius, BorderRadius.circular(AppRadius.md));
     expect(styleOf(tester).color, p.usstRedText);
     expect(styleOf(tester).fontWeight, FontWeight.w600);
   });

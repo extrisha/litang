@@ -336,7 +336,7 @@ class _AppScannerViewState extends State<AppScannerView>
                       ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: Text(
                         '${(1 + _zoomUi * 3).toStringAsFixed(1)}x',

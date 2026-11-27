@@ -46,6 +46,7 @@ class JwglAuth extends ChangeNotifier {
 
   /// 在途的 [ensureSession] 调用，用来把并发请求合并成一次。
   Future<bool>? _sessionInFlight;
+  bool _sessionInFlightForcePassword = false;
 
   /// 同一个页面刷新会多次调用 ensureSession；15 秒内不重复打教务首页。
   /// 真正的半失效仍由业务请求失败后的 reauthenticate 兜底。
@@ -244,6 +245,29 @@ class JwglAuth extends ChangeNotifier {
     return username.trim();
   }
 
+  /// 纯本地读取已保存的会话与凭据（不触发网络请求），用于脱离教务直连 `ids6` 静默认证。
+  Future<StoredSession?> loadLocalSession() async {
+    final generation = _generation;
+    try {
+      await _writes;
+      final stored = await _store.load();
+      if (generation != _generation || stored == null) return null;
+      final savedUser = stored.username.trim();
+      if (savedUser.isNotEmpty) {
+        if (_savedUsername.isEmpty) _savedUsername = savedUser;
+        _studentId ??= savedUser;
+        if ((_savedPassword == null || _savedPassword!.isEmpty) &&
+            _savedUsername == savedUser &&
+            (stored.password?.isNotEmpty ?? false)) {
+          _savedPassword = stored.password;
+        }
+      }
+      return stored;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 启动时恢复登录：cookie → CAS 静默 → 保存的密码，逐级降级。
   Future<void> restore() {
     final login = _loginInFlight;
@@ -330,51 +354,84 @@ class JwglAuth extends ChangeNotifier {
   ///
   /// [forcePassword] 为 true 时跳过 `silentLogin()`（它只检 jwglxt 会话），
   /// 直接用保存的账号密码重登 CAS 换取当前网络下的新 `CASTGC`。
-  Future<bool> reauthenticate({bool forcePassword = false}) {
-    if (_loginInFlight != null ||
-        _restoreInFlight != null ||
-        (_client == null && !_restored)) {
+  Future<bool> reauthenticate({bool forcePassword = false}) async {
+    if (_loginInFlight != null) {
+      return ensureSession();
+    }
+    if (_restoreInFlight != null) {
+      if (!forcePassword) {
+        return ensureSession();
+      }
+      final generation = _generation;
+      try {
+        await _restoreInFlight;
+      } catch (_) {}
+      if (generation != _generation) return false;
+    }
+    if (_client == null && !_restored && !forcePassword) {
       _recoveryCooldownUntil = null;
       return ensureSession();
     }
     return _startSessionRecovery(
       () => _reauthenticateInner(forcePassword: forcePassword),
+      forcePassword: forcePassword,
     );
   }
 
   Future<bool> _startSessionRecovery(
     Future<bool> Function() recover, {
     bool applyCooldownOnFailure = false,
-  }) {
-    if (_sessionInFlight != null) return _sessionInFlight!;
-    final generation = _generation;
-    late final Future<bool> operation;
-    operation = recover()
-        .then((ok) {
-          if (!ok && applyCooldownOnFailure && generation == _generation) {
-            _recoveryCooldownUntil = DateTime.now().add(_recoveryCooldown);
-          }
-          return ok;
-        })
-        .timeout(
-          recoveryTimeout,
-          onTimeout: () {
-            if (generation == _generation) {
-              _invalidateAuthentication();
-              _client = null;
-              _restored = false;
-              if (applyCooldownOnFailure) {
-                _recoveryCooldownUntil = DateTime.now().add(_recoveryCooldown);
-              }
-              notifyListeners();
+    bool forcePassword = false,
+  }) async {
+    while (true) {
+      final pending = _sessionInFlight;
+      if (pending != null) {
+        if (!forcePassword || _sessionInFlightForcePassword) {
+          return pending;
+        }
+        final generation = _generation;
+        try {
+          await pending;
+        } catch (_) {}
+        if (generation != _generation) return false;
+        continue;
+      }
+      final generation = _generation;
+      _sessionInFlightForcePassword = forcePassword;
+      late final Future<bool> operation;
+      operation = recover()
+          .then((ok) {
+            if (!ok && applyCooldownOnFailure && generation == _generation) {
+              _recoveryCooldownUntil = DateTime.now().add(_recoveryCooldown);
             }
-            return false;
-          },
-        )
-        .whenComplete(() {
-          if (identical(_sessionInFlight, operation)) _sessionInFlight = null;
-        });
-    return _sessionInFlight = operation;
+            return ok;
+          })
+          .timeout(
+            recoveryTimeout,
+            onTimeout: () {
+              if (generation == _generation) {
+                _invalidateAuthentication();
+                _client = null;
+                _restored = false;
+                if (applyCooldownOnFailure) {
+                  _recoveryCooldownUntil = DateTime.now().add(
+                    _recoveryCooldown,
+                  );
+                }
+                notifyListeners();
+              }
+              return false;
+            },
+          )
+          .whenComplete(() {
+            if (identical(_sessionInFlight, operation)) {
+              _sessionInFlight = null;
+              _sessionInFlightForcePassword = false;
+            }
+          });
+      _sessionInFlight = operation;
+      return operation;
+    }
   }
 
   Future<bool> _reauthenticateInner({bool forcePassword = false}) async {
@@ -394,6 +451,10 @@ class JwglAuth extends ChangeNotifier {
       } catch (_) {
         // 继续尝试密码登录
       }
+    }
+    if (_savedUsername.isEmpty || _savedPassword == null) {
+      await loadLocalSession();
+      if (generation != _generation) return false;
     }
     final username = _savedUsername;
     if (generation != _generation) return false;
@@ -565,6 +626,7 @@ class JwglAuth extends ChangeNotifier {
     _authenticatingClient = null;
     _restoreInFlight = null;
     _sessionInFlight = null;
+    _sessionInFlightForcePassword = false;
     _loginInFlight = null;
     _sessionCheckedAt = null;
   }

@@ -2,13 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/pages/today/widgets/today_header_bar.dart';
-import 'package:project_usst/pages/today_page.dart';
 
 /// 「今日」页右上角的动作现在是同一个小胶囊（浅灰底、胶囊圆角、最小高度 32）。
-///
-/// 「回到本周」只在非本周出现，而周次状态由页面自己持有、测试里没法直接摆成
-/// "非本周"，所以这里锁定**地图那颗**的规格——两个动作由同一个 `_headerAction`
-/// 画出来，规格只有一处。
 void main() {
   testWidgets('页头动作是 32 高的小胶囊，不是裸 IconButton', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -16,9 +11,23 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light(), home: const TodayPage()),
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: TodayHeaderBar(
+            selectedWeek: 3,
+            currentWeek: 3,
+            termLabel: '2025-2026 第1学期',
+            weekMenuOpen: false,
+            weekAnchorKey: GlobalKey(),
+            onOpenWeekMenu: () {},
+            onBackToCurrentWeek: () {},
+            onOpenMap: () {},
+          ),
+        ),
+      ),
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
 
     final mapAction = find.byTooltip('校园地图');
     expect(mapAction, findsOneWidget);

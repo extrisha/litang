@@ -35,7 +35,7 @@ class NoticeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final color = p.noticeKind[notice.kind] ?? p.textMuted;
-    final radius = BorderRadius.circular(AppRadius.lg);
+    final radius = BorderRadius.circular(AppRadius.card);
     final row = Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: AppPressable(

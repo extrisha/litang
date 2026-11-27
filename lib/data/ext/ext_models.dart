@@ -1,0 +1,475 @@
+import 'package:flutter/foundation.dart';
+
+import '../app_exception.dart';
+
+/// 宿主当前支持的扩展协议版本。
+const int kExtHostApiVersion = 3;
+
+/// 单个 `.ltplug` 文件的最大字节数（2 MB）。
+const int kExtMaxPackageBytes = 2 * 1024 * 1024;
+
+/// 主导航第 4 格（默认地图，可由扩展接管）的槽位标识。
+const String kExtNavSlot3 = 'nav.slot3';
+
+/// 允许扩展声明的主导航槽位白名单。
+const Set<String> kExtAllowedNavSlots = <String>{kExtNavSlot3};
+
+/// 校园服务页嵌入式卡片槽位标识。
+const String kExtCardSlotLife = 'life.cards';
+
+/// 我的页嵌入式卡片槽位标识。
+const String kExtCardSlotProfile = 'profile.cards';
+
+/// 允许扩展声明的嵌入式卡片槽位白名单。
+const Set<String> kExtAllowedCardSlots = <String>{
+  kExtCardSlotLife,
+  kExtCardSlotProfile,
+};
+
+/// 扩展界面渲染模式。
+enum ExtUiMode {
+  webview,
+  native;
+
+  static ExtUiMode parse(Object? raw) {
+    final value = (raw ?? '').toString().trim().toLowerCase();
+    if (value.isEmpty || value == 'webview') return ExtUiMode.webview;
+    if (value == 'native') return ExtUiMode.native;
+    throw ExtException.parse('不支持的扩展界面模式：$raw');
+  }
+}
+
+/// 允许扩展导航槽位使用的白名单图标名称（由 UI 层映射到 Material Icons）。
+const Set<String> kExtAllowedSlotIcons = <String>{
+  'rate_review',
+  'forum',
+  'extension',
+  'apps',
+  'explore',
+  'bookmark',
+  'star',
+};
+
+/// 扩展包加载、验签或运行时异常。
+class ExtException extends AppException {
+  const ExtException(super.failure, super.message, [super.cause]);
+
+  const ExtException.parse(String message, [Object? cause])
+    : super(AppFailure.parse, message, cause);
+
+  const ExtException.auth(String message, [Object? cause])
+    : super(AppFailure.auth, message, cause);
+
+  const ExtException.network(String message, [Object? cause])
+    : super(AppFailure.network, message, cause);
+
+  const ExtException.unknown(String message, [Object? cause])
+    : super(AppFailure.unknown, message, cause);
+}
+
+/// 扩展可声明的受控权限。
+enum ExtPermission {
+  netTronclass(
+    code: 'net:tronclass',
+    label: '一网畅学接口',
+    description: '经由宿主会话代理访问一网畅学 API（不可读取密码或 Cookie）',
+  ),
+  netPublic(
+    code: 'net:public',
+    label: '公开网络数据',
+    description: '仅向声明域名发起只读 HTTPS GET 请求',
+  ),
+  storage(code: 'storage', label: '本地隔离存储', description: '在扩展专属命名空间内读写配置与状态数据'),
+  notify(code: 'notify', label: '本地通知', description: '通过宿主通知通道发送本地提醒'),
+  location(code: 'location', label: '设备定位', description: '在授权后读取本机当前位置信息'),
+  scanner(code: 'scanner', label: '扫码输入', description: '在扩展界面内调起相机扫描二维码'),
+  dataCourses(
+    code: 'data:courses',
+    label: '课表与课程目录',
+    description: '只读读取本机已缓存的在修与已修课程信息（不含分数）',
+  ),
+  browserOpen(
+    code: 'browser:open',
+    label: '打开外部网页',
+    description: '在内置网页或系统浏览器中打开 HTTPS 链接',
+  );
+
+  const ExtPermission({
+    required this.code,
+    required this.label,
+    required this.description,
+  });
+
+  final String code;
+  final String label;
+  final String description;
+
+  static ExtPermission? fromCode(String code) {
+    for (final permission in values) {
+      if (permission.code == code) return permission;
+    }
+    return null;
+  }
+}
+
+/// 扩展接管宿主主导航槽位的声明（仅限 `uiHtml` 扩展）。
+@immutable
+class ExtNavSlot {
+  const ExtNavSlot({
+    required this.slot,
+    required this.label,
+    required this.icon,
+  });
+
+  final String slot;
+  final String label;
+  final String icon;
+
+  static ExtNavSlot fromJson(Map<Object?, Object?> map) {
+    final slot = '${map['slot'] ?? ''}'.trim();
+    if (!kExtAllowedNavSlots.contains(slot)) {
+      throw ExtException.parse('不支持的导航槽位：$slot');
+    }
+    final label = '${map['label'] ?? ''}'.trim();
+    if (label.isEmpty || label.runes.length > 8) {
+      throw const ExtException.parse('导航槽位名称须为 1~8 个字符');
+    }
+    final icon = '${map['icon'] ?? 'extension'}'.trim();
+    if (!kExtAllowedSlotIcons.contains(icon)) {
+      throw ExtException.parse('不支持的导航槽位图标：$icon');
+    }
+    return ExtNavSlot(slot: slot, label: label, icon: icon);
+  }
+}
+
+/// 已验签并解析完成的 `.ltplug` 扩展包。
+@immutable
+class ExtPackage {
+  const ExtPackage({
+    required this.schemaVersion,
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.minHostApi,
+    required this.keyId,
+    required this.description,
+    required this.permissions,
+    required this.hooks,
+    this.allowedHosts = const <String>{},
+    this.navSlot,
+    this.uiMode = ExtUiMode.webview,
+    this.cardSlots = const <String>{},
+    required this.workerHtml,
+    required this.uiHtml,
+    required this.rawEnvelopeJson,
+    required this.sha256Fingerprint,
+  });
+
+  static final RegExp idPattern = RegExp(r'^[a-z0-9][a-z0-9._-]{2,63}$');
+  static final RegExp hookPattern = RegExp(r'^[a-zA-Z0-9._-]{2,64}$');
+  static final RegExp _hostPattern = RegExp(
+    r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$',
+  );
+  static final RegExp _ipv4Pattern = RegExp(r'^\d{1,3}(?:\.\d{1,3}){3}$');
+
+  final int schemaVersion;
+  final String id;
+  final String name;
+  final String version;
+  final int minHostApi;
+  final String keyId;
+  final String description;
+  final Set<ExtPermission> permissions;
+  final Set<String> hooks;
+  final Set<String> allowedHosts;
+  final ExtNavSlot? navSlot;
+  final ExtUiMode uiMode;
+  final Set<String> cardSlots;
+  final String? workerHtml;
+  final String? uiHtml;
+  final String rawEnvelopeJson;
+  final String sha256Fingerprint;
+
+  bool get hasWorker => workerHtml != null && workerHtml!.trim().isNotEmpty;
+  bool get isNativeUi => uiMode == ExtUiMode.native;
+  bool get hasWebUi => uiHtml != null && uiHtml!.trim().isNotEmpty;
+  bool get hasUi => isNativeUi ? hasWorker : hasWebUi;
+
+  bool hasPermission(ExtPermission permission) =>
+      permissions.contains(permission);
+
+  static ExtPackage fromPayloadMap(
+    Map<String, dynamic> map, {
+    required String keyId,
+    required String rawEnvelopeJson,
+    required String sha256Fingerprint,
+  }) {
+    final schemaVersion = (map['schemaVersion'] as num?)?.toInt();
+    if (schemaVersion != 1) {
+      throw ExtException.parse('不支持的扩展包格式版本：${map['schemaVersion']}');
+    }
+
+    final minHostApi = (map['minHostApi'] as num?)?.toInt() ?? 1;
+    if (minHostApi < 1 || minHostApi > kExtHostApiVersion) {
+      throw ExtException.parse(
+        '该扩展需要更高版本的宿主接口（需要 v$minHostApi，当前 v$kExtHostApiVersion）',
+      );
+    }
+
+    final id = (map['id'] ?? '').toString().trim();
+    if (!idPattern.hasMatch(id)) {
+      throw const ExtException.parse('扩展包 ID 格式不合法');
+    }
+
+    final name = (map['name'] ?? '').toString().trim();
+    if (name.isEmpty) {
+      throw const ExtException.parse('扩展包缺少名称');
+    }
+
+    final version = (map['version'] ?? '').toString().trim();
+    if (version.isEmpty) {
+      throw const ExtException.parse('扩展包缺少版本号');
+    }
+
+    final description = (map['description'] ?? '').toString().trim();
+
+    final permissions = <ExtPermission>{};
+    final rawPermissions = map['permissions'];
+    if (rawPermissions != null) {
+      if (rawPermissions is! List) {
+        throw const ExtException.parse('扩展权限列表格式错误');
+      }
+      for (final item in rawPermissions) {
+        final code = item.toString().trim();
+        final parsed = ExtPermission.fromCode(code);
+        if (parsed == null) {
+          throw ExtException.parse('扩展声明了未知权限：$code');
+        }
+        permissions.add(parsed);
+      }
+    }
+
+    final hooks = <String>{};
+    final rawHooks = map['hooks'];
+    if (rawHooks != null) {
+      if (rawHooks is! List) {
+        throw const ExtException.parse('扩展钩子列表格式错误');
+      }
+      for (final item in rawHooks) {
+        final hook = item.toString().trim();
+        if (!hookPattern.hasMatch(hook)) {
+          throw ExtException.parse('扩展钩子名称不合法：$hook');
+        }
+        hooks.add(hook);
+      }
+    }
+
+    final allowedHosts = <String>{};
+    final rawHosts = map['allowedHosts'];
+    if (rawHosts != null) {
+      if (rawHosts is! List) {
+        throw const ExtException.parse('扩展允许域名列表格式错误');
+      }
+      for (final item in rawHosts) {
+        final host = item.toString().trim().toLowerCase();
+        if (host.isEmpty ||
+            host == 'localhost' ||
+            _ipv4Pattern.hasMatch(host) ||
+            !_hostPattern.hasMatch(host)) {
+          throw ExtException.parse('扩展允许域名不合法：$host');
+        }
+        allowedHosts.add(host);
+      }
+    }
+
+    ExtNavSlot? navSlot;
+    final rawNavSlot = map['navSlot'];
+    if (rawNavSlot != null) {
+      if (rawNavSlot is! Map) {
+        throw const ExtException.parse('扩展导航槽位配置格式错误');
+      }
+      navSlot = ExtNavSlot.fromJson(rawNavSlot);
+    }
+
+    final uiMode = ExtUiMode.parse(map['uiMode']);
+
+    final cardSlots = <String>{};
+    final rawCardSlots = map['cardSlots'];
+    if (rawCardSlots != null) {
+      if (rawCardSlots is! List) {
+        throw const ExtException.parse('扩展卡片槽位列表格式错误');
+      }
+      for (final item in rawCardSlots) {
+        final slot = item.toString().trim();
+        if (!kExtAllowedCardSlots.contains(slot)) {
+          throw ExtException.parse('不支持的卡片槽位：$slot');
+        }
+        cardSlots.add(slot);
+      }
+    }
+
+    final workerRaw = map['workerHtml']?.toString();
+    final uiRaw = map['uiHtml']?.toString();
+    final workerHtml = (workerRaw != null && workerRaw.trim().isNotEmpty)
+        ? workerRaw
+        : null;
+    final uiHtml = (uiRaw != null && uiRaw.trim().isNotEmpty) ? uiRaw : null;
+
+    if (uiMode == ExtUiMode.native && workerHtml == null) {
+      throw const ExtException.parse('原生界面模式扩展必须包含 workerHtml');
+    }
+    if (cardSlots.isNotEmpty && uiMode != ExtUiMode.native) {
+      throw const ExtException.parse('声明嵌入式卡片槽的扩展必须启用 native 界面模式');
+    }
+    if (workerHtml == null && uiHtml == null) {
+      throw const ExtException.parse('扩展包至少需要包含 workerHtml 或 uiHtml');
+    }
+    if (navSlot != null &&
+        !(uiMode == ExtUiMode.native ? workerHtml != null : uiHtml != null)) {
+      throw const ExtException.parse('声明导航槽位的扩展必须包含 uiHtml 或启用 native 模式');
+    }
+
+    return ExtPackage(
+      schemaVersion: schemaVersion!,
+      id: id,
+      name: name,
+      version: version,
+      minHostApi: minHostApi,
+      keyId: keyId,
+      description: description,
+      permissions: Set<ExtPermission>.unmodifiable(permissions),
+      hooks: Set<String>.unmodifiable(hooks),
+      allowedHosts: Set<String>.unmodifiable(allowedHosts),
+      navSlot: navSlot,
+      uiMode: uiMode,
+      cardSlots: Set<String>.unmodifiable(cardSlots),
+      workerHtml: workerHtml,
+      uiHtml: uiHtml,
+      rawEnvelopeJson: rawEnvelopeJson,
+      sha256Fingerprint: sha256Fingerprint,
+    );
+  }
+}
+
+/// 已安装扩展的运行时记录（包本体 + 启停状态）。
+@immutable
+class ExtRecord {
+  const ExtRecord({
+    required this.package,
+    required this.enabled,
+    required this.installedAt,
+  });
+
+  final ExtPackage package;
+  final bool enabled;
+  final DateTime installedAt;
+
+  String get id => package.id;
+
+  ExtRecord copyWith({
+    ExtPackage? package,
+    bool? enabled,
+    DateTime? installedAt,
+  }) {
+    return ExtRecord(
+      package: package ?? this.package,
+      enabled: enabled ?? this.enabled,
+      installedAt: installedAt ?? this.installedAt,
+    );
+  }
+}
+
+/// 扩展包安装结果类型。
+enum ExtInstallOutcome {
+  installed,
+  upgraded,
+  downgraded,
+  reinstalled,
+  unchanged,
+}
+
+/// 扩展包安装/覆盖校验结果。
+@immutable
+class ExtInstallResult {
+  const ExtInstallResult({
+    required this.record,
+    required this.outcome,
+    this.previousVersion,
+  });
+
+  final ExtRecord record;
+  final ExtInstallOutcome outcome;
+  final String? previousVersion;
+
+  bool get changed => outcome != ExtInstallOutcome.unchanged;
+}
+
+/// 比较两个扩展版本号（支持可选 `v` 前缀、多段数字及 `-prerelease` 后缀）。
+///
+/// 返回正数表示 `a > b`，负数表示 `a < b`，`0` 表示语义版本相等。
+int compareExtVersions(String a, String b) {
+  final pa = _ParsedExtVersion.parse(a);
+  final pb = _ParsedExtVersion.parse(b);
+  final maxCore = pa.core.length > pb.core.length
+      ? pa.core.length
+      : pb.core.length;
+  for (var i = 0; i < maxCore; i++) {
+    final va = i < pa.core.length ? pa.core[i] : 0;
+    final vb = i < pb.core.length ? pb.core[i] : 0;
+    if (va != vb) return va.compareTo(vb);
+  }
+  if (pa.pre.isEmpty && pb.pre.isEmpty) return 0;
+  if (pa.pre.isEmpty) return 1;
+  if (pb.pre.isEmpty) return -1;
+
+  final maxPre = pa.pre.length > pb.pre.length ? pa.pre.length : pb.pre.length;
+  for (var i = 0; i < maxPre; i++) {
+    if (i >= pa.pre.length) return -1;
+    if (i >= pb.pre.length) return 1;
+    final sa = pa.pre[i];
+    final sb = pb.pre[i];
+    final na = int.tryParse(sa);
+    final nb = int.tryParse(sb);
+    if (na != null && nb != null) {
+      if (na != nb) return na.compareTo(nb);
+    } else if (na != null) {
+      return -1;
+    } else if (nb != null) {
+      return 1;
+    } else {
+      final cmp = sa.compareTo(sb);
+      if (cmp != 0) return cmp;
+    }
+  }
+  return 0;
+}
+
+class _ParsedExtVersion {
+  const _ParsedExtVersion(this.core, this.pre);
+
+  final List<int> core;
+  final List<String> pre;
+
+  static _ParsedExtVersion parse(String raw) {
+    var s = raw.trim();
+    if (s.startsWith('v') || s.startsWith('V')) {
+      s = s.substring(1).trim();
+    }
+    final plusIdx = s.indexOf('+');
+    if (plusIdx >= 0) {
+      s = s.substring(0, plusIdx);
+    }
+    final dashIdx = s.indexOf('-');
+    final coreStr = dashIdx >= 0 ? s.substring(0, dashIdx) : s;
+    final preStr = dashIdx >= 0 ? s.substring(dashIdx + 1) : '';
+    final core = coreStr
+        .split('.')
+        .where((p) => p.isNotEmpty)
+        .map((p) => int.tryParse(p) ?? 0)
+        .toList(growable: false);
+    final pre = preStr.isEmpty
+        ? const <String>[]
+        : preStr.split('.').where((p) => p.isNotEmpty).toList(growable: false);
+    return _ParsedExtVersion(core, pre);
+  }
+}

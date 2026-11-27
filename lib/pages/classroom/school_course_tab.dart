@@ -289,7 +289,6 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
                 : Icons.radio_button_unchecked,
             selected: _onlyThisWeek,
             tone: AppChoiceTone.success,
-            radius: AppRadius.md,
             minHeight: 40,
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.snug),
             onTap: () => setState(() {

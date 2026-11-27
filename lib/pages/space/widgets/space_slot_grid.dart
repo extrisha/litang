@@ -80,7 +80,6 @@ class SpaceSlotGridCard extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(AppType.footnote) /
         AppType.footnote;
     return AppCard(
-      bordered: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -289,7 +288,6 @@ class SpacePurposeSelector extends StatelessWidget {
             selected: selected,
             open: open,
             centered: true,
-            radius: AppRadius.sm,
             minHeight: 36,
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.snug),
             onTap: onTap,

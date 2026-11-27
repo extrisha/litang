@@ -137,6 +137,7 @@ class AppListGroup extends StatelessWidget {
     required this.children,
     this.dividerIndent = 52,
     this.radius = AppRadius.card,
+    this.bordered = false,
   });
 
   final List<Widget> children;
@@ -146,16 +147,23 @@ class AppListGroup extends StatelessWidget {
 
   final double radius;
 
+  /// 需要和同色底分开时加 1px [AppColors.divider] 描边（如白底 Sheet 内）
+  final bool bordered;
+
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(AppInsetDivider(indent: dividerIndent));
       rows.add(children[i]);
     }
     return Material(
-      color: context.palette.card,
-      borderRadius: BorderRadius.circular(radius),
+      color: palette.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: bordered ? BorderSide(color: palette.divider) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
     );
@@ -339,6 +347,7 @@ class AppTag extends StatelessWidget {
     this.background,
     this.dense = false,
     this.emphasis = false,
+    this.numeric = false,
     this.borderColor,
     this.leading,
     this.onDeleted,
@@ -362,6 +371,9 @@ class AppTag extends StatelessWidget {
 
   /// 加粗一档（w600）。通知类型标签这种"分类色 + 需要压过正文"的场合用。
   final bool emphasis;
+
+  /// 等宽数字特性（评分徽标 `4.8 ★` 等对齐数字用）。
+  final bool numeric;
 
   /// 描边色；不传则不画边框。可删标签用 `dangerBorder` 之类和底色配套。
   final Color? borderColor;
@@ -397,6 +409,7 @@ class AppTag extends StatelessWidget {
         fontSize: dense ? AppType.caption2 : AppType.caption1,
         color: tint,
         fontWeight: emphasis ? FontWeight.w600 : FontWeight.w400,
+        fontFeatures: numeric ? AppType.numeric : null,
       ),
     );
     final children = <Widget>[

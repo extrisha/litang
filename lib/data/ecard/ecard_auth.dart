@@ -445,9 +445,20 @@ class EcardAuth {
       );
     }
 
+    var resolvedSession = session;
+    if (resolvedSession.username.isEmpty) {
+      final account = await _jwgl.resolveLocalAccount();
+      if (gen != _generation) {
+        throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+      }
+      if (account.isNotEmpty) {
+        resolvedSession = resolvedSession.copyWith(username: account);
+      }
+    }
+
     final loggedIn = await _loginPReg(
       config: config,
-      session: session,
+      session: resolvedSession,
       oauthCode: oauthCode,
     );
     await _saveSession(loggedIn, gen);
@@ -703,32 +714,123 @@ class EcardAuth {
     return swToken;
   }
 
-  /// 优先静默复用 [JwglAuth] 的金智 CAS 会话走完 OAuth2 302 链拦截 `code`。
+  /// 直连公网 `ids6.usst.edu.cn` 完成 OAuth2 静默授权（不依赖教务 `jwgl.usst.edu.cn`）；
+  /// 若 `CASTGC` 已失效且本地保存了密码，则就地在 `ids6` 登录页提交凭据换取 `code`。
   Future<String?> _silentCasOAuthCode(EcardConfig config) async {
-    if (!_jwgl.isLoggedIn && _jwgl.activeAccount.isNotEmpty) {
-      await _jwgl.restore();
-    }
-    if (!_jwgl.isLoggedIn && !_jwgl.hasSavedPassword) {
-      return null;
-    }
     try {
-      if (!await _jwgl.ensureSession()) {
-        if (!_jwgl.hasSavedPassword || !await _jwgl.reauthenticate()) {
-          return null;
-        }
+      final local = await _jwgl.loadLocalSession();
+      if (!_jwgl.isLoggedIn &&
+          local == null &&
+          _jwgl.activeAccount.isNotEmpty) {
+        await _jwgl.restore();
       }
-      var client = _jwgl.client;
-      if (client == null) return null;
 
-      final first = await _followOAuthRedirects(client, config);
-      if (first != null && first.isNotEmpty) return first;
+      final existingClient = _jwgl.client;
+      final localUser = local?.username.trim() ?? '';
+      final username = _jwgl.savedUsername.isNotEmpty
+          ? _jwgl.savedUsername
+          : (localUser.isNotEmpty ? localUser : _jwgl.activeAccount);
+      final password = (_jwgl.savedPassword?.isNotEmpty ?? false)
+          ? _jwgl.savedPassword
+          : local?.password;
 
-      if (_jwgl.hasSavedPassword &&
-          await _jwgl.reauthenticate(forcePassword: true)) {
-        client = _jwgl.client;
-        if (client != null) {
-          return await _followOAuthRedirects(client, config);
-        }
+      final workingJar = CasCookieJar();
+      final seedCookies = existingClient?.jar.cookies ?? local?.cookies;
+      if (seedCookies != null && seedCookies.isNotEmpty) {
+        workingJar.cookies.addAll(seedCookies);
+      }
+
+      final hasPassword =
+          username.isNotEmpty && password != null && password.isNotEmpty;
+      if (existingClient == null &&
+          workingJar.cookies.isEmpty &&
+          !hasPassword) {
+        return null;
+      }
+
+      final state = EcardSessionStore.generateUuidV4();
+      final firstHop = await _followOAuthRedirects(
+        workingJar,
+        config,
+        startUri: config.buildAuthorizeUri(state),
+        expectedState: state,
+      );
+      if (firstHop.authCode != null) {
+        _syncAuthserverCookies(existingClient, username, workingJar);
+        return firstHop.authCode;
+      }
+
+      if (!hasPassword || !firstHop.canSubmitCasForm) {
+        return null;
+      }
+
+      final loginUri = firstHop.landingUri!;
+      final loginHtml = firstHop.body ?? '';
+      final tokens = CasTokens.parse(loginHtml);
+      if (tokens == null) return null;
+
+      if (await _needCasCaptcha(workingJar, loginUri, username)) {
+        return null;
+      }
+
+      final form = <String, String>{
+        ...CasClient.parseHiddenFields(loginHtml),
+        'username': username.trim(),
+        'password': password,
+        'lt': tokens.lt,
+        'dllt': 'userNamePasswordLogin',
+        'execution': tokens.execution,
+        '_eventId': tokens.eventId,
+        'rmShown': '1',
+      };
+
+      final postCookie = workingJar.headerFor(loginUri);
+      final postResp = await _dio.postUri<String>(
+        loginUri,
+        data: form,
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.plain,
+          contentType: Headers.formUrlEncodedContentType,
+          extra: const <String, dynamic>{'skipRetry': true},
+          headers: <String, String>{
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Referer': loginUri.toString(),
+            'User-Agent': CasClient.userAgent,
+            'Cookie': ?postCookie,
+          },
+        ),
+      );
+      _absorbJarCookies(workingJar, loginUri, postResp);
+
+      final postCode = postResp.statusCode ?? 0;
+      final postLoc = postResp.headers.value('location');
+      if (postCode < 300 ||
+          postCode >= 400 ||
+          postLoc == null ||
+          postLoc.isEmpty) {
+        return null;
+      }
+
+      final next = loginUri.resolve(postLoc);
+      final directCode = config.extractOAuthCode(next, expectedState: state);
+      if (directCode != null) {
+        _syncAuthserverCookies(existingClient, username, workingJar);
+        return directCode;
+      }
+      if (config.isOAuthCallbackUri(next) || !config.isAllowedOAuthUri(next)) {
+        return null;
+      }
+
+      final secondHop = await _followOAuthRedirects(
+        workingJar,
+        config,
+        startUri: upgradeCasUrl(next),
+        expectedState: state,
+      );
+      if (secondHop.authCode != null) {
+        _syncAuthserverCookies(existingClient, username, workingJar);
+        return secondHop.authCode;
       }
     } catch (e) {
       debugPrint('[ecard] CAS 静默授权失败，将回退网页认证: ${e.runtimeType}');
@@ -736,14 +838,91 @@ class EcardAuth {
     return null;
   }
 
-  Future<String?> _followOAuthRedirects(
-    CasClient casClient,
-    EcardConfig config,
+  static bool _isTrustedCasLoginUri(Uri uri) {
+    if (uri.scheme != 'https') return false;
+    final host = uri.host.toLowerCase();
+    final isUsst = host == 'usst.edu.cn' || host.endsWith('.usst.edu.cn');
+    return isUsst && uri.path.toLowerCase().contains('authserver');
+  }
+
+  static void _absorbJarCookies(
+    CasCookieJar jar,
+    Uri from,
+    Response<dynamic> resp,
+  ) {
+    final setCookies = resp.headers['set-cookie'];
+    if (setCookies == null) return;
+    for (final line in setCookies) {
+      jar.absorbSetCookie(from, line);
+    }
+  }
+
+  void _syncAuthserverCookies(
+    CasClient? client,
+    String username,
+    CasCookieJar workingJar,
+  ) {
+    if (client == null ||
+        username.trim().isEmpty ||
+        _jwgl.activeAccount != username.trim()) {
+      return;
+    }
+    for (final c in workingJar.cookies) {
+      if (!c.matchesHost('ids6.usst.edu.cn')) continue;
+      client.jar.cookies.removeWhere(
+        (old) =>
+            old.name == c.name && old.domain == c.domain && old.path == c.path,
+      );
+      client.jar.cookies.add(c);
+    }
+  }
+
+  Future<bool> _needCasCaptcha(
+    CasCookieJar jar,
+    Uri loginUri,
+    String username,
   ) async {
-    final state = EcardSessionStore.generateUuidV4();
-    var current = config.buildAuthorizeUri(state);
+    try {
+      final uri = Uri(
+        scheme: 'https',
+        host: loginUri.host,
+        path: '/authserver/needCaptcha.html',
+        queryParameters: <String, String>{'username': username.trim()},
+      );
+      final cookie = jar.headerFor(uri);
+      final resp = await _dio.getUri<String>(
+        uri,
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.plain,
+          extra: const <String, dynamic>{'skipRetry': true},
+          headers: <String, String>{
+            'Accept': 'text/plain, */*; q=0.01',
+            'User-Agent': CasClient.userAgent,
+            'Cookie': ?cookie,
+          },
+        ),
+      );
+      _absorbJarCookies(jar, uri, resp);
+      if ((resp.statusCode ?? 0) != 200) return false;
+      return (resp.data ?? '').toLowerCase().contains('true');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<
+    ({String? authCode, Uri? landingUri, String? body, bool canSubmitCasForm})
+  >
+  _followOAuthRedirects(
+    CasCookieJar jar,
+    EcardConfig config, {
+    required Uri startUri,
+    required String expectedState,
+  }) async {
+    var current = startUri;
     for (var hop = 0; hop < 12; hop++) {
-      final cookie = casClient.jar.headerFor(current);
+      final cookie = jar.headerFor(current);
       final resp = await _dio.getUri<String>(
         current,
         options: Options(
@@ -757,12 +936,7 @@ class EcardAuth {
           },
         ),
       );
-      final setCookies = resp.headers['set-cookie'];
-      if (setCookies != null) {
-        for (final line in setCookies) {
-          casClient.jar.absorbSetCookie(current, line);
-        }
-      }
+      _absorbJarCookies(jar, current, resp);
       final code = resp.statusCode ?? 0;
       final location = resp.headers.value('location');
       if (code >= 300 &&
@@ -770,16 +944,46 @@ class EcardAuth {
           location != null &&
           location.isNotEmpty) {
         final next = current.resolve(location);
-        final authCode = config.extractOAuthCode(next, expectedState: state);
-        if (authCode != null) return authCode;
-        if (config.isOAuthCallbackUri(next)) return null;
-        if (!config.isAllowedOAuthUri(next)) return null;
+        final authCode = config.extractOAuthCode(
+          next,
+          expectedState: expectedState,
+        );
+        if (authCode != null) {
+          return (
+            authCode: authCode,
+            landingUri: next,
+            body: null,
+            canSubmitCasForm: false,
+          );
+        }
+        if (config.isOAuthCallbackUri(next) ||
+            !config.isAllowedOAuthUri(next)) {
+          return (
+            authCode: null,
+            landingUri: next,
+            body: null,
+            canSubmitCasForm: false,
+          );
+        }
         current = upgradeCasUrl(next);
         continue;
       }
+      if (code == 200 && _isTrustedCasLoginUri(current)) {
+        return (
+          authCode: null,
+          landingUri: current,
+          body: resp.data,
+          canSubmitCasForm: true,
+        );
+      }
       break;
     }
-    return null;
+    return (
+      authCode: null,
+      landingUri: current,
+      body: null,
+      canSubmitCasForm: false,
+    );
   }
 
   static Map<String, dynamic>? _decodeJsonMap(Object? raw) =>

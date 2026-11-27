@@ -13,14 +13,18 @@ class AppSegmentedControl<T> extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.itemWidth,
+    this.expanded = false,
   });
 
   final List<({T value, String label})> segments;
   final T selected;
   final ValueChanged<T> onChanged;
 
-  /// 单格固定宽度；不传则按内容自然等宽。
+  /// 单格固定宽度；不传则按内容自然等宽（[expanded] 为 true 时忽略）。
   final double? itemWidth;
+
+  /// 是否撑满父级宽度并等分各分段（用于顶栏双段/三段全宽切换）。
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -36,86 +40,77 @@ class AppSegmentedControl<T> extends StatelessWidget {
         ? 0.0
         : -1.0 + (2.0 * selectedIndex / (segments.length - 1));
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.xxs),
-      decoration: BoxDecoration(
-        color: p.fill.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: IntrinsicWidth(
-        child: IntrinsicHeight(
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: AnimatedAlign(
-                  alignment: Alignment(alignmentX, 0),
-                  duration: quick,
-                  curve: AppMotion.standard,
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / segments.length,
-                    heightFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: p.segmentSelected,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: p.shadow,
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
+    final stack = IntrinsicHeight(
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: AnimatedAlign(
+              alignment: Alignment(alignmentX, 0),
+              duration: quick,
+              curve: AppMotion.standard,
+              child: FractionallySizedBox(
+                widthFactor: 1 / segments.length,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: p.segmentSelected,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: p.shadow,
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (final seg in segments)
-                    Expanded(
-                      child: SizedBox(
-                        width: itemWidth,
-                        child: Semantics(
-                          selected: seg.value == selected,
-                          child: AppPressable(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            highlight: false,
-                            onTap: () {
-                              if (seg.value != selected) {
-                                onChanged(seg.value);
-                              }
-                            },
-                            builder: (context, pressed) => PressScaleContent(
-                              pressed: pressed,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpace.md,
-                                  vertical: AppSpace.tight,
-                                ),
-                                child: Center(
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: quick,
-                                    curve: AppMotion.standard,
-                                    style: baseStyle.merge(
-                                      TextStyle(
-                                        fontSize: AppType.footnote,
-                                        fontWeight: seg.value == selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: seg.value == selected
-                                            ? p.textPrimary
-                                            : p.textSecondary,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      seg.label,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+            ),
+          ),
+          Row(
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+            children: <Widget>[
+              for (final seg in segments)
+                Expanded(
+                  child: SizedBox(
+                    width: expanded ? null : itemWidth,
+                    child: Semantics(
+                      selected: seg.value == selected,
+                      child: AppPressable(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        highlight: false,
+                        onTap: () {
+                          if (seg.value != selected) {
+                            onChanged(seg.value);
+                          }
+                        },
+                        builder: (context, pressed) => PressScaleContent(
+                          pressed: pressed,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.md,
+                              vertical: AppSpace.tight,
+                            ),
+                            child: Center(
+                              child: AnimatedDefaultTextStyle(
+                                duration: quick,
+                                curve: AppMotion.standard,
+                                style: baseStyle.merge(
+                                  TextStyle(
+                                    fontSize: AppType.footnote,
+                                    fontWeight: seg.value == selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: seg.value == selected
+                                        ? p.textPrimary
+                                        : p.textSecondary,
                                   ),
+                                ),
+                                child: Text(
+                                  seg.label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ),
@@ -123,12 +118,23 @@ class AppSegmentedControl<T> extends StatelessWidget {
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+                ),
             ],
           ),
-        ),
+        ],
       ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.xxs),
+      decoration: BoxDecoration(
+        color: p.fill.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: expanded
+          ? SizedBox(width: double.infinity, child: stack)
+          : IntrinsicWidth(child: stack),
     );
   }
 }

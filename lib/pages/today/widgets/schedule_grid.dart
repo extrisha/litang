@@ -158,7 +158,16 @@ class ScheduleGrid extends StatelessWidget {
     return size;
   }
 
+  static (double, TextScaler, String?)? _cachedPeriodKey;
+  static Size? _cachedPeriodSize;
+
   Size _periodCellSize(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final family = DefaultTextStyle.of(context).style.fontFamily;
+    final key = (periodWidth, scaler, family);
+    if (_cachedPeriodKey == key && _cachedPeriodSize != null) {
+      return _cachedPeriodSize!;
+    }
     var width = periodWidth;
     var height = 40.0;
     for (final period in JwglSchedule.periods) {
@@ -190,7 +199,10 @@ class ScheduleGrid extends StatelessWidget {
         number.height + start.height + end.height + 6.5,
       );
     }
-    return Size(width.ceilToDouble(), height.ceilToDouble());
+    final result = Size(width.ceilToDouble(), height.ceilToDouble());
+    _cachedPeriodKey = key;
+    _cachedPeriodSize = result;
+    return result;
   }
 
   double _dayHeaderHeight(
@@ -307,12 +319,14 @@ class ScheduleGrid extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       // 左侧节次时间列 (随课表整体上下滚动)
-                      _buildPeriodNumbersColumn(
-                        context,
-                        activePeriod,
-                        rowHeight,
-                        totalGridHeight,
-                        columnWidth,
+                      RepaintBoundary(
+                        child: _buildPeriodNumbersColumn(
+                          context,
+                          activePeriod,
+                          rowHeight,
+                          totalGridHeight,
+                          columnWidth,
+                        ),
                       ),
                       // 右侧课程网格：只有这一块左右翻页，节次列与表头不动
                       Semantics(
@@ -349,13 +363,15 @@ class ScheduleGrid extends StatelessWidget {
     required double rowHeight,
     required Brightness brightness,
   }) {
-    final currentLayer = _buildWeekLayer(
-      context,
-      page: pageOf(displayedWeek),
-      availableWidth: availableWidth,
-      columnWidth: columnWidth,
-      rowHeight: rowHeight,
-      brightness: brightness,
+    final currentLayer = RepaintBoundary(
+      child: _buildWeekLayer(
+        context,
+        page: pageOf(displayedWeek),
+        availableWidth: availableWidth,
+        columnWidth: columnWidth,
+        rowHeight: rowHeight,
+        brightness: brightness,
+      ),
     );
 
     final anim = jumpAnimation;
@@ -364,48 +380,54 @@ class ScheduleGrid extends StatelessWidget {
     if (anim == null || fromWeek == null || jumpDirection == 0) {
       content = currentLayer;
     } else {
+      final curved = anim.drive(CurveTween(curve: AppMotion.standard));
       final outgoingLayer = anim.isCompleted
           ? null
-          : _buildWeekLayer(
-              context,
-              page: pageOf(fromWeek),
-              availableWidth: availableWidth,
-              columnWidth: columnWidth,
-              rowHeight: rowHeight,
-              brightness: brightness,
+          : RepaintBoundary(
+              child: _buildWeekLayer(
+                context,
+                page: pageOf(fromWeek),
+                availableWidth: availableWidth,
+                columnWidth: columnWidth,
+                rowHeight: rowHeight,
+                brightness: brightness,
+              ),
             );
 
       content = ClipRect(
-        child: AnimatedBuilder(
-          animation: anim,
-          child: currentLayer,
-          builder: (context, incoming) {
-            final t = AppMotion.standard.transform(anim.value).clamp(0.0, 1.0);
-            final outShift = -jumpDirection * 0.25 * t;
-            final inShift = jumpDirection * 0.25 * (1 - t);
-            return Stack(
-              children: <Widget>[
-                if (t < 1 && outgoingLayer != null)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: FractionalTranslation(
-                        translation: Offset(outShift, 0),
-                        child: Opacity(
-                          opacity: (1 - t).clamp(0.0, 1.0),
-                          child: outgoingLayer,
-                        ),
+        child: Stack(
+          children: <Widget>[
+            if (!anim.isCompleted && outgoingLayer != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: SlideTransition(
+                    position: curved.drive(
+                      Tween<Offset>(
+                        begin: Offset.zero,
+                        end: Offset(-jumpDirection * 0.25, 0),
                       ),
                     ),
-                  ),
-                Positioned.fill(
-                  child: FractionalTranslation(
-                    translation: Offset(inShift, 0),
-                    child: Opacity(opacity: t, child: incoming),
+                    child: FadeTransition(
+                      opacity: curved.drive(
+                        Tween<double>(begin: 1.0, end: 0.0),
+                      ),
+                      child: outgoingLayer,
+                    ),
                   ),
                 ),
-              ],
-            );
-          },
+              ),
+            Positioned.fill(
+              child: SlideTransition(
+                position: curved.drive(
+                  Tween<Offset>(
+                    begin: Offset(jumpDirection * 0.25, 0),
+                    end: Offset.zero,
+                  ),
+                ),
+                child: FadeTransition(opacity: curved, child: currentLayer),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -733,6 +755,7 @@ class ScheduleGrid extends StatelessWidget {
                 pressed: pressed,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     Flexible(
                       child: Text(
@@ -748,83 +771,87 @@ class ScheduleGrid extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (showMeta) ...<Widget>[
-                      const Spacer(),
-                      if (showBothMeta) ...<Widget>[
-                        Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 8.5,
-                              color: theme.subText,
-                            ),
-                            const SizedBox(width: 1),
-                            Expanded(
-                              child: Text(
-                                teacher,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppType.micro,
-                                  height: AppType.lineTight,
+                    if (showMeta)
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          if (showBothMeta) ...<Widget>[
+                            Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 8.5,
                                   color: theme.subText,
                                 ),
-                              ),
+                                const SizedBox(width: 1),
+                                Expanded(
+                                  child: Text(
+                                    teacher,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppType.micro,
+                                      height: AppType.lineTight,
+                                      color: theme.subText,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 1.5),
                           ],
-                        ),
-                        const SizedBox(height: 1.5),
-                      ],
-                      if (hasRoom)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Icon(
-                              Icons.location_on_rounded,
-                              size: 8.5,
-                              color: theme.subText,
-                            ),
-                            const SizedBox(width: 1),
-                            Expanded(
-                              child: Text(
-                                course.room,
-                                maxLines: roomMaxLines,
-                                softWrap: true,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppType.micro,
-                                  height: AppType.lineTight,
-                                  fontWeight: FontWeight.w600,
+                          if (hasRoom)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.location_on_rounded,
+                                  size: 8.5,
                                   color: theme.subText,
                                 ),
-                              ),
-                            ),
-                          ],
-                        )
-                      else if (hasTeacher)
-                        Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 8.5,
-                              color: theme.subText,
-                            ),
-                            const SizedBox(width: 1),
-                            Expanded(
-                              child: Text(
-                                teacher,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppType.micro,
-                                  height: AppType.lineTight,
+                                const SizedBox(width: 1),
+                                Expanded(
+                                  child: Text(
+                                    course.room,
+                                    maxLines: roomMaxLines,
+                                    softWrap: true,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppType.micro,
+                                      height: AppType.lineTight,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.subText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else if (hasTeacher)
+                            Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 8.5,
                                   color: theme.subText,
                                 ),
-                              ),
+                                const SizedBox(width: 1),
+                                Expanded(
+                                  child: Text(
+                                    teacher,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppType.micro,
+                                      height: AppType.lineTight,
+                                      color: theme.subText,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                    ],
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -964,106 +991,38 @@ class _HorizontalSwipeDetector extends StatefulWidget {
       _HorizontalSwipeDetectorState();
 }
 
-class _HorizontalSwipeDetectorState extends State<_HorizontalSwipeDetector>
-    with SingleTickerProviderStateMixin {
+class _HorizontalSwipeDetectorState extends State<_HorizontalSwipeDetector> {
   static const double _minVelocity = 220.0;
   static const double _minDistance = 48.0;
 
   double _dragDx = 0;
-  double _snapFromDx = 0;
   bool _ignoreDrag = false;
-  int _snapGeneration = 0;
-
-  late final AnimationController _snapController = AnimationController(
-    vsync: this,
-    duration: AppMotion.quick,
-  );
-
-  @override
-  void dispose() {
-    _snapController.dispose();
-    super.dispose();
-  }
-
-  double _visualDx(bool reduce) {
-    final raw = _snapController.isAnimating
-        ? _snapFromDx *
-              (1 - AppMotion.standard.transform(_snapController.value))
-        : _dragDx;
-    if (reduce || raw == 0) return 0;
-    final allowed =
-        (raw < 0 && widget.canSwipeLeft) || (raw > 0 && widget.canSwipeRight);
-    final resistance = allowed ? 0.45 : 0.18;
-    final cap = allowed ? 88.0 : 36.0;
-    return (raw * resistance).clamp(-cap, cap);
-  }
-
-  void _snapBack() {
-    final gen = ++_snapGeneration;
-    if (!mounted || _dragDx == 0 || AppMotion.reduce(context)) {
-      if (_dragDx != 0 || _snapFromDx != 0) {
-        setState(() {
-          _dragDx = 0;
-          _snapFromDx = 0;
-        });
-      }
-      return;
-    }
-    _snapFromDx = _dragDx;
-    _dragDx = 0;
-    _snapController.duration = AppMotion.of(context, AppMotion.quick);
-    unawaited(
-      _snapController.forward(from: 0).whenComplete(() {
-        if (mounted && gen == _snapGeneration) {
-          setState(() => _snapFromDx = 0);
-        }
-      }),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
-    final reduce = AppMotion.reduce(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: (details) {
-        _snapGeneration++;
-        _snapController.stop();
-        if (details.kind == PointerDeviceKind.mouse) {
-          _ignoreDrag = true;
-          if (_dragDx != 0 || _snapFromDx != 0) {
-            setState(() {
-              _dragDx = 0;
-              _snapFromDx = 0;
-            });
-          }
-          return;
-        }
-        _ignoreDrag = false;
-        setState(() {
-          _dragDx = 0;
-          _snapFromDx = 0;
-        });
+        _dragDx = 0;
+        _ignoreDrag = details.kind == PointerDeviceKind.mouse;
       },
       onHorizontalDragUpdate: (details) {
         if (_ignoreDrag) return;
-        setState(() => _dragDx += details.delta.dx);
+        _dragDx += details.delta.dx;
       },
       onHorizontalDragCancel: () {
-        if (_ignoreDrag) {
-          _ignoreDrag = false;
-          return;
-        }
-        _snapBack();
+        _dragDx = 0;
+        _ignoreDrag = false;
       },
       onHorizontalDragEnd: (details) {
         if (_ignoreDrag) {
           _ignoreDrag = false;
-          if (_dragDx != 0) setState(() => _dragDx = 0);
+          _dragDx = 0;
           return;
         }
         final v = details.primaryVelocity ?? 0;
         final dx = _dragDx;
+        _dragDx = 0;
         final swipeLeft =
             (v.abs() >= _minVelocity && v < 0) ||
             (v.abs() < _minVelocity && dx.abs() >= _minDistance && dx < 0);
@@ -1071,38 +1030,12 @@ class _HorizontalSwipeDetectorState extends State<_HorizontalSwipeDetector>
             (v.abs() >= _minVelocity && v > 0) ||
             (v.abs() < _minVelocity && dx.abs() >= _minDistance && dx > 0);
         if (swipeLeft && widget.canSwipeLeft) {
-          _snapGeneration++;
-          _snapController.stop();
-          setState(() {
-            _dragDx = 0;
-            _snapFromDx = 0;
-          });
           widget.onSwipeLeft();
-          return;
-        }
-        if (swipeRight && widget.canSwipeRight) {
-          _snapGeneration++;
-          _snapController.stop();
-          setState(() {
-            _dragDx = 0;
-            _snapFromDx = 0;
-          });
+        } else if (swipeRight && widget.canSwipeRight) {
           widget.onSwipeRight();
-          return;
         }
-        _snapBack();
       },
-      child: ClipRect(
-        child: AnimatedBuilder(
-          animation: _snapController,
-          child: widget.child,
-          builder: (context, child) {
-            final offset = _visualDx(reduce);
-            if (offset == 0) return child!;
-            return Transform.translate(offset: Offset(offset, 0), child: child);
-          },
-        ),
-      ),
+      child: widget.child,
     );
   }
 }

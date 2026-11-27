@@ -34,6 +34,18 @@ class FlutterWindow : public Win32Window {
   // Native window control channel ("litang/window").
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
+
+  // System tray support.
+  void AddTrayIcon(HWND hwnd);
+  void RemoveTrayIcon();
+  void RestoreFromTray(HWND hwnd);
+  void ShowTrayMenu(HWND hwnd);
+
+  bool minimize_to_tray_ = false;
+  bool tray_icon_added_ = false;
+  bool force_quit_ = false;
+  UINT taskbar_created_msg_ = 0;
+  HICON tray_icon_ = nullptr;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
