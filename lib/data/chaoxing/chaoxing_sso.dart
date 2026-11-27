@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../auth/cas_client.dart';
+import '../http/api_client.dart';
 
 /// 用教务的 CAS 会话，静默换取学习通（超星）的 cookie。
 ///
@@ -49,15 +50,12 @@ class ChaoxingSso {
     CasClient cas, {
     bool forceEntry = false,
   }) async {
-    final dio = Dio(
-      BaseOptions(
-        followRedirects: false,
-        validateStatus: (s) => s != null && s < 500,
-        connectTimeout: const Duration(seconds: 20),
-        receiveTimeout: const Duration(seconds: 30),
-        responseType: ResponseType.plain,
-        headers: <String, String>{'User-Agent': _ua},
-      ),
+    final dio = ApiClient.scoped(
+      followRedirects: false,
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 30),
+      responseType: ResponseType.plain,
+      headers: <String, String>{'User-Agent': _ua},
     );
 
     try {
@@ -71,7 +69,10 @@ class ChaoxingSso {
         try {
           await _follow(dio, cas, local, start);
         } catch (e) {
-          debugPrint('[ChaoxingSSO] 跳转链异常 ($start): $e');
+          debugPrint(
+            '[ChaoxingSSO] 跳转链异常 (${start.host}${start.path}): '
+            '${e is DioException ? e.type.name : e.runtimeType}',
+          );
         }
         final cookies = local.cookies
             .where((c) => c.domain.contains('chaoxing'))
@@ -114,6 +115,7 @@ class ChaoxingSso {
         data: body,
         options: Options(
           method: method,
+          extra: const <String, dynamic>{'skipRetry': true},
           headers: <String, String>{
             if (cookie.isNotEmpty) 'Cookie': cookie,
             'Referer': ?referer,
@@ -204,12 +206,33 @@ class ChaoxingSso {
     );
   }
 
+  /// 剥离重定向地址里的 query/fragment，避免把 `ticket=`、`thirdinfo=` 等凭据打进日志。
+  @visibleForTesting
+  static String sanitizeLocationForLog(Uri base, String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final resolved = Uri.tryParse(trimmed);
+    if (resolved != null) {
+      final target = resolved.hasScheme ? resolved : base.resolveUri(resolved);
+      if (target.host.isNotEmpty || target.path.isNotEmpty) {
+        return '${target.host}${target.path}';
+      }
+    }
+    final qIdx = trimmed.indexOf('?');
+    final fIdx = trimmed.indexOf('#');
+    var cut = trimmed.length;
+    if (qIdx >= 0 && qIdx < cut) cut = qIdx;
+    if (fIdx >= 0 && fIdx < cut) cut = fIdx;
+    return trimmed.substring(0, cut);
+  }
+
   static void _log(int hop, String method, Uri uri, Response<dynamic> resp) {
     if (!kDebugMode) return;
     final location = resp.headers.value('location') ?? '';
+    final sanitized = sanitizeLocationForLog(uri, location);
     debugPrint(
       '[ChaoxingSSO] [$hop] ${resp.statusCode} $method ${uri.host}${uri.path}'
-      '${location.isEmpty ? '' : ' -> $location'}',
+      '${sanitized.isEmpty ? '' : ' -> $sanitized'}',
     );
   }
 

@@ -10,8 +10,7 @@ import '../../../widgets/app_surfaces.dart';
 
 /// 宿舍电费状态与余量卡片
 ///
-/// 已登录时没有自己的刷新按钮（页面下拉即可）；未登录时右上角留一个「登录」，
-/// 那是这张卡片唯一的入口，不能跟着刷新一起删。
+/// 已登录时没有自己的刷新按钮（页面下拉即可）；未登录时整卡可点去登录，右上角放轻量右箭头提示。
 class DormElectricityCard extends StatelessWidget {
   const DormElectricityCard({
     super.key,
@@ -95,18 +94,13 @@ class DormElectricityCard extends StatelessWidget {
                   child: AppSpinner(),
                 )
               else if (!canFetch)
-                TextButton(
-                  onPressed: onLogin,
-                  style: TextButton.styleFrom(
-                    foregroundColor: p.usstRedText,
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.sm,
-                    ),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.xs),
+                  child: Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: p.textMuted,
                   ),
-                  child: const Text('登录'),
                 ),
             ],
           ),
@@ -131,7 +125,7 @@ class DormElectricityCard extends StatelessWidget {
             ],
           ],
           if (error != null) ...<Widget>[
-            const SizedBox(height: AppSpace.sm + 2),
+            const SizedBox(height: AppSpace.snug),
             // 和全站提示块同一套（浅底 + 图标 + 文案），不再是裸的红字
             AppNoticeBlock(
               tone: AppNoticeTone.danger,

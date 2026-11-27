@@ -83,10 +83,13 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _submitting = false;
           // 数据层已经写好人话（登录失效 / 网络 / 找不到分类），别再压成一句
           _error = e is AppException ? e.message : '发言失败，请稍后重试';
         });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
       }
     }
   }

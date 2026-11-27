@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../cache_store.dart';
 import '../http/api_client.dart';
 
 import 'academic_calendar.dart';
@@ -15,6 +16,8 @@ class CalendarService {
   CalendarService._();
 
   static final CalendarService instance = CalendarService._();
+
+  static const String _cacheKey = 'academic_calendar_v1';
 
   /// 独立校历仓库；没有这个仓库时直接用内置 asset。
   static const String _pagesBase = 'https://calendar.sawayaka516.top';
@@ -40,10 +43,40 @@ class CalendarService {
     return AcademicCalendar.fallbackTermId(date ?? DateTime.now());
   }
 
+  /// 比较缓存与内置 asset，避免 App 升级自带新学年后仍被上一学年旧缓存覆盖。
+  @visibleForTesting
+  static AcademicCalendar? pickPreferred(
+    AcademicCalendar? cached,
+    AcademicCalendar? asset,
+  ) {
+    if (cached == null) return asset;
+    if (asset == null) return cached;
+    final cachedYear = _startYearOf(cached.academicYear);
+    final assetYear = _startYearOf(asset.academicYear);
+    if (assetYear != cachedYear) {
+      return assetYear > cachedYear ? asset : cached;
+    }
+    final cachedUpdated = cached.updatedAt;
+    final assetUpdated = asset.updatedAt;
+    if (cachedUpdated != null && assetUpdated != null) {
+      if (assetUpdated.isAfter(cachedUpdated)) return asset;
+      if (cachedUpdated.isAfter(assetUpdated)) return cached;
+    } else if (assetUpdated != null && cachedUpdated == null) {
+      return asset;
+    }
+    return cached;
+  }
+
+  static int _startYearOf(String academicYear) {
+    final m = RegExp(r'^(\d{4})').firstMatch(academicYear.trim());
+    return m == null ? 0 : (int.tryParse(m.group(1)!) ?? 0);
+  }
+
   Future<void> load({bool refreshRemote = true}) async {
-    final cached = await _readCache();
-    final asset = cached ?? await _readAsset();
-    notifier.value = asset;
+    final results = await Future.wait<AcademicCalendar?>(
+      <Future<AcademicCalendar?>>[_readCache(), _readAsset()],
+    );
+    notifier.value = pickPreferred(results[0], results[1]);
     if (refreshRemote) unawaited(_refreshRemote());
   }
 
@@ -51,26 +84,32 @@ class CalendarService {
     try {
       final raw = await rootBundle.loadString('assets/calendar.config');
       return AcademicCalendar.fromYaml(raw);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<File?> _cacheFile() async {
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      return File('${dir.path}/calendar.config');
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[calendar] 读取内置校历失败: ${e.runtimeType}');
       return null;
     }
   }
 
   Future<AcademicCalendar?> _readCache() async {
     try {
-      final file = await _cacheFile();
-      if (file == null || !await file.exists()) return null;
-      return AcademicCalendar.fromYaml(await file.readAsString());
-    } catch (_) {
+      final entry = await CacheStore.read(_cacheKey);
+      final data = entry?.data;
+      if (data is String && data.isNotEmpty) {
+        final parsed = AcademicCalendar.fromYaml(data);
+        if (parsed != null) return parsed;
+      }
+      // 兼容旧版直写 <docDir>/calendar.config 的缓存，读出后迁移进 CacheStore。
+      final dir = await getApplicationDocumentsDirectory();
+      final legacy = File('${dir.path}/calendar.config');
+      if (!await legacy.exists()) return null;
+      final raw = await legacy.readAsString();
+      final parsed = AcademicCalendar.fromYaml(raw);
+      if (parsed != null) {
+        unawaited(_saveCache(raw));
+      }
+      return parsed;
+    } catch (e) {
+      debugPrint('[calendar] 读取校历缓存失败: ${e.runtimeType}');
       return null;
     }
   }
@@ -100,18 +139,22 @@ class CalendarService {
         notifier.value = calendar;
         await _saveCache(response.data!);
         return;
-      } catch (_) {
+      } catch (e) {
         // 换下一个源
+        debugPrint(
+          '[calendar] 拉取校历失败 (${Uri.parse(url).host}): '
+          '${e is DioException ? e.type.name : e.runtimeType}',
+        );
       }
     }
   }
 
   Future<void> _saveCache(String raw) async {
     try {
-      final file = await _cacheFile();
-      await file?.writeAsString(raw, flush: true);
-    } catch (_) {
+      await CacheStore.write(_cacheKey, raw);
+    } catch (e) {
       // 缓存失败不影响使用
+      debugPrint('[calendar] 写入校历缓存失败: ${e.runtimeType}');
     }
   }
 

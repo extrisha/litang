@@ -216,6 +216,10 @@ class CourseRepository {
           if (isCurrent()) {
             final cached = await loadCache(username: account);
             if (!isCurrent()) return snapshot;
+            final sameTerm =
+                cached != null &&
+                cached.xnm == snapshot.xnm &&
+                cached.xqm == snapshot.xqm;
             snapshot = snapshot.copyWith(
               studentName: snapshot.studentName.isEmpty
                   ? cached?.studentName
@@ -225,7 +229,9 @@ class CourseRepository {
                   : null,
               className: snapshot.className.isEmpty ? cached?.className : null,
               majorName: snapshot.majorName.isEmpty ? cached?.majorName : null,
-              currentWeek: snapshot.currentWeek ?? cached?.currentWeek,
+              currentWeek:
+                  snapshot.currentWeek ??
+                  (sameTerm ? cached.currentWeek : null),
             );
             await save(snapshot, username: account);
             if (isCurrent()) {
@@ -237,7 +243,10 @@ class CourseRepository {
                         await save(enriched, username: account);
                       }
                     })
-                    .catchError((Object _) {}),
+                    .catchError((Object e) {
+                      // 有意的局部降级：后台补齐当前周/学院失败不影响已落盘课表
+                      debugPrint('[course] 后台补齐课表元信息失败: ${e.runtimeType}');
+                    }),
               );
             }
           }

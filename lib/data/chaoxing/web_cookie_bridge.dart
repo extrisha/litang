@@ -85,7 +85,12 @@ class WebCookieBridge {
   ) async {
     if (cookies.isEmpty) return 0;
     if (!await AppWebViewEnv.ensureInitialized()) return 0;
-    final targetHost = (Uri.tryParse(targetUrl)?.host ?? '').toLowerCase();
+    final targetUri = Uri.tryParse(targetUrl);
+    if (targetUri == null ||
+        (targetUri.scheme != 'http' && targetUri.scheme != 'https')) {
+      return 0;
+    }
+    final targetHost = targetUri.host.toLowerCase();
     if (targetHost.isEmpty) return 0;
     final site = siteOf(targetHost);
     if (site.isEmpty) return 0;
@@ -123,7 +128,12 @@ class WebCookieBridge {
     List<CasCookie> cookies,
     String targetUrl,
   ) {
-    final targetHost = (Uri.tryParse(targetUrl)?.host ?? '').toLowerCase();
+    final targetUri = Uri.tryParse(targetUrl);
+    if (targetUri == null ||
+        (targetUri.scheme != 'http' && targetUri.scheme != 'https')) {
+      return const <({String url, String cookie})>[];
+    }
+    final targetHost = targetUri.host.toLowerCase();
     if (targetHost.isEmpty) return const <({String url, String cookie})>[];
     final site = siteOf(targetHost);
     if (site.isEmpty) return const <({String url, String cookie})>[];
@@ -153,13 +163,11 @@ class WebCookieBridge {
   /// `i.chaoxing.com` → `chaoxing.com`。
   @visibleForTesting
   static String siteOf(String host) {
-    final parts = host
-        .toLowerCase()
-        .split('.')
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '';
-    if (parts.length <= 2) return parts.join('.');
+    final normalized = host.trim().toLowerCase();
+    if (normalized.isEmpty) return '';
+    if (RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(normalized)) {
+      return normalized;
+    }
     const twoLevel = <String>{
       'edu.cn',
       'com.cn',
@@ -169,6 +177,10 @@ class WebCookieBridge {
       'ac.cn',
       'edu.hk',
     };
+    if (twoLevel.contains(normalized)) return '';
+    final parts = normalized.split('.').where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '';
+    if (parts.length <= 2) return parts.join('.');
     final lastTwo = parts.sublist(parts.length - 2).join('.');
     if (twoLevel.contains(lastTwo)) {
       return parts.sublist(parts.length - 3).join('.');

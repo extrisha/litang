@@ -65,18 +65,20 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       int target_w =
           (std::min)(960, (std::max)(520, logical_w - 32));
       int target_h =
-          (std::min)(680, (std::max)(480, logical_h - 32));
+          (std::min)(680, (std::max)(600, logical_h - 32));
       if (logical_w > 0) target_w = (std::min)(target_w, logical_w);
       if (logical_h > 0) target_h = (std::min)(target_h, logical_h);
-      size = Win32Window::Size(static_cast<unsigned int>(target_w),
-                               static_cast<unsigned int>(target_h));
-      int x = static_cast<int>(work_area.left / scale) +
-              (logical_w - target_w) / 2;
-      int y = static_cast<int>(work_area.top / scale) +
-              (logical_h - target_h) / 2;
-      origin = Win32Window::Point(x, y);
+      int work_w = work_area.right - work_area.left;
+      int work_h = work_area.bottom - work_area.top;
+      int phys_w = (std::min)(static_cast<int>(target_w * scale), work_w);
+      int phys_h = (std::min)(static_cast<int>(target_h * scale), work_h);
+      int phys_x = work_area.left + (work_w - phys_w) / 2;
+      int phys_y = work_area.top + (work_h - phys_h) / 2;
+      RECT initial_rect{phys_x, phys_y, phys_x + phys_w, phys_y + phys_h};
+      created = window.CreatePhysical(L"\u7406\u5802", initial_rect);
+    } else {
+      created = window.Create(L"\u7406\u5802", origin, size);
     }
-    created = window.Create(L"\u7406\u5802", origin, size);
   }
   if (!created) {
     if (instance_mutex != nullptr) ::CloseHandle(instance_mutex);

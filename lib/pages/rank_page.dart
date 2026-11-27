@@ -63,7 +63,10 @@ class _RankPageState extends State<RankPage> {
     expiredMessage: AuthGate.jwgl.expiredMessage,
   );
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (!mounted) return;
+    AppToast.show(context, message);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +137,7 @@ class _RankPageState extends State<RankPage> {
                 '${info.rank}',
                 style: TextStyle(
                   fontSize: AppType.hero,
-                  height: 1,
+                  height: AppType.lineSingle,
                   fontWeight: FontWeight.w700,
                   fontFeatures: AppType.numeric,
                   color: p.usstRedText,

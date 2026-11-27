@@ -112,26 +112,30 @@ class LifeChaoxingController extends ChangeNotifier {
     _error = null;
     _notify();
 
-    if (cacheUser.isNotEmpty && _auth.isLoggedIn) {
-      final cached = await ChaoxingCache.read(cacheUser);
-      if (current() && cached != null && _auth.savedUsername == cacheUser) {
-        if (cached.failedCourses.isNotEmpty) {
-          _error = '上次部分课程未更新：${cached.failedCourses.join('、')}（保留旧数据）';
-        }
-        if (_courses.isEmpty && cached.courses.isNotEmpty) {
-          _courses = cached.courses;
-        }
-        if (_works.isEmpty && cached.works.isNotEmpty) {
-          _works = cached.works;
-        }
-        if (_activities.isEmpty && cached.activities.isNotEmpty) {
-          _activities = cached.activities;
-        }
-        _notify();
-      }
-    }
-
     try {
+      if (cacheUser.isNotEmpty && _auth.isLoggedIn) {
+        try {
+          final cached = await ChaoxingCache.read(cacheUser);
+          if (current() && cached != null && _auth.savedUsername == cacheUser) {
+            if (cached.failedCourses.isNotEmpty) {
+              _error = '上次部分课程未更新：${cached.failedCourses.join('、')}（保留旧数据）';
+            }
+            if (_courses.isEmpty && cached.courses.isNotEmpty) {
+              _courses = cached.courses;
+            }
+            if (_works.isEmpty && cached.works.isNotEmpty) {
+              _works = cached.works;
+            }
+            if (_activities.isEmpty && cached.activities.isNotEmpty) {
+              _activities = cached.activities;
+            }
+            _notify();
+          }
+        } catch (e) {
+          debugPrint('[chaoxing] 读取本地缓存失败: $e');
+        }
+      }
+
       final cxAuth = ChaoxingAuth.instance;
       var ready =
           await (_ensureSessionOverride?.call() ?? cxAuth.ensureSession());
@@ -243,10 +247,13 @@ class LifeChaoxingController extends ChangeNotifier {
 
   /// 交互式登录学习通，成功后重新拉取学习通数据并通知课程切片。
   Future<void> loginInteractively() async {
-    if (!await _promptLogin()) {
+    if (!await _promptLogin() || _disposed) {
       return;
     }
     await refresh(withWorks: true);
+    if (_disposed) {
+      return;
+    }
     _onAutoLoginCompleted?.call();
   }
 

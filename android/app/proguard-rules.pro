@@ -7,6 +7,17 @@
 -keep class com.baseflow.geolocator.** { *; }
 -keep class dev.steenbakker.mobile_scanner.** { *; }
 -keep class com.pichillilorenzo.flutter_inappwebview_android.** { *; }
+-keep class com.aaassseee.screen_brightness_android.** { *; }
+
+# flutter_local_notifications & Gson (定时提醒持久化与重启恢复依赖 Gson 反射)
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.dexterous.flutterlocalnotifications.** { *; }
+-keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
+-keepclassmembers,allowobfuscation class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
 
 # ML Kit / barcode scanner JNI & reflection entrypoints
 # (GMS / ML Kit / Firebase AARs already bundle their own consumer-rules.pro)

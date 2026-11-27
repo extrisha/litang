@@ -251,4 +251,37 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byTooltip('返回顶部'), findsNothing);
   });
+
+  testWidgets('动画播放途中开启移除动画时立即落位且不抛异常', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+
+    Widget buildHost(bool reduce) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduce),
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AppScrollList(
+            controller: controller,
+            scrollToTop: true,
+            itemCount: 80,
+            itemBuilder: (_, i) => SizedBox(height: 60, child: Text('条目 $i')),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildHost(false));
+    await tester.pumpAndSettle();
+
+    controller.jumpTo(700);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // 动画尚未结束时系统切为移除动画
+    await tester.pumpWidget(buildHost(true));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('返回顶部'), findsOneWidget);
+  });
 }

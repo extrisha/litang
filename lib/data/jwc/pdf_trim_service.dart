@@ -190,27 +190,44 @@ class AutoPdfTrimPlatform implements PdfTrimPlatform {
   });
 
   final FfiPdfTrimPlatform ffi;
-  final MethodChannelPdfTrimPlatform channel;
+  final PdfTrimPlatform channel;
 
-  PdfTrimPlatform get _delegate =>
-      FfiPdfTrimPlatform.isAvailable(
-        libraryPathOverride: ffi.libraryPathOverride,
-      )
-      ? ffi
-      : channel;
+  bool get _ffiReady => FfiPdfTrimPlatform.isAvailable(
+    libraryPathOverride: ffi.libraryPathOverride,
+  );
 
   @override
-  Future<PdfInspection?> inspect(String path) => _delegate.inspect(path);
+  Future<PdfInspection?> inspect(String path) async {
+    if (_ffiReady) {
+      final res = await ffi.inspect(path);
+      if (res != null) return res;
+    }
+    return channel.inspect(path);
+  }
 
   @override
-  Future<List<PdfPageHeading>?> scanPageHeadings(String path) =>
-      _delegate.scanPageHeadings(path);
+  Future<List<PdfPageHeading>?> scanPageHeadings(String path) async {
+    if (_ffiReady) {
+      final res = await ffi.scanPageHeadings(path);
+      if (res != null) return res;
+    }
+    return channel.scanPageHeadings(path);
+  }
 
   @override
   Future<int?> extractPages({
     required List<PdfExtractSource> inputs,
     required String outputPath,
-  }) => _delegate.extractPages(inputs: inputs, outputPath: outputPath);
+  }) async {
+    if (_ffiReady) {
+      final res = await ffi.extractPages(
+        inputs: inputs,
+        outputPath: outputPath,
+      );
+      if (res != null) return res;
+    }
+    return channel.extractPages(inputs: inputs, outputPath: outputPath);
+  }
 }
 
 /// 培养计划专业识别与 PDF 页码匹配服务。

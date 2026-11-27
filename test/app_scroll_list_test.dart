@@ -1,6 +1,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
@@ -157,5 +158,11 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  testWidgets('页面级 AppScrollList 默认使用 DragStartBehavior.start', (tester) async {
+    await host(tester);
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    expect(listView.dragStartBehavior, DragStartBehavior.start);
   });
 }

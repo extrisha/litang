@@ -279,6 +279,69 @@ void main() {
     c.dispose();
   });
 
+  test('clear：重置 empty 标记', () async {
+    final c = AsyncController<List<int>>();
+    await c.run(() async => null);
+    expect(c.isEmpty, isTrue);
+
+    c.clear();
+    expect(c.isEmpty, isFalse);
+    expect(c.data, isNull);
+    c.dispose();
+  });
+
+  test('runStream：dispose/clear/抢占/run 都会立即取消旧流订阅', () async {
+    // 1. dispose 立即触发 onCancel 并结束 runStream Future
+    var cancelledOnDispose = false;
+    final c1 = AsyncController<int>();
+    final feed1 = StreamController<int>(
+      onCancel: () => cancelledOnDispose = true,
+    );
+    final run1 = c1.runStream(() => feed1.stream);
+    c1.dispose();
+    await run1;
+    expect(cancelledOnDispose, isTrue);
+
+    // 2. clear 立即触发 onCancel
+    var cancelledOnClear = false;
+    final c2 = AsyncController<int>();
+    final feed2 = StreamController<int>(
+      onCancel: () => cancelledOnClear = true,
+    );
+    final run2 = c2.runStream(() => feed2.stream);
+    c2.clear();
+    await run2;
+    expect(cancelledOnClear, isTrue);
+    c2.dispose();
+
+    // 3. 新 runStream 抢占旧 runStream
+    var cancelledOnPreempt = false;
+    final c3 = AsyncController<int>();
+    final oldFeed = StreamController<int>(
+      onCancel: () => cancelledOnPreempt = true,
+    );
+    final newFeed = StreamController<int>();
+    final oldRun = c3.runStream(() => oldFeed.stream);
+    final newRun = c3.runStream(() => newFeed.stream);
+    await oldRun;
+    expect(cancelledOnPreempt, isTrue);
+    await newFeed.close();
+    await newRun;
+    c3.dispose();
+
+    // 4. run(preempt: true) 抢占旧 runStream
+    var cancelledOnRun = false;
+    final c4 = AsyncController<int>();
+    final feed4 = StreamController<int>(onCancel: () => cancelledOnRun = true);
+    final streamRun = c4.runStream(() => feed4.stream);
+    final ok = await c4.run(() async => 42, preempt: true);
+    await streamRun;
+    expect(cancelledOnRun, isTrue);
+    expect(ok, isTrue);
+    expect(c4.data, 42);
+    c4.dispose();
+  });
+
   group('棘轮：已迁移的页面不再手写三件套', () {
     // 批量迁移时往这里加文件名；漏迁移不会红，迁过的回退会红。
     const migrated = <String>[

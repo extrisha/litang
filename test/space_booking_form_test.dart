@@ -85,6 +85,9 @@ void main() {
     List<SpacePurpose>? purposes,
     List<SpaceBookedSegment> bookedSegments = const <SpaceBookedSegment>[],
   }) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final api = _FakeApi();
     await tester.pumpWidget(
       MaterialApp(
@@ -113,7 +116,7 @@ void main() {
     expect(find.textContaining('10:00 - 12:00'), findsOneWidget);
     expect(find.textContaining('小组研讨'), findsOneWidget);
     expect(find.text('确认提交预约'), findsOneWidget);
-    expect(find.text('修改'), findsOneWidget);
+    expect(find.text('修改'), findsNothing);
   });
 
   testWidgets('人数不够时提交：错误显示在提交按钮上方，且不会发出请求', (tester) async {
@@ -147,6 +150,9 @@ void main() {
   });
 
   testWidgets('提交成功：返回 SpaceBookingSuccess，带上时段', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final draft = SpaceBookingDraft()..purpose = _purpose(minNum: 1);
     final api = _FakeApi();
     SpaceBookingResult? result;

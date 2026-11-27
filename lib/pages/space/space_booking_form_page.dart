@@ -95,6 +95,7 @@ class SpaceBookingFormPage extends StatefulWidget {
 
 class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
   bool _submitting = false;
+  bool _addingMember = false;
   String? _error;
 
   SpaceBookingDraft get _draft => widget.draft;
@@ -139,7 +140,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
   }
 
   Future<void> _addMember() async {
-    if (_submitting) return;
+    if (_submitting || _addingMember) return;
     final input = _draft.memberInputCtrl.text.trim();
     if (input.isEmpty) return;
 
@@ -157,32 +158,45 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
       return;
     }
 
-    // 查学号：null = 查无此人；异常 = 查询失败。两种情况必须分开提示，
-    // 「查不到也照样加进去」会把手误学号带进提交，被服务端整单拒绝。
-    Map<String, dynamic>? user;
+    setState(() => _addingMember = true);
     try {
-      user = await widget.api.searchUser(input);
-    } catch (e) {
+      // 查学号：null = 查无此人；异常 = 查询失败。两种情况必须分开提示，
+      // 「查不到也照样加进去」会把手误学号带进提交，被服务端整单拒绝。
+      Map<String, dynamic>? user;
+      try {
+        user = await widget.api.searchUser(input);
+      } catch (e) {
+        if (!mounted) return;
+        _setError(e is SpaceBookingException ? e.message : '查询同学信息失败，请使用校园网访问');
+        return;
+      }
       if (!mounted) return;
-      _setError(e is SpaceBookingException ? e.message : '查询同学信息失败，请使用校园网访问');
-      return;
-    }
-    if (!mounted) return;
-    if (user == null) {
-      _setError('未找到学号 $input 的同学，请核对后重试');
-      return;
-    }
+      if (user == null) {
+        _setError('未找到学号 $input 的同学，请核对后重试');
+        return;
+      }
+      if (_draft.memberIds.contains(input)) {
+        _setError('该学号已被添加');
+        return;
+      }
+      if (maxNum > 0 && 1 + _draft.memberIds.length >= maxNum) {
+        _setError('该空间最多 $maxNum 人，无法再添加同行成员');
+        return;
+      }
 
-    final name =
-        (user['realName'] ?? user['userName'] ?? user['nickName'] ?? '')
-            .toString()
-            .trim();
-    setState(() {
-      _draft.memberIds.add(input);
-      if (name.isNotEmpty) _draft.memberNames[input] = name;
-      _draft.memberInputCtrl.clear();
-      _error = null;
-    });
+      final name =
+          (user['realName'] ?? user['userName'] ?? user['nickName'] ?? '')
+              .toString()
+              .trim();
+      setState(() {
+        _draft.memberIds.add(input);
+        if (name.isNotEmpty) _draft.memberNames[input] = name;
+        _draft.memberInputCtrl.clear();
+        _error = null;
+      });
+    } finally {
+      if (mounted) setState(() => _addingMember = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -235,7 +249,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
     setState(() => _submitting = true);
     final dateStr = DateFmt.ymd(widget.date);
 
-    late ReservationResult result;
+    ReservationResult? result;
     try {
       result = await widget.api.submitReservation(
         roomId: widget.room.id,
@@ -247,13 +261,16 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
         remark: _draft.remarkCtrl.text.trim(),
       );
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _submitting = false);
-      _setError('无法提交预约，请使用校园网访问');
+      if (mounted) {
+        _setError('无法提交预约，请使用校园网访问');
+      }
       return;
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
     if (!mounted) return;
-    setState(() => _submitting = false);
 
     if (!result.success) {
       _setError(result.message);
@@ -352,32 +369,15 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  widget.room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.callout,
-                    fontWeight: FontWeight.bold,
-                    color: p.textPrimary,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-                  minimumSize: const Size(44, 32),
-                ),
-                child: const Text(
-                  '修改',
-                  style: TextStyle(fontSize: AppType.footnote),
-                ),
-              ),
-            ],
+          Text(
+            widget.room.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppType.callout,
+              fontWeight: FontWeight.bold,
+              color: p.textPrimary,
+            ),
           ),
           const SizedBox(height: AppSpace.xs),
           _summaryRow(
@@ -405,7 +405,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
     return Row(
       children: <Widget>[
         Icon(icon, size: 14, color: p.textSecondary),
-        const SizedBox(width: AppSpace.xs + 2),
+        const SizedBox(width: AppSpace.tight),
         Expanded(
           child: Text(
             text,
@@ -461,7 +461,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
               ),
-              onPressed: _submitting ? null : _addMember,
+              onPressed: (_submitting || _addingMember) ? null : _addMember,
               child: const Text(
                 '添加',
                 style: TextStyle(fontSize: AppType.footnote),
@@ -469,7 +469,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
             ),
           ],
         ),
-        const SizedBox(height: AppSpace.sm + 2),
+        const SizedBox(height: AppSpace.snug),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -477,7 +477,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
             AppTag(
               '${widget.api.realName ?? '本人'} (主约人)',
               color: p.usstRedText,
-              background: p.dangerBg,
+              background: p.redTintBg,
               leading: Icons.person,
             ),
             for (final memberId in _draft.memberIds)

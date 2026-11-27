@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -90,21 +91,50 @@ class WeatherService {
   WeatherSummary? _cachedSummary;
   DateTime? _lastFetchTime;
 
+  @visibleForTesting
+  void resetForTesting() {
+    _cachedSummary = null;
+    _lastFetchTime = null;
+  }
+
   /// 抓取今日天气并附带错误原因（供设置页主动刷新与同步复用）。
   Future<({WeatherSummary summary, String? error})> fetchTodayStatus({
     bool forceRefresh = true,
   }) async {
     final now = DateTime.now();
+    final last = _lastFetchTime;
+    final diff = last == null ? null : now.difference(last);
+    final sameDay =
+        last != null &&
+        last.year == now.year &&
+        last.month == now.month &&
+        last.day == now.day;
     if (!forceRefresh &&
         _cachedSummary != null &&
-        _lastFetchTime != null &&
-        now.difference(_lastFetchTime!).inMinutes < 30) {
+        sameDay &&
+        diff != null &&
+        !diff.isNegative &&
+        diff < const Duration(minutes: 30)) {
       return (summary: _cachedSummary!, error: null);
     }
 
     try {
-      final resp = await ApiClient.dio.get<Map<String, dynamic>>(cmaUrl);
-      final summary = parseCma(resp.data ?? const <String, dynamic>{});
+      final resp = await ApiClient.dio.get<dynamic>(cmaUrl);
+      final raw = resp.data;
+      final Map<String, dynamic> body;
+      if (raw is Map<String, dynamic>) {
+        body = raw;
+      } else if (raw is Map) {
+        body = Map<String, dynamic>.from(raw);
+      } else if (raw is String && raw.trim().isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        body = decoded is Map
+            ? Map<String, dynamic>.from(decoded)
+            : const <String, dynamic>{};
+      } else {
+        body = const <String, dynamic>{};
+      }
+      final summary = parseCma(body);
       _cachedSummary = summary;
       _lastFetchTime = now;
       return (summary: summary, error: null);
@@ -148,7 +178,7 @@ class WeatherService {
 
     final dayWet = isCmaWet(dayCode);
     final nightWet = isCmaWet(nightCode);
-    final snow = _cmaSnow(dayCode);
+    final snow = dayWet ? isCmaSnow(dayCode) : isCmaSnow(nightCode);
 
     final String window;
     final String umbrella;
@@ -164,7 +194,7 @@ class WeatherService {
     }
 
     final String tempRange;
-    if (high == null || low == null) {
+    if (high == null || low == null || !high.isFinite || !low.isFinite) {
       tempRange = '--° ~ --°C';
     } else {
       tempRange = '${low.round()}° ~ ${high.round()}°C';
@@ -213,6 +243,7 @@ class WeatherService {
     28,
   }.contains(code);
 
-  static bool _cmaSnow(int code) =>
+  @visibleForTesting
+  static bool isCmaSnow(int code) =>
       const <int>{13, 14, 15, 16, 17, 26, 27, 28}.contains(code);
 }

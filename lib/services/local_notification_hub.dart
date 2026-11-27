@@ -18,10 +18,21 @@ class LocalNotificationHub {
 
   bool _initialized = false;
   bool _unavailable = false;
+  bool _exactAlarmsRequested = false;
   Future<bool>? _pendingInit;
 
   void Function(String? payload)? _onTap;
   String? _pendingLaunchPayload;
+
+  @visibleForTesting
+  void debugReset() {
+    _initialized = false;
+    _unavailable = false;
+    _exactAlarmsRequested = false;
+    _pendingInit = null;
+    _onTap = null;
+    _pendingLaunchPayload = null;
+  }
 
   static const WindowsInitializationSettings windowsInit =
       WindowsInitializationSettings(
@@ -46,12 +57,19 @@ class LocalNotificationHub {
   }
 
   Future<bool> ensureReady({bool requestExactAlarms = false}) async {
-    if (_initialized) return true;
+    if (_initialized) {
+      if (requestExactAlarms && !_exactAlarmsRequested) {
+        _exactAlarmsRequested = true;
+        await _requestAndroidPermissions(exactAlarms: true);
+      }
+      return true;
+    }
     if (_unavailable || !isSupported) return false;
     final inflight = _pendingInit;
     if (inflight != null) {
       final ok = await inflight;
-      if (ok && requestExactAlarms) {
+      if (ok && requestExactAlarms && !_exactAlarmsRequested) {
+        _exactAlarmsRequested = true;
         await _requestAndroidPermissions(exactAlarms: true);
       }
       return ok;
@@ -100,6 +118,9 @@ class LocalNotificationHub {
         }
       } catch (_) {
         // 忽略
+      }
+      if (requestExactAlarms) {
+        _exactAlarmsRequested = true;
       }
       await _requestAndroidPermissions(exactAlarms: requestExactAlarms);
       _initialized = true;

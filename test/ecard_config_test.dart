@@ -61,10 +61,29 @@ void main() {
     expect(
       EcardConfig.defaults.extractOAuthCode(
         Uri.parse(
-          'https://api.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=abc123',
+          'https://api.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=abc123&state=s1',
         ),
+        expectedState: 's1',
       ),
       'abc123',
+    );
+    expect(
+      EcardConfig.defaults.extractOAuthCode(
+        Uri.parse(
+          'https://api.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=abc123&state=wrong',
+        ),
+        expectedState: 's1',
+      ),
+      isNull,
+    );
+    expect(
+      EcardConfig.defaults.extractOAuthCode(
+        Uri.parse(
+          'https://evil.example.com/sso/oauth2/magcallback.html?code=abc123&state=s1',
+        ),
+        expectedState: 's1',
+      ),
+      isNull,
     );
     expect(
       EcardConfig.defaults.extractOAuthCode(
@@ -74,7 +93,7 @@ void main() {
     );
   });
 
-  test('fromJson 拒绝非法 tenant_id 与明文 http 地址', () {
+  test('fromJson 拒绝非法 tenant_id、明文 http 与非白名单域名', () {
     expect(
       EcardConfig.fromJson(<String, dynamic>{'tenant_id': 'short'}),
       isNull,
@@ -85,6 +104,72 @@ void main() {
         'ecard_api_base': 'http://ecard.usst.edu.cn/yw',
       }),
       isNull,
+    );
+    expect(
+      EcardConfig.fromJson(<String, dynamic>{
+        'tenant_id': '9E3B46CB89164F9A94C0DDD2D2E35446',
+        'ecard_api_base': 'https://evil.example.com/yw',
+      }),
+      isNull,
+    );
+    expect(
+      EcardConfig.fromJson(<String, dynamic>{
+        'tenant_id': '9E3B46CB89164F9A94C0DDD2D2E35446',
+        'welink_api_base': 'https://evil.example.com',
+      }),
+      isNull,
+    );
+    expect(
+      EcardConfig.fromJson(<String, dynamic>{
+        'tenant_id': '9E3B46CB89164F9A94C0DDD2D2E35446',
+        'oauth_callback_match': '/',
+      }),
+      isNull,
+    );
+    expect(
+      EcardConfig.fromJson(<String, dynamic>{
+        'tenant_id': '9E3B46CB89164F9A94C0DDD2D2E35446',
+        'oauth_callback_match': 'not/in/redirect/path',
+      }),
+      isNull,
+    );
+  });
+
+  test('isOAuthCallbackUri 强制 HTTPS 且按 oauth_redirect_uri 主机校验', () {
+    expect(
+      EcardConfig.defaults.isOAuthCallbackUri(
+        Uri.parse(
+          'http://api.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=1',
+        ),
+      ),
+      isFalse,
+    );
+    const splitHostConfig = EcardConfig(
+      tenantId: '9E3B46CB89164F9A94C0DDD2D2E35446',
+      welinkApiBase: 'https://api.welink.huaweicloud.com',
+      ecardApiBase: 'https://ecard.usst.edu.cn/yw',
+      oauthClientId: 'xKAs6M4X',
+      oauthAuthorizeBase:
+          'https://ids6.usst.edu.cn/authserver/oauth2.0/authorize',
+      oauthRedirectUri:
+          'https://auth.welink.huaweicloud.com/sso/oauth2/magcallback.html',
+      oauthCallbackMatch: 'sso/oauth2/magcallback',
+    );
+    expect(
+      splitHostConfig.isOAuthCallbackUri(
+        Uri.parse(
+          'https://auth.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=1',
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      splitHostConfig.isOAuthCallbackUri(
+        Uri.parse(
+          'https://api.welink.huaweicloud.com/sso/oauth2/magcallback.html?code=1',
+        ),
+      ),
+      isFalse,
     );
   });
 
@@ -149,5 +234,12 @@ void main() {
     // forceRefresh 可忽略冷却同步拉取
     final forced = await service.resolve(forceRefresh: true);
     expect(forced.tenantId, 'AABBCCDD11223344556677889900AABB');
+
+    // resetMemory() 清空内存缓存，下次从空缓存状态重新返回 defaults
+    await CacheStore.clearCache();
+    CacheStore.clearMemory();
+    service.resetMemory();
+    final afterReset = await service.resolve();
+    expect(afterReset.tenantId, EcardConfig.defaults.tenantId);
   });
 }

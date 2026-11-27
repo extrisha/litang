@@ -98,13 +98,17 @@ class RollcallWatchStore {
     await _ensureLoaded();
     final states = _states!;
     final times = _times!;
+    final beforeCount = states.length;
     states.removeWhere(
       (id, state) =>
           state == RollcallWatchState.notified && !keepIds.contains(id),
     );
     times.removeWhere((id, _) => !states.containsKey(id));
+    final removedNotified = states.length != beforeCount;
     _trim(states, times);
-    await _persist(states, times);
+    if (removedNotified || states.length != beforeCount) {
+      await _persist(states, times);
+    }
   }
 
   Future<void> clear() async {

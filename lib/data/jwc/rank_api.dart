@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+
 import '../app_exception.dart';
 import '../auth/cas_client.dart';
 import 'pdf_text_extractor.dart';
@@ -8,7 +10,11 @@ import 'pdf_text_extractor.dart';
 ///
 /// 继承 [AppException]，页面统一用 `e.message` 展示。
 class RankException extends AppException {
-  const RankException(String message) : super(AppFailure.server, message);
+  const RankException(
+    String message, {
+    AppFailure failure = AppFailure.server,
+    Object? cause,
+  }) : super(failure, message, cause);
 }
 
 /// 专业排名（从教务「专业排名证明」PDF 里解析出来）。
@@ -62,26 +68,78 @@ class RankApi {
     r'该生在该专业现排名为第\s*(\d+)\s*名[，,]\s*该专业共有学生\s*(\d+)\s*名',
   );
 
+  static bool _looksLikeLoginHtml(String raw) =>
+      CasTokens.parse(raw) != null ||
+      RegExp(
+        r'login_slogin|authserver|用户登录|统一身份认证',
+        caseSensitive: false,
+      ).hasMatch(raw);
+
+  static bool _isPdfBytes(List<int> bytes) =>
+      bytes.length >= 5 &&
+      bytes[0] == 0x25 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x44 &&
+      bytes[3] == 0x46 &&
+      bytes[4] == 0x2D;
+
+  static RankException _mapDioError(Object e, String message) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return RankException(
+        '教务服务暂时不可用，请稍后重试',
+        failure: AppFailure.server,
+        cause: e,
+      );
+    }
+    return RankException(message, failure: AppFailure.network, cause: e);
+  }
+
   Future<RankInfo> fetch() async {
-    final listResp = await client.getJson(
-      Uri.parse(_listUrl),
-      data: <String, String>{
-        'page': '1',
-        'rows': '20',
-        'sidx': '',
-        'sord': 'asc',
-      },
-    );
+    final Response<String> listResp;
+    try {
+      listResp = await client.getJson(
+        Uri.parse(_listUrl),
+        data: <String, String>{
+          'page': '1',
+          'rows': '20',
+          'sidx': '',
+          'sord': 'asc',
+        },
+      );
+    } catch (e) {
+      throw _mapDioError(e, '获取排名信息失败，请检查网络');
+    }
+    final listStatus = listResp.statusCode ?? 0;
+    if (listStatus == 401 || listStatus == 403) {
+      throw const RankException('教务登录已失效，请重新登录', failure: AppFailure.auth);
+    }
+    if (listStatus < 200 || listStatus >= 300) {
+      throw RankException('获取排名信息失败（HTTP $listStatus）');
+    }
     final raw = listResp.data ?? '';
     if (!raw.trimLeft().startsWith('{')) {
-      throw RankException('获取学生信息失败，请重新登录');
+      throw const RankException('教务登录已失效，请重新登录', failure: AppFailure.auth);
     }
-    final map = jsonDecode(raw) as Map<String, dynamic>;
-    final items = (map['items'] as List<dynamic>? ?? <dynamic>[]);
-    if (items.isEmpty) {
-      throw RankException('没有查到你的学籍信息');
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException catch (e) {
+      throw RankException(
+        '学籍信息解析失败，请稍后重试',
+        failure: AppFailure.parse,
+        cause: e,
+      );
     }
-    final row = (items.first as Map).cast<String, dynamic>();
+    if (decoded is! Map) {
+      throw const RankException('学籍信息解析失败，请稍后重试', failure: AppFailure.parse);
+    }
+    final items = decoded['items'];
+    if (items is! List || items.isEmpty || items.first is! Map) {
+      throw const RankException('没有查到你的学籍信息');
+    }
+    final row = items.first as Map;
     final major = row['zymc']?.toString() ?? '';
 
     final params = <String, String>{
@@ -100,32 +158,50 @@ class RankApi {
 
     final count = await _post('/bysxxcx/xscjzbdy_cxXsCount.html', params);
     if (!count.contains('可打印')) {
-      throw RankException(
-        count.replaceAll('"', '').trim().isEmpty
-            ? '教务暂时不允许打印排名证明'
-            : count.replaceAll('"', '').trim(),
-      );
+      final cleanCount = count.replaceAll('"', '').trim();
+      final safeMsg = (cleanCount.isEmpty || cleanCount.startsWith('<'))
+          ? '教务暂时不允许打印排名证明'
+          : cleanCount;
+      throw RankException(safeMsg);
     }
     final fileType = (await _post(
       '/bysxxcx/xscjzbdy_cxGswjlx.html',
       params,
     )).replaceAll('"', '').trim();
     if (fileType.isEmpty) {
-      throw RankException('教务没有返回证明文件类型');
+      throw const RankException('教务没有返回证明文件类型');
     }
     params['wjlx'] = fileType;
     final filePath = await _post('/bysxxcx/xscjzbdy_dyList.html', params);
     final path = _cleanPath(filePath);
     if (!path.contains('.pdf')) {
-      throw RankException(path.isEmpty ? '生成排名证明失败' : path);
+      final safeMsg = (path.isEmpty || path.startsWith('<'))
+          ? '生成排名证明失败'
+          : path;
+      throw RankException(safeMsg);
     }
     // dyList 返回的是 /jwglxt/... 的绝对路径，不能再拼 _base（会变成 /jwglxt/jwglxt/...）
     final url = resolvePdfUrl(path);
-    final bytes = await client.downloadBytes(Uri.parse(url));
+    final List<int> bytes;
+    try {
+      bytes = await client.downloadBytes(Uri.parse(url));
+    } catch (e) {
+      throw _mapDioError(e, '排名证明下载失败，请检查网络');
+    }
+    if (!_isPdfBytes(bytes)) {
+      final preview = utf8.decode(
+        bytes.take(512).toList(),
+        allowMalformed: true,
+      );
+      if (_looksLikeLoginHtml(preview)) {
+        throw const RankException('教务登录已失效，请重新登录', failure: AppFailure.auth);
+      }
+      throw const RankException('排名证明文件格式异常，请稍后重试', failure: AppFailure.parse);
+    }
     final text = PdfTextExtractor.extract(bytes);
     final match = _rankPattern.firstMatch(text);
     if (match == null) {
-      throw RankException('没有从证明里解析到排名信息');
+      throw const RankException('没有从证明里解析到排名信息', failure: AppFailure.parse);
     }
     return RankInfo(
       rank: int.parse(match.group(1)!),
@@ -137,8 +213,24 @@ class RankApi {
   }
 
   Future<String> _post(String path, Map<String, String> data) async {
-    final resp = await client.getJson(Uri.parse('$_base$path'), data: data);
-    return resp.data ?? '';
+    final Response<String> resp;
+    try {
+      resp = await client.getJson(Uri.parse('$_base$path'), data: data);
+    } catch (e) {
+      throw _mapDioError(e, '排名证明请求失败，请检查网络');
+    }
+    final status = resp.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const RankException('教务登录已失效，请重新登录', failure: AppFailure.auth);
+    }
+    if (status < 200 || status >= 300) {
+      throw RankException('排名证明请求失败（HTTP $status）');
+    }
+    final body = resp.data ?? '';
+    if (_looksLikeLoginHtml(body)) {
+      throw const RankException('教务登录已失效，请重新登录', failure: AppFailure.auth);
+    }
+    return body;
   }
 
   /// 把 dyList 返回的路径拼成完整 URL（path 自带 /jwglxt 前缀）。

@@ -12,6 +12,7 @@ import csv
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 from collections import Counter, defaultdict
@@ -144,7 +145,7 @@ def parse_price(raw: str) -> float | None:
         return None
     try:
         val = float(text)
-        return val if val > 0 else None
+        return val if math.isfinite(val) and val > 0 else None
     except ValueError:
         return None
 
@@ -160,6 +161,8 @@ def format_avg_price(prices: list[float]) -> str:
 def parse_rating(raw: str) -> float:
     try:
         val = float((raw or "").strip())
+        if not math.isfinite(val) or val <= 0:
+            return 0.0
         return max(1.0, min(5.0, val))
     except ValueError:
         return 0.0

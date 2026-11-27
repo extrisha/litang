@@ -136,7 +136,7 @@ class AuthAwareErrorState extends StatelessWidget {
       retryLabel: gate.loginLabel,
       onRetry: () async {
         final ok = await openAuthLogin(context, gate);
-        if (ok) onRetry();
+        if (ok && context.mounted) onRetry();
       },
       secondaryLabel: secondaryLabel,
       onSecondary: onSecondary,

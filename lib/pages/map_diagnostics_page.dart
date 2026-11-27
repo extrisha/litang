@@ -211,7 +211,8 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
             cancelOnError: false,
           );
     } catch (e) {
-      if (mounted) setState(() => _error = '订阅定位失败：$e');
+      debugPrint('[map] 订阅定位失败: $e');
+      if (mounted) setState(() => _error = '订阅定位失败，请检查系统定位权限后重试');
     }
   }
 

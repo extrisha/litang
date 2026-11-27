@@ -117,4 +117,65 @@ void main() {
     expect(snack.margin, isNull);
     await tester.pumpAndSettle();
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('已卸载的 ScaffoldMessengerState 调 showWith 不抛错且不污染去重窗口', (
+    tester,
+  ) async {
+    late ScaffoldMessengerState staleMessenger;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              staleMessenger = ScaffoldMessenger.of(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(staleMessenger.mounted, isFalse);
+
+    AppToast.showWith(staleMessenger, '已卸载的提示');
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () => AppToast.show(context, '已卸载的提示'),
+                child: const Text('toast'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('toast'));
+    await tester.pump();
+    expect(find.text('已卸载的提示'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Windows 超窄窗口（320×600）下 Toast 不强行设 360px 宽', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(host());
+    await tester.tap(find.text('toast'));
+    await tester.pump();
+
+    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snack.width, isNull);
+    expect(snack.margin, isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

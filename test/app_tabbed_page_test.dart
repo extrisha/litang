@@ -68,4 +68,41 @@ void main() {
     );
     expect(tester.takeException(), isAssertionError);
   });
+
+  testWidgets('tabs 数量缩减导致当前下标被 clamp 时触发 onTabChanged', (tester) async {
+    final changes = <int>[];
+    var count = 3;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: StatefulBuilder(
+          builder: (context, setState) => AppTabbedPage(
+            title: '高等数学',
+            onTabChanged: changes.add,
+            tabs: <Widget>[
+              for (var i = 0; i < count; i++) AppTabLabel('Tab$i'),
+            ],
+            children: <Widget>[
+              for (var i = 0; i < count; i++)
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => count = 2),
+                    child: Text('内容$i'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tab2'));
+    await tester.pumpAndSettle();
+    expect(changes, <int>[2]);
+
+    await tester.tap(find.text('内容2'));
+    await tester.pumpAndSettle();
+    expect(changes, <int>[2, 1]);
+  });
 }

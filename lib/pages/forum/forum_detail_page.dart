@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
-import '../../data/app_exception.dart';
 import '../../data/async_controller.dart';
 import '../../data/forum/forum_form_helper.dart';
 import '../../data/forum/forum_models.dart';
@@ -59,13 +58,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
   }
 
   Future<void> _load() async {
-    await _detail.run(() async {
-      try {
-        return await widget.repository.byId(widget.subjectId);
-      } on ForumLoadException catch (e) {
-        throw AppException(AppFailure.unknown, e.message);
-      }
-    });
+    await _detail.run(() => widget.repository.byId(widget.subjectId));
   }
 
   Future<void> _toggleFavorite() async {
@@ -78,7 +71,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
       _detail.seed(next);
       AppToast.show(context, next.favorited ? '已收藏' : '已取消收藏');
     } on Object {
-      AppToast.show(context, '操作失败，请重试');
+      if (mounted) AppToast.show(context, '操作失败，请重试');
     }
   }
 

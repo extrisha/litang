@@ -63,6 +63,7 @@ class TraceRecorder extends ChangeNotifier {
   int savedDraftPoints = 0;
 
   int _generation = 0;
+  int _draftEpoch = 0;
   bool _dirty = false;
   bool _disposed = false;
   StreamSubscription<Position>? _subscription;
@@ -76,6 +77,10 @@ class TraceRecorder extends ChangeNotifier {
 
   // ------------------------------------------------------------------ 草稿
 
+  void _notice(String message) {
+    if (!_disposed) onNotice(message);
+  }
+
   /// 启动时恢复未完成的草稿（页面在 `initState` 里调）。
   Future<void> restoreDraft() async {
     try {
@@ -86,8 +91,9 @@ class TraceRecorder extends ChangeNotifier {
       mode = draft.mode;
       startedAt = draft.startedAt;
       savedDraftPoints = points.length;
-    } catch (_) {
-      onNotice('草稿暂未恢复，请检查本地存储后重试');
+    } catch (e) {
+      debugPrint('[map] 恢复路线草稿失败: ${e.runtimeType}');
+      _notice('草稿暂未恢复，请检查本地存储后重试');
     } finally {
       if (!_disposed) {
         draftLoading = false;
@@ -100,6 +106,7 @@ class TraceRecorder extends ChangeNotifier {
   Future<void> persistDraft() async {
     if (points.isEmpty || points.length == savedDraftPoints) return;
     final count = points.length;
+    final epoch = _draftEpoch;
     try {
       await MapTraces.saveDraft(
         MapTrace(
@@ -111,11 +118,14 @@ class TraceRecorder extends ChangeNotifier {
           mode: mode,
         ),
       );
+      if (_disposed || epoch != _draftEpoch) return;
       savedDraftPoints = count;
       draftSaveFailed = false;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[map] 写入路线草稿失败: ${e.runtimeType}');
+      if (_disposed || epoch != _draftEpoch) return;
       if (!draftSaveFailed) {
-        onNotice('草稿暂未写入本地，请检查存储空间，保留此页面后重试');
+        _notice('草稿暂未写入本地，请检查存储空间，保留此页面后重试');
       }
       draftSaveFailed = true;
     }
@@ -128,6 +138,10 @@ class TraceRecorder extends ChangeNotifier {
   /// [resume] 为 true 时不清空已有点，并校验"当前位置离草稿末点不远"。
   Future<void> start(TraceMode mode, {bool resume = false}) async {
     if (recording || busy) return;
+    if (resume && points.length >= maxPoints) {
+      _notice('本段已达到 $maxPoints 个点上限，请先保存这一段');
+      return;
+    }
     busy = true;
     _notify();
     final generation = ++_generation;
@@ -139,11 +153,11 @@ class TraceRecorder extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        onNotice('未授予定位权限，无法记录路线；已有草稿会保留');
+        _notice('未授予定位权限，无法记录路线；已有草稿会保留');
         return;
       }
       if (!await Geolocator.isLocationServiceEnabled()) {
-        onNotice('请先开启系统定位服务');
+        _notice('请先开启系统定位服务');
         return;
       }
       if (_disposed || generation != _generation) return;
@@ -153,6 +167,7 @@ class TraceRecorder extends ChangeNotifier {
       this.mode = mode;
       recording = true;
       if (!resume) {
+        _draftEpoch++;
         points.clear();
         samples.clear();
         savedDraftPoints = 0;
@@ -178,6 +193,11 @@ class TraceRecorder extends ChangeNotifier {
           ).listen(
             (p) {
               if (_disposed || !recording || generation != _generation) return;
+              if (points.length >= maxPoints) {
+                unawaited(pause());
+                _notice('本段已达到 $maxPoints 个点，已暂停，请先保存这一段');
+                return;
+              }
               final point = LatLng(p.latitude, p.longitude);
               if (!sampler.accept(point, p.timestamp, p.accuracy)) return;
               if (checkResumePoint) {
@@ -185,7 +205,7 @@ class TraceRecorder extends ChangeNotifier {
                 if (_distance.as(LengthUnit.Meter, points.last, point) >
                     resumeMaxGapMeters) {
                   unawaited(pause());
-                  onNotice('当前位置离草稿末点较远，请先保存这一段再开始新路线');
+                  _notice('当前位置离草稿末点较远，请先保存这一段再开始新路线');
                   return;
                 }
               }
@@ -194,26 +214,28 @@ class TraceRecorder extends ChangeNotifier {
               _dirty = true;
               if (points.length >= maxPoints) {
                 unawaited(pause());
-                onNotice('本段已达到 $maxPoints 个点，已暂停，请先保存这一段');
+                _notice('本段已达到 $maxPoints 个点，已暂停，请先保存这一段');
               }
             },
-            onError: (Object _) {
+            onError: (Object e) {
+              debugPrint('[map] 路线记录定位流异常: ${e.runtimeType}');
               if (_disposed || generation != _generation) return;
               unawaited(pause());
-              onNotice('定位中断，已保留草稿；恢复定位后可继续记录');
+              _notice('定位中断，已保留草稿；恢复定位后可继续记录');
             },
             onDone: () {
               if (recording && generation == _generation) {
                 unawaited(pause());
-                onNotice('定位已停止，已保留草稿');
+                _notice('定位已停止，已保留草稿');
               }
             },
             cancelOnError: true,
           );
-      onNotice('开始记录路线，走完再点一次停止');
-    } catch (_) {
+      _notice('开始记录路线，走完再点一次停止');
+    } catch (e) {
+      debugPrint('[map] 启动路线记录失败: ${e.runtimeType}');
       await pause();
-      onNotice('无法开始记录，请检查定位权限');
+      _notice('无法开始记录，请检查定位权限');
     } finally {
       if (!_disposed) {
         busy = false;
@@ -260,6 +282,7 @@ class TraceRecorder extends ChangeNotifier {
       ),
     );
     await MapTraces.clearDraft();
+    _draftEpoch++;
     if (!_disposed) {
       points.clear();
       samples.clear();
@@ -272,6 +295,7 @@ class TraceRecorder extends ChangeNotifier {
 
   /// 丢弃草稿（用户选了「丢弃」）。
   Future<void> discardDraft() async {
+    _draftEpoch++;
     await MapTraces.clearDraft();
     if (_disposed) return;
     points.clear();

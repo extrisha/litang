@@ -218,8 +218,8 @@ class _WeekStepButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.xs),
       onTap: enabled ? onTap : null,
       child: SizedBox(
-        width: 24,
-        height: 24,
+        width: 32,
+        height: 32,
         child: Icon(
           icon,
           size: 18,
@@ -260,7 +260,9 @@ class TodayHeaderAction extends StatelessWidget {
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
-        padding: EdgeInsets.symmetric(horizontal: label == null ? 6 : 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: label == null ? AppSpace.tight : AppSpace.snug,
+        ),
         decoration: BoxDecoration(
           color: p.surfaceSubtle,
           borderRadius: BorderRadius.circular(AppRadius.pill),

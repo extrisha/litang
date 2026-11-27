@@ -64,6 +64,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   final Map<String, Set<int>> _selectedFiles = <String, Set<int>>{};
 
   bool _batchDownloading = false;
+  bool _choosingDest = false;
   int _batchDone = 0;
   int _batchTotal = 0;
   String? _batchCancelKey;
@@ -355,6 +356,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     setState(() => _loadingActivities.add(key));
     try {
       await TronclassAuth.instance.ensureLoggedIn();
+      if (!mounted) return;
       final client = JwglAuth.instance.client;
       if (client == null) return;
       final detail = await TronCourseDetailApi(client)
@@ -500,7 +502,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   Future<void> _startBatchDownload(List<TronCourseChapter> chapters) async {
-    if (_batchDownloading) return;
+    if (_batchDownloading || _choosingDest) return;
     final queue = <TronAttachment>[];
     for (final chapter in chapters) {
       final chosen = _selectedFiles[_chapterKey(chapter)];
@@ -513,8 +515,14 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     }
     if (queue.isEmpty) return;
 
-    final dest = await ensureDownloadDestination(context);
-    if (dest == null || !mounted) return;
+    _choosingDest = true;
+    final DownloadDestination? dest;
+    try {
+      dest = await ensureDownloadDestination(context);
+    } finally {
+      _choosingDest = false;
+    }
+    if (dest == null || !mounted || _batchDownloading) return;
 
     setState(() {
       _batchDownloading = true;
@@ -529,9 +537,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     var exportedCount = 0;
     try {
       await TronclassAuth.instance.ensureLoggedIn();
+      if (!mounted) return;
       final client = JwglAuth.instance.client;
       if (client == null) {
-        if (mounted) AppToast.show(context, AuthGate.jwgl.message);
+        AppToast.show(context, AuthGate.jwgl.message);
         return;
       }
       final api = HomeworkApi(client);
@@ -546,6 +555,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
             size: att.size,
           );
           okCount++;
+          if (_batchCancelled || !mounted) break;
           if (dest == DownloadDestination.systemDownloads) {
             final exported = await exportToSystemDownloads(
               sourcePath: path,
@@ -726,7 +736,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                 : score.toStringAsFixed(1);
             status = '已批阅 · $scoreText 分';
           }
-          statusColor = p.success;
+          statusColor = p.successText;
         } else {
           status = TaskDeadline.remainingLabel(deadline);
           statusColor = _ddlColor(context, deadline);
@@ -765,7 +775,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     if (deadline == null) return p.textSecondary;
     final diff = deadline.difference(DateTime.now());
     if (diff.isNegative || diff.inHours < 24) return p.danger;
-    if (diff.inDays < 3) return p.warning;
+    if (diff.inDays < 3) return p.warningText;
     return p.textSecondary;
   }
 

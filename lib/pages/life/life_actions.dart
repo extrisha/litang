@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_tokens.dart';
+import '../../data/app_exception.dart';
 import '../../data/auth/cas_client.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/chaoxing/chaoxing_auth.dart';
@@ -166,7 +167,7 @@ class LifeActions {
     } finally {
       if (context.mounted) setBusy(false);
     }
-    if (success) await refresh();
+    if (success && context.mounted) await refresh();
   }
 
   /// 数字口令签到：输入老师给的口令后直接提交。
@@ -197,7 +198,7 @@ class LifeActions {
     } finally {
       if (context.mounted) setBusy(false);
     }
-    if (success) await refresh();
+    if (success && context.mounted) await refresh();
   }
 
   /// 扫码签到：把扫到的二维码内容提交给一网畅学。
@@ -223,7 +224,7 @@ class LifeActions {
     } finally {
       if (context.mounted) setBusy(false);
     }
-    if (success) await refresh();
+    if (success && context.mounted) await refresh();
   }
 
   /// 雷达签到。
@@ -297,7 +298,7 @@ class LifeActions {
     } finally {
       if (context.mounted) setBusy(false);
     }
-    if (success) await refresh();
+    if (success && context.mounted) await refresh();
   }
 
   /// 学习通签到码签到（`otherId == '5'`）：无验证码/人脸时用原生口令框提交，
@@ -340,7 +341,10 @@ class LifeActions {
       signed = result.success;
       if (context.mounted) _toast(result.message);
     } catch (e) {
-      if (context.mounted) _toast('签到请求失败：$e');
+      debugPrint('[sign] 学习通签到码签到失败: $e');
+      if (context.mounted) {
+        _toast(AppException.messageOf(e, fallback: '签到请求失败，请检查网络后重试'));
+      }
     } finally {
       if (context.mounted) setChaoxingBusy(false);
     }
@@ -405,7 +409,10 @@ class LifeActions {
             signed = result.success;
             if (context.mounted) _toast(result.message);
           } catch (e) {
-            if (context.mounted) _toast('签到请求失败：$e');
+            debugPrint('[sign] 学习通普通签到失败: $e');
+            if (context.mounted) {
+              _toast(AppException.messageOf(e, fallback: '签到请求失败，请检查网络后重试'));
+            }
           } finally {
             if (context.mounted) setChaoxingBusy(false);
           }
@@ -501,11 +508,14 @@ class LifeActions {
       signed = result.success;
       if (context.mounted) _toast(result.message);
     } catch (e) {
-      if (context.mounted) _toast('签到请求失败：$e');
+      debugPrint('[sign] 学习通签到码签到失败: $e');
+      if (context.mounted) {
+        _toast(AppException.messageOf(e, fallback: '签到请求失败，请检查网络后重试'));
+      }
     } finally {
       if (context.mounted) setChaoxingBusy(false);
     }
-    if (signed) await refreshChaoxing();
+    if (signed && context.mounted) await refreshChaoxing();
   }
 
   /// 取本机定位（WGS-84）；失败时提示（必要时跳系统设置）并返回 null。
@@ -560,5 +570,7 @@ class LifeActions {
     );
   }
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (context.mounted) AppToast.show(context, message);
+  }
 }

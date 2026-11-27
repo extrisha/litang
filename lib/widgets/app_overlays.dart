@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
@@ -48,13 +50,7 @@ Future<T?> showAppSheet<T>({
       transitionDuration: reduce ? Duration.zero : AppMotion.quick,
       transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
         if (reduce) return child;
-        final curved = animation.drive(
-          CurveTween(
-            curve: animation.status == AnimationStatus.reverse
-                ? AppMotion.exit
-                : AppMotion.standard,
-          ),
-        );
+        final curved = AppMotion.curve(animation);
         return FadeTransition(
           opacity: curved,
           child: ScaleTransition(
@@ -68,13 +64,31 @@ Future<T?> showAppSheet<T>({
       },
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
         final maxHeight = MediaQuery.sizeOf(dialogContext).height * 0.82;
+        final BoxConstraints desktopConstraints;
+        if (constraints == null) {
+          desktopConstraints = BoxConstraints(
+            maxWidth: 520,
+            maxHeight: maxHeight,
+          );
+        } else {
+          final effectiveMaxWidth = constraints.maxWidth.isFinite
+              ? math.min(constraints.maxWidth, 520.0)
+              : 520.0;
+          final effectiveMaxHeight = constraints.maxHeight.isFinite
+              ? math.min(constraints.maxHeight, maxHeight)
+              : maxHeight;
+          desktopConstraints = BoxConstraints(
+            minWidth: math.min(constraints.minWidth, effectiveMaxWidth),
+            maxWidth: effectiveMaxWidth,
+            minHeight: math.min(constraints.minHeight, effectiveMaxHeight),
+            maxHeight: effectiveMaxHeight,
+          );
+        }
         final content = Center(
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.xxl),
             child: ConstrainedBox(
-              constraints:
-                  constraints ??
-                  BoxConstraints(maxWidth: 520, maxHeight: maxHeight),
+              constraints: desktopConstraints,
               child: Material(
                 color: backgroundColor ?? dialogContext.palette.card,
                 elevation: 0,

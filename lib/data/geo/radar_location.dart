@@ -186,13 +186,38 @@ class RadarLocationService {
       return RadarLocationResult.ok(
         _toDevice(await _currentPosition(LocationAccuracy.high, 20)),
       );
-    } catch (_) {
+    } on LocationServiceDisabledException catch (e) {
+      debugPrint('[radar] 定位服务未开启: ${e.runtimeType}');
+      return RadarLocationResult.failed(
+        RadarLocationFailure.serviceDisabled,
+        _messageFor(e),
+      );
+    } on PermissionDeniedException catch (e) {
+      debugPrint('[radar] 定位权限被拒绝: ${e.runtimeType}');
+      return RadarLocationResult.failed(
+        RadarLocationFailure.permission,
+        _messageFor(e),
+      );
+    } catch (e) {
+      // 高精度超时或失败后，降级到中等精度重试一次
+      debugPrint('[radar] 高精度定位失败，降级中精度重试: ${e.runtimeType}');
       try {
         return RadarLocationResult.ok(
           _toDevice(await _currentPosition(LocationAccuracy.medium, 12)),
         );
+      } on LocationServiceDisabledException catch (err) {
+        return RadarLocationResult.failed(
+          RadarLocationFailure.serviceDisabled,
+          _messageFor(err),
+        );
+      } on PermissionDeniedException catch (err) {
+        return RadarLocationResult.failed(
+          RadarLocationFailure.permission,
+          _messageFor(err),
+        );
       } catch (error) {
         // 室内搜星超时时，5 分钟内可用的历史坐标作为保底
+        debugPrint('[radar] 中精度定位失败: ${error.runtimeType}');
         if (last != null && _isUsableFallback(last)) {
           return RadarLocationResult.ok(_toDevice(last));
         }

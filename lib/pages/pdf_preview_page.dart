@@ -49,7 +49,7 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'PDF 打开失败');
+        setState(() => _error = 'PDF 打开失败，请尝试用右上角其他应用打开');
       }
     }
   }

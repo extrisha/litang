@@ -301,4 +301,57 @@ void main() {
     expect(await Future.wait([first, second]), [true, true]);
     expect(reauthClient.logins, 1);
   });
+
+  test('ensureSession 被并发手动 login 抢占失效后不污染新会话的冷却窗口', () async {
+    final manual = _Client()..loginResult.complete();
+    final restoreClient = _Client();
+    final auth = JwglAuth.forTesting(
+      _Store(),
+      clientFactory: (_) => restoreClient,
+    );
+    _cleanUp(auth, [restoreClient, manual]);
+
+    final ensuring = auth.ensureSession();
+    await Future<void>.delayed(Duration.zero);
+    await auth.login('B', 'pwd', client: manual);
+    restoreClient.check.complete(false);
+    expect(await ensuring, isFalse);
+
+    // 新会话 B 在 15s TTL 内调用 ensureSession 应直接返回 true，不被旧冷却拦截
+    expect(await auth.ensureSession(), isTrue);
+  });
+
+  test('reauthenticate 在 ensureSession 失败冷却期内仍可执行恢复', () async {
+    var attempt = 0;
+    final recoveryClient = _Client()
+      ..check.complete(false)
+      ..loginResult.complete();
+    final auth = JwglAuth.forTesting(
+      _Store(),
+      clientFactory: (_) {
+        attempt++;
+        if (attempt <= 2) {
+          return _FailingLoginClient();
+        }
+        return recoveryClient;
+      },
+    );
+    _cleanUp(auth, [recoveryClient]);
+    expect(await auth.ensureSession(), isFalse);
+    expect(await auth.reauthenticate(), isTrue);
+    expect(auth.isLoggedIn, isTrue);
+  });
+}
+
+class _FailingLoginClient extends CasClient {
+  @override
+  Future<bool> checkSession() async => false;
+
+  @override
+  Future<bool> silentLogin() async => false;
+
+  @override
+  Future<void> login(String username, String password) async {
+    throw const CasLoginException('offline');
+  }
 }

@@ -12,7 +12,9 @@ import 'package:flutter/services.dart'
 
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
+import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
@@ -79,6 +81,8 @@ class _TodayPageState extends State<TodayPage>
   static const double _headerHeight = 36.0;
 
   Timer? _minuteTimer;
+  bool _isAppResumed = true;
+  bool _isTickerActive = true;
 
   /// 上一次刷新高亮时的时间状态。
   ///
@@ -131,14 +135,40 @@ class _TodayPageState extends State<TodayPage>
       });
     _auth.addListener(_onAuthChanged);
     CourseRepository.changes.addListener(_onCoursesChanged);
+    CalendarService.instance.notifier.addListener(_onCalendarChanged);
     _sessionClient = _auth.client;
     final account = _auth.activeAccount;
     if (account.isNotEmpty) _account = account;
     _initSchedule();
     // 每分钟自检，跨节次或跨日无需手动刷新即可实时高亮
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isAppResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _lastActivePeriod = _activePeriod();
     _lastDayStamp = _dayStamp(DateTime.now());
-    _minuteTimer = Timer.periodic(
+    _syncMinuteTimer();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.valuesOf(context).enabled;
+    if (active != _isTickerActive) {
+      _isTickerActive = active;
+      if (active && _isAppResumed) {
+        _lastActivePeriod = _activePeriod();
+        _lastDayStamp = _dayStamp(DateTime.now());
+      }
+      _syncMinuteTimer();
+    }
+  }
+
+  void _syncMinuteTimer() {
+    if (!mounted || !_isAppResumed || !_isTickerActive) {
+      _minuteTimer?.cancel();
+      _minuteTimer = null;
+      return;
+    }
+    _minuteTimer ??= Timer.periodic(
       const Duration(minutes: 1),
       (_) => _tickClock(),
     );
@@ -161,10 +191,19 @@ class _TodayPageState extends State<TodayPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 从后台切回（如第二天早上解锁唤醒）：立即刷新当天和当前节次高亮
-    if (state == AppLifecycleState.resumed && mounted) {
-      _lastActivePeriod = _activePeriod();
-      _lastDayStamp = _dayStamp(DateTime.now());
-      setState(() {});
+    if (state == AppLifecycleState.resumed) {
+      _isAppResumed = true;
+      _syncMinuteTimer();
+      if (mounted && _isTickerActive) {
+        _lastActivePeriod = _activePeriod();
+        _lastDayStamp = _dayStamp(DateTime.now());
+        setState(() {});
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isAppResumed = false;
+      _syncMinuteTimer();
     }
   }
 
@@ -178,7 +217,18 @@ class _TodayPageState extends State<TodayPage>
     WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_onAuthChanged);
     CourseRepository.changes.removeListener(_onCoursesChanged);
+    CalendarService.instance.notifier.removeListener(_onCalendarChanged);
     super.dispose();
+  }
+
+  void _onCalendarChanged() {
+    if (!mounted) return;
+    final week = CalendarService.instance.currentWeek;
+    setState(() {
+      if (week != null && _selectedWeek == _currentWeek) {
+        _selectedWeek = week.clamp(1, _maxWeek);
+      }
+    });
   }
 
   void _onAuthChanged() {
@@ -356,18 +406,22 @@ class _TodayPageState extends State<TodayPage>
           _syncing = false;
         });
         if (!silent) {
-          _showToast('课表更新失败，请重试');
+          _showToast(AppException.messageOf(e, fallback: '课表更新失败，请重试'));
         }
       }
     }
   }
 
-  int get _maxWeek => 20;
+  int get _maxWeek =>
+      math.max(20, CalendarService.instance.currentTerm?.totalWeeks ?? 20);
 
   bool _onKeyEvent(KeyEvent event) {
     if (!mounted || event is! KeyDownEvent) return false;
     final hw = HardwareKeyboard.instance;
-    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) {
+    if (hw.isControlPressed ||
+        hw.isAltPressed ||
+        hw.isShiftPressed ||
+        hw.isMetaPressed) {
       return false;
     }
     if (isTextInputFocused()) {
@@ -550,24 +604,31 @@ class _TodayPageState extends State<TodayPage>
   Future<void> _openWeekMenu() async {
     if (_weekMenuOpen) return;
     setState(() => _weekMenuOpen = true);
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _weekAnchorKey,
-      items: <FilterOption>[
-        for (var week = 1; week <= _maxWeek; week++)
-          FilterOption(
-            value: '$week',
-            label: week == _currentWeek ? '第$week周（本周）' : '第$week周',
-            selected: week == _selectedWeek,
-          ),
-      ],
-      // 「第3周」这种锚点只有一百来像素，面板再窄就放不下「（本周）」
-      minWidth: 172,
-      // 面板露 6 行（kFilterPanelRows）：打开时把选中周滚到第 3 行位置，上下都留一点上下文
-      initialScrollOffset: math.max(0.0, (_selectedWeek - 3) * 44.0),
-    );
+    final scale =
+        (MediaQuery.textScalerOf(context).scale(AppType.body) / AppType.body)
+            .clamp(1.0, 3.0);
+    final String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _weekAnchorKey,
+        items: <FilterOption>[
+          for (var week = 1; week <= _maxWeek; week++)
+            FilterOption(
+              value: '$week',
+              label: week == _currentWeek ? '第$week周（本周）' : '第$week周',
+              selected: week == _selectedWeek,
+            ),
+        ],
+        // 「第3周」这种锚点只有一百来像素，面板再窄就放不下「（本周）」
+        minWidth: 172,
+        // 面板露 6 行（kFilterPanelRows）：打开时把选中周滚到第 3 行位置，上下都留一点上下文
+        initialScrollOffset: math.max(0.0, (_selectedWeek - 3) * 44.0 * scale),
+      );
+    } finally {
+      if (mounted) setState(() => _weekMenuOpen = false);
+    }
     if (!mounted) return;
-    setState(() => _weekMenuOpen = false);
     final week = int.tryParse(picked ?? '');
     if (week != null) _goWeek(week);
   }
@@ -589,7 +650,7 @@ class _TodayPageState extends State<TodayPage>
       dateForDay: _dateForDay,
       onRefresh: () => _refresh(),
       onCourseTap: _showCourseDetailModal,
-      onCourseDoubleTap: _locateCourseOnMap,
+      onCourseLongPress: _locateCourseOnMap,
       jumpAnimation: _jumpController,
       jumpFromWeek: _jumpFromWeek,
       jumpDirection: _jumpDirection,

@@ -14,6 +14,7 @@ import '../../services/webview_env.dart';
 import '../../widgets/app_progress.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/async_state.dart';
 
 /// 校园卡统一身份认证兜底页：仅在 CAS 静默授权不可用时打开，
 /// 拦截 `sso/oauth2/magcallback` 提取一次性 `code` 后立即关闭。
@@ -28,7 +29,8 @@ class EcardOAuthWebPage extends StatefulWidget {
 
 class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
   InAppWebViewController? _controller;
-  late final Uri _authorizeUri;
+  late String _oauthState;
+  late Uri _authorizeUri;
   bool _ready = false;
   bool _supported = false;
   bool _loading = true;
@@ -38,10 +40,25 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
   @override
   void initState() {
     super.initState();
-    _authorizeUri = widget.config.buildAuthorizeUri(
-      EcardSessionStore.generateUuidV4(),
-    );
+    _resetAuthorizeUri();
     unawaited(_prepare());
+  }
+
+  void _resetAuthorizeUri() {
+    _oauthState = EcardSessionStore.generateUuidV4();
+    _authorizeUri = widget.config.buildAuthorizeUri(_oauthState);
+  }
+
+  void _reload() {
+    if (_finishing) return;
+    _resetAuthorizeUri();
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    _controller?.loadUrl(
+      urlRequest: URLRequest(url: WebUri.uri(_authorizeUri)),
+    );
   }
 
   Future<void> _prepare() async {
@@ -56,13 +73,23 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
 
   Future<void> _handleCallbackIfMatched(Uri uri) async {
     if (_finishing) return;
-    final code = widget.config.extractOAuthCode(uri);
+    final code = widget.config.extractOAuthCode(
+      uri,
+      expectedState: _oauthState,
+    );
     if (code == null) return;
     _finishing = true;
     if (mounted) setState(() => _loading = true);
     try {
       await EcardAuth.instance.completeWebOAuth(code);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) {
+        if (ModalRoute.of(context)?.isCurrent ?? true) {
+          Navigator.of(context).pop(true);
+        } else {
+          _finishing = false;
+          setState(() => _loading = false);
+        }
+      }
     } on AppException catch (e) {
       _finishing = false;
       if (mounted) {
@@ -88,17 +115,9 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
         actions: <Widget>[
           if (_supported)
             IconButton(
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh, size: 20),
               tooltip: '重新加载',
-              onPressed: () {
-                setState(() {
-                  _error = null;
-                  _loading = true;
-                });
-                _controller?.loadUrl(
-                  urlRequest: URLRequest(url: WebUri.uri(_authorizeUri)),
-                );
-              },
+              onPressed: _reload,
             ),
         ],
       ),
@@ -109,7 +128,9 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
               child: Padding(
                 padding: const EdgeInsets.all(AppSpace.xl),
                 child: Text(
-                  '当前设备暂不支持内置网页认证，请先在「我的」登录教务账号后重试。',
+                  AppWebViewEnv.runtimeMissing
+                      ? '系统缺少 Microsoft Edge WebView2 运行时，无法在应用内打开统一身份认证；请先在「我的」登录教务账号后重试。'
+                      : '当前设备暂不支持内置网页认证，请先在「我的」登录教务账号后重试。',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.body,
@@ -126,15 +147,26 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
                     javaScriptEnabled: true,
                     domStorageEnabled: true,
                     useShouldOverrideUrlLoading: true,
+                    supportMultipleWindows: false,
                   ),
                   webViewEnvironment: AppWebViewEnv.environment,
                   onWebViewCreated: (c) => _controller = c,
                   shouldOverrideUrlLoading: (controller, action) async {
                     final raw = action.request.url;
-                    if (raw == null) return NavigationActionPolicy.ALLOW;
+                    if (raw == null) return NavigationActionPolicy.CANCEL;
                     final uri = raw.uriValue;
-                    if (widget.config.extractOAuthCode(uri) != null) {
+                    if (widget.config.extractOAuthCode(
+                          uri,
+                          expectedState: _oauthState,
+                        ) !=
+                        null) {
                       unawaited(_handleCallbackIfMatched(uri));
+                      return NavigationActionPolicy.CANCEL;
+                    }
+                    if (widget.config.isOAuthCallbackUri(uri)) {
+                      if (mounted && !_finishing) {
+                        AppToast.show(context, '授权校验失败，请重新加载重试');
+                      }
                       return NavigationActionPolicy.CANCEL;
                     }
                     if (!widget.config.isAllowedOAuthUri(uri)) {
@@ -167,10 +199,11 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
                   },
                   onReceivedError: (controller, request, error) {
                     if (request.isForMainFrame != true || _finishing) return;
+                    debugPrint('[ecard] 认证页面加载失败: ${error.description}');
                     if (mounted) {
                       setState(() {
                         _loading = false;
-                        _error = '认证页面加载失败（${error.description}）';
+                        _error = '认证页面加载失败，请检查网络后重试';
                       });
                     }
                   },
@@ -186,38 +219,10 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
                   Positioned.fill(
                     child: ColoredBox(
                       color: p.bg,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.xl),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: AppType.body,
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpace.md),
-                              FilledButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _error = null;
-                                    _loading = true;
-                                  });
-                                  _controller?.loadUrl(
-                                    urlRequest: URLRequest(
-                                      url: WebUri.uri(_authorizeUri),
-                                    ),
-                                  );
-                                },
-                                child: const Text('重试'),
-                              ),
-                            ],
-                          ),
-                        ),
+                      child: AsyncStateView(
+                        loading: false,
+                        error: _error,
+                        onRetry: _reload,
                       ),
                     ),
                   ),

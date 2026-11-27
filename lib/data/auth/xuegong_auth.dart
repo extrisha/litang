@@ -64,8 +64,10 @@ class XuegongAuth {
   List<CasCookie> _cookies = <CasCookie>[];
   bool _viaWebVpn = false;
   DateTime? _savedAt;
+  String _boundUser = '';
   bool _restored = false;
   Future<bool>? _inFlight;
+  int _generation = 0;
 
   JwglAuth get _auth => jwglOverride ?? JwglAuth.instance;
 
@@ -97,8 +99,29 @@ class XuegongAuth {
     return _inFlight = op;
   }
 
+  Future<void> _clearStaleIfUserMismatch() async {
+    final active = _auth.activeAccount;
+    if (active.isEmpty || _cookies.isEmpty) return;
+    if (_boundUser == active) return;
+    _cookies = <CasCookie>[];
+    _viaWebVpn = false;
+    _savedAt = null;
+    _boundUser = '';
+    if (_skipStorage) return;
+    try {
+      await _storage.delete(key: _key);
+      await _storage.delete(key: _legacyKey);
+    } catch (_) {
+      // ignore
+    }
+  }
+
   Future<bool> _ensureLoggedIn({required bool force}) async {
+    final gen = _generation;
     await _restore();
+    if (gen != _generation) return false;
+    await _clearStaleIfUserMismatch();
+    if (gen != _generation) return false;
     if (!force && _isFresh) {
       return true;
     }
@@ -107,53 +130,66 @@ class XuegongAuth {
     if (!jwgl.isLoggedIn || jwgl.client == null) {
       return false;
     }
+    final expectedUser = jwgl.activeAccount;
 
     if (_viaWebVpn) {
-      final vpn = await _authenticateWebVpn();
+      final vpn = await _authenticateWebVpn(gen, expectedUser);
       if (vpn == _RouteProbe.authenticated) return true;
-      if (vpn == _RouteProbe.needsAuth) return false;
-      return (await _authenticateDirect()) == _RouteProbe.authenticated;
+      if (vpn == _RouteProbe.needsAuth || gen != _generation) return false;
+      return (await _authenticateDirect(gen, expectedUser)) ==
+          _RouteProbe.authenticated;
     }
 
-    final direct = await _authenticateDirect();
+    final direct = await _authenticateDirect(gen, expectedUser);
     if (direct == _RouteProbe.authenticated) return true;
-    if (direct == _RouteProbe.needsAuth) return false;
-    return (await _authenticateWebVpn()) == _RouteProbe.authenticated;
+    if (direct == _RouteProbe.needsAuth || gen != _generation) return false;
+    return (await _authenticateWebVpn(gen, expectedUser)) ==
+        _RouteProbe.authenticated;
   }
 
-  Future<_RouteProbe> _authenticateDirect() async {
+  Future<_RouteProbe> _authenticateDirect(int gen, String expectedUser) async {
+    if (gen != _generation) return _RouteProbe.needsAuth;
     final jwgl = _auth;
     final client = jwgl.client;
     if (client == null) return _RouteProbe.needsAuth;
 
-    final first = await _probeDirect(client);
-    if (first != _RouteProbe.needsAuth) return first;
+    final first = await _probeDirect(client, gen, expectedUser);
+    if (first != _RouteProbe.needsAuth || gen != _generation) return first;
 
     // 校内地址可达但未放行：只刷新一次教务 CAS 后重探直连，不切 WebVPN。
-    if (!await _refreshJwglSession()) return _RouteProbe.needsAuth;
+    if (!await _refreshJwglSession() || gen != _generation) {
+      return _RouteProbe.needsAuth;
+    }
     final refreshed = jwgl.client;
-    if (refreshed == null) return _RouteProbe.needsAuth;
-    return _probeDirect(refreshed);
+    if (refreshed == null || jwgl.activeAccount != expectedUser) {
+      return _RouteProbe.needsAuth;
+    }
+    return _probeDirect(refreshed, gen, expectedUser);
   }
 
-  Future<_RouteProbe> _authenticateWebVpn() async {
+  Future<_RouteProbe> _authenticateWebVpn(int gen, String expectedUser) async {
+    if (gen != _generation) return _RouteProbe.needsAuth;
     final jwgl = _auth;
     final client = jwgl.client;
     if (client == null) return _RouteProbe.needsAuth;
 
-    final first = await _probeWebVpn(client);
-    if (first != _RouteProbe.needsAuth) return first;
+    final first = await _probeWebVpn(client, gen, expectedUser);
+    if (first != _RouteProbe.needsAuth || gen != _generation) return first;
 
     // WebVPN 可达但 CAS 未放行：有保存密码直接走 WebVPN 登录，否则刷新一次教务再试。
     if (jwgl.hasSavedPassword) {
-      return (await _loginViaWebVpn())
+      return (await _loginViaWebVpn(gen, expectedUser))
           ? _RouteProbe.authenticated
           : _RouteProbe.needsAuth;
     }
-    if (!await _refreshJwglSession()) return _RouteProbe.needsAuth;
+    if (!await _refreshJwglSession() || gen != _generation) {
+      return _RouteProbe.needsAuth;
+    }
     final refreshed = jwgl.client;
-    if (refreshed == null) return _RouteProbe.needsAuth;
-    return _probeWebVpn(refreshed);
+    if (refreshed == null || jwgl.activeAccount != expectedUser) {
+      return _RouteProbe.needsAuth;
+    }
+    return _probeWebVpn(refreshed, gen, expectedUser);
   }
 
   Future<bool> _refreshJwglSession() async {
@@ -164,11 +200,18 @@ class XuegongAuth {
     }
   }
 
-  Future<_RouteProbe> _probeDirect(CasClient client) async {
+  Future<_RouteProbe> _probeDirect(
+    CasClient client,
+    int gen,
+    String expectedUser,
+  ) async {
     try {
       final resp = await client
           .getJson(Uri.parse('https://$host/default.aspx'))
           .timeout(_probeTimeout);
+      if (gen != _generation || _auth.activeAccount != expectedUser) {
+        return _RouteProbe.needsAuth;
+      }
       final body = resp.data ?? '';
       final finalUrl = resp.realUri.toString();
       if (finalUrl.contains('WeLinkLogOn') || !body.contains('学生主页')) {
@@ -180,8 +223,11 @@ class XuegongAuth {
       }
       _cookies = cookies;
       _viaWebVpn = false;
-      await _save();
-      return _RouteProbe.authenticated;
+      _boundUser = expectedUser;
+      await _save(gen);
+      return gen == _generation
+          ? _RouteProbe.authenticated
+          : _RouteProbe.needsAuth;
     } on DioException catch (e) {
       return e.response != null
           ? _RouteProbe.needsAuth
@@ -194,11 +240,18 @@ class XuegongAuth {
   }
 
   /// 校外：先复用当前 CAS 会话走 WebVPN SSO，通常比重新输密码快很多。
-  Future<_RouteProbe> _probeWebVpn(CasClient client) async {
+  Future<_RouteProbe> _probeWebVpn(
+    CasClient client,
+    int gen,
+    String expectedUser,
+  ) async {
     try {
       final resp = await client
           .getJson(Uri.parse(webVpnHomeUrl))
           .timeout(_probeTimeout);
+      if (gen != _generation || _auth.activeAccount != expectedUser) {
+        return _RouteProbe.needsAuth;
+      }
       if (!(resp.data ?? '').contains('学生主页')) {
         return _RouteProbe.needsAuth;
       }
@@ -208,8 +261,11 @@ class XuegongAuth {
       }
       _cookies = cookies;
       _viaWebVpn = true;
-      await _save();
-      return _RouteProbe.authenticated;
+      _boundUser = expectedUser;
+      await _save(gen);
+      return gen == _generation
+          ? _RouteProbe.authenticated
+          : _RouteProbe.needsAuth;
     } on DioException catch (e) {
       return e.response != null
           ? _RouteProbe.needsAuth
@@ -222,7 +278,7 @@ class XuegongAuth {
   }
 
   /// 校外兜底：WebVPN 会先跳 ids6-443 登录，登录后直接回到目标页。
-  Future<bool> _loginViaWebVpn() async {
+  Future<bool> _loginViaWebVpn(int gen, String expectedUser) async {
     final jwgl = _auth;
     final username = jwgl.savedUsername;
     final password = jwgl.savedPassword;
@@ -234,6 +290,9 @@ class XuegongAuth {
       final result = await client
           .loginAt(Uri.parse(webVpnHomeUrl), username, password)
           .timeout(const Duration(seconds: 18));
+      if (gen != _generation || jwgl.activeAccount != expectedUser) {
+        return false;
+      }
       if (!result.body.contains('学生主页')) {
         return false;
       }
@@ -243,8 +302,9 @@ class XuegongAuth {
       }
       _cookies = cookies;
       _viaWebVpn = true;
-      await _save();
-      return true;
+      _boundUser = expectedUser;
+      await _save(gen);
+      return gen == _generation;
     } catch (_) {
       return false;
     }
@@ -253,6 +313,7 @@ class XuegongAuth {
   /// 读取/恢复上次缓存的 cookie（WebView 注入用）。
   Future<List<CasCookie>> loadCookies() async {
     await _restore();
+    await _clearStaleIfUserMismatch();
     return cookies;
   }
 
@@ -260,10 +321,12 @@ class XuegongAuth {
     if (_restored) {
       return;
     }
+    final gen = _generation;
     _restored = true;
     if (_skipStorage) return;
     try {
       final raw = await _storage.read(key: _key);
+      if (gen != _generation) return;
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
@@ -275,6 +338,7 @@ class XuegongAuth {
                 .toList();
             _viaWebVpn = decoded['viaWebVpn'] == true;
             _savedAt = DateTime.tryParse('${decoded['savedAt'] ?? ''}');
+            _boundUser = (decoded['username'] as String? ?? '').trim();
             if (_cookies.isNotEmpty) {
               return;
             }
@@ -293,6 +357,7 @@ class XuegongAuth {
 
       // v1 → v2 迁移：读旧 key，但因为没有 savedAt，第一次仍会验一次。
       final legacy = await _storage.read(key: _legacyKey);
+      if (gen != _generation) return;
       if (legacy != null && legacy.isNotEmpty) {
         final decoded = jsonDecode(legacy);
         if (decoded is List) {
@@ -308,10 +373,12 @@ class XuegongAuth {
   }
 
   Future<void> clear() async {
+    _generation++;
     _inFlight = null;
     _cookies = <CasCookie>[];
     _viaWebVpn = false;
     _savedAt = null;
+    _boundUser = '';
     _restored = true;
     if (_skipStorage) return;
     try {
@@ -322,7 +389,8 @@ class XuegongAuth {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save(int gen) async {
+    if (gen != _generation) return;
     _savedAt = DateTime.now();
     if (_skipStorage) return;
     try {
@@ -331,6 +399,7 @@ class XuegongAuth {
         value: jsonEncode(<String, dynamic>{
           'savedAt': _savedAt!.toIso8601String(),
           'viaWebVpn': _viaWebVpn,
+          'username': _boundUser,
           'cookies': _cookies.map((c) => c.toJson()).toList(),
         }),
       );

@@ -28,6 +28,7 @@ class AppSegmentedControl<T> extends StatelessWidget {
     if (segments.isEmpty) return const SizedBox.shrink();
     final p = context.palette;
     final quick = AppMotion.of(context, AppMotion.quick);
+    final baseStyle = DefaultTextStyle.of(context).style;
     var selectedIndex = segments.indexWhere((s) => s.value == selected);
     if (selectedIndex < 0) selectedIndex = 0;
 
@@ -97,14 +98,16 @@ class AppSegmentedControl<T> extends StatelessWidget {
                                   child: AnimatedDefaultTextStyle(
                                     duration: quick,
                                     curve: AppMotion.standard,
-                                    style: TextStyle(
-                                      fontSize: AppType.footnote,
-                                      fontWeight: seg.value == selected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: seg.value == selected
-                                          ? p.textPrimary
-                                          : p.textSecondary,
+                                    style: baseStyle.merge(
+                                      TextStyle(
+                                        fontSize: AppType.footnote,
+                                        fontWeight: seg.value == selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: seg.value == selected
+                                            ? p.textPrimary
+                                            : p.textSecondary,
+                                      ),
                                     ),
                                     child: Text(
                                       seg.label,

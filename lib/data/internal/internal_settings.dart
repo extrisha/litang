@@ -223,8 +223,9 @@ class InternalMode {
           data.map((key, value) => MapEntry('$key', value)),
         );
       }
-    } catch (_) {
+    } catch (e) {
       // 读失败就用默认值（内部模式关闭），不影响正常使用
+      debugPrint('[internal] 读取内部模式配置失败: ${e.runtimeType}');
     }
   }
 
@@ -232,8 +233,9 @@ class InternalMode {
     settings.value = value;
     try {
       await CacheStore.write(storageKey, value.toJson(), secure: true);
-    } catch (_) {
+    } catch (e) {
       // 存不下来只影响下次启动，本次会话仍然生效
+      debugPrint('[internal] 保存内部模式配置失败: ${e.runtimeType}');
     }
   }
 

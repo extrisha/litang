@@ -91,6 +91,33 @@ class _MapPageState extends State<MapPage>
   /// A* 算出的步行路线。
   WalkRoute? _route;
 
+  String? _cachedSearchQuery;
+  List<CampusLabel> _cachedSearchResults = const <CampusLabel>[];
+  String _cachedWalkGraphKey = '';
+  List<Polyline> _cachedWalkGraphPolylines = const <Polyline>[];
+
+  List<CampusLabel> _searchResultsFor(String query) {
+    if (_cachedSearchQuery == query) return _cachedSearchResults;
+    _cachedSearchQuery = query;
+    return _cachedSearchResults = CampusLabelSearch.search(query);
+  }
+
+  List<Polyline> _walkGraphPolylinesFor(Color color) {
+    final (east, north) = MapCalibration.offsetMeters;
+    final edges = WalkGraph.edges;
+    final key = '${color.toARGB32()}:${edges.length}:$east:$north';
+    if (_cachedWalkGraphKey == key) return _cachedWalkGraphPolylines;
+    _cachedWalkGraphKey = key;
+    return _cachedWalkGraphPolylines = <Polyline>[
+      for (final (a, b) in edges)
+        Polyline(
+          points: <LatLng>[MapCalibration.apply(a), MapCalibration.apply(b)],
+          strokeWidth: 2,
+          color: color,
+        ),
+    ];
+  }
+
   late final TraceRecorder _traceRecorder;
   AnimationController? _flying;
 
@@ -143,7 +170,7 @@ class _MapPageState extends State<MapPage>
       ..removeListener(_onTraceChanged)
       ..dispose();
     MapFocus.target.removeListener(_onMapFocus);
-    _flying?.dispose();
+    _stopFlying();
     _mapController.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
@@ -188,6 +215,9 @@ class _MapPageState extends State<MapPage>
     _camera = camera;
     _zoom = camera.zoom;
     if (!_ready) return;
+    if (hasGesture && _flying != null) {
+      _stopFlying();
+    }
 
     // 手势中心留在校区主体；额外外扩会让高缩放视口整屏落到海报外
     if (hasGesture && !_clamping && !kCampusBounds.contains(camera.center)) {
@@ -216,13 +246,21 @@ class _MapPageState extends State<MapPage>
     if (mounted) setState(() {});
   }
 
+  void _stopFlying() {
+    final flying = _flying;
+    if (flying == null) return;
+    _flying = null;
+    flying.stop();
+    flying.dispose();
+  }
+
   void _flyTo(LatLng destination, double zoom) {
     if (!_ready) return;
+    _stopFlying();
     if (AppMotion.reduce(context)) {
       _mapController.move(destination, zoom);
       return;
     }
-    _flying?.dispose();
     final camera = _mapController.camera;
     final latTween = Tween<double>(
       begin: camera.center.latitude,
@@ -244,12 +282,13 @@ class _MapPageState extends State<MapPage>
     );
 
     controller.addListener(() {
+      if (!mounted) return;
       _mapController.move(
         LatLng(latTween.evaluate(animation), lngTween.evaluate(animation)),
         zoomTween.evaluate(animation),
       );
     });
-    // 不在 status 回调里 dispose 自己；由下一次 _flyTo 或 dispose() 回收
+    // 不在 status 回调里 dispose 自己；由下一次 _flyTo、手势拖动或 dispose() 回收
     controller.forward();
   }
 
@@ -273,6 +312,14 @@ class _MapPageState extends State<MapPage>
   }
 
   void _handleMapTap(LatLng point) {
+    if (_query.isNotEmpty || _searchFocus.hasFocus) {
+      _searchFocus.unfocus();
+      if (_query.isNotEmpty) {
+        _searchController.clear();
+        setState(() => _query = '');
+      }
+      return;
+    }
     final best = CampusMapGeometry.findNearbyLabel(point);
     if (best != null) {
       _focusLabel(best);
@@ -364,8 +411,10 @@ class _MapPageState extends State<MapPage>
       point,
       kCampusCenter,
     );
-    final accuracyText = accuracy >= 1 ? '（精度约 ${accuracy.round()} 米）' : '';
-    final poor = accuracy > 35;
+    final accuracyText = (accuracy.isFinite && accuracy >= 1)
+        ? '（精度约 ${accuracy.round()} 米）'
+        : '';
+    final poor = !accuracy.isFinite || accuracy > 35;
     final calibrated = MapCalibration.active ? '，已套用校准' : '';
     if (meters <= 2500) {
       _flyTo(point, math.max(_zoom, 18.0));
@@ -392,7 +441,11 @@ class _MapPageState extends State<MapPage>
       _toast('这次定位已过期，请重新定位后再校准');
       return;
     }
-    if (!accuracy.isFinite || accuracy <= 0 || accuracy > 25) {
+    if (!accuracy.isFinite || accuracy <= 0) {
+      _toast('当前定位精度异常，请到室外再校准');
+      return;
+    }
+    if (accuracy > 25) {
       _toast('当前精度约 ${accuracy.round()} m，请到室外再校准');
       return;
     }
@@ -653,7 +706,9 @@ class _MapPageState extends State<MapPage>
     }
   }
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (mounted) AppToast.show(context, message);
+  }
 
   Future<void> _openExternalNavigation(CampusLabel label) async {
     final name = Uri.encodeComponent(label.name);
@@ -728,6 +783,17 @@ class _MapPageState extends State<MapPage>
         CampusLabelLayout.isSame(origin, selected);
     final hasTraceBanner =
         _traceRecorder.recording || _traceRecorder.points.isNotEmpty;
+    final searchMaxHeight = math
+        .max(
+          120.0,
+          MediaQuery.sizeOf(context).height -
+              MediaQuery.paddingOf(context).vertical -
+              MediaQuery.viewInsetsOf(context).bottom -
+              108 -
+              16,
+        )
+        .clamp(120.0, 360.0)
+        .toDouble();
     return Scaffold(
       backgroundColor: p.card,
       body: SafeArea(
@@ -766,7 +832,8 @@ class _MapPageState extends State<MapPage>
                 right: 14,
                 top: 108,
                 child: MapSearchResultsPanel(
-                  results: CampusLabelSearch.search(_query),
+                  results: _searchResultsFor(_query),
+                  maxHeight: searchMaxHeight,
                   onTapLabel: _focusLabel,
                 ),
               ),
@@ -861,110 +928,109 @@ class _MapPageState extends State<MapPage>
   Widget _buildMap() {
     final p = context.palette;
     final surveyMode = InternalMode.instance.settings.value.mapSurveyEnabled;
-    return FlutterMap(
-      mapController: _mapController,
-      options: MapOptions(
-        initialCameraFit: CameraFit.bounds(
-          bounds: kCampusBounds,
-          padding: _fitPadding,
+    return Semantics(
+      container: true,
+      label: '校园地图画布',
+      child: FlutterMap(
+        mapController: _mapController,
+        options: MapOptions(
+          initialCameraFit: CameraFit.bounds(
+            bounds: kCampusBounds,
+            padding: _fitPadding,
+          ),
+          minZoom: kMapMinZoom,
+          maxZoom: kMapMaxZoom,
+          // 边界用软回弹实现：不用 CameraConstraint，避免每次 rebuild 触发 debug 断言
+          backgroundColor: p.card,
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          ),
+          onMapReady: _handleReady,
+          onPositionChanged: _handlePosition,
+          onTap: (_, point) => _handleMapTap(point),
+          onLongPress: (_, point) => _handleMapLongPress(point),
         ),
-        minZoom: kMapMinZoom,
-        maxZoom: kMapMaxZoom,
-        // 边界用软回弹实现：不用 CameraConstraint，避免每次 rebuild 触发 debug 断言
-        backgroundColor: p.card,
-        interactionOptions: const InteractionOptions(
-          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-        ),
-        onMapReady: _handleReady,
-        onPositionChanged: _handlePosition,
-        onTap: (_, point) => _handleMapTap(point),
-        onLongPress: (_, point) => _handleMapLongPress(point),
-      ),
-      children: <Widget>[
-        const CampusTileLayer(),
-        if (surveyMode && _showWalkGraph && WalkGraph.isLoaded)
-          PolylineLayer(
-            polylines: <Polyline>[
-              for (final (a, b) in WalkGraph.edges)
+        children: <Widget>[
+          const CampusTileLayer(),
+          if (surveyMode && _showWalkGraph && WalkGraph.isLoaded)
+            PolylineLayer(
+              polylines: _walkGraphPolylinesFor(
+                p.mapAccent.withValues(alpha: 0.45),
+              ),
+            ),
+          if (_userLocation != null &&
+              _accuracyMeters != null &&
+              _accuracyMeters!.isFinite &&
+              _accuracyMeters! > 0)
+            CircleLayer(
+              circles: <CircleMarker>[
+                CircleMarker(
+                  point: _userLocation!,
+                  radius: _accuracyMeters!,
+                  useRadiusInMeter: true,
+                  color: p.mapAccent.withValues(alpha: 0.10),
+                  borderColor: p.mapAccent.withValues(alpha: 0.40),
+                  borderStrokeWidth: 1,
+                ),
+              ],
+            ),
+          MarkerLayer(markers: _buildLabelMarkers()),
+          if (_route != null)
+            PolylineLayer(
+              polylines: <Polyline>[
                 Polyline(
-                  points: <LatLng>[
-                    MapCalibration.apply(a),
-                    MapCalibration.apply(b),
-                  ],
-                  strokeWidth: 2,
-                  color: p.mapAccent.withValues(alpha: 0.45),
+                  points: _route!.points.map(MapCalibration.apply).toList(),
+                  strokeWidth: 4,
+                  color: p.usstRed,
+                  borderStrokeWidth: 1.5,
+                  borderColor: Colors.white,
                 ),
-            ],
-          ),
-        if (_userLocation != null && (_accuracyMeters ?? 0) > 0)
-          CircleLayer(
-            circles: <CircleMarker>[
-              CircleMarker(
-                point: _userLocation!,
-                radius: _accuracyMeters!,
-                useRadiusInMeter: true,
-                color: p.mapAccent.withValues(alpha: 0.10),
-                borderColor: p.mapAccent.withValues(alpha: 0.40),
-                borderStrokeWidth: 1,
-              ),
-            ],
-          ),
-        MarkerLayer(markers: _buildLabelMarkers()),
-        if (_route != null)
-          PolylineLayer(
-            polylines: <Polyline>[
-              Polyline(
-                points: _route!.points.map(MapCalibration.apply).toList(),
-                strokeWidth: 4,
-                color: p.usstRed,
-                borderStrokeWidth: 1.5,
-                borderColor: Colors.white,
-              ),
-            ],
-          ),
-        if (_origin != null)
-          MarkerLayer(
-            markers: <Marker>[
-              buildMapOriginMarker(
-                context,
-                point: LatLng(_origin!.lat, _origin!.lng),
-              ),
-            ],
-          ),
-        if (_traceRecorder.points.length > 1)
-          PolylineLayer(
-            polylines: <Polyline>[
-              Polyline(
-                points: _traceRecorder.points
-                    .map(MapCalibration.apply)
-                    .toList(),
-                strokeWidth: 4,
-                color: p.mapAccent,
-              ),
-            ],
-          ),
-        if (surveyMode && MapSurveyPoints.points.isNotEmpty)
-          MarkerLayer(
-            markers: <Marker>[
-              for (final sp in MapSurveyPoints.points)
-                buildMapSurveyMarker(
+              ],
+            ),
+          if (_origin != null)
+            MarkerLayer(
+              markers: <Marker>[
+                buildMapOriginMarker(
                   context,
-                  point: sp,
-                  displayPoint: MapCalibration.apply(LatLng(sp.lat, sp.lng)),
+                  point: LatLng(_origin!.lat, _origin!.lng),
                 ),
-            ],
-          ),
-        if (_userLocation != null)
-          MarkerLayer(
-            markers: <Marker>[
-              buildMapUserMarker(
-                context,
-                point: _userLocation!,
-                heading: _userHeading,
-              ),
-            ],
-          ),
-      ],
+              ],
+            ),
+          if (_traceRecorder.points.length > 1)
+            PolylineLayer(
+              polylines: <Polyline>[
+                Polyline(
+                  points: _traceRecorder.points
+                      .map(MapCalibration.apply)
+                      .toList(),
+                  strokeWidth: 4,
+                  color: p.mapAccent,
+                ),
+              ],
+            ),
+          if (surveyMode && MapSurveyPoints.points.isNotEmpty)
+            MarkerLayer(
+              markers: <Marker>[
+                for (final sp in MapSurveyPoints.points)
+                  buildMapSurveyMarker(
+                    context,
+                    point: sp,
+                    displayPoint: MapCalibration.apply(LatLng(sp.lat, sp.lng)),
+                  ),
+              ],
+            ),
+          if (_userLocation != null)
+            MarkerLayer(
+              markers: <Marker>[
+                buildMapUserMarker(
+                  context,
+                  point: _userLocation!,
+                  heading: _userHeading,
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

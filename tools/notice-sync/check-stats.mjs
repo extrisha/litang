@@ -14,7 +14,8 @@ const notices = data.notices ?? data;
 const args = process.argv.slice(2);
 const di = args.indexOf('--dept');
 const onlyDept = di >= 0 ? args[di + 1] : null;
-const days = Number(args[args.indexOf('--days') + 1]) || 30;
+const daysIdx = args.indexOf('--days');
+const days = (daysIdx >= 0 ? Number(args[daysIdx + 1]) : 0) || 30;
 
 const list = onlyDept ? notices.filter((n) => n.dept?.includes(onlyDept)) : notices;
 
@@ -28,7 +29,8 @@ console.log(`总计 ${list.length} 条，更新于 ${data.updatedAt ?? '-'}`);
 console.log(`体积 ${(raw.length / 1024 / 1024).toFixed(2)} MB`);
 
 const noDate = list.filter((n) => !n.date).length;
-console.log(`无日期 ${noDate} 条（${((noDate / list.length) * 100).toFixed(1)}%）`);
+const noDatePct = list.length > 0 ? ((noDate / list.length) * 100).toFixed(1) : '0.0';
+console.log(`无日期 ${noDate} 条（${noDatePct}%）`);
 
 console.log('\n按分类：');
 for (const [k, c] of count(list, (n) => n.kind ?? '-')) console.log(`  ${String(k).padEnd(4)} ${String(c).padStart(5)}`);
@@ -48,5 +50,5 @@ console.log(`近 ${days} 天活跃部门 ${new Set(recent.map((n) => n.dept)).si
 
 console.log('\n最新 10 条：');
 for (const n of list.slice(0, 10)) {
-  console.log(`  ${n.date ?? '无日期'}  [${n.kind}] ${n.dept}  ${n.title.slice(0, 40)}`);
+  console.log(`  ${n.date ?? '无日期'}  [${n.kind}] ${n.dept}  ${String(n.title ?? '').slice(0, 40)}`);
 }

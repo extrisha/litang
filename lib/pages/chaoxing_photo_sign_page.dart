@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/app_exception.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_routes.dart';
@@ -35,9 +36,11 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
   Uint8List? _bytes;
   String _filename = 'sign.jpg';
   bool _submitting = false;
+  bool _picking = false;
 
   Future<void> _pick(ImageSource source) async {
-    if (_submitting) return;
+    if (_submitting || _picking) return;
+    _picking = true;
     try {
       final file = await _picker.pickImage(
         source: source,
@@ -57,6 +60,8 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
       if (mounted) {
         AppToast.show(context, '获取图片失败，请重新选择图片后重试');
       }
+    } finally {
+      _picking = false;
     }
   }
 
@@ -76,7 +81,13 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
         Navigator.of(context).pop(true);
       }
     } catch (e) {
-      if (mounted) AppToast.show(context, '签到失败：$e');
+      debugPrint('[sign] 学习通拍照签到失败: $e');
+      if (mounted) {
+        AppToast.show(
+          context,
+          AppException.messageOf(e, fallback: '签到失败，请检查网络后重试'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -149,9 +160,7 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                               ),
                               const SizedBox(height: AppSpace.sm),
                               Text(
-                                AppMotion.isDesktop
-                                    ? '点击选择图片或从下方选图'
-                                    : '点击拍照或从下方选图',
+                                AppMotion.isDesktop ? '点击选择图片' : '点击拍照',
                                 style: TextStyle(
                                   fontSize: AppType.footnote,
                                   color: p.textSecondary,
@@ -164,32 +173,41 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                 ),
               ),
               const SizedBox(height: AppSpace.md),
-              Row(
-                children: <Widget>[
-                  if (!AppMotion.isDesktop) ...<Widget>[
+              if (!AppMotion.isDesktop || bytes != null) ...<Widget>[
+                Row(
+                  children: <Widget>[
+                    if (!AppMotion.isDesktop && bytes != null) ...<Widget>[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _submitting
+                              ? null
+                              : () => _pick(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                          label: const Text('重拍'),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                    ],
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _submitting
                             ? null
-                            : () => _pick(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                        label: Text(bytes == null ? '拍照' : '重拍'),
+                            : () => _pick(ImageSource.gallery),
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 18,
+                        ),
+                        label: Text(
+                          AppMotion.isDesktop
+                              ? '重新选择图片'
+                              : (bytes == null ? '从相册选择' : '相册'),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                   ],
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _submitting
-                          ? null
-                          : () => _pick(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: Text(AppMotion.isDesktop ? '选择图片' : '相册'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.sm),
+                ),
+                const SizedBox(height: AppSpace.sm),
+              ],
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: p.usstRed,

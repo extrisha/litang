@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Calendar
 
 /**
@@ -24,6 +25,9 @@ object WidgetData {
         val startMin: Int,
         val endMin: Int
     )
+
+    fun optCleanString(obj: JSONObject, key: String, fallback: String = ""): String =
+        if (obj.isNull(key)) fallback else obj.optString(key, fallback)
 
     fun nowMinuteOfDay(): Int {
         val cal = Calendar.getInstance()
@@ -49,10 +53,10 @@ object WidgetData {
                 if (start < 0 || end < 0) continue // 待办条目没有节次
                 all.add(
                     NextCourse(
-                        name = obj.optString("name", "课程"),
-                        time = obj.optString("time", ""),
-                        room = obj.optString("room", ""),
-                        teacher = obj.optString("teacher", ""),
+                        name = optCleanString(obj, "name", "课程").ifBlank { "课程" },
+                        time = optCleanString(obj, "time", ""),
+                        room = optCleanString(obj, "room", ""),
+                        teacher = optCleanString(obj, "teacher", ""),
                         // 状态按「现在」现算，不用快照里那个同步时刻的旧值：
                         // 快照可能是几小时前写的，卡片上「现在 / 08:00」的前缀
                         // 就是靠这个 state 决定的。
@@ -74,9 +78,9 @@ object WidgetData {
             all.sortBy { it.startMin }
             val ongoing = all.firstOrNull { now in it.startMin..it.endMin }
             val upcoming = all.firstOrNull { it.startMin > now }
-            // 未来某天的列表整份都是「还没上」的，取第一节；
+            // 未来某天的列表整份都是「还没上」的，直接取第一节（不能拿今天的 now 去过滤）；
             // 今天的列表如果全上完了就返回 null，卡片显示「今日已无课」。
-            return if (future) upcoming ?: all.firstOrNull()
+            return if (future) all.firstOrNull()
             else ongoing ?: upcoming
         } catch (_: Throwable) {
             null

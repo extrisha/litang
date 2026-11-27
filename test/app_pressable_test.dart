@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -494,6 +496,342 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
+    });
+
+    testWidgets('嵌套 AppPressable：按下内层按钮不触发外层柔光与缩放', (tester) async {
+      var outerPressed = false;
+      var innerPressed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: AppPressable(
+                key: const ValueKey('outer'),
+                onTap: () {},
+                builder: (context, pressed) {
+                  outerPressed = pressed;
+                  return SizedBox(
+                    width: 240,
+                    height: 80,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: AppPressable(
+                        key: const ValueKey('inner'),
+                        onTap: () {},
+                        builder: (context, inner) {
+                          innerPressed = inner;
+                          return const SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Center(child: Text('收藏')),
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('inner'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(innerPressed, isTrue);
+      expect(outerPressed, isFalse, reason: '内层按钮认领后外层卡片不该进入 pressed');
+
+      await release(tester, gesture);
+    });
+
+    testWidgets('AppPressable.isolateParent：按下子按钮不触发外层 AppPressable', (
+      tester,
+    ) async {
+      var outerPressed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: AppPressable(
+                onTap: () {},
+                builder: (context, pressed) {
+                  outerPressed = pressed;
+                  return SizedBox(
+                    width: 240,
+                    height: 80,
+                    child: Center(
+                      child: AppPressable.isolateParent(
+                        child: ElevatedButton(
+                          onPressed: () {},
+                          child: const Text('子操作'),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('子操作')),
+      );
+      await tester.pump();
+      expect(outerPressed, isFalse);
+      await release(tester, gesture);
+    });
+
+    testWidgets('多指触控：第二指抬起不影响第一指保持 pressed', (tester) async {
+      var pressedState = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: AppPressable(
+                onTap: () {},
+                builder: (context, pressed) {
+                  pressedState = pressed;
+                  return const SizedBox(width: 200, height: 60);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rect = tester.getRect(find.byType(AppPressable));
+      final g1 = await tester.startGesture(
+        Offset(rect.left + 40, rect.center.dy),
+      );
+      await tester.pump();
+      expect(pressedState, isTrue);
+
+      final g2 = await tester.startGesture(
+        Offset(rect.right - 40, rect.center.dy),
+      );
+      await tester.pump();
+      await g2.up();
+      await tester.pump();
+      expect(pressedState, isTrue, reason: '第二指抬起不该提前清掉第一指的按压态');
+
+      await g1.up();
+      await tester.pumpAndSettle();
+      expect(pressedState, isFalse);
+    });
+
+    testWidgets('手指拖出控件边界外时自动取消 pressed 并淡出柔光', (tester) async {
+      var pressedState = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: AppPressable(
+                onTap: () {},
+                builder: (context, pressed) {
+                  pressedState = pressed;
+                  return const SizedBox(width: 120, height: 48);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(AppPressable)),
+      );
+      await tester.pump();
+      expect(pressedState, isTrue);
+
+      await gesture.moveBy(const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(pressedState, isFalse, reason: '拖出控件外扩容差后应取消 pressed');
+      expect(tint(tester), isNull);
+
+      await gesture.up();
+    });
+
+    testWidgets('禁用态保留 Tooltip 与 Semantics，桌面 highlight: false 保留焦点环', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: const Scaffold(
+            body: Center(
+              child: AppPressable(
+                enabled: false,
+                tooltip: '不可预约时段',
+                child: SizedBox(width: 120, height: 44, child: Text('已约')),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('不可预约时段'), findsOneWidget);
+      final sem = tester.getSemantics(find.byType(AppPressable));
+      expect(sem.flagsCollection.isButton, isTrue);
+      expect(sem.flagsCollection.isEnabled, isNot(Tristate.isTrue));
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: Center(
+                child: AppPressable(
+                  highlight: false,
+                  onTap: () {},
+                  child: const SizedBox(
+                    width: 120,
+                    height: 44,
+                    child: Text('无高亮按钮'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final box = tint(tester);
+        expect(box, isNotNull, reason: 'highlight: false 时桌面键盘焦点框仍应绘制');
+        expect(box!.border, isNotNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('桌面端 focusable 从 true 变为 false 时立即清除焦点边框', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        Widget buildHost({required bool focusable}) => MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: AppPressable(
+                focusable: focusable,
+                onTap: () {},
+                child: const SizedBox(
+                  width: 120,
+                  height: 44,
+                  child: Text('焦点按钮'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(buildHost(focusable: true));
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(tint(tester)?.border, isNotNull);
+
+        await tester.pumpWidget(buildHost(focusable: false));
+        await tester.pump();
+        expect(tint(tester)?.border, isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('抬手淡出途中被禁用时立即清零柔光，不残留半透明前景', (tester) async {
+      Widget buildHost({required bool enabled}) => MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Center(
+            child: AppPressable(
+              enabled: enabled,
+              onTap: () {},
+              child: const SizedBox(
+                width: 120,
+                height: 48,
+                child: Text('按压按钮'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildHost(enabled: true));
+      await tester.pumpAndSettle();
+
+      final gesture = await pressAt(tester, 60);
+      expect(tint(tester), isNotNull);
+
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tint(tester), isNotNull, reason: '淡出途中柔光尚未完全消失');
+
+      await tester.pumpWidget(buildHost(enabled: false));
+      await tester.pump();
+      expect(tint(tester), isNull, reason: '禁用后淡出动画应立即清零');
+    });
+
+    testWidgets('按住边缘外重复相同归一化位置移动时，不重复触发高亮层重建', (tester) async {
+      await pumpRow(tester);
+      var paintBuilds = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                child: AppPressable(
+                  onTap: () {},
+                  child: Builder(
+                    builder: (_) {
+                      paintBuilds++;
+                      return const SizedBox(height: 50, child: Text('测试'));
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rect = tester.getRect(find.byType(AppPressable));
+      // 在左边缘内侧（dx=0），再在 slop 内往左微移（localPosition.dx < 0，clamp 后仍为 0）
+      final gesture = await tester.startGesture(
+        Offset(rect.left + 1, rect.center.dy),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final before = paintBuilds;
+
+      await gesture.moveTo(Offset(rect.left - 2, rect.center.dy));
+      await tester.pump();
+      await gesture.moveTo(Offset(rect.left - 4, rect.center.dy));
+      await tester.pump();
+      expect(paintBuilds, before);
+
+      await release(tester, gesture);
     });
   });
 }

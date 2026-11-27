@@ -31,7 +31,7 @@
             android:id="@+id/widget_left_panel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="0.34"
+            android:layout_weight="0.36"
             android:orientation="vertical"
             android:paddingEnd="2dp">
 
@@ -50,7 +50,7 @@
                 android:paddingBottom="2dp"
                 android:text="消费码"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -82,11 +82,11 @@
                         android:shadowRadius="3"
                         android:text="第 9 周"
                         android:textColor="@color/widget_accent_red"
-                        android:textSize="9sp"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
                         android:gravity="center_vertical"
@@ -96,6 +96,8 @@
                             android:id="@+id/widget_date_text"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:shadowColor="@color/widget_shadow"
                             android:shadowDy="1"
                             android:shadowRadius="3"
@@ -109,6 +111,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:shadowColor="@color/widget_shadow"
                             android:shadowDy="1"
                             android:shadowRadius="3"
@@ -164,7 +168,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="0.66"
+            android:layout_weight="0.64"
             android:orientation="vertical">
 
             <LinearLayout
@@ -187,10 +191,10 @@
                     android:shadowRadius="3"
                     android:text="全天无雨"
                     android:textColor="@color/widget_text_secondary"
-                    android:textSize="9sp" />
+                    android:textSize="10sp" />
 
                 <!-- 模式切换（动作语义：写「查待办」，不是写当前状态）。
-                     热区给到 24dp 起：9sp 的文字本身只有 ~14dp 高，紧挨着的
+                     热区给到 24dp 起：10sp 的文字本身只有 ~15dp 高，紧挨着的
                      天气文本是「点一下就刷新天气」的热区，点偏就变成刷新 +
                      弹 toast，看起来像「切换按钮坏了」。 -->
                 <TextView
@@ -208,7 +212,7 @@
                     android:paddingBottom="2dp"
                     android:text="查待办"
                     android:textColor="@color/widget_text_secondary"
-                    android:textSize="9sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
 

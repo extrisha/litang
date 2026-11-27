@@ -157,16 +157,16 @@ class AppColors {
   /// 8~10 项的同值 Map，改一处就会两处不一致（首页还多「党群」一项）。
   /// 这类"类型色"属于主题，不是数据，所以放在这里而不是 data/。
   static const Map<String, Color> noticeKind = <String, Color>{
-    '竞赛': Color(0xFFE53935),
-    '教学': Color(0xFF1E88E5),
-    '通知': Color(0xFFF29D38),
-    '讲座': Color(0xFF7E57C2),
-    '学工': Color(0xFF26A69A),
-    '就业': Color(0xFF43A047),
+    '竞赛': Color(0xFFC62828),
+    '教学': Color(0xFF1558B0),
+    '通知': Color(0xFFA85200),
+    '讲座': Color(0xFF673AB7),
+    '学工': Color(0xFF006B60),
+    '就业': Color(0xFF1F6F31),
     '科研': Color(0xFF3949AB),
-    '招生': Color(0xFF00ACC1),
-    '新闻': textSecondary,
-    '党群': textMuted,
+    '招生': Color(0xFF006A78),
+    '新闻': Color(0xFF5A5A60),
+    '党群': Color(0xFF525C70),
   };
 
   /// 绩点档位：颜色收敛在 [AppGrade] 里，不再按 0.5 细分八种色相。
@@ -275,16 +275,29 @@ class AppTheme {
   static ThemeData build(AppPalette p, Brightness brightness) {
     final isWindows =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    final isApple =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS);
     final fontFamily = isWindows
         ? (DesktopFontLoader.loadedFamily ?? 'Microsoft YaHei UI')
         : null;
-    const fontFallback = <String>[
-      'Microsoft YaHei UI',
-      'Microsoft YaHei',
-      'Segoe UI',
-      'PingFang SC',
-      'Noto Sans CJK SC',
-    ];
+    final fontFallback = isWindows
+        ? const <String>[
+            'Microsoft YaHei UI',
+            'Microsoft YaHei',
+            'Segoe UI',
+            'Segoe UI Emoji',
+            'Segoe UI Symbol',
+          ]
+        : isApple
+        ? const <String>['PingFang SC', 'Hiragino Sans GB']
+        : const <String>[
+            'Noto Sans CJK SC',
+            'Noto Sans SC',
+            'PingFang SC',
+            'Microsoft YaHei UI',
+          ];
     TextStyle withFont(TextStyle style) => style.copyWith(
       fontFamily: fontFamily,
       fontFamilyFallback: fontFallback,
@@ -373,6 +386,18 @@ class AppTheme {
       // 默认文字阶梯：页面里绝大多数文字都显式取 AppType，但框架自带的
       // 那些（Tooltip、SnackBar、日期选择器等）吃的是 textTheme。
       textTheme: TextTheme(
+        headlineSmall: TextStyle(
+          fontSize: AppType.title2,
+          fontWeight: FontWeight.w700,
+          color: p.textPrimary,
+          height: AppType.lineSnug,
+        ),
+        titleLarge: TextStyle(
+          fontSize: AppType.title3,
+          fontWeight: FontWeight.w700,
+          color: p.textPrimary,
+          height: AppType.lineSnug,
+        ),
         bodyLarge: TextStyle(
           fontSize: AppType.body,
           color: p.textPrimary,
@@ -404,6 +429,16 @@ class AppTheme {
           fontSize: AppType.callout,
           fontWeight: FontWeight.w600,
           color: p.textPrimary,
+        ),
+        labelMedium: TextStyle(
+          fontSize: AppType.footnote,
+          fontWeight: FontWeight.w600,
+          color: p.textPrimary,
+        ),
+        labelSmall: TextStyle(
+          fontSize: AppType.caption1,
+          fontWeight: FontWeight.w500,
+          color: p.textSecondary,
         ),
       ),
       // 列表行：M3 默认标题 16/w500、副标题 14，和全站的 14 / 11 不是一档。
@@ -555,7 +590,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: p.usstRed,
+          foregroundColor: p.usstRedText,
           side: BorderSide(color: p.border),
           padding: const EdgeInsets.symmetric(
             horizontal: 18,
@@ -567,11 +602,21 @@ class AppTheme {
           textStyle: withFont(const TextStyle(fontSize: AppType.callout)),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: p.usstRedText,
+          textStyle: withFont(
+            const TextStyle(
+              fontSize: AppType.callout,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
       // 开关向 iOS 看齐：去掉 M3 的描边，纯色胶囊 + 圆点
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) ? Colors.white : p.card,
+        thumbColor: WidgetStateProperty.all(
+          brightness == Brightness.dark ? p.textPrimary : Colors.white,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
@@ -594,7 +639,7 @@ class AppTheme {
         trackHeight: 3,
         activeTrackColor: p.usstRed,
         inactiveTrackColor: p.surfaceMuted,
-        thumbColor: p.card,
+        thumbColor: brightness == Brightness.dark ? p.textPrimary : p.card,
         thumbShape: const RoundSliderThumbShape(
           enabledThumbRadius: 9,
           elevation: 1,
@@ -704,6 +749,8 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     super.parent,
     this.handoff,
     this.flingHandoff,
+    this.onHandoffEnd,
+    this.allowOverscroll = true,
   });
 
   /// 到边后把位移交给外层（见 [AppScrollHandoff]）；不传就是纯卡片内回弹。
@@ -711,6 +758,12 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
 
   /// 松手后把惯性交给外层（见 [AppScrollFlingHandoff]）；不传就是卡片自己跑。
   final AppScrollFlingHandoff? flingHandoff;
+
+  /// 控制权回到卡片内部或结束拖拽时，通知外层交接会话结束当前 Drag。
+  final VoidCallback? onHandoffEnd;
+
+  /// 是否允许卡片自身越界回弹（移动端 true，桌面端 false）。
+  final bool allowOverscroll;
 
   /// 判"刚好在边上"的容差（像素）。
   static const double _edgeTolerance = 0.5;
@@ -734,7 +787,33 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
       // 回调必须跟着走：`Scrollable` 拿到的永远是 `applyTo` 出来的那一份
       handoff: handoff,
       flingHandoff: flingHandoff,
+      onHandoffEnd: onHandoffEnd,
+      allowOverscroll: allowOverscroll,
     );
+  }
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    if (allowOverscroll) {
+      return super.applyBoundaryConditions(position, value);
+    }
+    if (value < position.pixels &&
+        position.pixels <= position.minScrollExtent) {
+      return value - position.pixels;
+    }
+    if (position.maxScrollExtent <= position.pixels &&
+        position.pixels < value) {
+      return value - position.pixels;
+    }
+    if (value < position.minScrollExtent &&
+        position.minScrollExtent < position.pixels) {
+      return value - position.minScrollExtent;
+    }
+    if (position.pixels < position.maxScrollExtent &&
+        position.maxScrollExtent < value) {
+      return value - position.maxScrollExtent;
+    }
+    return 0.0;
   }
 
   @override
@@ -758,6 +837,13 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
       // 外层接走了：卡片停在边上（返回 null → `goBallistic` 走 goIdle）
       if ((atEnd || atStart) && flingHandoff(velocity)) return null;
     }
+    onHandoffEnd?.call();
+    if (!allowOverscroll) {
+      return const ClampingScrollPhysics().createBallisticSimulation(
+        position,
+        velocity,
+      );
+    }
     return super.createBallisticSimulation(position, velocity);
   }
 
@@ -774,30 +860,48 @@ class AppBoundedBouncePhysics extends BouncingScrollPhysics {
     final returningFromTop = pixels < min && offset < 0 && target <= max;
     final returningFromBottom = pixels > max && offset > 0 && target >= min;
     if (returningFromTop || returningFromBottom) {
+      onHandoffEnd?.call();
       return offset;
     }
 
     // 2. 完全落在内容区里：直接 1:1 跟手。
     //    Bouncing 在贴边时会对离开边界的那一帧也做阻尼，小视口下像"第一下没动"。
-    if (target >= min && target <= max) return offset;
+    if (target >= min && target <= max) {
+      onHandoffEnd?.call();
+      return offset;
+    }
 
-    // 3. 越出边界：先问外层页面接不接，剩余位移再由卡片自己吃进带上限的越界。
-    final remaining = _handoffExcess(offset);
-    if (remaining == 0) return 0;
+    // 3. 跨出或已超出边界：先拆分出贴合边界所需的位移，仅把超出边界的余量交给外层。
+    final double toBoundary;
+    if (target < min && pixels > min) {
+      toBoundary = pixels - min;
+    } else if (target > max && pixels < max) {
+      toBoundary = pixels - max;
+    } else {
+      toBoundary = 0.0;
+    }
+    final excess = offset - toBoundary;
+    final remaining = _handoffExcess(excess);
+    if (remaining == 0 || !allowOverscroll) {
+      return toBoundary;
+    }
 
-    final bounded = (pixels - remaining).clamp(
+    final boundaryPixels = pixels - toBoundary;
+    final bounded = (boundaryPixels - remaining).clamp(
       min - maxOverscrollTop,
       max + maxOverscrollBottom,
     );
-    final allowed = (pixels - bounded).abs();
-    if (allowed <= 0) return 0;
+    final allowed = (boundaryPixels - bounded).abs();
+    if (allowed <= 0) return toBoundary;
 
     // 越界方向用固定阻尼（0.35），避免 Bouncing 在边界处把第一帧阻尼归零。
     final magnitude = (remaining.abs() * 0.35).clamp(0.0, allowed);
-    return remaining.isNegative ? -magnitude : magnitude;
+    final overscrollDelta = remaining.isNegative ? -magnitude : magnitude;
+    return toBoundary + overscrollDelta;
   }
 
   double _handoffExcess(double offset) {
+    if (offset == 0) return 0;
     final handoff = this.handoff;
     if (handoff == null) return offset;
     final taken = handoff(offset);
@@ -823,14 +927,14 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
   ScrollPhysics getScrollPhysics(BuildContext context) {
     switch (getPlatform(context)) {
       case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
       case TargetPlatform.android:
       case TargetPlatform.fuchsia:
         // iOS 的 rubber-band：拉过头会回弹，而不是 Android 的边缘拉伸光晕
         return const BouncingScrollPhysics();
       case TargetPlatform.windows:
       case TargetPlatform.linux:
-        return super.getScrollPhysics(context);
+      case TargetPlatform.macOS:
+        return const ClampingScrollPhysics();
     }
   }
 

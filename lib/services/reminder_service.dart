@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../data/task_deadline.dart';
@@ -51,12 +52,39 @@ class ReminderService {
       LocalNotificationHub.instance.plugin;
 
   Set<String>? _scheduledKeys;
+  Future<void> _queue = Future<void>.value();
+  Future<void>? _bgSyncInFlight;
+
+  @visibleForTesting
+  static Future<Directory> Function()? directoryOverride;
+
+  @visibleForTesting
+  void resetForTesting() {
+    _scheduledKeys = null;
+    _queue = Future<void>.value();
+    _bgSyncInFlight = null;
+    pendingTarget.value = null;
+    directoryOverride = null;
+  }
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final next = _queue.then((_) => action(), onError: (Object _) => action());
+    _queue = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
 
   // ---------------------------------------------------------------- 初始化
 
   Future<bool> _ensureReady() {
     LocalNotificationHub.instance.registerTapHandler(_handleTap);
     return LocalNotificationHub.instance.ensureReady(requestExactAlarms: true);
+  }
+
+  /// 冷启动时提前注册通知点击回调，避免因 6 小时同步节流而漏接启动 payload。
+  Future<void> ensureTapHandlerReady() async {
+    LocalNotificationHub.instance.registerTapHandler(_handleTap);
+    if (!LocalNotificationHub.isSupported) return;
+    await LocalNotificationHub.instance.ensureReady(requestExactAlarms: false);
   }
 
   /// 用户点了通知：主界面监听这个，跳转到对应作业详情。
@@ -133,8 +161,13 @@ class ReminderService {
   ///
   /// 只要 App 被打开过就会排上，不依赖用户切到「生活」页；
   /// 6 小时内重复启动不会重复跑，避免每次开 App 都打一堆请求。
-  Future<void> syncInBackground({bool force = false}) async {
-    if (!LocalNotificationHub.isSupported) return;
+  Future<void> syncInBackground({bool force = false}) {
+    if (!LocalNotificationHub.isSupported) return Future<void>.value();
+    return _bgSyncInFlight ??= _runSyncInBackground(force: force)
+        .whenComplete(() => _bgSyncInFlight = null);
+  }
+
+  Future<void> _runSyncInBackground({required bool force}) async {
     if (!force && await _syncedRecently()) return;
     try {
       final jwgl = JwglAuth.instance;
@@ -178,7 +211,7 @@ class ReminderService {
   Future<void> syncHomework({
     required List<LmsTodo> todos,
     Set<int> submittedActivityIds = const <int>{},
-  }) async {
+  }) => _serialized(() async {
     if (!await _ensureReady()) return;
     try {
       final now = tz.TZDateTime.now(tz.local);
@@ -208,42 +241,43 @@ class ReminderService {
     } catch (_) {
       // 提醒失败不能影响页面
     }
-  }
+  });
 
   // -------------------------------------------------------------- 学习通作业
 
   /// 使用抓取时已固定的绝对截止时间，缓存和重启不推迟提醒。
-  Future<void> syncChaoxingWorks(List<ChaoxingWork> works) async {
-    if (!await _ensureReady()) return;
-    try {
-      final now = tz.TZDateTime.now(tz.local);
-      final wallClock = DateTime.now();
-      final keys = Set<String>.of(await _loadKeys());
-      final fresh = <String>{};
+  Future<void> syncChaoxingWorks(List<ChaoxingWork> works) =>
+      _serialized(() async {
+        if (!await _ensureReady()) return;
+        try {
+          final now = tz.TZDateTime.now(tz.local);
+          final wallClock = DateTime.now();
+          final keys = Set<String>.of(await _loadKeys());
+          final fresh = <String>{};
 
-      for (final work in works) {
-        // 已交 / 已批阅 / 已截止都不提醒
-        if (work.finished || work.expired) continue;
-        final deadline = work.dueAt;
-        if (deadline == null || !deadline.isAfter(wallClock)) continue;
-        final key = '$_cxPrefix${work.workId}';
-        if (keys.contains(_offKey(key))) continue;
-        fresh.add(key);
-        await _schedule(
-          key: key,
-          deadline: deadline,
-          title: '学习通作业快截止了',
-          body: '${work.courseName}\n${work.title}',
-          now: now,
-          extraPayload: _workPayload(work),
-        );
-      }
+          for (final work in works) {
+            // 已交 / 已批阅 / 已截止都不提醒
+            if (work.finished || work.expired) continue;
+            final deadline = work.dueAt;
+            if (deadline == null || !deadline.isAfter(wallClock)) continue;
+            final key = '$_cxPrefix${work.workId}';
+            if (keys.contains(_offKey(key))) continue;
+            fresh.add(key);
+            await _schedule(
+              key: key,
+              deadline: deadline,
+              title: '学习通作业快截止了',
+              body: '${work.courseName}\n${work.title}',
+              now: now,
+              extraPayload: _workPayload(work),
+            );
+          }
 
-      await _reconcile(keys, fresh, _cxPrefix);
-    } catch (_) {
-      // 忽略
-    }
-  }
+          await _reconcile(keys, fresh, _cxPrefix);
+        } catch (_) {
+          // 忽略
+        }
+      });
 
   // ------------------------------------------------------ 单条开关 / 手动排
 
@@ -254,20 +288,22 @@ class ReminderService {
   }
 
   /// 打开 / 关掉某个作业的提醒。
-  Future<void> setReminderEnabled(String key, bool enabled) async {
-    final keys = Set<String>.of(await _loadKeys());
-    if (enabled) {
-      keys.remove(_offKey(key));
-    } else {
-      await _ensureReady();
-      await _cancelKey(key);
-      keys.add(_offKey(key));
-    }
-    await _saveKeys(keys);
-  }
+  Future<void> setReminderEnabled(String key, bool enabled) =>
+      _serialized(() async {
+        final keys = Set<String>.of(await _loadKeys());
+        if (enabled) {
+          keys.remove(_offKey(key));
+        } else {
+          if (LocalNotificationHub.isSupported && await _ensureReady()) {
+            await _cancelKey(key);
+          }
+          keys.add(_offKey(key));
+        }
+        await _saveKeys(keys);
+      });
 
   /// 单独排一个一网畅学作业（详情页打开开关时用，不影响其它作业）。
-  Future<void> scheduleHomeworkOne(LmsTodo todo) async {
+  Future<void> scheduleHomeworkOne(LmsTodo todo) => _serialized(() async {
     if (!await _ensureReady()) return;
     final deadline = todo.deadline;
     if (deadline == null || !deadline.isAfter(DateTime.now())) return;
@@ -280,12 +316,14 @@ class ReminderService {
       now: tz.TZDateTime.now(tz.local),
       extraPayload: _todoPayload(todo),
     );
-    final keys = Set<String>.of(await _loadKeys())..add(key);
+    final keys = Set<String>.of(await _loadKeys())
+      ..remove(_offKey(key))
+      ..add(key);
     await _saveKeys(keys);
-  }
+  });
 
   /// 单独排一个学习通作业。
-  Future<void> scheduleChaoxingOne(ChaoxingWork work) async {
+  Future<void> scheduleChaoxingOne(ChaoxingWork work) => _serialized(() async {
     if (!await _ensureReady()) return;
     final deadline = work.dueAt;
     if (deadline == null || !deadline.isAfter(DateTime.now())) return;
@@ -298,9 +336,37 @@ class ReminderService {
       now: tz.TZDateTime.now(tz.local),
       extraPayload: _workPayload(work),
     );
-    final keys = Set<String>.of(await _loadKeys())..add(key);
+    final keys = Set<String>.of(await _loadKeys())
+      ..remove(_offKey(key))
+      ..add(key);
     await _saveKeys(keys);
-  }
+  });
+
+  /// 退出或切换账号时清空已排程的作业提醒与同步时间戳。
+  Future<void> clearAll() => _serialized(() async {
+    final keys = Set<String>.of(await _loadKeys());
+    if (LocalNotificationHub.isSupported && await _ensureReady()) {
+      for (final key in keys) {
+        if (key.startsWith(_tronPrefix) || key.startsWith(_cxPrefix)) {
+          await _cancelKey(key);
+        }
+      }
+    }
+    _scheduledKeys = <String>{};
+    pendingTarget.value = null;
+    try {
+      final stateFile = await _stateFile();
+      if (stateFile != null && await stateFile.exists()) {
+        await stateFile.delete();
+      }
+    } catch (_) {}
+    try {
+      final stampFile = await _syncStampFile();
+      if (stampFile != null && await stampFile.exists()) {
+        await stampFile.delete();
+      }
+    } catch (_) {}
+  });
 
   // ------------------------------------------------------------------ 内部
 
@@ -412,7 +478,9 @@ class ReminderService {
 
   Future<File?> _stateFile() async {
     try {
-      final dir = await getApplicationDocumentsDirectory();
+      final dir =
+          await (directoryOverride?.call() ??
+              getApplicationDocumentsDirectory());
       return File('${dir.path}/reminder_state.json');
     } catch (_) {
       return null;
@@ -451,7 +519,9 @@ class ReminderService {
 
   Future<File?> _syncStampFile() async {
     try {
-      final dir = await getApplicationDocumentsDirectory();
+      final dir =
+          await (directoryOverride?.call() ??
+              getApplicationDocumentsDirectory());
       return File('${dir.path}/reminder_synced_at.txt');
     } catch (_) {
       return null;
@@ -464,7 +534,8 @@ class ReminderService {
       if (file == null || !await file.exists()) return false;
       final at = DateTime.tryParse((await file.readAsString()).trim());
       if (at == null) return false;
-      return DateTime.now().difference(at) < _minSyncInterval;
+      final diff = DateTime.now().difference(at);
+      return !diff.isNegative && diff < _minSyncInterval;
     } catch (_) {
       return false;
     }

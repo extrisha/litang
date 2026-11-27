@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../cache_store.dart';
@@ -15,6 +16,7 @@ class EcardStoredSession {
     this.refreshToken = '',
     this.refreshExpiresAt = 0,
     this.swToken = '',
+    this.updatedAt = 0,
   });
 
   final String username;
@@ -24,6 +26,7 @@ class EcardStoredSession {
   final String refreshToken;
   final int refreshExpiresAt;
   final String swToken;
+  final int updatedAt;
 
   EcardStoredSession copyWith({
     String? username,
@@ -33,6 +36,7 @@ class EcardStoredSession {
     String? refreshToken,
     int? refreshExpiresAt,
     String? swToken,
+    int? updatedAt,
   }) => EcardStoredSession(
     username: username ?? this.username,
     deviceId: deviceId ?? this.deviceId,
@@ -41,6 +45,7 @@ class EcardStoredSession {
     refreshToken: refreshToken ?? this.refreshToken,
     refreshExpiresAt: refreshExpiresAt ?? this.refreshExpiresAt,
     swToken: swToken ?? this.swToken,
+    updatedAt: updatedAt ?? this.updatedAt,
   );
 }
 
@@ -59,7 +64,8 @@ class EcardSessionStore {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
       return decode(Map<String, dynamic>.from(decoded));
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[ecard] 读取本地会话失败: ${e.runtimeType}');
       return null;
     }
   }
@@ -67,16 +73,17 @@ class EcardSessionStore {
   Future<void> save(EcardStoredSession session) async {
     try {
       await _storage.write(key: _key, value: encode(session));
-    } catch (_) {
+    } catch (e) {
       // 存储失败不影响本次会话继续使用
+      debugPrint('[ecard] 保存本地会话失败: ${e.runtimeType}');
     }
   }
 
   Future<void> clear() async {
     try {
       await _storage.delete(key: _key);
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      debugPrint('[ecard] 清除本地会话失败: ${e.runtimeType}');
     }
   }
 
@@ -89,6 +96,7 @@ class EcardSessionStore {
         'refreshToken': session.refreshToken,
         'refreshExpiresAt': session.refreshExpiresAt,
         'swToken': session.swToken,
+        'updatedAt': session.updatedAt,
       });
 
   static EcardStoredSession decode(Map<String, dynamic> map) =>
@@ -101,6 +109,7 @@ class EcardSessionStore {
         refreshToken: map['refreshToken'] as String? ?? '',
         refreshExpiresAt: (map['refreshExpiresAt'] as num?)?.toInt() ?? 0,
         swToken: map['swToken'] as String? ?? '',
+        updatedAt: (map['updatedAt'] as num?)?.toInt() ?? 0,
       );
 
   /// 生成随机 UUIDv4（首次安装作为设备 `uuid` 头使用）。

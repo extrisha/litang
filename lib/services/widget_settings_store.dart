@@ -31,7 +31,8 @@ class WidgetSettingsStore {
     try {
       final entry = await CacheStore.read(_cacheKey);
       return WidgetAppearance.decode(entry?.data);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[widget] 读取本地外观缓存失败: $error');
       return null;
     }
   }
@@ -138,7 +139,9 @@ class WidgetSettingsStore {
       try {
         prevSyncedAt = await HomeWidget.getWidgetData<int>('weather_synced_at');
         prevSource = await HomeWidget.getWidgetData<String>('weather_source');
-      } catch (_) {}
+      } catch (error) {
+        debugPrint('[widget] 读取上次天气状态失败: $error');
+      }
     }
 
     ({WeatherSummary summary, String? error}) fetched;

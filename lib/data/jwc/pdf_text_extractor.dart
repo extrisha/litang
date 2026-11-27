@@ -121,11 +121,16 @@ class PdfTextExtractor {
       for (final m in RegExp(
         r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>',
       ).allMatches(block.group(1) ?? '')) {
-        final from = int.parse(m.group(1)!, radix: 16);
-        final to = int.parse(m.group(2)!, radix: 16);
-        final base = int.parse(m.group(3)!, radix: 16);
+        final from = int.tryParse(m.group(1)!, radix: 16);
+        final to = int.tryParse(m.group(2)!, radix: 16);
+        final base = int.tryParse(m.group(3)!, radix: 16);
+        if (from == null || to == null || base == null) continue;
+        if (to < from || (to - from) > 65536) continue;
         for (var code = from; code <= to; code++) {
-          cmap[code] = String.fromCharCode(base + (code - from));
+          final cp = base + (code - from);
+          if (cp >= 0 && cp <= 0x10FFFF) {
+            cmap[code] = String.fromCharCode(cp);
+          }
         }
       }
     }
@@ -181,7 +186,8 @@ class PdfTextExtractor {
         final hex = content.substring(i + 1, end).replaceAll(RegExp(r'\s'), '');
         final raw = <int>[];
         for (var k = 0; k + 1 < hex.length; k += 2) {
-          raw.add(int.parse(hex.substring(k, k + 2), radix: 16));
+          final byte = int.tryParse(hex.substring(k, k + 2), radix: 16);
+          if (byte != null) raw.add(byte);
         }
         buffer.write(_decodeCodes(raw, cmap));
         i = end + 1;

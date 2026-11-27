@@ -161,6 +161,20 @@ class AppMotion {
   static bool reduce(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
+  /// 返回按 [animation] 当前方向动态选择曲线的动画（正向 [forward]，反向 [reverse]），
+  /// 不向 [animation] 额外注册持久监听，适合在 `buildTransitions` / `transitionBuilder` 中使用。
+  static Animation<double> curve(
+    Animation<double> animation, {
+    Curve forward = standard,
+    Curve reverse = exit,
+  }) => animation.drive(
+    _AsymmetricCurveTween(
+      parent: animation,
+      forward: forward,
+      reverse: reverse,
+    ),
+  );
+
   /// 页面里所有动画时长都过一遍这个函数：
   /// 系统开了「移除动画」就退化成 0ms，而不是继续播。
   static Duration of(BuildContext context, Duration duration) =>
@@ -195,13 +209,7 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
     // 用 drive 而不是 CurvedAnimation：buildTransitions 会随键盘/环境变化多次重建，
     // 直接构造 CurvedAnimation 会在 parent animation 上累积监听。
     return FadeTransition(
-      opacity: animation.drive(
-        _AsymmetricCurveTween(
-          parent: animation,
-          forward: AppMotion.standard,
-          reverse: AppMotion.exit,
-        ),
-      ),
+      opacity: AppMotion.curve(animation),
       // 淡化结束后不再包一层 offstage：FadeTransition 在 opacity 0/1 时会自己
       // 跳过绘制，多包一层会让 route 的 hit-test 语义变复杂。
       child: child,

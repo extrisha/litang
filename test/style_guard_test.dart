@@ -14,9 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// 新增样式请改用 token。确实需要特例（图片遮罩的 `Colors.black54` 之类）时，
 /// 用 `Colors.` 那类语义色，不要新写 `Color(0x…)` 字面量。
-const int _colorBaseline = 87;
-const int _insetBaseline = 75;
-const int _colorsBaseline = 56;
+const int _colorBaseline = 86;
+const int _insetBaseline = 59;
+const int _colorsBaseline = 51;
 
 void main() {
   final counts = _scanPages();
@@ -60,6 +60,25 @@ void main() {
       reason:
           '`Colors.` 从 $_colorsBaseline 处涨上来了：'
           '语义色（成功/警告/危险/主色）走 palette，别用 Material 常量。',
+    );
+  });
+
+  test('棘轮基线保持收紧：实际值低于基线时请同步调低', () {
+    expect(
+      counts['color'],
+      _colorBaseline,
+      reason: 'Color(0x…) 实际为 ${counts['color']}，请把 _colorBaseline 调低',
+    );
+    expect(
+      counts['inset'],
+      _insetBaseline,
+      reason:
+          'EdgeInsets.fromLTRB(…) 实际为 ${counts['inset']}，请把 _insetBaseline 调低',
+    );
+    expect(
+      counts['colors'],
+      _colorsBaseline,
+      reason: 'Colors. 实际为 ${counts['colors']}，请把 _colorsBaseline 调低',
     );
   });
 }

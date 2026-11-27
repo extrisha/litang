@@ -166,7 +166,7 @@ class _SheetDetailRow extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Icon(icon, size: 14, color: p.textSecondary),
-          const SizedBox(width: AppSpace.xs + 2),
+          const SizedBox(width: AppSpace.tight),
           Expanded(
             child: Text(
               text,

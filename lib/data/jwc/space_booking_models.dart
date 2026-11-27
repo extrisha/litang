@@ -7,9 +7,17 @@ import 'space_booking_rules.dart';
 /// 页面既可以写 `catch (AppException e) => e.message`，也保留原来的
 /// `authRelated` 判断。
 class SpaceBookingException extends AppException {
-  SpaceBookingException(String message, {bool authRelated = false})
-    : authRelated = authRelated,
-      super(authRelated ? AppFailure.auth : AppFailure.server, message);
+  SpaceBookingException(
+    String message, {
+    bool authRelated = false,
+    AppFailure? failure,
+    Object? cause,
+  }) : authRelated = authRelated || failure == AppFailure.auth,
+       super(
+         failure ?? (authRelated ? AppFailure.auth : AppFailure.server),
+         message,
+         cause,
+       );
 
   /// 是否属于「登录态失效」这类问题（与 `failure == AppFailure.auth` 等价，
   /// 保留是为了不改已有调用点）。

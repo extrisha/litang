@@ -102,11 +102,12 @@ void main() {
     expect(openedWeb, 1);
   });
 
-  testWidgets('只给 onSecondary 不给 label 时不渲染第二按钮', (tester) async {
+  testWidgets('只给 onSecondary 不给 label 时不渲染第二按钮与空 Wrap', (tester) async {
     await pump(tester, AsyncStateView(error: '出错了', onSecondary: () {}));
-    // 没有 label 就没有可点的按钮，不应该出现空白按钮
+    // 没有 label 就没有可点的按钮，不应该出现空白按钮或空 Wrap
     expect(find.byType(OutlinedButton), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(Wrap), findsNothing);
   });
 
   testWidgets('空态也能带一个动作（重置筛选 / 清除搜索）', (tester) async {

@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/file_size.dart';
 import '../data/lms/course_detail_api.dart';
 import '../data/lms/tronclass_auth.dart';
+import '../data/request_guard.dart';
+import '../widgets/app_pressable.dart';
 import '../widgets/app_scroll_list.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_surfaces.dart';
@@ -31,11 +34,13 @@ class TronContentPage extends StatefulWidget {
 
 class _TronContentPageState extends State<TronContentPage> {
   final TronAttachmentRunner _attachments = TronAttachmentRunner();
+  final RequestGuard _guard = RequestGuard();
   TronActivityDetail? _detail;
   String? _error;
 
   @override
   void dispose() {
+    _guard.invalidate();
     _attachments.dispose();
     super.dispose();
   }
@@ -47,9 +52,11 @@ class _TronContentPageState extends State<TronContentPage> {
   }
 
   Future<void> _load() async {
+    final token = _guard.begin();
     setState(() => _error = null);
     try {
       await TronclassAuth.instance.ensureLoggedIn();
+      if (!mounted || !_guard.isCurrent(token)) return;
       final client = JwglAuth.instance.client;
       if (client == null) {
         setState(() => _error = AuthGate.jwgl.message);
@@ -57,9 +64,16 @@ class _TronContentPageState extends State<TronContentPage> {
       }
       final detail = await TronCourseDetailApi(client)
           .fetchActivity(widget.activityId);
-      if (mounted) setState(() => _detail = detail);
-    } catch (_) {
-      if (mounted) setState(() => _error = '内容加载失败');
+      if (mounted && _guard.isCurrent(token)) {
+        setState(() => _detail = detail);
+      }
+    } catch (e) {
+      debugPrint('[tron] 内容加载失败: $e');
+      if (mounted && _guard.isCurrent(token)) {
+        setState(
+          () => _error = AppException.messageOf(e, fallback: '内容加载失败，请检查网络后重试'),
+        );
+      }
     }
   }
 
@@ -121,7 +135,17 @@ class _TronContentPageState extends State<TronContentPage> {
                         margin: const EdgeInsets.only(bottom: AppSpace.sm),
                         // ListTile 自带行内边距，卡片再给 16 会双重内缩
                         padding: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        onTap: _attachments.openingId == null
+                            ? () => _attachments.open(
+                                context,
+                                id: attachment.id,
+                                name: attachment.name,
+                                size: attachment.size,
+                              )
+                            : null,
                         child: ListTile(
+                          splashColor: Colors.transparent,
                           leading: AppIconBadge(
                             label: attachment.typeLabel,
                             tone: AppIconTone.info,
@@ -138,24 +162,18 @@ class _TronContentPageState extends State<TronContentPage> {
                             ),
                           ),
                           trailing: _attachments.isOpening(attachment.id)
-                              ? IconButton(
-                                  tooltip: '取消下载',
-                                  icon: const Icon(Icons.close),
-                                  onPressed: _attachments.cancel,
+                              ? AppPressable.isolateParent(
+                                  child: IconButton(
+                                    tooltip: '取消下载',
+                                    icon: const Icon(Icons.close),
+                                    onPressed: _attachments.cancel,
+                                  ),
                                 )
                               : Icon(
                                   Icons.chevron_right,
                                   size: 20,
                                   color: p.textSecondary,
                                 ),
-                          onTap: _attachments.openingId == null
-                              ? () => _attachments.open(
-                                  context,
-                                  id: attachment.id,
-                                  name: attachment.name,
-                                  size: attachment.size,
-                                )
-                              : null,
                         ),
                       ),
                 ],

@@ -382,7 +382,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                     vertical: AppSpace.xxs,
                   ),
                   decoration: BoxDecoration(
-                    color: p.redTint,
+                    color: p.redTintBg,
                     borderRadius: BorderRadius.circular(AppRadius.micro),
                   ),
                   child: Text(

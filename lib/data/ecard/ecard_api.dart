@@ -24,23 +24,41 @@ class EcardApi {
   static bool _looksAuthFailure(int? bizCode, String message) =>
       bizCode == -2 || _authErrorPattern.hasMatch(message);
 
+  static bool _looksLikeLoginHtml(int status, Object? raw) {
+    if (status != 400) return false;
+    final text = (raw ?? '').toString().toLowerCase();
+    return text.contains('authserver') ||
+        text.contains('login') ||
+        text.contains('统一身份认证');
+  }
+
+  static EcardException _mapRequestError(Object e, String prefix) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return EcardException(
+        AppFailure.server,
+        '$prefix服务暂时不可用，请稍后重试',
+        cause: e,
+      );
+    }
+    return EcardException(AppFailure.network, '$prefix，请检查网络连接', cause: e);
+  }
+
   final EcardAuth _auth;
   final EcardConfigService _configService;
   final Dio _dio;
 
-  /// 获取动态消费二维码文本；遇到会话失效会自动清空 `sw-Authorization` 重试一次。
-  Future<EcardQrData> fetchQrCode({
-    EcardQrMode mode = EcardQrMode.offline,
-  }) async {
+  /// 获取动态消费二维码文本（固定走更快的 `/qrcode/offline`）；遇到会话失效会自动清空 `sw-Authorization` 重试一次。
+  Future<EcardQrData> fetchQrCode() async {
     final config = await _configService.resolve();
-    final path = mode == EcardQrMode.offline ? '/qrcode/offline' : '/qrcode/h5';
 
     for (var attempt = 0; attempt < 2; attempt++) {
       final swToken = await _auth.ensureSwToken(forceRefresh: attempt == 1);
       final Response<dynamic> resp;
       try {
         resp = await _dio.get<dynamic>(
-          '${config.ecardApiBase}$path',
+          '${config.ecardApiBase}/qrcode/offline',
           options: Options(
             responseType: ResponseType.plain,
             headers: <String, String>{
@@ -50,7 +68,7 @@ class EcardApi {
           ),
         );
       } catch (e) {
-        throw EcardException(AppFailure.network, '消费码获取失败，请检查网络连接', cause: e);
+        throw _mapRequestError(e, '消费码获取失败');
       }
 
       final status = resp.statusCode ?? 0;
@@ -62,6 +80,11 @@ class EcardApi {
 
       final map = decodeEcardJsonMap(resp.data);
       if (map == null) {
+        if (_looksLikeLoginHtml(status, resp.data)) {
+          await _auth.invalidateSwToken();
+          if (attempt == 0) continue;
+          throw const EcardException(AppFailure.auth, '一卡通会话已过期，请重新认证');
+        }
         throw const EcardException(AppFailure.parse, '一卡通接口返回格式异常，请稍后重试');
       }
 
@@ -71,7 +94,7 @@ class EcardApi {
         if (qr.isEmpty) {
           throw const EcardException(AppFailure.parse, '消费码内容为空，请重试');
         }
-        return EcardQrData(qrcode: qr, mode: mode, fetchedAt: DateTime.now());
+        return EcardQrData(qrcode: qr, fetchedAt: DateTime.now());
       }
 
       final msg = (map['message'] as String?) ?? '请稍后重试';
@@ -114,7 +137,7 @@ class EcardApi {
           ),
         );
       } catch (e) {
-        throw EcardException(AppFailure.network, '消费流水拉取失败，请检查网络连接', cause: e);
+        throw _mapRequestError(e, '消费流水拉取失败');
       }
 
       final status = resp.statusCode ?? 0;
@@ -126,6 +149,11 @@ class EcardApi {
 
       final map = decodeEcardJsonMap(resp.data);
       if (map == null) {
+        if (_looksLikeLoginHtml(status, resp.data)) {
+          await _auth.invalidateSwToken();
+          if (attempt == 0) continue;
+          throw const EcardException(AppFailure.auth, '一卡通会话已过期，请重新认证');
+        }
         throw const EcardException(AppFailure.parse, '消费流水返回格式异常，请稍后重试');
       }
 
@@ -138,13 +166,14 @@ class EcardApi {
         return parsed;
       }
 
-      if (bizCode == -2 && attempt == 0) {
+      final msg = (map['message'] as String?) ?? '请稍后重试';
+      final isAuth = _looksAuthFailure(bizCode, msg);
+      if (attempt == 0 && isAuth) {
         await _auth.invalidateSwToken();
         continue;
       }
-      final msg = (map['message'] as String?) ?? '请稍后重试';
       throw EcardException(
-        bizCode == -2 ? AppFailure.auth : AppFailure.server,
+        isAuth ? AppFailure.auth : AppFailure.server,
         '消费流水查询失败：$msg',
       );
     }

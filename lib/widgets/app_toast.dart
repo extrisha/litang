@@ -42,6 +42,7 @@ class AppToast {
     Color? background,
   }) {
     if (message.trim().isEmpty) return;
+    if (!messenger.mounted) return;
 
     final now = DateTime.now();
     final last = _lastAt;
@@ -53,10 +54,9 @@ class AppToast {
     _lastMessage = message;
     _lastAt = now;
 
+    final viewportWidth = MediaQuery.sizeOf(messenger.context).width;
     final isWide =
-        AppMotion.isDesktop ||
-        (messenger.mounted &&
-            MediaQuery.sizeOf(messenger.context).width >= 600);
+        (AppMotion.isDesktop && viewportWidth >= 400) || viewportWidth >= 600;
 
     messenger
       ..hideCurrentSnackBar()
@@ -75,7 +75,11 @@ class AppToast {
           behavior: SnackBarBehavior.floating,
           // 兜底色只有"没传 background 且没有 context"时才会用到；这里仍取
           // 主题里的 hud，不另存一个色值（早先是硬写的 0xF01C1C1E）。
-          backgroundColor: background ?? AppPalette.light.hud,
+          backgroundColor:
+              background ??
+              (messenger.mounted
+                  ? messenger.context.palette.hud
+                  : AppPalette.light.hud),
           elevation: 0,
           width: isWide ? 360 : null,
           margin: isWide

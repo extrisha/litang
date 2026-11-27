@@ -189,9 +189,10 @@ class CookieWebViewState extends State<CookieWebView> {
           onReceivedError: (controller, request, error) {
             if (!mounted) return;
             if (request.isForMainFrame ?? true) {
+              debugPrint('[webview] 页面加载失败: ${error.description}');
               setState(() {
                 _loading = false;
-                _error = '页面加载失败：${error.description}';
+                _error = '页面加载失败，请检查网络后重试';
               });
             }
           },

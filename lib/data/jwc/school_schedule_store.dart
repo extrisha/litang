@@ -76,6 +76,7 @@ class SchoolScheduleRepository extends ChangeNotifier {
 
   (int loaded, int total)? _progress;
   Future<String?>? _inFlight;
+  bool _disposed = false;
 
   SchoolScheduleSnapshot? get _snapshot => _state.data;
 
@@ -236,6 +237,7 @@ class SchoolScheduleRepository extends ChangeNotifier {
           xn: xn,
           xq: xq,
           onProgress: (loaded, total) {
+            if (_disposed) return;
             _progress = (loaded, total);
             notifyListeners();
           },
@@ -303,16 +305,20 @@ class SchoolScheduleRepository extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _state.removeListener(notifyListeners);
     _state.dispose();
     super.dispose();
   }
 
-  /// 清空内存快照（登出或测试重置时用）。
-  @visibleForTesting
-  void resetForTesting() {
+  /// 清空内存快照（设置清理缓存、登出或测试重置时用）。
+  void clearMemory() {
     _progress = null;
     _inFlight = null;
     _state.clear();
   }
+
+  /// 清空内存快照（测试重置用）。
+  @visibleForTesting
+  void resetForTesting() => clearMemory();
 }

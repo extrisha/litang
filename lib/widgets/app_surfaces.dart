@@ -86,10 +86,26 @@ class AppCard extends StatelessWidget {
     // release 下则是点击反馈直接消失（AppTile 早先踩过同一个坑，它自己套了
     // 一层 Material 绕开——那说明问题出在卡片本身）。
     final Color? borderCol = borderColor ?? (bordered ? palette.divider : null);
+    if (onTap != null || onLongPress != null) {
+      // 可点卡片统一走 PressableCard：底色改成 Material 表面（卡片里放 ListTile
+      // 才不会有 ink 报错），按下整块柔光 + 内容内收。
+      return PressableCard(
+        color: color ?? palette.card,
+        borderColor: borderCol,
+        borderRadius: radius,
+        padding: padding,
+        margin: margin,
+        width: width,
+        clipBehavior: clipBehavior,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: child,
+      );
+    }
     final side = borderCol == null
         ? BorderSide.none
         : BorderSide(color: borderCol);
-    final content = Container(
+    return Container(
       width: width,
       margin: margin,
       child: Material(
@@ -102,21 +118,6 @@ class AppCard extends StatelessWidget {
         ),
         child: Padding(padding: padding, child: child),
       ),
-    );
-    if (onTap == null && onLongPress == null) return content;
-    // 可点卡片统一走 PressableCard：底色改成 Material 表面（卡片里放 ListTile
-    // 才不会有 ink 报错），按下整块柔光 + 内容内收。
-    return PressableCard(
-      color: color ?? palette.card,
-      borderColor: borderCol,
-      borderRadius: radius,
-      padding: padding,
-      margin: margin,
-      width: width,
-      clipBehavior: clipBehavior,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: child,
     );
   }
 }
@@ -405,12 +406,15 @@ class AppTag extends StatelessWidget {
       ],
       label,
       if (onDeleted != null) ...<Widget>[
-        const SizedBox(width: AppSpace.xxs + 1),
+        const SizedBox(width: AppSpace.xxs),
         AppPressable(
           tooltip: deleteTooltip ?? '移除',
           onTap: onDeleted,
           borderRadius: BorderRadius.circular(AppRadius.micro),
-          child: Icon(Icons.close, size: iconSize - 1, color: tint),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xs),
+            child: Icon(Icons.close, size: iconSize - 1, color: tint),
+          ),
         ),
       ],
     ];

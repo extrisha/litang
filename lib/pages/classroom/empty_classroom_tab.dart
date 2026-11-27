@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
+import '../../app_theme.dart';
 import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
@@ -317,6 +318,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
           onRefresh: () => _refresh(forceRefresh: true),
           // 全站那一个滚动壳的 sliver 版：手机端也有滑条，皮肤走 AppScrollbar
           child: AppScrollView(
+            physics: kAppListPhysics,
             scrollToTop: true,
             slivers: <Widget>[
               SliverToBoxAdapter(
@@ -503,53 +505,65 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
   // 不再自绘 `showAppSheet` + 标题 + 关闭按钮那种旧弹层。
 
   Future<void> _openBuildingMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'building');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _buildingPillKey,
-      minWidth: 180,
-      items: <FilterOption>[
-        for (final b in <String>['全部教学楼', ...knownClassroomsByBuilding.keys])
-          FilterOption(
-            value: b,
-            // 只写楼名：间数挂在后面会让「第一教学楼」这类名字被截掉，
-            // 而选楼这一步本来也不靠间数做决定
-            label: b,
-            selected: b == _selectedBuilding,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _buildingPillKey,
+        minWidth: 180,
+        items: <FilterOption>[
+          for (final b in <String>['全部教学楼', ...knownClassroomsByBuilding.keys])
+            FilterOption(
+              value: b,
+              // 只写楼名：间数挂在后面会让「第一教学楼」这类名字被截掉，
+              // 而选楼这一步本来也不靠间数做决定
+              label: b,
+              selected: b == _selectedBuilding,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedBuilding = picked);
+    final building = picked;
+    if (building == null) return;
+    setState(() => _selectedBuilding = building);
     _loadClassrooms();
   }
 
   Future<void> _openSectionMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'section');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _sectionPillKey,
-      minWidth: 200,
-      items: <FilterOption>[
-        for (var i = 0; i < defaultSectionOptions.length; i++)
-          FilterOption(
-            value: '$i',
-            // 「1-2节 (08:00-09:25)」一行塞不下，末尾会被省略号吃掉；
-            // 拆成主标题 + 小字副标题，时间单独缩小显示
-            label: _sectionTitle(i),
-            secondary: _sectionTime(i),
-            selected: i == _selectedSectionIndex,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _sectionPillKey,
+        minWidth: 200,
+        items: <FilterOption>[
+          for (var i = 0; i < defaultSectionOptions.length; i++)
+            FilterOption(
+              value: '$i',
+              // 「1-2节 (08:00-09:25)」一行塞不下，末尾会被省略号吃掉；
+              // 拆成主标题 + 小字副标题，时间单独缩小显示
+              label: _sectionTitle(i),
+              secondary: _sectionTime(i),
+              selected: i == _selectedSectionIndex,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedSectionIndex = int.parse(picked));
+    final section = picked;
+    if (section == null) return;
+    setState(() => _selectedSectionIndex = int.parse(section));
     _loadClassrooms();
   }
 
@@ -571,53 +585,67 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
   }
 
   Future<void> _openDayMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'day');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _dayPillKey,
-      items: <FilterOption>[
-        for (final d in kCourseDays)
-          FilterOption(
-            value: '${d.day}',
-            label: d.name,
-            selected: d.day == _selectedDay,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _dayPillKey,
+        items: <FilterOption>[
+          for (final d in kCourseDays)
+            FilterOption(
+              value: '${d.day}',
+              label: d.name,
+              selected: d.day == _selectedDay,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedDay = int.parse(picked));
+    final day = picked;
+    if (day == null) return;
+    setState(() => _selectedDay = int.parse(day));
     _loadClassrooms();
   }
 
   Future<void> _openWeekMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'week');
-    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
+    final scale =
+        (MediaQuery.textScalerOf(context).scale(AppType.body) / AppType.body)
+            .clamp(1.0, 3.0);
     final initialOffset = ((_selectedWeek - 2) * 44.0 * scale).clamp(
       0.0,
       double.infinity,
     );
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _weekPillKey,
-      minWidth: 180,
-      initialScrollOffset: initialOffset,
-      items: <FilterOption>[
-        for (var w = 1; w <= 20; w++)
-          FilterOption(
-            value: '$w',
-            label: w == _currentWeek ? '第$w周（本周）' : '第$w周',
-            selected: w == _selectedWeek,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _weekPillKey,
+        minWidth: 180,
+        initialScrollOffset: initialOffset,
+        items: <FilterOption>[
+          for (var w = 1; w <= 20; w++)
+            FilterOption(
+              value: '$w',
+              label: w == _currentWeek ? '第$w周（本周）' : '第$w周',
+              selected: w == _selectedWeek,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedWeek = int.parse(picked));
+    final week = picked;
+    if (week == null) return;
+    setState(() => _selectedWeek = int.parse(week));
     _loadClassrooms();
   }
 
@@ -642,8 +670,8 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
       child: Row(
         children: <Widget>[
           Expanded(
-            child: RichText(
-              text: TextSpan(
+            child: Text.rich(
+              TextSpan(
                 style: TextStyle(
                   fontSize: AppType.footnote,
                   color: p.textSecondary,

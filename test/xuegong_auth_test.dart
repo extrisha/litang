@@ -227,6 +227,110 @@ void main() {
   });
 
   test(
+    'XuegongAuth.clear 期间在途 ensureLoggedIn 不回写旧 cookie，切号后拒绝复用旧会话',
+    () async {
+      final gate = Completer<void>();
+      late _StubCasClient client;
+      client = _StubCasClient((uri) async {
+        await gate.future;
+        client.jar.cookies.add(
+          const CasCookie(
+            name: 'ASP.NET_SessionId',
+            value: 'direct-sid',
+            domain: XuegongAuth.host,
+            path: '/',
+          ),
+        );
+        return Response<String>(
+          requestOptions: RequestOptions(path: uri.toString()),
+          statusCode: 200,
+          data: '<html>学生主页</html>',
+        );
+      });
+
+      final store = _MemStore(stored);
+      final auth = _TestJwglAuth(
+        store,
+        clientFactory: (_) => client,
+        refreshedClient: client,
+      );
+      await auth.restore();
+
+      final xuegong = XuegongAuth.forTesting(jwglOverride: auth);
+      final pending = xuegong.ensureLoggedIn();
+      await Future<void>.delayed(Duration.zero);
+      await xuegong.clear();
+      gate.complete();
+
+      expect(await pending, isFalse);
+      expect(xuegong.cookies, isEmpty);
+      expect(xuegong.hasFreshSession, isFalse);
+
+      // 切号后重新登录并缓存，再切到另一账号时 loadCookies 与 ensureLoggedIn 均不得复用旧账号
+      final ok = await xuegong.ensureLoggedIn();
+      expect(ok, isTrue);
+      expect(xuegong.cookies, isNotEmpty);
+
+      await auth.adopt(
+        _StubCasClient((uri) async {
+          return Response<String>(
+            requestOptions: RequestOptions(path: uri.toString()),
+            statusCode: 200,
+            data: '<html>WeLinkLogOn</html>',
+          );
+        }),
+        '20269999',
+        'pwd2',
+      );
+      expect(await xuegong.loadCookies(), isEmpty);
+    },
+  );
+
+  test('TronclassAuth.clear 期间在途 ensureLoggedIn 不回写旧 cookie', () async {
+    final gate = Completer<void>();
+    late _StubCasClient client;
+    client = _StubCasClient((uri) async {
+      if (uri.path.contains('/api/radar/rollcalls')) {
+        await gate.future;
+        return Response<String>(
+          requestOptions: RequestOptions(path: uri.toString()),
+          statusCode: 200,
+          data: '{"rollcalls":[]}',
+        );
+      }
+      return Response<String>(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+        data: '<html>ok</html>',
+      );
+    });
+    client.jar.cookies.add(
+      const CasCookie(
+        name: 'session',
+        value: 'tron-1',
+        domain: TronclassAuth.host,
+        path: '/',
+      ),
+    );
+
+    final auth = _TestJwglAuth(
+      _MemStore(stored),
+      clientFactory: (_) => client,
+      refreshedClient: client,
+    );
+    await auth.restore();
+
+    final tron = TronclassAuth.forTesting(auth);
+    final pending = tron.ensureLoggedIn();
+    await Future<void>.delayed(Duration.zero);
+    await tron.clear();
+    gate.complete();
+
+    expect(await pending, isFalse);
+    expect(tron.cookies, isEmpty);
+  });
+
+  test(
     'DormElectricityService.withSession 在缺少或过期 ssgl cookie 时先走 CAS SSO 再查电费',
     () async {
       final jar = CasCookieJar();

@@ -41,10 +41,13 @@ void main() {
 
   test('纯图标按钮的热区不低于 44dp', () {
     // 只查最容易写错的一种：为了视觉缩小而显式写 `constraints: BoxConstraints()`。
+    final emptyConstraints = RegExp(
+      r'constraints:\s*(const\s+)?BoxConstraints\(\s*\)',
+    );
     final offenders = <String>[];
     for (final file in files) {
       final text = file.readAsStringSync();
-      if (text.contains('constraints: const BoxConstraints(),')) {
+      if (emptyConstraints.hasMatch(text)) {
         offenders.add(file.path.replaceAll(r'\', '/'));
       }
     }
@@ -94,6 +97,42 @@ void main() {
       reason:
           '纯图标按钮请传 tooltip（AppPressable(tooltip: ...)）：读屏文案 + '
           '桌面悬停提示。图标旁边有文字的不用传。\n'
+          '${offenders.join('\n')}',
+    );
+  });
+
+  test('纯图标 AppPressable 不可裸包 Icon（需补热区内边距或尺寸）', () {
+    final offenders = <String>[];
+    final bareIconChild = RegExp(r'child:\s*(const\s*)?Icon\(');
+    for (final file in files) {
+      final rel = file.path.replaceAll(r'\', '/');
+      if (rel.endsWith('app_pressable.dart')) continue;
+      final text = file.readAsStringSync();
+      var cursor = 0;
+      while (true) {
+        final start = text.indexOf('AppPressable(', cursor);
+        if (start < 0) break;
+        final open = start + 'AppPressable'.length;
+        final block = _balancedCall(text, open);
+        cursor = open + 1;
+        if (block == null) continue;
+        if (!bareIconChild.hasMatch(block) || block.contains('Text(')) continue;
+        final hasTargetSizing =
+            block.contains('Padding(') ||
+            block.contains('SizedBox(') ||
+            block.contains('ConstrainedBox(') ||
+            block.contains('Container(') ||
+            block.contains('Center(');
+        if (hasTargetSizing) continue;
+        final line = '\n'.allMatches(text.substring(0, start)).length + 1;
+        offenders.add('$rel:$line');
+      }
+    }
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          '不要把 Icon 直接作为 AppPressable.child（热区只有 12~18dp）；请包裹 Padding / SizedBox / ConstrainedBox：\n'
           '${offenders.join('\n')}',
     );
   });

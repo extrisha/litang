@@ -204,9 +204,48 @@ class AcademicApi {
   static const String _url =
       'https://jwgl.usst.edu.cn/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html?gnmkdm=N105515&layout=default';
 
+  static bool _looksLikeLoginHtml(String raw) =>
+      CasTokens.parse(raw) != null ||
+      RegExp(
+        r'login_slogin|authserver|用户登录|统一身份认证',
+        caseSensitive: false,
+      ).hasMatch(raw);
+
+  static AppException _mapDioError(Object e, String message) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '教务服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
+  }
+
   Future<AcademicProgress> fetch() async {
-    final resp = await client.getJson(Uri.parse(_url));
-    return parse(resp.data ?? '');
+    final Response<dynamic> resp;
+    try {
+      resp = await client.getJson(Uri.parse(_url));
+    } catch (e) {
+      throw _mapDioError(e, '学业进度拉取失败，请检查网络');
+    }
+    final status = resp.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '教务登录已失效，请在「我的」重新登录后重试');
+    }
+    if (status < 200 || status >= 300) {
+      throw AppException(AppFailure.server, '学业进度拉取失败（HTTP $status）');
+    }
+    final raw = (resp.data ?? '').toString();
+    if (_looksLikeLoginHtml(raw)) {
+      throw const AppException(AppFailure.auth, '教务登录已失效，请在「我的」重新登录后重试');
+    }
+    final progress = parse(raw);
+    if (progress.categories.isEmpty &&
+        progress.majorName.isEmpty &&
+        progress.earned == 0 &&
+        progress.required == 0) {
+      throw const AppException(AppFailure.parse, '学业进度解析失败，请稍后重试');
+    }
+    return progress;
   }
 
   /// 某个叶子节点下的课程明细（点击子分类时按需拉取）。
@@ -248,9 +287,16 @@ class AcademicApi {
         referer: 'https://jwgl.usst.edu.cn/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html?gnmkdm=N105515&layout=default',
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '课程明细拉取失败，请检查网络', e);
+      throw _mapDioError(e, '课程明细拉取失败，请检查网络');
     }
-    final raw = resp.data ?? '';
+    final status = resp.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '教务登录已失效，请在「我的」重新登录后重试');
+    }
+    if (status < 200 || status >= 300) {
+      throw AppException(AppFailure.server, '课程明细拉取失败（HTTP $status）');
+    }
+    final raw = (resp.data ?? '').toString();
     final trimmed = raw.trim();
     // 解析器对非 JSON 一律返回空列表，但「拿到登录页」不能被当成「没有课程」：
     // 两个接口都试完之后会得到空列表，页面就显示「暂无课程」了。
@@ -351,7 +397,12 @@ class AcademicApi {
     if (!trimmed.startsWith('[')) {
       return const <AcademicCourse>[];
     }
-    final decoded = jsonDecode(trimmed);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } catch (_) {
+      return const <AcademicCourse>[];
+    }
     if (decoded is! List) {
       return const <AcademicCourse>[];
     }

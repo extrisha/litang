@@ -31,7 +31,7 @@ class ChaoxingLoginPage extends StatefulWidget {
   @visibleForTesting
   static bool isOfficialLoginPage(String url) {
     final uri = Uri.tryParse(url);
-    if (uri == null) return false;
+    if (uri == null || uri.scheme != 'https') return false;
     final host = uri.host.toLowerCase();
     if (host != 'passport2.chaoxing.com') return false;
     return uri.path == '/login' || uri.path.startsWith('/login/');
@@ -125,14 +125,16 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
     }
 
     // 执行前二次核实当前加载的实际 URL，防范竞态跳转
-    final current = (await controller.getUrl())?.toString();
-    if (current == null || !ChaoxingLoginPage.isOfficialLoginPage(current)) {
-      return;
-    }
-
-    final userJs = jsonEncode(username);
-    final passJs = jsonEncode(password);
     try {
+      final current = (await controller.getUrl())?.toString();
+      if (!mounted ||
+          current == null ||
+          !ChaoxingLoginPage.isOfficialLoginPage(current)) {
+        return;
+      }
+
+      final userJs = jsonEncode(username);
+      final passJs = jsonEncode(password);
       await controller.evaluateJavascript(
         source:
             '''
@@ -149,7 +151,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       );
     } catch (e) {
       // 页面结构变化/注入失败就退回手动登录，不阻塞用户。
-      debugPrint('[chaoxing_login] 自动填表失败: $e');
+      debugPrint('[chaoxing_login] 自动填表失败: ${e.runtimeType}');
     }
   }
 
@@ -173,7 +175,11 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
       final ok = await ChaoxingAuth.instance.loginWithCookies(cookies);
       if (!mounted) return;
       if (ok) {
-        Navigator.of(context).pop(true);
+        if (ModalRoute.of(context)?.isCurrent ?? true) {
+          Navigator.of(context).pop(true);
+        } else {
+          setState(() => _finishing = false);
+        }
       } else {
         setState(() {
           _finishing = false;
@@ -181,7 +187,7 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
         });
       }
     } catch (e) {
-      debugPrint('[chaoxing_login] 读取登录状态失败: $e');
+      debugPrint('[chaoxing_login] 读取登录状态失败: ${e.runtimeType}');
       if (!mounted) return;
       setState(() {
         _finishing = false;

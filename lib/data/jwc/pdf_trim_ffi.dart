@@ -8,10 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'pdf_trim_service.dart';
 import 'training_plan_repository.dart';
 
-typedef _AllocNative = Pointer<Uint8> Function(IntPtr size);
+typedef _AllocNative = Pointer<Uint8> Function(Size size);
 typedef _AllocDart = Pointer<Uint8> Function(int size);
 
-typedef _FreeNative = Void Function(Pointer<Uint8> ptr, IntPtr size);
+typedef _FreeNative = Void Function(Pointer<Uint8> ptr, Size size);
 typedef _FreeDart = void Function(Pointer<Uint8> ptr, int size);
 
 typedef _FreeStringNative = Void Function(Pointer<Uint8> ptr);
@@ -19,6 +19,15 @@ typedef _FreeStringDart = void Function(Pointer<Uint8> ptr);
 
 typedef _PdfCallNative = Pointer<Uint8> Function(Pointer<Uint8> input);
 typedef _PdfCallDart = Pointer<Uint8> Function(Pointer<Uint8> input);
+
+const List<String> _requiredSymbols = <String>[
+  'litang_pdf_alloc',
+  'litang_pdf_free',
+  'litang_pdf_free_string',
+  'litang_pdf_inspect',
+  'litang_pdf_scan_headings',
+  'litang_pdf_extract_pages',
+];
 
 /// 基于 Rust (`native/pdf_trim`) 的跨平台 PDF 结构解析与裁切实现。
 ///
@@ -32,6 +41,9 @@ class FfiPdfTrimPlatform implements PdfTrimPlatform {
 
   static final Map<String, bool> _availabilityCache = <String, bool>{};
 
+  @visibleForTesting
+  static void resetAvailabilityCache() => _availabilityCache.clear();
+
   /// 检查当前平台是否已加载或可打开 `litang_pdf_trim` 动态库（按路径缓存结果）。
   static bool isAvailable({String? libraryPathOverride}) {
     if (kIsWeb) return false;
@@ -41,7 +53,8 @@ class FfiPdfTrimPlatform implements PdfTrimPlatform {
     var available = false;
     try {
       final lib = _openLibrary(libraryPathOverride);
-      available = lib != null && lib.providesSymbol('litang_pdf_inspect');
+      available =
+          lib != null && _requiredSymbols.every((s) => lib.providesSymbol(s));
     } catch (_) {
       available = false;
     }
@@ -159,7 +172,9 @@ Map<String, dynamic>? _invokeSync(
   } catch (_) {
     return null;
   }
-  if (lib == null || !lib.providesSymbol(symbol)) return null;
+  if (lib == null || !_requiredSymbols.every(lib.providesSymbol)) {
+    return null;
+  }
 
   final alloc = lib.lookupFunction<_AllocNative, _AllocDart>(
     'litang_pdf_alloc',
@@ -171,6 +186,9 @@ Map<String, dynamic>? _invokeSync(
   final call = lib.lookupFunction<_PdfCallNative, _PdfCallDart>(symbol);
 
   final encoded = utf8.encode(argument);
+  if (encoded.contains(0)) {
+    return <String, dynamic>{'ok': false, 'error': '参数包含非法空字符'};
+  }
   final bufSize = encoded.length + 1;
   final inPtr = alloc(bufSize);
   if (inPtr == nullptr) {
@@ -196,6 +214,8 @@ Map<String, dynamic>? _invokeSync(
       return decoded;
     }
     return <String, dynamic>{'ok': false, 'error': '原生返回格式异常'};
+  } catch (e) {
+    return <String, dynamic>{'ok': false, 'error': '原生返回解析失败：$e'};
   } finally {
     free(inPtr, bufSize);
     if (outPtr != nullptr) {

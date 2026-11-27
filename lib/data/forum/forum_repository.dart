@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../app_exception.dart';
@@ -59,7 +60,7 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
     List<ForumSubject>? fallbackSeed,
   }) : _fallbackSeed = fallbackSeed ?? const <ForumSubject>[];
 
-  /// 静态 JSON 托管地址（例如 OSS / Gitee / GitHub CDN）。留空时直接用内置示例库。
+  /// 静态 JSON 托管地址（Cloudflare Pages / GitHub 公开仓）。留空时直接用内置示例库。
   final String remoteUrl;
 
   /// 测试或自定义网络获取注入。
@@ -181,8 +182,9 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
         _favorites = <String>{for (final item in data) '$item'};
         _hadPersistedData = true;
       }
-    } catch (_) {
+    } catch (e) {
       // 读收藏失败不影响展示
+      debugPrint('[forum] 读取收藏缓存失败: ${e.runtimeType}');
     }
   }
 
@@ -191,8 +193,8 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
     try {
       await CacheStore.write(_favoritesCacheKey, _favorites.toList());
       _hadPersistedData = true;
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      debugPrint('[forum] 保存收藏缓存失败: ${e.runtimeType}');
     }
   }
 
@@ -208,8 +210,9 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
           _hadPersistedSnapshot = true;
         }
       }
-    } catch (_) {
+    } catch (e) {
       // 读缓存失败自动回退到内置示例库
+      debugPrint('[forum] 读取快照缓存失败: ${e.runtimeType}');
     }
   }
 
@@ -222,8 +225,8 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
       );
       _hadPersistedData = true;
       _hadPersistedSnapshot = true;
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      debugPrint('[forum] 保存快照缓存失败: ${e.runtimeType}');
     }
   }
 
@@ -249,25 +252,58 @@ class StaticForumRepository extends ChangeNotifier implements ForumRepository {
         notifyListeners();
       }
       return true;
-    } catch (_) {
+    } on ForumLoadException catch (e) {
+      if (!silent) rethrow;
+      debugPrint('[forum] 后台同步失败: ${e.failure.name}');
+      return false;
+    } catch (e) {
       if (!silent) {
-        throw const ForumLoadException('理评数据读取失败，请稍后重试');
+        throw ForumLoadException('理评数据读取失败，请稍后重试', cause: e);
       }
+      debugPrint('[forum] 后台同步异常: ${e.runtimeType}');
       return false;
     }
   }
 
   Future<List<ForumSubject>> _fetchFromUrl(String url) async {
-    final resp = await ApiClient.dio.get<dynamic>(url);
+    final Response<dynamic> resp;
+    try {
+      resp = await ApiClient.dio.get<dynamic>(url);
+    } catch (e) {
+      final isServer =
+          e is DioException &&
+          e.type == DioExceptionType.badResponse &&
+          (e.response?.statusCode ?? 0) >= 500;
+      throw ForumLoadException(
+        isServer ? '理评服务暂时不可用，请稍后重试' : '理评数据拉取失败，请检查网络',
+        failure: isServer ? AppFailure.server : AppFailure.network,
+        cause: e,
+      );
+    }
+    final status = resp.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
+      throw ForumLoadException(
+        '理评数据读取失败（HTTP $status）',
+        failure: AppFailure.server,
+      );
+    }
     final raw = resp.data;
-    final dynamic decoded = raw is String ? jsonDecode(raw) : raw;
-    if (decoded is List) {
-      return _parseSubjectList(decoded);
+    try {
+      final dynamic decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is List) {
+        return _parseSubjectList(decoded);
+      }
+      if (decoded is Map && decoded['items'] is List) {
+        return _parseSubjectList(decoded['items'] as List<dynamic>);
+      }
+    } on FormatException catch (e) {
+      throw ForumLoadException(
+        '理评数据格式异常，请稍后重试',
+        failure: AppFailure.parse,
+        cause: e,
+      );
     }
-    if (decoded is Map && decoded['items'] is List) {
-      return _parseSubjectList(decoded['items'] as List<dynamic>);
-    }
-    throw const FormatException('Invalid forum feed payload');
+    throw const ForumLoadException('理评数据格式异常，请稍后重试', failure: AppFailure.parse);
   }
 
   static List<ForumSubject> _parseSubjectList(List<dynamic> rawList) {

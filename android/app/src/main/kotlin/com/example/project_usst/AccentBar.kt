@@ -23,14 +23,15 @@ object AccentBar {
     private const val HEIGHT_DP = 20f
     private const val MAX_CACHE = 32
 
-    private val cache = ConcurrentHashMap<Int, Bitmap>()
+    private val cache = ConcurrentHashMap<String, Bitmap>()
 
     fun bitmap(context: Context, color: Int): Bitmap {
-        cache[color]?.let { return it }
+        val density = context.resources.displayMetrics.density
+        val width = (WIDTH_DP * density).toInt().coerceAtLeast(3)
+        val height = (HEIGHT_DP * density).toInt().coerceAtLeast(8)
+        val key = "$color:$width:$height"
+        cache[key]?.let { return it }
         return try {
-            val density = context.resources.displayMetrics.density
-            val width = (WIDTH_DP * density).toInt().coerceAtLeast(3)
-            val height = (HEIGHT_DP * density).toInt().coerceAtLeast(8)
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
@@ -45,24 +46,27 @@ object AccentBar {
                 paint
             )
             if (cache.size >= MAX_CACHE) cache.clear()
-            cache[color] = bmp
+            cache[key] = bmp
             bmp
         } catch (t: Throwable) {
             Log.w(TAG, "色条生成失败，用灰条兜底", t)
-            fallback(context)
+            fallback(width, height)
         }
     }
 
-    private fun fallback(context: Context): Bitmap {
-        val cached = cache[FALLBACK]
+    private fun fallback(width: Int, height: Int): Bitmap {
+        val key = "$FALLBACK:$width:$height"
+        val cached = cache[key]
         if (cached != null) return cached
-        val density = context.resources.displayMetrics.density
-        val width = (WIDTH_DP * density).toInt().coerceAtLeast(3)
-        val height = (HEIGHT_DP * density).toInt().coerceAtLeast(8)
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        Canvas(bmp).drawRect(0f, 0f, width.toFloat(), height.toFloat(),
-            Paint().apply { color = FALLBACK })
-        cache[FALLBACK] = bmp
+        Canvas(bmp).drawRect(
+            0f,
+            0f,
+            width.toFloat(),
+            height.toFloat(),
+            Paint().apply { color = FALLBACK }
+        )
+        cache[key] = bmp
         return bmp
     }
 

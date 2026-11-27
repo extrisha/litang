@@ -7,6 +7,7 @@ import '../../../app_tokens.dart';
 import '../../../data/jwc/space_booking_api.dart';
 import '../../../data/jwc/space_booking_rules.dart';
 import '../../../widgets/app_choice_chip.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
@@ -75,7 +76,9 @@ class SpaceSlotGridCard extends StatelessWidget {
     // 大字号下格子要跟着长高：`childAspectRatio` 是"宽/高"的定值，
     // 字号 2x 时两行文字放不进原来那格（实测溢出 172px）。
     // 用文本缩放系数反向缩放比例，1x 时仍是 2.7（观感不变）。
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(AppType.footnote) /
+        AppType.footnote;
     return AppCard(
       bordered: true,
       child: Column(
@@ -253,6 +256,7 @@ class SpacePurposeSelector extends StatelessWidget {
     required this.selected,
     required this.maxHours,
     required this.onTap,
+    this.open = false,
   });
 
   /// `showFilterPanel` 的锚点
@@ -268,6 +272,9 @@ class SpacePurposeSelector extends StatelessWidget {
 
   final VoidCallback onTap;
 
+  /// 下拉面板是否正开着：尾部箭头跟着翻 180°
+  final bool open;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -280,6 +287,7 @@ class SpacePurposeSelector extends StatelessWidget {
             icon: Icons.label_outline,
             trailingIcon: Icons.keyboard_arrow_down_rounded,
             selected: selected,
+            open: open,
             centered: true,
             radius: AppRadius.sm,
             minHeight: 36,
@@ -354,12 +362,17 @@ class _HourSlotTile extends StatelessWidget {
       icon = Icons.radio_button_unchecked;
     }
 
+    final quick = AppMotion.of(context, AppMotion.quick);
+    final baseStyle = DefaultTextStyle.of(context).style;
+
     return AppPressable(
       // 不可约的格子不响应点击，但要能读出状态（tooltip 兼作读屏文案）
       tooltip: '${slot.timeRange} $statusText',
       onTap: isAvailable ? () => onTap(slot) : null,
       borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: Container(
+      child: AnimatedContainer(
+        duration: quick,
+        curve: AppMotion.standard,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.snug,
           vertical: AppSpace.sm,
@@ -378,23 +391,35 @@ class _HourSlotTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    slot.timeRange,
-                    style: TextStyle(
-                      fontSize: AppType.footnote,
-                      fontWeight: selected ? FontWeight.bold : FontWeight.w600,
-                      color: textColor,
+                  AnimatedDefaultTextStyle(
+                    duration: quick,
+                    curve: AppMotion.standard,
+                    style: baseStyle.merge(
+                      TextStyle(
+                        fontSize: AppType.footnote,
+                        fontWeight: selected
+                            ? FontWeight.bold
+                            : FontWeight.w600,
+                        color: textColor,
+                      ),
                     ),
+                    child: Text(slot.timeRange),
                   ),
                   const SizedBox(height: 1),
-                  Text(
-                    statusText,
-                    style: TextStyle(
-                      fontSize: AppType.caption2,
-                      color: textColor.withValues(alpha: 0.85),
+                  AnimatedDefaultTextStyle(
+                    duration: quick,
+                    curve: AppMotion.standard,
+                    style: baseStyle.merge(
+                      TextStyle(
+                        fontSize: AppType.caption2,
+                        color: textColor.withValues(alpha: 0.85),
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    child: Text(
+                      statusText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),

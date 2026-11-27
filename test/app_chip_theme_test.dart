@@ -109,5 +109,60 @@ void main() {
       expect(picker.headerBackgroundColor, AppColors.usstRed);
       expect(picker.headerForegroundColor, Colors.white);
     });
+
+    test('TextButton 浅色与深色前景色均使用 usstRedText 且字号走 callout', () {
+      for (final (theme, expectedColor) in <(ThemeData, Color)>[
+        (AppTheme.light(), AppPalette.light.usstRedText),
+        (AppTheme.dark(), AppPalette.dark.usstRedText),
+      ]) {
+        final style = theme.textButtonTheme.style!;
+        expect(style.foregroundColor?.resolve(<WidgetState>{}), expectedColor);
+        expect(
+          style.textStyle?.resolve(<WidgetState>{})?.fontSize,
+          AppType.callout,
+        );
+      }
+    });
+
+    test('OutlinedButton 浅色与深色前景色均使用 usstRedText', () {
+      for (final (theme, expectedColor) in <(ThemeData, Color)>[
+        (AppTheme.light(), AppPalette.light.usstRedText),
+        (AppTheme.dark(), AppPalette.dark.usstRedText),
+      ]) {
+        final style = theme.outlinedButtonTheme.style!;
+        expect(style.foregroundColor?.resolve(<WidgetState>{}), expectedColor);
+      }
+    });
+
+    test('深色下 Switch 与 Slider 圆点与深色卡片底色对比度 ≥ 4.5:1', () {
+      double contrast(Color a, Color b) {
+        final la = a.computeLuminance();
+        final lb = b.computeLuminance();
+        final hi = la > lb ? la : lb;
+        final lo = la > lb ? lb : la;
+        return (hi + 0.05) / (lo + 0.05);
+      }
+
+      final dark = AppTheme.dark();
+      final switchThumb = dark.switchTheme.thumbColor!.resolve(
+        <WidgetState>{},
+      )!;
+      final sliderThumb = dark.sliderTheme.thumbColor!;
+      expect(
+        contrast(switchThumb, AppPalette.dark.card),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(sliderThumb, AppPalette.dark.card),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    testWidgets('非 Windows 平台不将微软雅黑排在 fontFamilyFallback 首位', (tester) async {
+      final theme = AppTheme.light();
+      final fallback = theme.appBarTheme.titleTextStyle?.fontFamilyFallback;
+      expect(fallback, isNotNull);
+      expect(fallback!.first, isNot('Microsoft YaHei UI'));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   });
 }

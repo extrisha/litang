@@ -43,9 +43,15 @@ void main() {
         isFalse,
       );
 
-      // 4. 非法或空 URL
+      // 4. 非法或空 URL、明文 HTTP 页面均拒绝注入
       expect(ChaoxingLoginPage.isOfficialLoginPage(''), isFalse);
       expect(ChaoxingLoginPage.isOfficialLoginPage('not-a-valid-url'), isFalse);
+      expect(
+        ChaoxingLoginPage.isOfficialLoginPage(
+          'http://passport2.chaoxing.com/login',
+        ),
+        isFalse,
+      );
     });
   });
 

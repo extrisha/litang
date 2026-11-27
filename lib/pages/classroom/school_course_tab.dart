@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
+import '../../app_theme.dart';
 import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
@@ -172,6 +173,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
         return AppRefreshView(
           onRefresh: () => _refresh(forceRefresh: true),
           child: AppScrollView(
+            physics: kAppListPhysics,
             scrollToTop: true,
             slivers: <Widget>[
               SliverToBoxAdapter(
@@ -363,24 +365,31 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
   // ------------------------------------------------------------------ 下拉面板
 
   Future<void> _openCollegeMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'college');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _collegePillKey,
-      minWidth: 220,
-      items: <FilterOption>[
-        for (final c in <String>['全部学院', ..._repo.colleges])
-          FilterOption(value: c, label: c, selected: c == _selectedCollege),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _collegePillKey,
+        minWidth: 220,
+        items: <FilterOption>[
+          for (final c in <String>['全部学院', ..._repo.colleges])
+            FilterOption(value: c, label: c, selected: c == _selectedCollege),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedCollege = picked);
+    final college = picked;
+    if (college == null) return;
+    setState(() => _selectedCollege = college);
   }
 
   Future<void> _openLevelMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'level');
     const options = <({String value, String label})>[
@@ -388,51 +397,63 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
       (value: 'UNDERGRADUATE', label: '仅本科'),
       (value: 'GRADUATE', label: '仅研究生'),
     ];
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _levelPillKey,
-      items: <FilterOption>[
-        for (final o in options)
-          FilterOption(
-            value: o.value,
-            label: o.label,
-            selected: o.value == _selectedLevel,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _levelPillKey,
+        items: <FilterOption>[
+          for (final o in options)
+            FilterOption(
+              value: o.value,
+              label: o.label,
+              selected: o.value == _selectedLevel,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedLevel = picked);
+    final level = picked;
+    if (level == null) return;
+    setState(() => _selectedLevel = level);
   }
 
   Future<void> _openDayMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'day');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _dayPillKey,
-      items: <FilterOption>[
-        FilterOption(
-          value: '-1',
-          label: '全部星期',
-          selected: _selectedCourseDay == -1,
-        ),
-        for (final d in kCourseDays)
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _dayPillKey,
+        items: <FilterOption>[
           FilterOption(
-            value: '${d.day}',
-            label: d.name,
-            selected: d.day == _selectedCourseDay,
+            value: '-1',
+            label: '全部星期',
+            selected: _selectedCourseDay == -1,
           ),
-      ],
-    );
+          for (final d in kCourseDays)
+            FilterOption(
+              value: '${d.day}',
+              label: d.name,
+              selected: d.day == _selectedCourseDay,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedCourseDay = int.parse(picked));
+    final day = picked;
+    if (day == null) return;
+    setState(() => _selectedCourseDay = int.parse(day));
   }
 
   Future<void> _openWeekMenu(int currentWeek) async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'week');
     const allWeeks = 20;
@@ -441,39 +462,46 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
         : _selectedCourseWeek == 0
         ? 1
         : _selectedCourseWeek + 1;
-    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
+    final scale =
+        (MediaQuery.textScalerOf(context).scale(AppType.body) / AppType.body)
+            .clamp(1.0, 3.0);
     final initialOffset = ((selectedIndex - 1) * 44.0 * scale).clamp(
       0.0,
       double.infinity,
     );
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _weekPillKey,
-      minWidth: 180,
-      initialScrollOffset: initialOffset,
-      items: <FilterOption>[
-        FilterOption(
-          value: '-1',
-          label: '全部周次',
-          selected: _selectedCourseWeek == -1,
-        ),
-        FilterOption(
-          value: '0',
-          label: '本周（第$currentWeek周）',
-          selected: _selectedCourseWeek == 0,
-        ),
-        for (var w = 1; w <= allWeeks; w++)
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _weekPillKey,
+        minWidth: 180,
+        initialScrollOffset: initialOffset,
+        items: <FilterOption>[
           FilterOption(
-            value: '$w',
-            label: '第$w周',
-            selected: _selectedCourseWeek == w,
+            value: '-1',
+            label: '全部周次',
+            selected: _selectedCourseWeek == -1,
           ),
-      ],
-    );
+          FilterOption(
+            value: '0',
+            label: '本周（第$currentWeek周）',
+            selected: _selectedCourseWeek == 0,
+          ),
+          for (var w = 1; w <= allWeeks; w++)
+            FilterOption(
+              value: '$w',
+              label: '第$w周',
+              selected: _selectedCourseWeek == w,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
-    setState(() => _selectedCourseWeek = int.parse(picked));
+    final week = picked;
+    if (week == null) return;
+    setState(() => _selectedCourseWeek = int.parse(week));
   }
 
   Widget _resetButton() {
@@ -504,8 +532,8 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
       child: Row(
         children: <Widget>[
           Expanded(
-            child: RichText(
-              text: TextSpan(
+            child: Text.rich(
+              TextSpan(
                 style: TextStyle(
                   fontSize: AppType.footnote,
                   color: p.textSecondary,

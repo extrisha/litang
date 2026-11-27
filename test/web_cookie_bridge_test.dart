@@ -178,5 +178,42 @@ void main() {
         isEmpty,
       );
     });
+
+    test('IPv4 不做后缀截断、公共后缀与非 HTTP 协议返回空计划', () {
+      expect(WebCookieBridge.siteOf('10.1.2.3'), '10.1.2.3');
+      expect(WebCookieBridge.siteOf('edu.cn'), '');
+
+      const ipCookie = CasCookie(
+        name: 'sid',
+        value: 'v1',
+        path: '/',
+        domain: '10.1.2.3',
+      );
+      expect(
+        WebCookieBridge.buildInjection(const <CasCookie>[
+          ipCookie,
+        ], 'https://192.1.2.3/'),
+        isEmpty,
+      );
+
+      const usstCookie = CasCookie(
+        name: 'CASTGC',
+        value: 'tgt-1',
+        path: '/',
+        domain: 'ids6.usst.edu.cn',
+      );
+      expect(
+        WebCookieBridge.buildInjection(const <CasCookie>[
+          usstCookie,
+        ], 'https://edu.cn/'),
+        isEmpty,
+      );
+      expect(
+        WebCookieBridge.buildInjection(const <CasCookie>[
+          usstCookie,
+        ], 'javascript://ids6.usst.edu.cn/'),
+        isEmpty,
+      );
+    });
   });
 }

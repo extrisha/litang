@@ -70,7 +70,6 @@ class _ForumPageState extends State<ForumPage> {
   bool _highRatedOnly = false;
   bool _favoritesOnly = false;
   String? _openMenu;
-  OverlayEntry? _panelEntry;
 
   final AsyncController<({List<ForumSubject> items, bool hasMore})> _list =
       AsyncController<({List<ForumSubject> items, bool hasMore})>(
@@ -113,9 +112,6 @@ class _ForumPageState extends State<ForumPage> {
     if (_keyHandlerAttached) {
       HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     }
-    final panel = _panelEntry;
-    if (panel != null && panel.mounted) panel.remove();
-    _panelEntry = null;
     _repo.removeListener(_onRepositoryChanged);
     _search.dispose();
     _searchFocus.dispose();
@@ -293,38 +289,41 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Future<void> _openSortMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
     setState(() => _openMenu = 'sort');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _sortPillKey,
-      minWidth: 180,
-      dense: true,
-      onEntryCreated: (entry) => _panelEntry = entry,
-      items: <FilterOption>[
-        FilterOption(
-          value: 'rating',
-          label: '按评分',
-          secondary: '综合评分从高到低',
-          selected: _sort == ForumSort.rating,
-        ),
-        FilterOption(
-          value: 'count',
-          label: '按评价数',
-          secondary: '已收录评价数最多',
-          selected: _sort == ForumSort.count,
-        ),
-        FilterOption(
-          value: 'latest',
-          label: '最近更新',
-          secondary: '最新收录优先',
-          selected: _sort == ForumSort.latest,
-        ),
-      ],
-    );
-    if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null) return;
+    final String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _sortPillKey,
+        minWidth: 180,
+        dense: true,
+        items: <FilterOption>[
+          FilterOption(
+            value: 'rating',
+            label: '按评分',
+            secondary: '综合评分从高到低',
+            selected: _sort == ForumSort.rating,
+          ),
+          FilterOption(
+            value: 'count',
+            label: '按评价数',
+            secondary: '已收录评价数最多',
+            selected: _sort == ForumSort.count,
+          ),
+          FilterOption(
+            value: 'latest',
+            label: '最近更新',
+            secondary: '最新收录优先',
+            selected: _sort == ForumSort.latest,
+          ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
+    if (!mounted || picked == null) return;
     final nextSort = switch (picked) {
       'count' => ForumSort.count,
       'latest' => ForumSort.latest,
@@ -336,44 +335,49 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Future<void> _openCanteenMenu() async {
+    if (_openMenu != null) return;
     FocusScope.of(context).unfocus();
-    final canteens = <String>{
-      ...ForumCanteenOptions.allCanteens,
-      ...await _repo.listCanteens(),
-    }.toList();
-    if (!mounted) return;
-    final campusByCanteen = <String, String>{};
-    for (final entry in ForumCanteenOptions.canteensByCampus.entries) {
-      for (final canteen in entry.value) {
-        campusByCanteen[canteen] = entry.key;
-      }
-    }
     setState(() => _openMenu = 'canteen');
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _canteenPillKey,
-      minWidth: 220,
-      dense: true,
-      onEntryCreated: (entry) => _panelEntry = entry,
-      items: <FilterOption>[
-        FilterOption(
-          value: '',
-          label: '全部食堂',
-          selected: _canteenFilter.isEmpty,
-        ),
-        for (final c in canteens)
+    final String? picked;
+    try {
+      final canteens = <String>{
+        ...ForumCanteenOptions.allCanteens,
+        ...await _repo.listCanteens(),
+      }.toList();
+      if (!mounted) return;
+      final campusByCanteen = <String, String>{};
+      for (final entry in ForumCanteenOptions.canteensByCampus.entries) {
+        for (final canteen in entry.value) {
+          campusByCanteen[canteen] = entry.key;
+        }
+      }
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _canteenPillKey,
+        minWidth: 220,
+        dense: true,
+        items: <FilterOption>[
           FilterOption(
-            value: c,
-            label: c,
-            secondary: campusByCanteen[c],
-            selected: _canteenFilter == c,
+            value: '',
+            label: '全部食堂',
+            selected: _canteenFilter.isEmpty,
           ),
-      ],
-    );
+          for (final c in canteens)
+            FilterOption(
+              value: c,
+              label: c,
+              secondary: campusByCanteen[c],
+              selected: _canteenFilter == c,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
     if (!mounted) return;
-    setState(() => _openMenu = null);
-    if (picked == null || picked == _canteenFilter) return;
-    setState(() => _canteenFilter = picked);
+    final canteen = picked;
+    if (canteen == null || canteen == _canteenFilter) return;
+    setState(() => _canteenFilter = canteen);
     _refresh();
   }
 
@@ -428,7 +432,9 @@ class _ForumPageState extends State<ForumPage> {
     }
   }
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (mounted) AppToast.show(context, message);
+  }
 
   @override
   Widget build(BuildContext context) {

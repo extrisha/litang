@@ -96,11 +96,11 @@ class SchoolCourseCard extends StatelessWidget {
             ),
           ],
           if (course.slots.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.sm + 2),
+            const SizedBox(height: AppSpace.snug),
             Container(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.sm + 2,
-                vertical: AppSpace.xs + 2,
+                horizontal: AppSpace.snug,
+                vertical: AppSpace.tight,
               ),
               decoration: BoxDecoration(
                 // 和「待办」「考试」的行一样：浅灰块 + 中圆角
@@ -110,7 +110,7 @@ class SchoolCourseCard extends StatelessWidget {
               child: Column(
                 children: <Widget>[
                   for (var i = 0; i < course.slots.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(height: AppSpace.xs + 2),
+                    if (i > 0) const SizedBox(height: AppSpace.tight),
                     _slotRow(context, course.slots[i]),
                   ],
                 ],
@@ -131,7 +131,9 @@ class SchoolCourseCard extends StatelessWidget {
     final p = context.palette;
     final isThisWeek = slot.isActiveInWeek(currentWeek);
     final weeks = slot.formattedWeeks;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(AppType.footnote) /
+        AppType.footnote;
 
     final timeText = Text(
       '${slot.dayOfWeekName} ${slot.sectionDesc}',
@@ -213,7 +215,7 @@ class SchoolCourseCard extends StatelessWidget {
               child: weeksText,
             ),
             if (thisWeekTag != null) ...<Widget>[
-              const SizedBox(width: AppSpace.xs + 2),
+              const SizedBox(width: AppSpace.tight),
               thisWeekTag,
             ],
           ],

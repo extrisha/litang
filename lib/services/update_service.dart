@@ -9,6 +9,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/app_exception.dart';
 import '../data/http/api_client.dart';
 
 /// 更新包类型。
@@ -57,6 +58,22 @@ class UpdateInfo {
     packageKind: packageKind,
   );
 
+  static int? _asPositiveInt(Object? raw) {
+    if (raw is num && raw.isFinite) {
+      final value = raw.toInt();
+      return value > 0 ? value : null;
+    }
+    return null;
+  }
+
+  static int _asNonNegativeInt(Object? raw) {
+    if (raw is num && raw.isFinite) {
+      final value = raw.toInt();
+      return value >= 0 ? value : 0;
+    }
+    return 0;
+  }
+
   static UpdateInfo? fromJson(
     Map<String, dynamic> json, {
     TargetPlatform? platform,
@@ -70,8 +87,8 @@ class UpdateInfo {
       );
     }
     final version = (json['version'] ?? '').toString().trim();
-    final code = (json['versionCode'] as num?)?.toInt() ?? 0;
-    if (version.isEmpty || code <= 0) return null;
+    final code = _asPositiveInt(json['versionCode']);
+    if (version.isEmpty || code == null) return null;
     return UpdateInfo(
       version: version,
       versionCode: code,
@@ -79,7 +96,7 @@ class UpdateInfo {
       githubUrl: (json['apk_github'] ?? '').toString(),
       giteeUrl: (json['apk_gitee'] ?? '').toString(),
       sha256: (json['sha256'] ?? '').toString().toLowerCase(),
-      minVersionCode: (json['minVersionCode'] as num?)?.toInt() ?? 0,
+      minVersionCode: _asNonNegativeInt(json['minVersionCode']),
       packageKind: UpdatePackageKind.apk,
     );
   }
@@ -93,10 +110,9 @@ class UpdateInfo {
     final win = Map<String, dynamic>.from(rawWin);
     final version = (win['version'] ?? json['version'] ?? '').toString().trim();
     final code =
-        (win['versionCode'] as num?)?.toInt() ??
-        (json['versionCode'] as num?)?.toInt() ??
-        0;
-    if (version.isEmpty || code <= 0) return null;
+        _asPositiveInt(win['versionCode']) ??
+        _asPositiveInt(json['versionCode']);
+    if (version.isEmpty || code == null) return null;
 
     final setupGithub = (win['setup_github'] ?? '').toString().trim();
     final setupCdn = (win['setup_cdn'] ?? '').toString().trim();
@@ -121,7 +137,7 @@ class UpdateInfo {
 
     final useSetup = installed ? hasSetup : !hasPortable;
     final notes = (win['notes'] ?? json['notes'] ?? '').toString();
-    final minCode = (win['minVersionCode'] as num?)?.toInt() ?? 0;
+    final minCode = _asNonNegativeInt(win['minVersionCode']);
 
     return UpdateInfo(
       version: version,
@@ -174,6 +190,10 @@ class UpdateService {
   @visibleForTesting
   static void Function(int code)? exitOverride;
 
+  /// 单测里覆盖下载用 Dio 实例。
+  @visibleForTesting
+  static Dio Function()? downloadDioFactoryOverride;
+
   static const MethodChannel _windowChannel = MethodChannel('litang/window');
 
   /// 返回当前 Windows 客户端所在目录，供更新器传入 `/DIR=...` 自动覆盖原路径。
@@ -192,9 +212,22 @@ class UpdateService {
     }
   }
 
+  static String _trimTrailingSeparators(String path) {
+    var dir = path.trim();
+    while (dir.length > 1 && (dir.endsWith(r'\') || dir.endsWith('/'))) {
+      if (dir.length == 3 &&
+          dir[1] == ':' &&
+          RegExp(r'^[A-Za-z]$').hasMatch(dir[0])) {
+        break;
+      }
+      dir = dir.substring(0, dir.length - 1);
+    }
+    return dir;
+  }
+
   /// 生成 Windows 安装器命令行参数；若能识别当前 `litang.exe` 目录则自动附带 `/DIR=...`。
   static List<String> windowsSetupArgs({String? installDir}) {
-    final dir = installDir?.trim() ?? '';
+    final dir = _trimTrailingSeparators(installDir ?? '');
     return <String>[
       '/SILENT',
       '/CLOSEAPPLICATIONS',
@@ -207,8 +240,29 @@ class UpdateService {
   static String formatWindowsArgs(List<String> args) => args
       .map((arg) {
         if (!arg.contains(RegExp(r'[\s"]'))) return arg;
-        final escaped = arg.replaceAll('"', r'\"');
-        return '"$escaped"';
+        final buf = StringBuffer('"');
+        var backslashes = 0;
+        for (var i = 0; i < arg.length; i++) {
+          final ch = arg[i];
+          if (ch == r'\') {
+            backslashes++;
+          } else if (ch == '"') {
+            buf.write(r'\' * (backslashes * 2 + 1));
+            buf.write('"');
+            backslashes = 0;
+          } else {
+            if (backslashes > 0) {
+              buf.write(r'\' * backslashes);
+              backslashes = 0;
+            }
+            buf.write(ch);
+          }
+        }
+        if (backslashes > 0) {
+          buf.write(r'\' * (backslashes * 2));
+        }
+        buf.write('"');
+        return buf.toString();
       })
       .join(' ');
 
@@ -219,7 +273,8 @@ class UpdateService {
       return false;
     }
     try {
-      final exeDir = File(Platform.resolvedExecutable).parent.path;
+      final exeDir = currentWindowsInstallDir();
+      if (exeDir == null || exeDir.isEmpty) return false;
       return File('$exeDir${Platform.pathSeparator}.installed').existsSync();
     } catch (_) {
       return false;
@@ -306,9 +361,10 @@ class UpdateService {
       return (info: null, failed: false);
     }
     final current = await _currentVersionCode();
+    if (current <= 0) return (info: null, failed: true);
     if (info.versionCode <= current) return (info: null, failed: false);
-    if (info.githubUrl.isEmpty && info.giteeUrl.isEmpty) {
-      // 清单存在但下载地址都缺，等价于「无法提供更新」
+    if (candidateUrls(info).isEmpty) {
+      // 清单存在但没有可用 HTTPS 下载地址，等价于「无法提供更新」
       return (info: null, failed: true);
     }
     return (
@@ -392,7 +448,15 @@ class UpdateService {
         lastError = e;
       }
     }
-    throw Exception('下载失败：${lastError ?? '没有可用的下载地址'}');
+    debugPrint('[update] 下载失败: $lastError');
+    if (lastError is AppException && lastError.failure == AppFailure.parse) {
+      throw lastError;
+    }
+    throw AppException(
+      AppFailure.network,
+      urls.isEmpty ? '没有可用的下载地址，请改用手动下载' : '安装包下载失败，请检查网络或改用手动下载',
+      lastError,
+    );
   }
 
   /// 候选下载地址（按顺序试）。
@@ -447,12 +511,25 @@ class UpdateService {
     bool allowFallback = false,
     CancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) {
+      throw const UpdateCancelledException();
+    }
+    final cleanExpected = expectedSha256.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(cleanExpected)) {
+      throw const AppException(
+        AppFailure.parse,
+        '安装包校验失败：预期校验值缺失或格式异常，请改用手动下载',
+      );
+    }
+
     // 下载单独一个客户端：30s 连接、300s 接收；大包重下代价太大，
     // 用 `skipRetry` 关掉 ApiClient 的幂等重试
-    final downloadDio = ApiClient.scoped(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 300),
-    );
+    final downloadDio =
+        downloadDioFactoryOverride?.call() ??
+        ApiClient.scoped(
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 300),
+        );
     File? partialFile;
     IOSink? sink;
     try {
@@ -466,7 +543,10 @@ class UpdateService {
         ),
       );
       if ((response.statusCode ?? 0) != 200 || response.data == null) {
-        throw Exception('HTTP ${response.statusCode}');
+        throw AppException(
+          AppFailure.server,
+          '安装包下载失败（HTTP ${response.statusCode ?? 0}），请稍后重试或改用手动下载',
+        );
       }
       final dir =
           await (tempDirectoryOverride?.call() ?? getTemporaryDirectory());
@@ -508,15 +588,7 @@ class UpdateService {
       await activeSink.close();
       sink = null;
 
-      // 强制完整性核验：禁止空哈希跳过检查，流式计算防 OOM 崩溃
-      final cleanExpected = expectedSha256.trim().toLowerCase();
-      if (cleanExpected.isEmpty) {
-        try {
-          await file.delete();
-        } catch (_) {}
-        throw Exception('安装包校验失败：缺少预期 SHA-256');
-      }
-
+      // 强制完整性核验：流式计算防 OOM 崩溃
       final digest = (await sha256.bind(file.openRead()).first)
           .toString()
           .toLowerCase();
@@ -524,19 +596,19 @@ class UpdateService {
         try {
           await file.delete();
         } catch (_) {}
-        throw Exception('安装包校验失败');
+        throw const AppException(AppFailure.parse, '安装包校验失败，请重试或改用手动下载');
       }
 
       return file.path;
     } catch (e) {
       await sink?.close();
+      try {
+        if (partialFile != null && await partialFile.exists()) {
+          await partialFile.delete();
+        }
+      } catch (_) {}
       if (e is UpdateCancelledException ||
           (e is DioException && e.type == DioExceptionType.cancel)) {
-        try {
-          if (partialFile != null && await partialFile.exists()) {
-            await partialFile.delete();
-          }
-        } catch (_) {}
         throw const UpdateCancelledException();
       }
       rethrow;
@@ -552,7 +624,14 @@ class UpdateService {
   }) async {
     switch (kind) {
       case UpdatePackageKind.apk:
-        await OpenFilex.open(path);
+        final result = await OpenFilex.open(path);
+        if (result.type != ResultType.done) {
+          debugPrint('[update] 打开系统安装器失败: ${result.type} ${result.message}');
+          throw AppException(
+            AppFailure.unknown,
+            '未能打开系统安装器（${result.message}），请手动安装或重试',
+          );
+        }
       case UpdatePackageKind.windowsSetup:
         final args = windowsSetupArgs(installDir: currentWindowsInstallDir());
         if (processStarterOverride != null) {
@@ -566,10 +645,11 @@ class UpdateService {
                   <String, String>{'path': path, 'args': formatted},
                 );
           if (status == 'cancelled') {
-            throw Exception('已取消管理员授权，未能启动安装程序');
+            throw const AppException(AppFailure.unknown, '已取消管理员授权，未能启动安装程序');
           }
           if (status != 'ok') {
-            throw Exception('未能启动安装程序（$status）');
+            debugPrint('[update] 启动安装程序失败: $status');
+            throw const AppException(AppFailure.unknown, '未能启动安装程序，请改用手动下载');
           }
         }
         if (exitOverride == null) {

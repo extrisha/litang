@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart'
     show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -12,8 +14,10 @@ import '../../../data/lms/todo_api.dart';
 import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_notice.dart';
 import '../../../widgets/app_pressable.dart';
+import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
+import '../../../widgets/auth_gate.dart';
 
 /// 课程信息横向滑动卡片（支持一网畅学 / 学习通切换）
 class LifeCourseCard extends StatelessWidget {
@@ -41,7 +45,12 @@ class LifeCourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.snug,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -60,9 +69,9 @@ class LifeCourseCard extends StatelessWidget {
             showChaoxingCourses && !ChaoxingAuth.instance.isLoggedIn
                 ? _buildChaoxingLoginHint(context, coursesError!)
                 : Center(
-                    child: AsyncStateView(
+                    child: AuthAwareErrorState(
                       compact: true,
-                      error: coursesError,
+                      message: coursesError!,
                       onRetry: onRetry,
                     ),
                   )
@@ -72,14 +81,14 @@ class LifeCourseCard extends StatelessWidget {
             )
           else if (AppMotion.isDesktop)
             _DesktopCourseStrip(
-              height: 52 + MediaQuery.textScalerOf(context).scale(40),
+              height: _courseStripHeight(context),
               itemCount: courseInfos.length,
               itemBuilder: (context, i) =>
                   _buildCourseTile(context, courseInfos[i]),
             )
           else
             SizedBox(
-              height: 52 + MediaQuery.textScalerOf(context).scale(40),
+              height: _courseStripHeight(context),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: courseInfos.length,
@@ -92,6 +101,15 @@ class LifeCourseCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  double _courseStripHeight(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleHeight = scaler.scale(AppType.footnote) * AppType.lineSnug * 2;
+    final teacherHeight = scaler.scale(AppType.caption2) * AppType.lineNormal;
+    final minNeeded =
+        AppSpace.md * 2 + AppSpace.sm + titleHeight + teacherHeight;
+    return math.max(92.0, minNeeded.ceilToDouble());
   }
 
   /// 一网畅学 / 学习通切换胶囊。
@@ -113,7 +131,7 @@ class LifeCourseCard extends StatelessWidget {
   Widget _buildCourseSourceSwitch(BuildContext context) {
     final p = context.palette;
     final isCx = showChaoxingCourses;
-    final color = isCx ? p.usstRed : p.info;
+    final color = isCx ? p.usstRedText : p.info;
     final radius = BorderRadius.circular(AppRadius.pill);
     final duration = AppMotion.of(context, AppMotion.quick);
     final textStyle = TextStyle(
@@ -134,10 +152,12 @@ class LifeCourseCard extends StatelessWidget {
 
     // 两态文案长度不同（4 字 / 3 字）：槽宽取较长的那个，胶囊因此**定宽**，
     // 切换时没有任何宽度动画，不会出现"撑开再缩回"。
+    final resolvedStyle = DefaultTextStyle.of(context).style.merge(textStyle);
+    final textDirection = Directionality.of(context);
     double measureText(String text) {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: textStyle),
-        textDirection: TextDirection.ltr,
+        text: TextSpan(text: text, style: resolvedStyle),
+        textDirection: textDirection,
         textScaler: MediaQuery.textScalerOf(context),
       )..layout();
       final width = painter.width;
@@ -162,7 +182,7 @@ class LifeCourseCard extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           // 换源时底色在红/蓝之间过渡，不是"啪"地跳一下
-          color: isCx ? p.redTint : p.infoBg,
+          color: isCx ? p.redTintBg : p.infoBg,
           borderRadius: radius,
         ),
         child: Row(
@@ -283,12 +303,20 @@ class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
   final ScrollController _controller = ScrollController();
   bool _canLeft = false;
   bool _canRight = false;
+  bool _postFramePending = false;
+  ScrollBehavior? _behavior;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_syncButtons);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncButtons());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _behavior = ScrollConfiguration.of(context).copyWith(scrollbars: false);
   }
 
   @override
@@ -304,6 +332,21 @@ class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
     _controller.removeListener(_syncButtons);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _scheduleSyncButtons() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_postFramePending) return;
+      _postFramePending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _postFramePending = false;
+        _syncButtons();
+      });
+      return;
+    }
+    _syncButtons();
   }
 
   void _syncButtons() {
@@ -324,10 +367,17 @@ class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
     if (event is! PointerScrollEvent || !_controller.hasClients) return;
     final pos = _controller.position;
     if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
-    final delta = event.scrollDelta.dx.abs() > event.scrollDelta.dy.abs()
-        ? event.scrollDelta.dx
-        : event.scrollDelta.dy;
-    if (delta == 0) return;
+    final dx = event.scrollDelta.dx;
+    final dy = event.scrollDelta.dy;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    final double delta;
+    if (dx.abs() >= dy.abs() && dx != 0) {
+      delta = dx;
+    } else if (shift && dy != 0) {
+      delta = dy;
+    } else {
+      return;
+    }
     final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
     if ((target - pos.pixels).abs() < 0.5) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
@@ -342,10 +392,14 @@ class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
     final pos = _controller.position;
     if (!pos.hasContentDimensions) return;
     final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
+    if (AppMotion.reduce(context)) {
+      _controller.jumpTo(target);
+      return;
+    }
     unawaited(
       _controller.animateTo(
         target,
-        duration: AppMotion.of(context, AppMotion.quick),
+        duration: AppMotion.quick,
         curve: AppMotion.standard,
       ),
     );
@@ -353,31 +407,44 @@ class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
+    final skin = appScrollbarTheme(context);
+    final thumbColor = skin.thumbColor?.resolve(const <WidgetState>{});
     const step = 2 * (148.0 + AppSpace.snug);
     return SizedBox(
       height: widget.height + AppSpace.sm,
       child: Stack(
         alignment: Alignment.center,
         children: <Widget>[
-          Listener(
-            onPointerSignal: _onPointerSignal,
-            child: RawScrollbar(
-              controller: _controller,
-              thumbVisibility: _canLeft || _canRight,
-              interactive: true,
-              thickness: AppScrollbar.thickness,
-              radius: const Radius.circular(AppRadius.xs),
-              padding: EdgeInsets.zero,
-              thumbColor: p.textMuted.withValues(alpha: 0.45),
-              child: ListView.separated(
-                controller: _controller,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                itemCount: widget.itemCount,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: AppSpace.snug),
-                itemBuilder: widget.itemBuilder,
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0 &&
+                  notification.metrics.axis == Axis.horizontal) {
+                _scheduleSyncButtons();
+              }
+              return false;
+            },
+            child: Listener(
+              onPointerSignal: _onPointerSignal,
+              child: ScrollConfiguration(
+                behavior: _behavior ?? const ScrollBehavior(),
+                child: RawScrollbar(
+                  controller: _controller,
+                  thumbVisibility: _canLeft || _canRight,
+                  interactive: true,
+                  thickness: AppScrollbar.thickness,
+                  radius: skin.radius,
+                  padding: EdgeInsets.zero,
+                  thumbColor: thumbColor,
+                  child: ListView.separated(
+                    controller: _controller,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                    itemCount: widget.itemCount,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(width: AppSpace.snug),
+                    itemBuilder: widget.itemBuilder,
+                  ),
+                ),
               ),
             ),
           ),
@@ -431,8 +498,8 @@ class _StripArrowButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.pill),
         onTap: onTap,
         child: SizedBox(
-          width: 28,
-          height: 28,
+          width: 36,
+          height: 36,
           child: Center(child: Icon(icon, size: 18, color: p.textPrimary)),
         ),
       ),

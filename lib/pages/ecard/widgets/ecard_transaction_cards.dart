@@ -4,6 +4,8 @@ import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/ecard/ecard_models.dart';
 import '../../../widgets/app_overlays.dart';
+import '../../../widgets/app_pressable.dart';
+import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_surfaces.dart';
 
 /// 弹出月份选择面板（近 36 个月）。
@@ -37,29 +39,47 @@ Future<DateTime?> showEcardMonthPicker({
             ),
             Divider(height: 1, color: p.divider),
             Flexible(
-              child: ListView.builder(
+              child: AppScrollList(
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                separator: const SizedBox.shrink(),
                 itemCount: months.length,
                 itemBuilder: (ctx, i) {
                   final m = months[i];
                   final selected =
                       m.year == selectedMonth.year &&
                       m.month == selectedMonth.month;
-                  return ListTile(
-                    title: Text(
-                      '${m.year}年${m.month}月',
-                      style: TextStyle(
-                        fontSize: AppType.body,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected ? p.usstRedText : p.textPrimary,
+                  return AppPressable(
+                    onTap: () => Navigator.of(sheetCtx).pop(m),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.lg,
+                          vertical: AppSpace.md,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                '${m.year}年${m.month}月',
+                                style: TextStyle(
+                                  fontSize: AppType.body,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selected
+                                      ? p.usstRedText
+                                      : p.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (selected)
+                              Icon(Icons.check, color: p.usstRedText, size: 18),
+                          ],
+                        ),
                       ),
                     ),
-                    trailing: selected
-                        ? Icon(Icons.check, color: p.usstRedText, size: 18)
-                        : null,
-                    onTap: () => Navigator.of(sheetCtx).pop(m),
                   );
                 },
               ),

@@ -18,79 +18,123 @@ Future<UserProfile?> showProfileEditDialog(
   required String initialNickname,
   required String initialAvatar,
   required String fallbackName,
-}) async {
-  final p = context.palette;
-  final nicknameController = TextEditingController(text: initialNickname);
-  var avatar = initialAvatar.isEmpty ? '🎓' : initialAvatar;
-
-  final saved = await showAppDialog<bool>(
+}) {
+  return showAppDialog<UserProfile>(
     context: context,
-    builder: (_) => StatefulBuilder(
-      builder: (_, setDialogState) => AppAlertDialog<bool>(
-        title: '编辑个人信息',
-        width: 300,
-        body: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              TextField(
-                controller: nicknameController,
-                maxLength: 12,
-                decoration: const InputDecoration(
-                  labelText: '昵称',
-                  border: OutlineInputBorder(),
-                ),
+    builder: (_) => _ProfileEditDialog(
+      initialNickname: initialNickname,
+      initialAvatar: initialAvatar,
+      fallbackName: fallbackName,
+    ),
+  );
+}
+
+class _ProfileEditDialog extends StatefulWidget {
+  const _ProfileEditDialog({
+    required this.initialNickname,
+    required this.initialAvatar,
+    required this.fallbackName,
+  });
+
+  final String initialNickname;
+  final String initialAvatar;
+  final String fallbackName;
+
+  @override
+  State<_ProfileEditDialog> createState() => _ProfileEditDialogState();
+}
+
+class _ProfileEditDialogState extends State<_ProfileEditDialog> {
+  late final TextEditingController _nicknameController = TextEditingController(
+    text: widget.initialNickname,
+  );
+  late String _avatar = widget.initialAvatar.isEmpty
+      ? '🎓'
+      : widget.initialAvatar;
+
+  @override
+  void dispose() {
+    _nicknameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AppAlertDialog<UserProfile>(
+      title: '编辑个人信息',
+      width: 300,
+      body: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            TextField(
+              controller: _nicknameController,
+              maxLength: 12,
+              decoration: const InputDecoration(
+                labelText: '昵称',
+                border: OutlineInputBorder(),
               ),
-              const SizedBox(height: AppSpace.sm),
-              const Text('头像', style: TextStyle(fontSize: AppType.subhead)),
-              const SizedBox(height: AppSpace.sm),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final item in ProfileStore.avatars)
-                    AppPressable(
-                      tooltip: item,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      onTap: () => setDialogState(() => avatar = item),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: item == avatar ? p.redTint : p.surfaceMuted,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(
-                            color: item == avatar
-                                ? p.usstRed
-                                : Colors.transparent,
-                          ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            const Text('头像', style: TextStyle(fontSize: AppType.subhead)),
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final item in ProfileStore.avatars)
+                  AppPressable(
+                    tooltip: item,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    onTap: () => setState(() => _avatar = item),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: item == _avatar ? p.redTint : p.surfaceMuted,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                          color: item == _avatar
+                              ? p.usstRed
+                              : Colors.transparent,
                         ),
-                        child: Text(
-                          item,
-                          style: const TextStyle(fontSize: AppType.title2),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.xxs),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            item,
+                            style: const TextStyle(fontSize: AppType.title2),
+                          ),
                         ),
                       ),
                     ),
-                ],
-              ),
-            ],
-          ),
+                  ),
+              ],
+            ),
+          ],
         ),
-        actions: const <AppAlertAction<bool>>[
-          AppAlertAction<bool>(label: '取消', result: false),
-          AppAlertAction<bool>(label: '保存', result: true),
-        ],
       ),
-    ),
-  );
-
-  final input = nicknameController.text.trim();
-  nicknameController.dispose();
-  if (saved != true) return null;
-  return UserProfile(
-    nickname: input.isEmpty ? fallbackName : input,
-    avatar: avatar,
-  );
+      actions: <AppAlertAction<UserProfile>>[
+        const AppAlertAction<UserProfile>(label: '取消'),
+        AppAlertAction<UserProfile>(
+          label: '保存',
+          dismiss: false,
+          onPressed: () {
+            final input = _nicknameController.text.trim();
+            Navigator.of(context).pop(
+              UserProfile(
+                nickname: input.isEmpty ? widget.fallbackName : input,
+                avatar: _avatar,
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
 }

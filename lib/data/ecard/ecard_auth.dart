@@ -57,26 +57,127 @@ class EcardAuth {
   String? _cachedPublicKey;
   Future<String>? _swInFlight;
   bool _swInFlightForced = false;
+  bool _swInFlightAllowCas = true;
   Future<void>? _webLoginInFlight;
   int _generation = 0;
 
   int get _nowSec => _now().millisecondsSinceEpoch ~/ 1000;
 
-  Future<EcardStoredSession> _loadSession() async {
-    final activeAccount = _jwgl.activeAccount;
-    var current = _session ?? await _store.load();
-    if (current != null &&
-        activeAccount.isNotEmpty &&
-        current.username.isNotEmpty &&
-        current.username != activeAccount) {
-      // 切号后严禁复用上一个账号的一卡通凭据
-      await _store.clear();
-      current = null;
+  @visibleForTesting
+  static bool isSessionFresher(
+    EcardStoredSession candidate,
+    EcardStoredSession current,
+  ) {
+    if (candidate.updatedAt != current.updatedAt) {
+      return candidate.updatedAt > current.updatedAt;
     }
-    current ??= EcardStoredSession(
-      username: activeAccount,
-      deviceId: EcardSessionStore.generateUuidV4(),
-    );
+    if (candidate.refreshExpiresAt != current.refreshExpiresAt) {
+      return candidate.refreshExpiresAt > current.refreshExpiresAt;
+    }
+    if (candidate.middleGroundExpiresAt != current.middleGroundExpiresAt) {
+      return candidate.middleGroundExpiresAt > current.middleGroundExpiresAt;
+    }
+    final candSwExp = EcardSessionStore.parseJwtExp(candidate.swToken);
+    final currSwExp = EcardSessionStore.parseJwtExp(current.swToken);
+    if (candSwExp != currSwExp) {
+      return candSwExp > currSwExp;
+    }
+    if (current.refreshToken.isEmpty && candidate.refreshToken.isNotEmpty) {
+      return true;
+    }
+    if (current.swToken.isEmpty && candidate.swToken.isNotEmpty) {
+      return true;
+    }
+    return false;
+  }
+
+  Future<EcardStoredSession> _loadSession({
+    bool reloadFromStore = false,
+    bool refreshAccountFromStore = false,
+    int? gen,
+  }) async {
+    final expectedGen = gen ?? _generation;
+    final activeAccount = refreshAccountFromStore
+        ? await _jwgl.resolveLocalAccount(refresh: true)
+        : await _jwgl.resolveLocalAccount();
+    if (expectedGen != _generation) {
+      return const EcardStoredSession(username: '', deviceId: '');
+    }
+    final mem = _session;
+    EcardStoredSession? current;
+    var diskMissingInBackground = false;
+    if (reloadFromStore || mem == null) {
+      final disk = await _store.load();
+      if (expectedGen != _generation) {
+        return const EcardStoredSession(username: '', deviceId: '');
+      }
+      if (disk == null) {
+        if (refreshAccountFromStore) {
+          _session = null;
+          current = null;
+          diskMissingInBackground = true;
+        } else {
+          current = mem;
+        }
+      } else if (mem == null) {
+        current = disk;
+      } else if (disk.username.isNotEmpty &&
+          mem.username.isNotEmpty &&
+          disk.username != mem.username) {
+        if (activeAccount.isNotEmpty && disk.username == activeAccount) {
+          current = disk;
+        } else if (activeAccount.isNotEmpty && mem.username == activeAccount) {
+          current = mem;
+        } else {
+          current = isSessionFresher(disk, mem) ? disk : mem;
+        }
+      } else {
+        current = isSessionFresher(disk, mem) ? disk : mem;
+      }
+    } else {
+      current = mem;
+    }
+
+    if (refreshAccountFromStore &&
+        activeAccount.isEmpty &&
+        current != null &&
+        current.username.isNotEmpty) {
+      // 后台 Isolate 检测到 SessionStore 已无账号（可能刚登出或本地读取超时）：
+      // 静默跳过预热，既不回写/刷新旧账号，也不误删磁盘。
+      _session = null;
+      current = null;
+      diskMissingInBackground = true;
+    } else if (current != null && activeAccount.isNotEmpty) {
+      final hasForeignOwner =
+          current.username.isNotEmpty && current.username != activeAccount;
+      final hasAnonymousTokens =
+          current.username.isEmpty &&
+          (current.refreshToken.isNotEmpty ||
+              current.middleGroundToken.isNotEmpty ||
+              current.swToken.isNotEmpty);
+      if (hasForeignOwner || hasAnonymousTokens) {
+        // 切号或新登录教务后，严禁复用旧账号或未知归属网页认证的一卡通凭据
+        await _store.clear();
+        if (expectedGen != _generation) {
+          return const EcardStoredSession(username: '', deviceId: '');
+        }
+        _session = null;
+        current = null;
+      }
+    }
+    if (expectedGen != _generation) {
+      return const EcardStoredSession(username: '', deviceId: '');
+    }
+    if (current == null) {
+      final empty = EcardStoredSession(
+        username: activeAccount,
+        deviceId: EcardSessionStore.generateUuidV4(),
+      );
+      if (!diskMissingInBackground) {
+        _session = empty;
+      }
+      return empty;
+    }
     if (current.deviceId.isEmpty) {
       current = current.copyWith(deviceId: EcardSessionStore.generateUuidV4());
     }
@@ -89,27 +190,51 @@ class EcardAuth {
 
   Future<void> _saveSession(EcardStoredSession session, int gen) async {
     if (gen != _generation) return;
-    _session = session;
-    await _store.save(session);
+    final nowMs = _now().millisecondsSinceEpoch;
+    final floorMs = (_session?.updatedAt ?? 0) > session.updatedAt
+        ? (_session?.updatedAt ?? 0)
+        : session.updatedAt;
+    final stamped = session.copyWith(
+      updatedAt: nowMs > floorMs ? nowMs : floorMs + 1,
+    );
+    _session = stamped;
+    await _store.save(stamped);
   }
 
   /// 获取有效 `sw-Authorization`，必要时自动按状态机静默续期。
-  Future<String> ensureSwToken({bool forceRefresh = false}) async {
+  Future<String> ensureSwToken({bool forceRefresh = false}) =>
+      _ensureSwToken(forceRefresh: forceRefresh);
+
+  Future<String> _ensureSwToken({
+    bool forceRefresh = false,
+    bool fromBackground = false,
+    bool allowCasFallback = true,
+  }) async {
     while (true) {
       final pending = _swInFlight;
       if (pending != null) {
-        if (!forceRefresh || _swInFlightForced) return pending;
+        if ((!forceRefresh || _swInFlightForced) &&
+            (!allowCasFallback || _swInFlightAllowCas)) {
+          return pending;
+        }
         await pending.catchError((Object _) => '');
         continue;
       }
       _swInFlightForced = forceRefresh;
+      _swInFlightAllowCas = allowCasFallback;
       late final Future<String> op;
-      op = _ensureSwTokenInner(forceRefresh: forceRefresh).whenComplete(() {
-        if (identical(_swInFlight, op)) {
-          _swInFlight = null;
-          _swInFlightForced = false;
-        }
-      });
+      op =
+          _ensureSwTokenInner(
+            forceRefresh: forceRefresh,
+            fromBackground: fromBackground,
+            allowCasFallback: allowCasFallback,
+          ).whenComplete(() {
+            if (identical(_swInFlight, op)) {
+              _swInFlight = null;
+              _swInFlightForced = false;
+              _swInFlightAllowCas = true;
+            }
+          });
       _swInFlight = op;
       return op;
     }
@@ -126,30 +251,48 @@ class EcardAuth {
   /// 仅在饭点前窗口内顺路预热（供桌面小组件后台回调调用）。
   Future<void> warmUpIfMealWindow([DateTime? now]) async {
     if (!isPrewarmWindow(now ?? _now())) return;
-    await warmUp();
+    await warmUp(fromBackground: true);
   }
 
   /// 后台静默预热：仅预读本地凭据并在存在有效 `refreshToken` 时提前刷新 `sw-Authorization`，
   /// 不触发 CAS 登录或 WebView，不抛异常。
-  Future<void> warmUp() async {
+  Future<void> warmUp({bool fromBackground = false}) async {
     try {
-      final session = await _loadSession();
+      final session = await _loadSession(
+        reloadFromStore: fromBackground,
+        refreshAccountFromStore: fromBackground,
+      );
       if (session.swToken.isNotEmpty &&
           EcardSessionStore.parseJwtExp(session.swToken) > _nowSec + 300) {
         return;
       }
       if (session.refreshToken.isNotEmpty &&
           session.refreshExpiresAt > _nowSec) {
-        await ensureSwToken();
+        await _ensureSwToken(
+          fromBackground: fromBackground,
+          allowCasFallback: false,
+        );
       }
-    } catch (_) {
+    } catch (e) {
       // 后台预热静默失败，不影响主流程
+      debugPrint('[ecard] 后台预热跳过: ${e.runtimeType}');
     }
   }
 
-  Future<String> _ensureSwTokenInner({required bool forceRefresh}) async {
+  Future<String> _ensureSwTokenInner({
+    required bool forceRefresh,
+    required bool fromBackground,
+    required bool allowCasFallback,
+  }) async {
     final gen = _generation;
-    var session = await _loadSession();
+    var session = await _loadSession(
+      reloadFromStore: fromBackground,
+      refreshAccountFromStore: fromBackground,
+      gen: gen,
+    );
+    if (gen != _generation) {
+      throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+    }
 
     if (!forceRefresh &&
         session.swToken.isNotEmpty &&
@@ -157,12 +300,37 @@ class EcardAuth {
       return session.swToken;
     }
 
+    if (!fromBackground) {
+      // 内存缺失或临期时重读磁盘，吸收后台 Isolate 预热产出的新 swToken / refreshToken
+      session = await _loadSession(reloadFromStore: true, gen: gen);
+      if (gen != _generation) {
+        throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+      }
+      if (!forceRefresh &&
+          session.swToken.isNotEmpty &&
+          EcardSessionStore.parseJwtExp(session.swToken) > _nowSec + 300) {
+        return session.swToken;
+      }
+    }
+
     final config = await _configService.resolve();
+    if (gen != _generation) {
+      throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+    }
 
     // 第一阶段：确保 middleGroundToken 可用
     if (session.middleGroundToken.isEmpty ||
         session.middleGroundExpiresAt <= _nowSec + 120) {
-      session = await _ensureMiddleGroundToken(session, config, gen);
+      session = await _ensureMiddleGroundToken(
+        session,
+        config,
+        gen,
+        fromBackground: fromBackground,
+        allowCasFallback: allowCasFallback,
+      );
+      if (gen != _generation) {
+        throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+      }
     }
 
     // 第二阶段：取一次性 96 位免登 1.0 code（失败则作废 middleGroundToken 重试一轮）
@@ -171,17 +339,35 @@ class EcardAuth {
       authCode = await _fetchSsoAuthCode(config, session.middleGroundToken);
     } on EcardException catch (e) {
       if (e.failure != AppFailure.auth) rethrow;
+      if (gen != _generation) {
+        throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+      }
       session = session.copyWith(
         middleGroundToken: '',
         middleGroundExpiresAt: 0,
       );
       await _saveSession(session, gen);
-      session = await _ensureMiddleGroundToken(session, config, gen);
+      session = await _ensureMiddleGroundToken(
+        session,
+        config,
+        gen,
+        fromBackground: fromBackground,
+        allowCasFallback: allowCasFallback,
+      );
+      if (gen != _generation) {
+        throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+      }
       authCode = await _fetchSsoAuthCode(config, session.middleGroundToken);
+    }
+    if (gen != _generation) {
+      throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
     }
 
     // 第三阶段：用一次性 code 换取一卡通 2h sw-Authorization
     final swToken = await _exchangeSwToken(config, authCode);
+    if (gen != _generation) {
+      throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+    }
     await _saveSession(session.copyWith(swToken: swToken), gen);
     return swToken;
   }
@@ -189,24 +375,68 @@ class EcardAuth {
   Future<EcardStoredSession> _ensureMiddleGroundToken(
     EcardStoredSession session,
     EcardConfig config,
-    int gen,
-  ) async {
+    int gen, {
+    bool fromBackground = false,
+    bool allowCasFallback = true,
+  }) async {
     if (session.refreshToken.isNotEmpty && session.refreshExpiresAt > _nowSec) {
+      final attemptedRt = session.refreshToken;
       try {
         final refreshed = await _loginPReg(
           config: config,
           session: session,
-          refreshToken: session.refreshToken,
+          refreshToken: attemptedRt,
         );
         await _saveSession(refreshed, gen);
         return refreshed;
       } on EcardException catch (e) {
         if (e.failure == AppFailure.network) rethrow;
-        // refresh_token 已失效，继续尝试 CAS 静默换取新 OAuth2 code
+        // 可能是跨 Isolate 并发轮换了 refresh_token：重读存储检查是否有更新凭证
+        final latest = await _loadSession(
+          reloadFromStore: true,
+          refreshAccountFromStore: fromBackground,
+          gen: gen,
+        );
+        if (gen != _generation) {
+          throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+        }
+        if (latest.middleGroundToken.isNotEmpty &&
+            latest.middleGroundExpiresAt > _nowSec + 120) {
+          return latest;
+        }
+        if (latest.refreshToken.isNotEmpty &&
+            latest.refreshToken != attemptedRt &&
+            latest.refreshExpiresAt > _nowSec) {
+          try {
+            final retried = await _loginPReg(
+              config: config,
+              session: latest,
+              refreshToken: latest.refreshToken,
+            );
+            if (gen != _generation) {
+              throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+            }
+            await _saveSession(retried, gen);
+            return retried;
+          } on EcardException catch (retryErr) {
+            if (retryErr.failure == AppFailure.network) rethrow;
+          }
+        }
+        // refresh_token 已失效，继续尝试 CAS 静默换取新 OAuth2 code（若允许）
       }
     }
 
+    if (gen != _generation) {
+      throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+    }
+    if (!allowCasFallback) {
+      throw const EcardException(AppFailure.auth, '校园卡预热会话已失效');
+    }
+
     final oauthCode = await _silentCasOAuthCode(config);
+    if (gen != _generation) {
+      throw const EcardException(AppFailure.auth, '账号登录态已变更，请重试');
+    }
     if (oauthCode == null || oauthCode.isEmpty) {
       throw const EcardException(
         AppFailure.auth,
@@ -244,27 +474,40 @@ class EcardAuth {
   Future<void> _completeWebOAuthInner(String oauthCode) async {
     final gen = _generation;
     final config = await _configService.resolve();
-    final session = await _loadSession();
+    final session = await _loadSession(reloadFromStore: true, gen: gen);
+    if (gen != _generation) return;
     final updated = await _loginPReg(
       config: config,
       session: session,
       oauthCode: oauthCode,
     );
+    if (gen != _generation) return;
     final clearedSw = updated.copyWith(swToken: '');
     await _saveSession(clearedSw, gen);
     final authCode = await _fetchSsoAuthCode(
       config,
       clearedSw.middleGroundToken,
     );
+    if (gen != _generation) return;
     final swToken = await _exchangeSwToken(config, authCode);
+    if (gen != _generation) return;
     await _saveSession(clearedSw.copyWith(swToken: swToken), gen);
   }
 
   /// 清空当前 `sw-Authorization`，下次取码会重新换票。
   Future<void> invalidateSwToken() async {
     final gen = _generation;
-    final current = await _loadSession();
-    if (current.swToken.isEmpty) return;
+    final previousSw = _session?.swToken ?? '';
+    final previousUpdatedAt = _session?.updatedAt ?? 0;
+    final current = await _loadSession(reloadFromStore: true, gen: gen);
+    if (gen != _generation || current.swToken.isEmpty) return;
+    if (previousSw.isNotEmpty &&
+        current.updatedAt > previousUpdatedAt &&
+        current.swToken != previousSw &&
+        EcardSessionStore.parseJwtExp(current.swToken) > _nowSec + 300) {
+      // 磁盘已被另一 Isolate 预热为更新的有效 swToken，保留磁盘新凭据避免回写覆盖
+      return;
+    }
     await _saveSession(current.copyWith(swToken: ''), gen);
   }
 
@@ -273,6 +516,10 @@ class EcardAuth {
     _generation++;
     _session = null;
     _cachedPublicKey = null;
+    _swInFlight = null;
+    _swInFlightForced = false;
+    _swInFlightAllowCas = true;
+    _webLoginInFlight = null;
     await _store.clear();
   }
 
@@ -307,91 +554,93 @@ class EcardAuth {
     String? oauthCode,
     String? refreshToken,
   }) async {
-    final pubKey = await _fetchPublicKey(config);
-    final String encryptedTenant;
-    try {
-      encryptedTenant = RsaOaep.encryptBase64(config.tenantId, pubKey);
-    } catch (e) {
-      _cachedPublicKey = null;
-      throw EcardException(AppFailure.parse, '认证公钥解析失败，请重试', cause: e);
-    }
-
     final isRefresh = refreshToken != null && refreshToken.isNotEmpty;
     final path = isRefresh ? 'refresh' : 'callback';
-    final body = <String, dynamic>{
-      'tenantid': encryptedTenant,
-      'publicKeyFlag': '0',
-      'thirdAuthType': '3',
-      if (isRefresh) 'refresh_token': refreshToken,
-      if (!isRefresh) 'code': oauthCode ?? '',
-      if (!isRefresh) 'authType': 'phone',
-    };
 
-    final Response<dynamic> resp;
-    try {
-      resp = await _dio.post<dynamic>(
-        '${config.welinkApiBase}/mcloud/mag/pc/v9/$path/LoginPReg',
-        data: body,
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: <String, String>{
-            'Content-Type': 'application/json',
-            'User-Agent': 'WeLink-meeting',
-            'lang': 'zh',
-            'uuid': session.deviceId,
-          },
-        ),
-      );
-    } catch (e) {
-      throw EcardException(AppFailure.network, '登录校园卡认证中台超时，请检查网络', cause: e);
-    }
-
-    final map = _decodeJsonMap(resp.data);
-    if (map == null) {
-      throw const EcardException(AppFailure.parse, '认证中台返回格式异常，请稍后重试');
-    }
-    final dataMap = map['data'] is Map
-        ? Map<String, dynamic>.from(map['data'] as Map)
-        : const <String, dynamic>{};
-    final token =
-        (map['crypt_token'] as String?) ??
-        (map['middleGroundToken'] as String?) ??
-        (dataMap['crypt_token'] as String?) ??
-        '';
-    if (token.isEmpty) {
-      final errCode = '${map['errorCode'] ?? map['code'] ?? ''}';
-      if (errCode == '1102') {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final pubKey = await _fetchPublicKey(config);
+      final String encryptedTenant;
+      try {
+        encryptedTenant = RsaOaep.encryptBase64(config.tenantId, pubKey);
+      } catch (e) {
         _cachedPublicKey = null;
+        throw EcardException(AppFailure.parse, '认证公钥解析失败，请重试', cause: e);
       }
-      final msg =
-          (map['message'] as String?) ??
-          (map['errorMessage'] as String?) ??
-          '认证会话已失效';
-      throw EcardException(
-        isRefresh ? AppFailure.auth : AppFailure.server,
-        '校园卡认证失败：$msg',
+
+      final body = <String, dynamic>{
+        'tenantid': encryptedTenant,
+        'publicKeyFlag': '0',
+        'thirdAuthType': '3',
+        if (isRefresh) 'refresh_token': refreshToken,
+        if (!isRefresh) 'code': oauthCode ?? '',
+        if (!isRefresh) 'authType': 'phone',
+      };
+
+      final Response<dynamic> resp;
+      try {
+        resp = await _dio.post<dynamic>(
+          '${config.welinkApiBase}/mcloud/mag/pc/v9/$path/LoginPReg',
+          data: body,
+          options: Options(
+            responseType: ResponseType.plain,
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              'User-Agent': 'WeLink-meeting',
+              'lang': 'zh',
+              'uuid': session.deviceId,
+            },
+          ),
+        );
+      } catch (e) {
+        throw EcardException(AppFailure.network, '登录校园卡认证中台超时，请检查网络', cause: e);
+      }
+
+      final map = _decodeJsonMap(resp.data);
+      if (map == null) {
+        throw const EcardException(AppFailure.parse, '认证中台返回格式异常，请稍后重试');
+      }
+      final dataMap = map['data'] is Map
+          ? Map<String, dynamic>.from(map['data'] as Map)
+          : const <String, dynamic>{};
+      final token =
+          (map['crypt_token'] as String?) ??
+          (map['middleGroundToken'] as String?) ??
+          (dataMap['crypt_token'] as String?) ??
+          '';
+      if (token.isEmpty) {
+        final errCode = '${map['errorCode'] ?? map['code'] ?? ''}';
+        if (errCode == '1102') {
+          _cachedPublicKey = null;
+          if (attempt == 0) continue;
+        }
+        final msg =
+            (map['message'] as String?) ??
+            (map['errorMessage'] as String?) ??
+            '认证会话已失效';
+        throw EcardException(AppFailure.auth, '校园卡认证失败：$msg');
+      }
+
+      final now = _nowSec;
+      final expiresIn = (map['expires_in'] as num?)?.toInt() ?? 7200;
+      final nextRt =
+          (map['refresh_token'] as String?) ??
+          (map['refreshToken'] as String?) ??
+          '';
+      final rtExpiresIn =
+          (map['refresh_expires_in'] as num?)?.toInt() ??
+          (map['refreshTokenExpiresIn'] as num?)?.toInt() ??
+          2592008;
+
+      return session.copyWith(
+        middleGroundToken: token,
+        middleGroundExpiresAt: now + expiresIn,
+        refreshToken: nextRt.isNotEmpty ? nextRt : session.refreshToken,
+        refreshExpiresAt: nextRt.isNotEmpty
+            ? now + rtExpiresIn
+            : session.refreshExpiresAt,
       );
     }
-
-    final now = _nowSec;
-    final expiresIn = (map['expires_in'] as num?)?.toInt() ?? 7200;
-    final nextRt =
-        (map['refresh_token'] as String?) ??
-        (map['refreshToken'] as String?) ??
-        '';
-    final rtExpiresIn =
-        (map['refresh_expires_in'] as num?)?.toInt() ??
-        (map['refreshTokenExpiresIn'] as num?)?.toInt() ??
-        2592008;
-
-    return session.copyWith(
-      middleGroundToken: token,
-      middleGroundExpiresAt: now + expiresIn,
-      refreshToken: nextRt.isNotEmpty ? nextRt : session.refreshToken,
-      refreshExpiresAt: nextRt.isNotEmpty
-          ? now + rtExpiresIn
-          : session.refreshExpiresAt,
-    );
+    throw const EcardException(AppFailure.auth, '校园卡认证失败，请重新认证');
   }
 
   Future<String> _fetchSsoAuthCode(
@@ -491,7 +740,8 @@ class EcardAuth {
     CasClient casClient,
     EcardConfig config,
   ) async {
-    var current = config.buildAuthorizeUri(EcardSessionStore.generateUuidV4());
+    final state = EcardSessionStore.generateUuidV4();
+    var current = config.buildAuthorizeUri(state);
     for (var hop = 0; hop < 12; hop++) {
       final cookie = casClient.jar.headerFor(current);
       final resp = await _dio.getUri<String>(
@@ -499,6 +749,7 @@ class EcardAuth {
         options: Options(
           followRedirects: false,
           responseType: ResponseType.plain,
+          extra: const <String, dynamic>{'skipRetry': true},
           headers: <String, String>{
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             'User-Agent': CasClient.userAgent,
@@ -519,9 +770,10 @@ class EcardAuth {
           location != null &&
           location.isNotEmpty) {
         final next = current.resolve(location);
-        final authCode = config.extractOAuthCode(next);
+        final authCode = config.extractOAuthCode(next, expectedState: state);
         if (authCode != null) return authCode;
-        if (next.toString().contains(config.oauthCallbackMatch)) return null;
+        if (config.isOAuthCallbackUri(next)) return null;
+        if (!config.isAllowedOAuthUri(next)) return null;
         current = upgradeCasUrl(next);
         continue;
       }

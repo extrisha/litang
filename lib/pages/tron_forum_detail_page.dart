@@ -11,6 +11,7 @@ import '../data/app_exception.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/lms/exam_forum_api.dart';
 import '../data/lms/tronclass_auth.dart';
+import '../data/request_guard.dart';
 import 'tron_forum_post_page.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_scroll_list.dart';
@@ -41,6 +42,7 @@ class TronForumDetailPage extends StatefulWidget {
 }
 
 class _TronForumDetailPageState extends State<TronForumDetailPage> {
+  final RequestGuard _guard = RequestGuard();
   List<TronForumTopic>? _topics;
   String? _error;
   String _uid = '';
@@ -53,27 +55,45 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _guard.invalidate();
+    super.dispose();
+  }
+
   Future<void> _load() async {
+    final token = _guard.begin();
     setState(() => _error = null);
     try {
       await TronclassAuth.instance.ensureLoggedIn();
+      if (!mounted || !_guard.isCurrent(token)) return;
       final client = JwglAuth.instance.client;
       if (client == null) {
-        setState(() => _error = AuthGate.jwgl.message);
+        if (_topics != null) {
+          AppToast.show(context, AuthGate.jwgl.message);
+        } else {
+          setState(() => _error = AuthGate.jwgl.message);
+        }
         return;
       }
       final api = TronExamForumApi(client);
       if (_uid.isEmpty) {
-        _uid = await api.currentUserId();
+        final uid = await api.currentUserId();
+        if (!mounted || !_guard.isCurrent(token)) return;
+        _uid = uid;
       }
       final topics = await api.fetchForumTopics(widget.activityId);
-      if (mounted) {
+      if (mounted && _guard.isCurrent(token)) {
         setState(() => _topics = topics);
       }
     } catch (e) {
-      if (mounted) {
+      if (!mounted || !_guard.isCurrent(token)) return;
+      final msg = e is AppException ? e.message : '讨论加载失败，请稍后重试';
+      if (_topics != null) {
+        AppToast.show(context, msg);
+      } else {
         // 数据层给的是人话（登录失效 / 网络 / 解析），别在这里压成一句
-        setState(() => _error = e is AppException ? e.message : '讨论加载失败，请稍后重试');
+        setState(() => _error = msg);
       }
     }
   }
@@ -104,7 +124,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
         ),
       ),
     );
-    if (created == true) {
+    if (created == true && mounted) {
       await _load();
       if (mounted) {
         AppToast.show(context, '发言已发布');
@@ -135,7 +155,12 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           : topics == null
           ? const Center(child: AppSpinner())
           : AppScrollList.children(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.md,
+                AppSpace.lg,
+                96,
+              ),
               children: <Widget>[
                 _questionCard(),
                 const SizedBox(height: AppSpace.md),
@@ -200,21 +225,29 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
   Widget _filterBar(int count) {
     final p = context.palette;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        _chip(
-          _newestFirst ? '最新在前' : '最早在前',
-          icon: Icons.swap_vert,
-          selected: true,
-          onTap: () => setState(() => _newestFirst = !_newestFirst),
+        Expanded(
+          child: Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            children: <Widget>[
+              _chip(
+                _newestFirst ? '最新在前' : '最早在前',
+                icon: Icons.swap_vert,
+                selected: true,
+                onTap: () => setState(() => _newestFirst = !_newestFirst),
+              ),
+              _chip(
+                '仅我的发言',
+                icon: Icons.person_outline,
+                selected: _onlyMine,
+                onTap: () => setState(() => _onlyMine = !_onlyMine),
+              ),
+            ],
+          ),
         ),
         const SizedBox(width: AppSpace.sm),
-        _chip(
-          '仅我的发言',
-          icon: Icons.person_outline,
-          selected: _onlyMine,
-          onTap: () => setState(() => _onlyMine = !_onlyMine),
-        ),
-        const Spacer(),
         Text(
           '$count 条',
           style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
@@ -307,7 +340,12 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           if (topic.replies.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.snug),
             Container(
-              padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.snug,
+                AppSpace.xs,
+                0,
+                AppSpace.xs,
+              ),
               decoration: BoxDecoration(
                 border: Border(left: BorderSide(color: p.border, width: 2)),
               ),

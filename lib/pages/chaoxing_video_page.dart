@@ -75,7 +75,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
       });
     } catch (e) {
       debugPrint('[video] 启动本地视频代理失败: $e');
-      if (mounted) setState(() => _error = '视频加载失败');
+      if (mounted) setState(() => _error = '视频加载失败，请检查网络或用其他应用打开');
     }
   }
 
@@ -91,10 +91,14 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
     );
     try {
       await controller.initialize();
-      await controller.play();
       if (!mounted) {
         // 初始化期间页面已经关了：dispose() 拿到的是 null，这里必须自己释放，
         // 否则视频解码器会一直挂着。
+        await controller.dispose();
+        return;
+      }
+      await controller.play();
+      if (!mounted) {
         await controller.dispose();
         return;
       }
@@ -103,7 +107,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
       // 403 / 编码不支持都会走到这里，打出原因才好排查
       debugPrint('[video] 初始化失败: $e');
       await controller.dispose();
-      if (mounted) setState(() => _error = '视频加载失败');
+      if (mounted) setState(() => _error = '视频加载失败，请检查网络或用其他应用打开');
     }
   }
 

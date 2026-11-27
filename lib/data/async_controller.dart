@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'app_exception.dart';
@@ -63,6 +65,21 @@ class AsyncController<T extends Object> extends ChangeNotifier {
   bool _disposed = false;
   int _seq = 0;
   int _revision = 0;
+  StreamSubscription<T>? _streamSub;
+  Completer<void>? _streamDone;
+
+  void _cancelActiveStream() {
+    final sub = _streamSub;
+    _streamSub = null;
+    final done = _streamDone;
+    _streamDone = null;
+    if (sub != null) {
+      unawaited(sub.cancel());
+    }
+    if (done != null && !done.isCompleted) {
+      done.complete();
+    }
+  }
 
   T? get data => _data;
 
@@ -101,6 +118,7 @@ class AsyncController<T extends Object> extends ChangeNotifier {
   /// 异步读取本地缓存并覆盖到状态：读盘期间先置 `loading = true`，避免首帧闪空态。
   Future<void> hydrate(Future<T?> Function() loadCache) async {
     if (_disposed) return;
+    _cancelActiveStream();
     final token = ++_seq;
     _loading = true;
     _error = null;
@@ -142,10 +160,12 @@ class AsyncController<T extends Object> extends ChangeNotifier {
   /// 清空数据并让在途请求失效（登出、切换账号）。
   void clear() {
     if (_disposed) return;
+    _cancelActiveStream();
     _seq++;
     _data = null;
     _error = null;
     _failure = null;
+    _empty = false;
     _loading = false;
     notifyListeners();
   }
@@ -176,6 +196,7 @@ class AsyncController<T extends Object> extends ChangeNotifier {
     if (_disposed) return false;
     if (_loading && !preempt) return false;
 
+    _cancelActiveStream();
     final token = ++_seq;
     bool accept() => _isCurrent(token) && (stillValid?.call() ?? true);
 
@@ -238,6 +259,7 @@ class AsyncController<T extends Object> extends ChangeNotifier {
     if (_disposed) return;
     if (_loading && !preempt) return;
 
+    _cancelActiveStream();
     final token = ++_seq;
     bool accept() => _isCurrent(token) && (stillValid?.call() ?? true);
 
@@ -247,39 +269,79 @@ class AsyncController<T extends Object> extends ChangeNotifier {
     _empty = false;
     notifyListeners();
 
-    try {
-      await for (final next in open()) {
-        if (!accept()) return;
-        _data = next;
-        _empty = false;
-        _loading = false;
-        _revision++;
-        notifyListeners();
-        onData?.call(next);
+    final done = Completer<void>();
+    _streamDone = done;
+    StreamSubscription<T>? sub;
+
+    void finish() {
+      if (identical(_streamSub, sub)) {
+        _streamSub = null;
       }
-    } on AppException catch (error) {
-      if (!accept()) return;
-      _error = error.message;
-      _failure = error.failure;
-      onFailure?.call(error.message);
-    } catch (error, stack) {
-      if (!accept()) return;
-      _error = fallbackError;
-      _failure = AppFailure.unknown;
-      debugPrint('[async] 流式加载失败: $error\n$stack');
-      onFailure?.call(fallbackError);
-    } finally {
+      if (identical(_streamDone, done)) {
+        _streamDone = null;
+      }
       if (_isCurrent(token)) {
         _loading = false;
         notifyListeners();
       }
+      if (!done.isCompleted) {
+        done.complete();
+      }
     }
+
+    void handleError(Object error, StackTrace stack) {
+      if (accept()) {
+        if (error is AppException) {
+          _error = error.message;
+          _failure = error.failure;
+          onFailure?.call(error.message);
+        } else {
+          _error = fallbackError;
+          _failure = AppFailure.unknown;
+          debugPrint('[async] 流式加载失败: $error\n$stack');
+          onFailure?.call(fallbackError);
+        }
+      }
+      finish();
+    }
+
+    try {
+      sub = open().listen(
+        (next) {
+          if (!accept()) {
+            unawaited(sub?.cancel());
+            finish();
+            return;
+          }
+          _data = next;
+          _empty = false;
+          _loading = false;
+          _revision++;
+          notifyListeners();
+          try {
+            onData?.call(next);
+          } catch (error, stack) {
+            unawaited(sub?.cancel());
+            handleError(error, stack);
+          }
+        },
+        onError: handleError,
+        onDone: finish,
+        cancelOnError: true,
+      );
+      _streamSub = sub;
+    } catch (error, stack) {
+      handleError(error, stack);
+    }
+
+    return done.future;
   }
 
   @override
   void dispose() {
     // 在途请求回来时 `_isCurrent` 会挡住写回，也不会碰已销毁的 notifier
     _disposed = true;
+    _cancelActiveStream();
     super.dispose();
   }
 }

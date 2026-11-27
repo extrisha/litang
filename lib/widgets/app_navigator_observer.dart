@@ -30,6 +30,12 @@ class DismissKeyboardObserver extends NavigatorObserver {
     _dismiss();
   }
 
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute is PopupRoute) return;
+    _dismiss();
+  }
+
   static void _dismiss() {
     FocusManager.instance.primaryFocus?.unfocus();
   }

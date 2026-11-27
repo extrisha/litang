@@ -13,6 +13,7 @@ import 'package:project_usst/data/jwc/classroom_data.dart';
 import 'package:project_usst/data/jwc/school_schedule_store.dart';
 import 'package:project_usst/pages/classroom_query_page.dart';
 import 'package:project_usst/widgets/app_choice_chip.dart';
+import 'package:project_usst/widgets/app_scroll_list.dart';
 
 class _StubClassroomApi extends ClassroomApi {
   _StubClassroomApi({
@@ -518,5 +519,23 @@ void main() {
     await tester.pumpWidget(_host(Scaffold(body: SchoolCourseTab(api: api))));
     await tester.pumpAndSettle();
     expect(find.text('去登录'), findsOneWidget);
+  });
+
+  testWidgets('空教室与全校排课 Tab 均使用 kAppListPhysics 支持短列表下拉刷新', (tester) async {
+    final api = _StubClassroomApi();
+
+    await tester.pumpWidget(_host(Scaffold(body: EmptyClassroomTab(api: api))));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AppScrollView>(find.byType(AppScrollView)).physics,
+      kAppListPhysics,
+    );
+
+    await tester.pumpWidget(_host(Scaffold(body: SchoolCourseTab(api: api))));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AppScrollView>(find.byType(AppScrollView)).physics,
+      kAppListPhysics,
+    );
   });
 }

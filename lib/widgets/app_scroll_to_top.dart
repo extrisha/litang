@@ -74,6 +74,9 @@ class _AppScrollToTopState extends State<AppScrollToTop>
     super.didChangeDependencies();
     _reduceMotion = AppMotion.reduce(context);
     _quickDuration = AppMotion.of(context, AppMotion.quick);
+    if (_reduceMotion && _anim.isAnimating) {
+      _anim.value = _visible ? 1 : 0;
+    }
   }
 
   @override

@@ -68,4 +68,68 @@ void main() {
     await tester.pump();
     expect(position.pixels, 0, reason: 'Clamping 到顶就是硬停');
   });
+
+  testWidgets('平台物理与越界分发：移动端 Bouncing + 拉伸，桌面端 Clamping 且无拉伸', (tester) async {
+    Future<void> pumpDefault(TargetPlatform platform) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          scrollBehavior: AppTheme.scrollBehavior(),
+          home: Scaffold(
+            body: AppScrollList(
+              itemCount: 30,
+              itemBuilder: (context, i) =>
+                  SizedBox(height: 44, child: Text('第 $i 行')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    for (final mobile in <TargetPlatform>[
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    ]) {
+      await pumpDefault(mobile);
+      final ctx = tester.element(find.byType(ListView));
+      expect(
+        AppTheme.scrollBehavior().getScrollPhysics(ctx),
+        isA<BouncingScrollPhysics>(),
+        reason: '$mobile 应使用 BouncingScrollPhysics',
+      );
+      expect(
+        find.byType(StretchingOverscrollIndicator),
+        findsOneWidget,
+        reason: '$mobile 应保留 StretchingOverscrollIndicator',
+      );
+      debugDefaultTargetPlatformOverride = null;
+    }
+
+    for (final desktop in <TargetPlatform>[
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+    ]) {
+      await pumpDefault(desktop);
+      final ctx = tester.element(find.byType(ListView));
+      expect(
+        AppTheme.scrollBehavior().getScrollPhysics(ctx),
+        isA<ClampingScrollPhysics>(),
+        reason: '$desktop 应使用 ClampingScrollPhysics',
+      );
+      expect(
+        find.byType(StretchingOverscrollIndicator),
+        findsNothing,
+        reason: '$desktop 桌面端应禁用拉伸变形',
+      );
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

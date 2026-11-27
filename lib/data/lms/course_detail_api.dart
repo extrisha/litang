@@ -1,10 +1,11 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
-import '../bounded_requests.dart';
-
+import '../app_exception.dart';
 import '../auth/cas_client.dart';
+import '../bounded_requests.dart';
 
 /// 一网畅学课程详情数据（原生页面用）。
 class TronCourseChapter {
@@ -177,16 +178,18 @@ class TronCourseDetailApi {
 
   Future<TronCourseDetail> fetch(String courseId) async {
     // 五个接口互不依赖，并发请求（activity-reads 失败做局部降级，不影响主列表）
-    final activitiesFuture = _activities(courseId);
-    final modulesFuture = _modules(courseId);
-    final bulletinsFuture = _bulletins(courseId);
-    final examsFuture = _exams(courseId);
-    final readsFuture = _activityReads(courseId);
-    final activities = await activitiesFuture;
-    final modules = await modulesFuture;
-    final bulletins = await bulletinsFuture;
-    final exams = await examsFuture;
-    final reads = await readsFuture;
+    final results = await Future.wait<Object>(<Future<Object>>[
+      _activities(courseId),
+      _modules(courseId),
+      _bulletins(courseId),
+      _exams(courseId),
+      _activityReads(courseId),
+    ]);
+    final activities = results[0] as List<Map<String, dynamic>>;
+    final modules = results[1] as Map<String, String>;
+    final bulletins = results[2] as List<TronCourseAnnouncement>;
+    final exams = results[3] as List<TronCourseExam>;
+    final reads = results[4] as Map<int, ({bool submitted, double? score})>;
 
     final chapters = <TronCourseChapter>[];
     final homeworks = <TronCourseHomework>[];
@@ -249,11 +252,50 @@ class TronCourseDetailApi {
     );
   }
 
+  Future<Map<String, dynamic>> _getJsonMap(Uri uri, String label) async {
+    final Response<dynamic> response;
+    try {
+      response = await client.getApi(uri);
+    } catch (e) {
+      final isServer =
+          e is DioException &&
+          e.type == DioExceptionType.badResponse &&
+          (e.response?.statusCode ?? 0) >= 500;
+      throw AppException(
+        isServer ? AppFailure.server : AppFailure.network,
+        isServer ? '一网畅学服务暂时不可用，请稍后重试' : '$label拉取失败，请检查网络',
+        e,
+      );
+    }
+    final status = response.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    if (status < 200 || status >= 300) {
+      throw AppException(AppFailure.server, '$label拉取失败（HTTP $status）');
+    }
+    final raw = (response.data ?? '').toString().trim();
+    if (raw.startsWith('<')) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    if (!raw.startsWith('{')) {
+      throw AppException(AppFailure.parse, '$label返回格式异常，请稍后重试');
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return decoded.cast<String, dynamic>();
+    } catch (e) {
+      throw AppException(AppFailure.parse, '$label数据解析失败，请稍后重试', e);
+    }
+    throw AppException(AppFailure.parse, '$label返回格式异常，请稍后重试');
+  }
+
   Future<List<Map<String, dynamic>>> _activities(String courseId) async {
-    final response = await client.getApi(
+    final map = await _getJsonMap(
       Uri.parse('https://1906.usst.edu.cn/api/courses/$courseId/activities'),
+      '课程活动',
     );
-    final map = _json(response.data);
     return (map['activities'] as List<dynamic>? ?? <dynamic>[])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
@@ -304,10 +346,10 @@ class TronCourseDetailApi {
   }
 
   Future<Map<String, String>> _modules(String courseId) async {
-    final response = await client.getApi(
+    final map = await _getJsonMap(
       Uri.parse('https://1906.usst.edu.cn/api/courses/$courseId/modules'),
+      '课程章节模块',
     );
-    final map = _json(response.data);
     final list = map['modules'] as List<dynamic>? ?? <dynamic>[];
     final out = <String, String>{};
     for (final item in list) {
@@ -322,10 +364,10 @@ class TronCourseDetailApi {
 
   /// 单个活动的详情 + 附件。
   Future<TronActivityDetail> fetchActivity(String activityId) async {
-    final response = await client.getApi(
+    final map = await _getJsonMap(
       Uri.parse('https://1906.usst.edu.cn/api/activities/$activityId'),
+      '活动详情',
     );
-    final map = _json(response.data);
     final attachments = parseUploads(map['uploads']);
     return TronActivityDetail(
       title: (map['title'] ?? '').toString().trim(),
@@ -336,10 +378,10 @@ class TronCourseDetailApi {
   }
 
   Future<List<TronCourseAnnouncement>> _bulletins(String courseId) async {
-    final response = await client.getApi(
+    final map = await _getJsonMap(
       Uri.parse('https://1906.usst.edu.cn/api/courses/$courseId/bulletins'),
+      '课程公告',
     );
-    final map = _json(response.data);
     final list = map['bulletins'] as List<dynamic>? ?? <dynamic>[];
     return list
         .whereType<Map>()
@@ -379,10 +421,10 @@ class TronCourseDetailApi {
   }
 
   Future<List<TronCourseExam>> _exams(String courseId) async {
-    final response = await client.getApi(
+    final map = await _getJsonMap(
       Uri.parse('https://1906.usst.edu.cn/api/courses/$courseId/exams'),
+      '课程考试',
     );
-    final map = _json(response.data);
     final list = map['exams'] as List<dynamic>? ?? <dynamic>[];
     final seeds = <_ExamSeed>[];
     for (final item in list) {
@@ -427,7 +469,9 @@ class TronCourseDetailApi {
       );
       final raw = _json(response.data)['exam_score'];
       return raw is num ? raw.toDouble() : null;
-    } catch (_) {
+    } catch (e) {
+      // 有意的局部降级：单场考试分数失败不影响考试列表展示
+      debugPrint('[course-detail] 考试分数拉取失败（不影响列表）: ${e.runtimeType}');
       return null;
     }
   }

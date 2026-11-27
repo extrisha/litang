@@ -102,6 +102,10 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 
 void main() {
   testWidgets('真实登录页忙时禁重复提交，超时恢复按钮并可成功重试', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     final store = _Store();
     final auth = JwglAuth.forTesting(store);
     final transport = _LoginTransport();
@@ -195,6 +199,10 @@ void main() {
   });
 
   testWidgets('密码框支持显隐切换且校验错误通过提示块展示', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(
       MaterialApp(home: LoginPage(auth: JwglAuth.forTesting(_Store()))),
     );

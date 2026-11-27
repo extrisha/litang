@@ -14,6 +14,7 @@ import '../widgets/course_download_ui.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
 import '../data/attachment_cache.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
@@ -22,6 +23,7 @@ import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
 import '../data/download_prefs.dart';
+import '../data/request_guard.dart';
 import 'chaoxing_exam_detail_page.dart';
 import 'chaoxing_homework_page.dart';
 import 'chaoxing_video_page.dart';
@@ -54,9 +56,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
 
   /// 三个请求各自失败时留痕。原来它们被 `catch (_) {}` 吞掉、列表留空，
   /// 对应 tab 就显示「暂无作业 / 暂无考试」——把"没取到"说成了"没有"。
-  bool _chaptersFailed = false;
-  bool _homeworksFailed = false;
-  bool _examsFailed = false;
+  String? _chaptersError;
+  String? _homeworksError;
+  String? _examsError;
 
   int _tabIndex = 0;
   bool _selecting = false;
@@ -75,13 +77,16 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   String? _singleDownloadKey;
 
   bool _batchDownloading = false;
+  bool _choosingDest = false;
   int _batchDone = 0;
   int _batchTotal = 0;
   String? _batchCancelKey;
   bool _batchCancelled = false;
+  final RequestGuard _loadGuard = RequestGuard();
 
   @override
   void dispose() {
+    _loadGuard.invalidate();
     if (_singleDownloadKey != null) AttachmentCache.cancel(_singleDownloadKey!);
     if (_batchCancelKey != null) AttachmentCache.cancel(_batchCancelKey!);
     super.dispose();
@@ -94,21 +99,25 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   }
 
   Future<void> _load() async {
+    final token = _loadGuard.begin();
     // 重试时必须把 `_units` 清回 null，否则会先显示上一次的空列表而不是转圈
     setState(() {
       _error = null;
       _units = null;
-      _chaptersFailed = false;
-      _homeworksFailed = false;
-      _examsFailed = false;
+      _chaptersError = null;
+      _homeworksError = null;
+      _examsError = null;
     });
     try {
       final auth = ChaoxingAuth.instance;
       if (!auth.isLoggedIn) await auth.restore();
+      if (!mounted || !_loadGuard.isCurrent(token)) return;
       if (!await auth.ensureSession()) {
+        if (!mounted || !_loadGuard.isCurrent(token)) return;
         setState(() => _error = AuthGate.chaoxing.expiredMessage);
         return;
       }
+      if (!mounted || !_loadGuard.isCurrent(token)) return;
       final client = auth.client;
       if (client == null) {
         setState(() => _error = AuthGate.chaoxing.expiredMessage);
@@ -125,40 +134,44 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       List<ChaoxingChapterUnit> units = const <ChaoxingChapterUnit>[];
       List<ChaoxingWork> homeworks = const <ChaoxingWork>[];
       List<ChaoxingExam> exams = const <ChaoxingExam>[];
-      var chaptersFailed = false;
-      var homeworksFailed = false;
-      var examsFailed = false;
+      String? chaptersError;
+      String? homeworksError;
+      String? examsError;
       try {
         units = await unitsFuture;
       } catch (e) {
-        chaptersFailed = true;
+        chaptersError = AppException.messageOf(e, fallback: '章节拉取失败，请检查网络后重试');
         debugPrint('[chaoxing] 章节拉取失败: $e');
       }
       try {
         homeworks = await homeworksFuture;
       } catch (e) {
-        homeworksFailed = true;
+        homeworksError = AppException.messageOf(e, fallback: '作业拉取失败，请检查网络后重试');
         debugPrint('[chaoxing] 作业拉取失败: $e');
       }
       try {
         exams = await examsFuture;
       } catch (e) {
-        examsFailed = true;
+        examsError = AppException.messageOf(e, fallback: '考试拉取失败，请检查网络后重试');
         debugPrint('[chaoxing] 考试拉取失败: $e');
       }
-      if (mounted) {
+      if (mounted && _loadGuard.isCurrent(token)) {
         setState(() {
           _units = units;
           _homeworks = homeworks;
           _exams = exams;
-          _chaptersFailed = chaptersFailed;
-          _homeworksFailed = homeworksFailed;
-          _examsFailed = examsFailed;
+          _chaptersError = chaptersError;
+          _homeworksError = homeworksError;
+          _examsError = examsError;
         });
       }
     } catch (e) {
       debugPrint('[chaoxing] 课程详情加载失败: $e');
-      if (mounted) setState(() => _error = '学习通数据加载失败，请稍后重试');
+      if (mounted && _loadGuard.isCurrent(token)) {
+        setState(
+          () => _error = AppException.messageOf(e, fallback: '学习通数据加载失败，请稍后重试'),
+        );
+      }
     }
   }
 
@@ -216,13 +229,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   //
   // 走统一的三态组件：失败态用 AuthAwareErrorState（学习通的"未登录/失效"
   // 会被识别成"去登录"，而不是让人对着「重试」点一万次）。
-  Widget _emptyOrFailed({
-    required bool failed,
-    required String emptyText,
-    required String failedText,
-  }) {
-    if (!failed) return AsyncStateView(emptyText: emptyText);
-    return AuthAwareErrorState(message: failedText, onRetry: _load);
+  Widget _emptyOrFailed({required String? error, required String emptyText}) {
+    if (error == null) return AsyncStateView(emptyText: emptyText);
+    return AuthAwareErrorState(message: error, onRetry: _load);
   }
 
   static bool _isVideoAttachment(ChaoxingCourseAttachment attachment) {
@@ -375,11 +384,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       return const Center(child: AppSpinner());
     }
     if (units.isEmpty) {
-      return _emptyOrFailed(
-        failed: _chaptersFailed,
-        emptyText: '暂无章节',
-        failedText: '章节拉取失败',
-      );
+      return _emptyOrFailed(error: _chaptersError, emptyText: '暂无章节');
     }
     return AppDisclosureList(
       scrollToTop: true,
@@ -712,7 +717,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
   }
 
   Future<void> _startBatchDownload(List<ChaoxingChapterUnit> units) async {
-    if (_batchDownloading) return;
+    if (_batchDownloading || _choosingDest) return;
     final queue = <ChaoxingCourseAttachment>[];
     for (final unit in units) {
       for (final chapter in unit.chapters) {
@@ -727,8 +732,14 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
     }
     if (queue.isEmpty) return;
 
-    final dest = await ensureDownloadDestination(context);
-    if (dest == null || !mounted) return;
+    _choosingDest = true;
+    final DownloadDestination? dest;
+    try {
+      dest = await ensureDownloadDestination(context);
+    } finally {
+      _choosingDest = false;
+    }
+    if (dest == null || !mounted || _batchDownloading) return;
 
     setState(() {
       _batchDownloading = true;
@@ -753,6 +764,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
         if (_batchCancelled || !mounted) break;
         try {
           final yun = await api.fetchYunFile(doc.objectId);
+          if (_batchCancelled || !mounted) break;
           final resolved = _resolveDocumentDownload(doc, yun);
           if (resolved == null) {
             failCount++;
@@ -778,6 +790,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
               ),
             );
             okCount++;
+            if (_batchCancelled || !mounted) break;
             if (dest == DownloadDestination.systemDownloads) {
               final exported = await exportToSystemDownloads(
                 sourcePath: path,
@@ -823,12 +836,14 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
 
   Widget _homeworkList() {
     final p = context.palette;
+    if (_error != null) {
+      return AuthAwareErrorState(message: _error!, onRetry: _load);
+    }
+    if (_units == null) {
+      return const Center(child: AppSpinner());
+    }
     if (_homeworks.isEmpty) {
-      return _emptyOrFailed(
-        failed: _homeworksFailed,
-        emptyText: '暂无作业',
-        failedText: '作业拉取失败',
-      );
+      return _emptyOrFailed(error: _homeworksError, emptyText: '暂无作业');
     }
     return AppScrollList(
       scrollToTop: true,
@@ -860,7 +875,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
         s.contains('已批阅') ||
         s.contains('待批阅') ||
         s.contains('已提交')) {
-      return p.success;
+      return p.successText;
     }
     if (s.contains('已过期') ||
         s.contains('已结束') ||
@@ -873,12 +888,14 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
 
   Widget _examList() {
     final p = context.palette;
+    if (_error != null) {
+      return AuthAwareErrorState(message: _error!, onRetry: _load);
+    }
+    if (_units == null) {
+      return const Center(child: AppSpinner());
+    }
     if (_exams.isEmpty) {
-      return _emptyOrFailed(
-        failed: _examsFailed,
-        emptyText: '暂无考试',
-        failedText: '考试拉取失败',
-      );
+      return _emptyOrFailed(error: _examsError, emptyText: '暂无考试');
     }
     return AppScrollList(
       scrollToTop: true,

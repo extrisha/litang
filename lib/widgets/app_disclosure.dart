@@ -47,9 +47,13 @@ class AppDisclosureSection extends StatefulWidget {
   /// 外部控制展开状态（例如多选下载时自动展开全部章节）；为 null 时由组件内部自行切换。
   final bool? expanded;
 
-  /// 序号方块边长：跟着字号缩放，大字号下不裁字（写死 28 会在 2x 字号裁掉数字）
-  static double badgeSize(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(28);
+  /// 序号方块边长：按实际字号求解缩放倍率，非线性大字号下不裁字
+  static double badgeSize(BuildContext context) {
+    final scale =
+        MediaQuery.textScalerOf(context).scale(AppType.caption1) /
+        AppType.caption1;
+    return (28.0 * (scale < 1 ? 1.0 : scale)).ceilToDouble();
+  }
 
   /// 行内容左缩进 = 卡片 16 + 序号方块 + 16，和分区标题对齐
   static double rowIndent(BuildContext context) =>
@@ -83,12 +87,19 @@ class _AppDisclosureSectionState extends State<AppDisclosureSection> {
         color: p.surfaceMuted,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
-      child: Text(
-        '${widget.index}',
-        style: TextStyle(
-          fontSize: AppType.caption1,
-          fontWeight: FontWeight.w600,
-          color: p.textSecondary,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxs),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '${widget.index}',
+            style: TextStyle(
+              fontSize: AppType.caption1,
+              fontWeight: FontWeight.w600,
+              color: p.textSecondary,
+              height: AppType.lineSingle,
+            ),
+          ),
         ),
       ),
     );
@@ -212,6 +223,7 @@ class _DisclosurePanelState extends State<_DisclosurePanel>
   }
 
   void _onStatus(AnimationStatus status) {
+    if (!mounted) return;
     if (status == AnimationStatus.dismissed && !widget.open && _built) {
       setState(() => _built = false);
     }

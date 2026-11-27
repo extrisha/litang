@@ -49,6 +49,7 @@ class SpaceRoomDetailPage extends StatefulWidget {
 class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   late DateTime _selectedDate;
   bool _loading = false;
+  bool _purposeMenuOpen = false;
   String? _error;
   SpaceRoomDetail? _detail;
   List<SpacePurpose> _purposes = const <SpacePurpose>[];
@@ -131,6 +132,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     });
 
     final dateStr = DateFmt.ymd(_selectedDate);
+    final sameDateWithData = _detail != null && _detailDate == dateStr;
     try {
       // fetchRoomReservationDetail 失败时会抛（不再吞成 null），
       // 所以「登录失败 / 网络失败」和「当天确实没有时段」能区分开。
@@ -143,15 +145,21 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       if (!mounted || !_detailGuard.isCurrent(requestId)) return;
 
       if (detail == null) {
-        setState(() {
-          _detail = null;
-          _detailDate = null;
-          _hourSlots = const <SpaceHourSlot>[];
-          _selectedStartTime = null;
-          _selectedEndTime = null;
-          _error = '未取到该空间 $dateStr 的时段数据，请点重试';
-          _loading = false;
-        });
+        final msg = '未取到该空间 $dateStr 的时段数据，请点重试';
+        if (sameDateWithData) {
+          setState(() => _loading = false);
+          AppToast.show(context, '刷新失败：$msg，当前显示上次加载的数据');
+        } else {
+          setState(() {
+            _detail = null;
+            _detailDate = null;
+            _hourSlots = const <SpaceHourSlot>[];
+            _selectedStartTime = null;
+            _selectedEndTime = null;
+            _error = msg;
+            _loading = false;
+          });
+        }
         return;
       }
 
@@ -173,15 +181,23 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
       });
     } catch (e) {
       if (!mounted || !_detailGuard.isCurrent(requestId)) return;
-      setState(() {
-        _detail = null;
-        _detailDate = null;
-        _hourSlots = const <SpaceHourSlot>[];
-        _selectedStartTime = null;
-        _selectedEndTime = null;
-        _error = e is SpaceBookingException ? e.message : '获取房间时段详情失败，请使用校园网访问';
-        _loading = false;
-      });
+      final msg = e is SpaceBookingException
+          ? e.message
+          : '获取房间时段详情失败，请使用校园网访问';
+      if (sameDateWithData) {
+        setState(() => _loading = false);
+        AppToast.show(context, '刷新失败：$msg，当前显示上次加载的数据');
+      } else {
+        setState(() {
+          _detail = null;
+          _detailDate = null;
+          _hourSlots = const <SpaceHourSlot>[];
+          _selectedStartTime = null;
+          _selectedEndTime = null;
+          _error = msg;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -296,21 +312,27 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
 
   /// 选用途：和首页筛选同一个锚点面板。换用途后按新上限收缩已选时段。
   Future<void> _pickPurpose() async {
-    if (_purposes.isEmpty) return;
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _purposePillKey,
-      items: <FilterOption>[
-        for (final purpose in _purposes)
-          FilterOption(
-            value: '${purpose.id}',
-            label: purpose.maxTime > 0
-                ? '${purpose.label}（最长 ${SpaceBookingRules.maxHoursFromMinutes(purpose.maxTime)} 小时）'
-                : purpose.label,
-            selected: purpose.id == _selectedPurpose?.id,
-          ),
-      ],
-    );
+    if (_purposes.isEmpty || _purposeMenuOpen) return;
+    setState(() => _purposeMenuOpen = true);
+    final String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _purposePillKey,
+        items: <FilterOption>[
+          for (final purpose in _purposes)
+            FilterOption(
+              value: '${purpose.id}',
+              label: purpose.maxTime > 0
+                  ? '${purpose.label}（最长 ${SpaceBookingRules.maxHoursFromMinutes(purpose.maxTime)} 小时）'
+                  : purpose.label,
+              selected: purpose.id == _selectedPurpose?.id,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _purposeMenuOpen = false);
+    }
     if (picked == null || !mounted) return;
     final purpose = _purposes.where((p) => '${p.id}' == picked).firstOrNull;
     if (purpose == null || purpose.id == _selectedPurpose?.id) return;
@@ -396,9 +418,13 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
         _loadDetail();
         widget.onReservationCompleted?.call();
         if (unconfirmed) {
-          _showOutcomeUnknownDialog();
+          await _showOutcomeUnknownDialog();
         } else {
-          _showBookingSuccessDialog(room, start: startLabel, end: endLabel);
+          await _showBookingSuccessDialog(
+            room,
+            start: startLabel,
+            end: endLabel,
+          );
         }
       case SpaceBookingWebFallback():
         await _openWebBooking();
@@ -406,10 +432,10 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
   }
 
   /// 提交超时但服务端可能已经接单：不能当失败，也不能当成功
-  void _showOutcomeUnknownDialog() {
-    showAppDialog<void>(
+  Future<void> _showOutcomeUnknownDialog() async {
+    final go = await showAppDialog<bool>(
       context: context,
-      builder: (_) => AppAlertDialog<void>(
+      builder: (_) => AppAlertDialog<bool>(
         title: '预约结果待确认',
         body: Text(
           '提交后没有收到明确结果，预约可能已经成功。请到「我的预约」核对，'
@@ -420,33 +446,26 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             color: context.palette.textSecondary,
           ),
         ),
-        actions: <AppAlertAction<void>>[
-          AppAlertAction<void>(
-            label: '去我的预约',
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop(true);
-            },
-          ),
-          AppAlertAction<void>(
-            label: '留在这里',
-            isCancel: true,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
+        actions: const <AppAlertAction<bool>>[
+          AppAlertAction<bool>(label: '去我的预约', result: true),
+          AppAlertAction<bool>(label: '留在这里', result: false, isCancel: true),
         ],
       ),
     );
+    if (go == true && mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
-  void _showBookingSuccessDialog(
+  Future<void> _showBookingSuccessDialog(
     SpaceRoom room, {
     required String start,
     required String end,
-  }) {
+  }) async {
     final p = context.palette;
-    showAppDialog<void>(
+    final go = await showAppDialog<bool>(
       context: context,
-      builder: (_) => AppAlertDialog<void>(
+      builder: (_) => AppAlertDialog<bool>(
         titleWidget: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
@@ -484,7 +503,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
               ),
             ),
             const SizedBox(height: AppSpace.md),
-            AppNoticeBlock(
+            const AppNoticeBlock(
               tone: AppNoticeTone.warning,
               icon: Icons.access_time_filled,
               dense: true,
@@ -492,22 +511,15 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             ),
           ],
         ),
-        actions: <AppAlertAction<void>>[
-          AppAlertAction<void>(
-            label: '查看我的预约',
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop(true);
-            },
-          ),
-          AppAlertAction<void>(
-            label: '留在本页',
-            isCancel: true,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
+        actions: const <AppAlertAction<bool>>[
+          AppAlertAction<bool>(label: '查看我的预约', result: true),
+          AppAlertAction<bool>(label: '留在本页', result: false, isCancel: true),
         ],
       ),
     );
+    if (go == true && mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   @override
@@ -575,6 +587,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
                                   anchorKey: _purposePillKey,
                                   label: _selectedPurpose?.label ?? '选择用途',
                                   selected: _selectedPurpose != null,
+                                  open: _purposeMenuOpen,
                                   maxHours: _purposeMaxHours,
                                   onTap: _pickPurpose,
                                 ),
@@ -683,12 +696,11 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     }
 
     return Container(
-      color: p.card,
       padding: EdgeInsets.fromLTRB(
-        16,
-        10,
-        16,
-        10 + MediaQuery.paddingOf(context).bottom,
+        AppSpace.lg,
+        AppSpace.snug,
+        AppSpace.lg,
+        AppSpace.snug + MediaQuery.paddingOf(context).bottom,
       ),
       decoration: BoxDecoration(
         color: p.card,

@@ -209,17 +209,22 @@ class MapLabelChip extends StatelessWidget {
         child: AnimatedDefaultTextStyle(
           duration: AppMotion.of(context, AppMotion.quick),
           curve: AppMotion.standard,
-          style: TextStyle(
-            fontSize: AppType.micro,
-            height: AppType.lineTight,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-            color: selected ? Colors.white : p.textPrimary,
+          style: DefaultTextStyle.of(context).style.merge(
+            TextStyle(
+              fontSize: AppType.micro,
+              height: AppType.lineTight,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: selected ? Colors.white : p.textPrimary,
+            ),
           ),
-          child: Text(
-            label.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label.name,
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       ),
@@ -247,9 +252,7 @@ class MapOriginBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.only(
             left: AppSpace.md,
-            top: AppSpace.xs,
-            right: AppSpace.xs,
-            bottom: AppSpace.xs,
+            right: AppSpace.xxs,
           ),
           decoration: BoxDecoration(
             color: p.card,
@@ -279,9 +282,10 @@ class MapOriginBanner extends StatelessWidget {
                 tooltip: '取消起点',
                 borderRadius: BorderRadius.circular(AppRadius.xxl),
                 onTap: onClear,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.xs),
-                  child: Icon(Icons.close, size: 16, color: p.textSecondary),
+                child: const SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(child: Icon(Icons.close, size: 16)),
                 ),
               ),
             ],
@@ -308,13 +312,19 @@ Marker buildMapOriginMarker(BuildContext context, {required LatLng point}) {
         boxShadow: <BoxShadow>[BoxShadow(color: p.scrim, blurRadius: 4)],
       ),
       alignment: Alignment.center,
-      child: const Text(
-        '起',
-        style: TextStyle(
-          fontSize: AppType.micro,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-          height: 1,
+      child: const Padding(
+        padding: EdgeInsets.all(AppSpace.xxs),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '起',
+            style: TextStyle(
+              fontSize: AppType.micro,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              height: AppType.lineSingle,
+            ),
+          ),
         ),
       ),
     ),
@@ -350,13 +360,19 @@ Marker buildMapSurveyMarker(
         boxShadow: <BoxShadow>[BoxShadow(color: p.scrim, blurRadius: 3)],
       ),
       alignment: Alignment.center,
-      child: Text(
-        badge,
-        style: const TextStyle(
-          fontSize: AppType.micro,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-          height: 1,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxs),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            badge,
+            style: const TextStyle(
+              fontSize: AppType.micro,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              height: AppType.lineSingle,
+            ),
+          ),
         ),
       ),
     ),

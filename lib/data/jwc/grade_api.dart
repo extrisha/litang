@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+
+import '../app_exception.dart';
 import '../auth/cas_client.dart';
 
 /// 成绩分项（平时 / 期末 / 总评…）。
@@ -253,6 +257,22 @@ class GradeApi {
   static const String _fxcjPath =
       'https://jwgl.usst.edu.cn/jwglxt/cjcx/cjcx_cxXsfxcjIndex.html?gnmkdm=N305004&layout=default&doType=query';
 
+  static bool _looksLikeLoginHtml(String raw) =>
+      CasTokens.parse(raw) != null ||
+      RegExp(
+        r'login_slogin|authserver|用户登录|统一身份认证',
+        caseSensitive: false,
+      ).hasMatch(raw);
+
+  static AppException _mapDioError(Object e, String message) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '教务服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
+  }
+
   /// 总评先返回；分项可由 enrich 在后台补齐。
   Future<GradeSnapshot> fetchAll({bool withDetails = false}) async {
     final grades = <Grade>[];
@@ -262,28 +282,48 @@ class GradeApi {
     String studentName = '';
     String className = '';
     do {
-      final resp = await client.getJson(
-        Uri.parse(_listPath),
-        data: <String, String>{
-          'xnm': '',
-          'xqm': '',
-          '_search': 'false',
-          'queryModel.showCount': '200',
-          'queryModel.currentPage': '$page',
-          'queryModel.sortName': '',
-          'queryModel.sortOrder': 'asc',
-        },
-      );
+      final Response<String> resp;
+      try {
+        resp = await client.getJson(
+          Uri.parse(_listPath),
+          data: <String, String>{
+            'xnm': '',
+            'xqm': '',
+            '_search': 'false',
+            'queryModel.showCount': '200',
+            'queryModel.currentPage': '$page',
+            'queryModel.sortName': '',
+            'queryModel.sortOrder': 'asc',
+          },
+        );
+      } catch (e) {
+        throw _mapDioError(e, '成绩拉取失败，请检查网络');
+      }
+      final status = resp.statusCode ?? 0;
+      if (status == 401 || status == 403) {
+        throw const AppException(AppFailure.auth, '教务登录已失效，请重新登录后重试');
+      }
+      if (status < 200 || status >= 300) {
+        throw AppException(AppFailure.server, '成绩拉取失败（HTTP $status）');
+      }
       final raw = resp.data ?? '';
       if (!raw.trimLeft().startsWith('{')) {
-        throw StateError('成绩接口未返回有效数据，请刷新登录状态');
+        if (_looksLikeLoginHtml(raw)) {
+          throw const AppException(AppFailure.auth, '教务登录已失效，请重新登录后重试');
+        }
+        throw const AppException(AppFailure.parse, '成绩接口未返回有效数据，请稍后重试');
       }
-      final body = jsonDecode(raw);
+      final Object? body;
+      try {
+        body = jsonDecode(raw);
+      } on FormatException catch (e) {
+        throw AppException(AppFailure.parse, '成绩数据无法解析，请稍后重试', e);
+      }
       if (body is! Map || body['items'] is! List) {
-        throw StateError('成绩列表缺失');
+        throw const AppException(AppFailure.parse, '成绩列表缺失，请稍后重试');
       }
       if (!seenPages.add(jsonEncode(body['items']))) {
-        throw StateError('成绩分页重复，请稍后重试');
+        throw StateError('成绩分页重复');
       }
       final parsed = parsePage(raw);
       grades.addAll(parsed.grades);
@@ -291,11 +331,13 @@ class GradeApi {
       className = parsed.className;
       total = parsed.totalCount;
       if (parsed.grades.isEmpty && grades.length < total) {
-        throw StateError('成绩分页不完整');
+        throw const AppException(AppFailure.parse, '成绩分页不完整，请稍后重试');
       }
       page++;
     } while (grades.length < total && page <= 5);
-    if (grades.length < total) throw StateError('成绩分页不完整，请稍后重试');
+    if (grades.length < total) {
+      throw const AppException(AppFailure.parse, '成绩分页不完整，请稍后重试');
+    }
 
     final deduped = <String, Grade>{};
     for (final g in grades) {
@@ -340,8 +382,9 @@ class GradeApi {
     // 先一次性拉全部学期（1 个请求），失败再按学期补
     try {
       byJxb.addAll(await fetchAllBreakdowns());
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      // 有意的局部降级：分项全量拉取失败时退回按学期/单科补拉，不影响总评
+      debugPrint('[grade] 全量分项拉取失败，退回按学期补拉: ${e.runtimeType}');
     }
     if (byJxb.isEmpty) {
       final terms = termKeys.toList();
@@ -353,8 +396,9 @@ class GradeApi {
           try {
             final map = await fetchTermBreakdowns(parts[0], parts[1]);
             byJxb.addAll(map);
-          } catch (_) {
-            // 单学期失败忽略
+          } catch (e) {
+            // 有意的局部降级：单学期分项失败不影响其余学期和总评
+            debugPrint('[grade] 单学期分项拉取失败: ${e.runtimeType}');
           }
         }
       }
@@ -433,9 +477,18 @@ class GradeApi {
     if (!raw.trimLeft().startsWith('{')) {
       return out;
     }
-    final map = jsonDecode(raw) as Map<String, dynamic>;
-    for (final item in (map['items'] as List<dynamic>? ?? <dynamic>[])) {
-      final it = (item as Map<dynamic, dynamic>).cast<String, dynamic>();
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return out;
+    }
+    if (decoded is! Map) return out;
+    final items = decoded['items'];
+    if (items is! List) return out;
+    for (final item in items) {
+      if (item is! Map) continue;
+      final it = item;
       final jxbId = it['jxb_id']?.toString() ?? '';
       if (jxbId.isEmpty) {
         continue;
@@ -533,8 +586,9 @@ class GradeApi {
           if (items.isNotEmpty) {
             result[index] = grade.copyWith(details: items);
           }
-        } catch (_) {
-          // 忽略单门失败
+        } catch (e) {
+          // 有意的局部降级：单门课明细失败不影响其余成绩
+          debugPrint('[grade] 单科分项详情拉取失败: ${e.runtimeType}');
         }
       }
     }
@@ -550,8 +604,24 @@ class GradeApi {
       '&xnm=${Uri.encodeQueryComponent(grade.xnm)}'
       '&xqm=${Uri.encodeQueryComponent(grade.xqm)}',
     );
-    final resp = await client.getJson(uri);
-    return parseDetail(resp.data ?? '');
+    final Response<String> resp;
+    try {
+      resp = await client.getJson(uri);
+    } catch (e) {
+      throw _mapDioError(e, '成绩明细拉取失败，请检查网络');
+    }
+    final status = resp.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '教务登录已失效，请重新登录后重试');
+    }
+    if (status < 200 || status >= 300) {
+      throw AppException(AppFailure.server, '成绩明细拉取失败（HTTP $status）');
+    }
+    final raw = resp.data ?? '';
+    if (_looksLikeLoginHtml(raw)) {
+      throw const AppException(AppFailure.auth, '教务登录已失效，请重新登录后重试');
+    }
+    return parseDetail(raw);
   }
 
   /// 解析成绩分项 HTML（<td>分项</td><td>比例</td><td>成绩</td>）。
@@ -590,13 +660,34 @@ class GradeApi {
     String className,
   })
   parsePage(String raw) {
-    final map = jsonDecode(raw) as Map<String, dynamic>;
-    final items = (map['items'] as List<dynamic>? ?? <dynamic>[]);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return (
+        grades: const <Grade>[],
+        totalCount: 0,
+        studentName: '',
+        className: '',
+      );
+    }
+    if (decoded is! Map) {
+      return (
+        grades: const <Grade>[],
+        totalCount: 0,
+        studentName: '',
+        className: '',
+      );
+    }
+    final map = decoded;
+    final rawItems = map['items'];
+    final items = rawItems is List ? rawItems : const <dynamic>[];
     final grades = <Grade>[];
     var studentName = '';
     var className = '';
     for (final item in items) {
-      final it = (item as Map<dynamic, dynamic>).cast<String, dynamic>();
+      if (item is! Map) continue;
+      final it = item;
       final name = it['kcmc']?.toString().trim() ?? '';
       if (name.isEmpty) {
         continue;

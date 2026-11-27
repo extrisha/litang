@@ -101,20 +101,23 @@ List<int>? parseCourseWeeks(String raw) {
   }
   final weeks = <int>{};
   for (final part in text.split(RegExp(r'[，,;、]'))) {
-    final match = RegExp(r'(\d+)\s*(?:-\s*(\d+))?').firstMatch(part);
+    final segment = part.trim();
+    if (segment.isEmpty) continue;
+    final match = RegExp(r'(\d+)\s*(?:-\s*(\d+))?').firstMatch(segment);
     if (match == null) {
       continue;
     }
-    final from = int.parse(match.group(1)!);
+    final from = int.tryParse(match.group(1)!);
+    if (from == null) continue;
     final to = int.tryParse(match.group(2) ?? '') ?? from;
-    for (var w = from; w <= to && w <= 30; w++) {
+    final onlyOdd = segment.contains('单') && !segment.contains('双');
+    final onlyEven = segment.contains('双') && !segment.contains('单');
+    final start = from < 1 ? 1 : from;
+    for (var w = start; w <= to && w <= 30; w++) {
+      if (onlyOdd && w.isEven) continue;
+      if (onlyEven && w.isOdd) continue;
       weeks.add(w);
     }
-  }
-  if (text.contains('单') && !text.contains('双')) {
-    weeks.removeWhere((w) => w.isEven);
-  } else if (text.contains('双') && !text.contains('单')) {
-    weeks.removeWhere((w) => w.isOdd);
   }
   if (weeks.isEmpty) {
     return null;

@@ -20,10 +20,13 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/app_appearance.dart';
 import '../data/cache_store.dart';
+import '../data/ecard/ecard_config.dart';
 import '../data/download_prefs.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
+import '../data/jwc/school_schedule_store.dart';
 import '../data/jwc/training_plan_repository.dart';
+import '../data/notice_search.dart';
 import '../services/update_service.dart';
 import '../services/widget_sync_service.dart';
 import 'update_page.dart';
@@ -223,7 +226,6 @@ class _SettingsPageState extends State<SettingsPage> {
           dense: true,
           open: _pickingAppearance,
           trailingIcon: Icons.keyboard_arrow_down_rounded,
-          onTap: _pickAppearance,
         ),
       ),
       onTap: _pickAppearance,
@@ -313,24 +315,28 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_pickingAppearance) return;
     final current = AppAppearance.instance.mode.value;
     setState(() => _pickingAppearance = true);
-    final pickedName = await showFilterPanel(
-      context: context,
-      anchorKey: _appearancePillKey,
-      dense: true,
-      minWidth: 136,
-      items: <FilterOption>[
-        for (final mode in AppearanceMode.values)
-          FilterOption(
-            value: mode.name,
-            label: mode.label,
-            selected: mode == current,
-          ),
-      ],
-    );
-    if (mounted) {
-      setState(() => _pickingAppearance = false);
+    String? pickedName;
+    try {
+      pickedName = await showFilterPanel(
+        context: context,
+        anchorKey: _appearancePillKey,
+        dense: true,
+        minWidth: 136,
+        items: <FilterOption>[
+          for (final mode in AppearanceMode.values)
+            FilterOption(
+              value: mode.name,
+              label: mode.label,
+              selected: mode == current,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pickingAppearance = false);
+      }
     }
-    if (pickedName == null) return;
+    if (!mounted || pickedName == null) return;
     final picked = AppearanceMode.fromName(pickedName);
     if (picked == current) return;
     await AppAppearance.instance.setMode(picked);
@@ -369,9 +375,6 @@ class _SettingsPageState extends State<SettingsPage> {
     required bool hasData,
     required bool busy,
     required VoidCallback onTap,
-    String actionLabel = '清理',
-    String busyLabel = '清理中',
-    String emptyLabel = '无需清理',
     bool disableWhenEmpty = false,
   }) {
     final p = context.palette;
@@ -382,20 +385,9 @@ class _SettingsPageState extends State<SettingsPage> {
       subtitle: subtitle,
       busy: busy,
       onTap: disabled ? null : onTap,
-      trailing: TextButton(
-        onPressed: disabled ? null : onTap,
-        child: Text(
-          busy
-              ? busyLabel
-              : hasData
-              ? actionLabel
-              : emptyLabel,
-          style: TextStyle(
-            fontSize: AppType.footnote,
-            color: busy || !hasData ? p.textMuted : p.usstRedText,
-          ),
-        ),
-      ),
+      trailing: disabled
+          ? null
+          : Icon(Icons.chevron_right, size: 18, color: p.textMuted),
     );
   }
 
@@ -448,9 +440,6 @@ class _SettingsPageState extends State<SettingsPage> {
               : '暂无可转移的下载文件',
           hasData: hasData,
           busy: _transferringDownloads,
-          actionLabel: '转移',
-          busyLabel: '转移中',
-          emptyLabel: '暂无',
           disableWhenEmpty: true,
           onTap: () => _transferDownloads(bytes),
         );
@@ -503,17 +492,10 @@ class _SettingsPageState extends State<SettingsPage> {
           busy: _checkingUpdate,
           onTap: _checkingUpdate ? null : _checkUpdate,
           onLongPress: _onVersionLongPress,
-          trailing: TextButton(
-            onPressed: _checkingUpdate ? null : _checkUpdate,
-            child: Text(
-              _checkingUpdate ? '检查中' : '检查',
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                color: _checkingUpdate
-                    ? context.palette.textMuted
-                    : context.palette.usstRedText,
-              ),
-            ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 18,
+            color: context.palette.textMuted,
           ),
         );
       },
@@ -641,6 +623,9 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _clearingCache = true);
     var remaining = 0;
     try {
+      EcardConfigService.instance.resetMemory();
+      SchoolScheduleRepository.instance.clearMemory();
+      NoticeSearchIndex.clearCache();
       await Future.wait<Object>(<Future<Object>>[
         CacheStore.clearCache(),
         TrainingPlanRepository.clearCache(),
@@ -662,7 +647,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _checkUpdate() async {
     if (!UpdateService.isSupported) {
-      AppToast.show(context, '桌面端暂不支持应用内自动更新');
+      AppToast.show(context, '当前平台暂不支持应用内自动更新');
       return;
     }
     if (_checkingUpdate) return;
@@ -778,7 +763,7 @@ class _AccentColorDialogState extends State<_AccentColorDialog> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -896,35 +881,41 @@ class _AccentColorDialogState extends State<_AccentColorDialog> {
               ),
             ),
             const SizedBox(height: AppSpace.lg),
-            Row(
-              children: <Widget>[
-                if (widget.initial != null)
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.xs,
+                runSpacing: AppSpace.xs,
+                children: <Widget>[
+                  if (widget.initial != null)
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .pop(const _AccentDialogResult(null)),
+                      child: Text(
+                        '恢复默认',
+                        style: TextStyle(color: p.textSecondary),
+                      ),
+                    ),
                   TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text('取消', style: TextStyle(color: p.textSecondary)),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: preview.usstRed,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
                     onPressed: () =>
                         Navigator.of(context)
-                            .pop(const _AccentDialogResult(null)),
-                    child: Text(
-                      '恢复默认',
-                      style: TextStyle(color: p.textSecondary),
-                    ),
+                            .pop(_AccentDialogResult(rawColor)),
+                    child: const Text('确定'),
                   ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text('取消', style: TextStyle(color: p.textSecondary)),
-                ),
-                const SizedBox(width: AppSpace.xs),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: preview.usstRed,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                  ),
-                  onPressed: () =>
-                      Navigator.of(context).pop(_AccentDialogResult(rawColor)),
-                  child: const Text('确定'),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

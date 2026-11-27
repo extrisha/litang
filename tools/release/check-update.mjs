@@ -16,6 +16,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..', '..');
 
 const UA = 'Litang-Release-Check';
+const localOnly = process.argv.includes('--local-only');
+const SHA256_RE = /^[0-9a-f]{64}$/i;
 
 const manifests = [
   'https://update.sawayaka516.top/update.json',
@@ -41,7 +43,66 @@ function ok(status) {
 
 let failed = 0;
 
-console.log('=== 清单 ===');
+const local = JSON.parse(await readFile(join(ROOT, 'update.json'), 'utf8'));
+const pubspecRaw = await readFile(join(ROOT, 'pubspec.yaml'), 'utf8');
+const pubMatch = pubspecRaw.match(/^version:\s*([^\s+]+)\+(\d+)/m);
+
+console.log('=== 本地一致性 ===');
+if (!pubMatch) {
+  console.log('❌ pubspec.yaml 缺少合法的 version: X.Y.Z+N');
+  failed++;
+} else {
+  const pubVer = pubMatch[1].trim();
+  const pubCode = Number(pubMatch[2]);
+  if (String(local.version ?? '').startsWith('v')) {
+    console.log(`❌ update.json version 不能带 v 前缀: ${local.version}`);
+    failed++;
+  } else if (local.version !== pubVer || local.versionCode !== pubCode) {
+    console.log(`❌ update.json (${local.version}+${local.versionCode}) 与 pubspec.yaml (${pubVer}+${pubCode}) 不一致`);
+    failed++;
+  } else {
+    console.log(`✅ 版本同步 ${pubVer} (${pubCode})`);
+  }
+}
+
+if (!SHA256_RE.test(String(local.sha256 ?? ''))) {
+  console.log(`❌ update.json sha256 格式非法: ${local.sha256}`);
+  failed++;
+} else {
+  console.log(`✅ sha256 格式合法 (${String(local.sha256).slice(0, 12)})`);
+}
+
+if (typeof local.notes !== 'string' || local.notes.trim().length === 0) {
+  console.log('❌ update.json notes 为空');
+  failed++;
+} else {
+  console.log(`✅ notes 非空 (${local.notes.length} 字符)`);
+}
+
+for (const key of ['apk_github', 'apk_gitee']) {
+  const url = String(local[key] ?? '');
+  if (!url.startsWith('https://') || !url.includes(`/${local.version}/`)) {
+    console.log(`❌ ${key} 必须为 HTTPS 且包含版本路径 /${local.version}/: ${url}`);
+    failed++;
+  }
+}
+
+if (local.windows && typeof local.windows === 'object') {
+  for (const key of ['setup_sha256', 'portable_sha256']) {
+    const val = local.windows[key];
+    if (val != null && String(val).trim() !== '' && !SHA256_RE.test(String(val))) {
+      console.log(`❌ windows.${key} 格式非法: ${val}`);
+      failed++;
+    }
+  }
+}
+
+if (localOnly) {
+  console.log(failed === 0 ? '\n本地一致性检查通过' : `\n本地一致性检查有 ${failed} 项不通过`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+console.log('\n=== 清单 ===');
 for (const url of manifests) {
   try {
     const res = await fetch(url, { headers: { 'User-Agent': UA } });
@@ -58,7 +119,6 @@ for (const url of manifests) {
 }
 
 console.log('\n=== 安装包地址 ===');
-const local = JSON.parse(await readFile(join(ROOT, 'update.json'), 'utf8'));
 const primary = [local.apk_github, local.apk_gitee].filter(Boolean);
 if (local.windows && typeof local.windows === 'object') {
   for (const key of ['setup_github', 'setup_cdn', 'portable_github', 'portable_cdn']) {
@@ -83,7 +143,7 @@ for (const url of primary) {
 }
 
 if (primary.length > 0 && reachable === 0) {
-  console.log('⚠️ 两个源都连不上，安装包地址这项跳过（请换网络后再查）');
+  console.log(`⚠️ 所有下载源（${primary.length} 个）都连不上，安装包地址这项跳过（请换网络后再查）`);
 }
 
 // tag 的 v 前缀是客户端会自动兜底的写法，主地址通了就不算问题

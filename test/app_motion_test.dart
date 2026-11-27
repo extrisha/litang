@@ -308,4 +308,21 @@ void main() {
       expect(find.text('second'), findsOneWidget);
     });
   });
+
+  testWidgets('AppMotion.curve 在正向/反向状态动态切换曲线', (tester) async {
+    final controller = AnimationController(
+      vsync: const TestVSync(),
+      duration: AppMotion.quick,
+    );
+    addTearDown(controller.dispose);
+
+    final curved = AppMotion.curve(controller);
+    controller.forward();
+    controller.value = 0.5;
+    expect(curved.value, closeTo(AppMotion.standard.transform(0.5), 1e-6));
+
+    controller.reverse();
+    controller.value = 0.5;
+    expect(curved.value, closeTo(AppMotion.exit.transform(0.5), 1e-6));
+  });
 }

@@ -501,4 +501,165 @@ void main() {
     await tester.pumpAndSettle();
     expect(read(), 'cs');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('软键盘弹出时面板动态避让且不被关闭', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Align(
+              alignment: const Alignment(0, 0.2),
+              child: SizedBox(
+                width: 220,
+                height: 40,
+                child: ElevatedButton(
+                  key: key,
+                  onPressed: () => showFilterPanel(
+                    context: context,
+                    anchorKey: key,
+                    searchable: true,
+                    items: <FilterOption>[
+                      for (var i = 0; i < 12; i++)
+                        FilterOption(value: '$i', label: '选项 $i'),
+                    ],
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FilterPanel), findsOneWidget);
+    final rect = tester.getRect(find.byType(FilterPanel));
+    expect(rect.bottom, lessThanOrEqualTo(844 - 340 - 12 + 0.5));
+  });
+
+  testWidgets('桌面端方向键下移越过视口时自动滚动跟随并可回车选中', (tester) async {
+    final key = GlobalKey();
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 220,
+                height: 40,
+                child: ElevatedButton(
+                  key: key,
+                  onPressed: () async {
+                    picked = await showFilterPanel(
+                      context: context,
+                      anchorKey: key,
+                      maxRows: 4,
+                      items: <FilterOption>[
+                        for (var i = 0; i < 15; i++)
+                          FilterOption(value: '$i', label: '选项 $i'),
+                      ],
+                    );
+                  },
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('选项 8'), findsNothing);
+    for (var i = 0; i < 9; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    expect(find.text('选项 8'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(picked, '8');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('下拉面板退场阶段走 AppMotion.exit 非对称曲线', (tester) async {
+    await mount(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('计算机学院'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.byType(FilterPanel),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, lessThan(0.5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('单次改变窗口尺寸后下拉面板自动关闭', (tester) async {
+    tester.view.physicalSize = const Size(960, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await mount(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FilterPanel), findsNothing);
+  });
+
+  testWidgets('桌面端可搜索面板中搜索框聚焦时仍支持方向键与回车选中，以及 Esc 关闭', (tester) async {
+    final read = await mount(tester, searchable: true);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(read(), 'cs');
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterPanel), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

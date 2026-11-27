@@ -9,12 +9,15 @@ import 'package:project_usst/data/download_prefs.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/data/notice_source.dart';
 import 'package:project_usst/main.dart';
+import 'package:project_usst/pages/about_page.dart';
 import 'package:project_usst/pages/home/widgets/notice_row.dart';
 import 'package:project_usst/pages/home_page.dart';
 import 'package:project_usst/pages/life/widgets/life_todo_card.dart';
 import 'package:project_usst/pages/life/widgets/quick_tools_row.dart';
 import 'package:project_usst/pages/life_page.dart';
+import 'package:project_usst/pages/profile_page.dart';
 import 'package:project_usst/pages/settings_page.dart';
+import 'package:project_usst/widgets/app_surfaces.dart';
 import 'package:project_usst/widgets/desktop_title_bar.dart';
 
 void main() {
@@ -211,6 +214,104 @@ void main() {
     expect((menuRect.left - clickPos.dx).abs(), lessThan(24));
     expect((menuRect.top - clickPos.dy).abs(), lessThan(40));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('宽屏下 ProfilePage 自动隐藏设置/关于分组，窄屏下正常展示', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light(), home: const ProfilePage()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsNothing);
+    expect(find.text('关于'), findsNothing);
+
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsOneWidget);
+    expect(find.text('关于'), findsOneWidget);
+  });
+
+  testWidgets('SettingsPage 在 Windows 下隐藏桌面小组件分组且内容列限宽 <= 820dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light(), home: const SettingsPage()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('桌面小组件'), findsNothing);
+    final groupWidth = tester.getSize(find.byType(AppListGroup).first).width;
+    expect(groupWidth, lessThanOrEqualTo(820));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+    '宽屏切到设置后窗口缩窄至 520x600 时自动归一化回「我的」并压入 SettingsPage',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          navigatorKey: appNavigatorKey,
+          home: const RootScaffold(),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+
+      tester.view.physicalSize = const Size(520, 600);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBottomNav, skipOffstage: false), findsOneWidget);
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pump(const Duration(seconds: 21));
+    },
+    variant: TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.windows,
+      TargetPlatform.android,
+    }),
+  );
+
+  testWidgets('360x640 窄屏与 520x600 桌面最小窗口下主要页面无 RenderFlex overflow', (
+    tester,
+  ) async {
+    for (final size in <Size>[const Size(360, 640), const Size(520, 600)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      for (final page in <Widget>[
+        HomePage(source: const DemoNoticeSource()),
+        const LifePage(),
+        const ProfilePage(),
+        const SettingsPage(),
+        const AboutPage(),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.light(), home: page),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${page.runtimeType} 在 $size 下不应溢出',
+        );
+      }
+    }
+  });
 }
 
 class _SingleUrlNoticeSource implements NoticeSource {

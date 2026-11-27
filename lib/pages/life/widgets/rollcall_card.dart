@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
@@ -67,7 +68,7 @@ class RollcallCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: AppSpace.sm + 2),
+          const SizedBox(height: AppSpace.snug),
           if (error != null && targets.isEmpty)
             // 「取不到」不能和「没有」长得一样：未登录直接给「去登录」，其余保留「重试」
             Center(
@@ -114,7 +115,7 @@ class RollcallCard extends StatelessWidget {
             target.sourceLabel,
             dense: true,
             color: fromChaoxing ? p.usstRedText : p.info,
-            background: fromChaoxing ? p.redTint : p.infoBg,
+            background: fromChaoxing ? p.redTintBg : p.infoBg,
           ),
           const SizedBox(width: AppSpace.sm),
           Expanded(
@@ -197,18 +198,20 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
   final ScrollController _controller = ScrollController();
   bool _overflowing = false;
 
-  /// 外层页面那个滚动视图（见 `pageScrollableOf`）。
-  ///
-  /// 这块是页面里的第二个纵向滚动视图：签到只有一两条时它自己滚不动，但手势
-  /// 竞技场仍然判给它，于是"按着签到卡往下拉/往上推，整页纹丝不动"。
-  /// 拿到外层之后到边就把位移交回去。
-  ScrollableState? _page;
+  /// 外层页面那个滚动视图的交接会话（见 [AppPageScrollHandoff]）。
+  final AppPageScrollHandoff _handoff = AppPageScrollHandoff();
 
-  /// 到边交接的物理：越界上限压在 20px 以内（视口只有 84），剩下的给页面
-  /// （滑动的位移和松手的惯性都交，见 `AppBoundedBouncePhysics`）。
-  late final AppBoundedBouncePhysics _physics = AppBoundedBouncePhysics(
-    handoff: (delta) => forwardScrollToPage(_page, delta),
-    flingHandoff: (velocity) => forwardFlingToPage(_page, velocity),
+  late final AppBoundedBouncePhysics _mobilePhysics = AppBoundedBouncePhysics(
+    handoff: _handoff.forwardDelta,
+    flingHandoff: _handoff.forwardFling,
+    onHandoffEnd: _handoff.endDrag,
+  );
+
+  late final AppBoundedBouncePhysics _desktopPhysics = AppBoundedBouncePhysics(
+    handoff: _handoff.forwardDelta,
+    flingHandoff: _handoff.forwardFling,
+    onHandoffEnd: _handoff.endDrag,
+    allowOverscroll: false,
   );
 
   /// 上次量溢出时的字号。字号一变，同一行就换个高度——2x 下"一条"可能就超过
@@ -246,13 +249,14 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
 
   @override
   void dispose() {
+    _handoff.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    _page = pageScrollableOf(context);
+    _handoff.attach(pageScrollableOf(context));
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _maxHeight),
       // 和待办模块同一套：高度上限 + 统一滚动壳。滑条**常显**（溢出时才显），
@@ -262,7 +266,8 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
         padding: EdgeInsets.zero,
         separator: const SizedBox.shrink(),
         showBar: _overflowing,
-        physics: AppMotion.isDesktop ? const ClampingScrollPhysics() : _physics,
+        dragStartBehavior: DragStartBehavior.down,
+        physics: AppMotion.isDesktop ? _desktopPhysics : _mobilePhysics,
         itemCount: widget.itemCount,
         itemBuilder: (context, i) => widget.itemBuilder(i),
       ),

@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
+
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
@@ -125,6 +128,40 @@ void main() {
     final texts = tester.widgetList<Text>(find.byType(Text));
     for (final text in texts) {
       expect(text.overflow, TextOverflow.ellipsis);
+    }
+  });
+
+  testWidgets('桌面端 Tab 聚焦分段项时仍绘制焦点边框', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await tester.pumpWidget(
+        host(
+          AppSegmentedControl<int>(
+            segments: const <({int value, String label})>[
+              (value: 0, label: '课程'),
+              (value: 1, label: '食堂'),
+            ],
+            selected: 0,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      final focusDecorated = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .where(
+            (box) =>
+                box.position == DecorationPosition.foreground &&
+                box.decoration is BoxDecoration &&
+                (box.decoration as BoxDecoration).border != null,
+          );
+      expect(focusDecorated, isNotEmpty);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
     }
   });
 }

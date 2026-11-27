@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/widgets/lazy_indexed_stack.dart';
 
@@ -108,5 +109,63 @@ void main() {
     final reduced = opacities();
     expect(reduced['1:0'], 1);
     expect(reduced['0:0'], 0);
+  });
+
+  testWidgets('隐藏 Tab 被 ExcludeFocus 与 ExcludeSemantics 隔离，Tab 键不穿透', (
+    tester,
+  ) async {
+    final pages = <Widget>[
+      Center(
+        child: TextButton(onPressed: () {}, child: const Text('第0页按钮')),
+      ),
+      Center(
+        child: TextButton(onPressed: () {}, child: const Text('第1页按钮')),
+      ),
+    ];
+
+    Widget host(int index) => MaterialApp(
+      home: Scaffold(
+        body: LazyIndexedStack(index: index, children: pages),
+      ),
+    );
+
+    await tester.pumpWidget(host(0));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(host(1));
+    await tester.pumpAndSettle();
+
+    // 多次按 Tab：焦点只能在当前页内流转，绝不能落入第 0 页的按钮
+    for (var i = 0; i < 4; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final primary = FocusManager.instance.primaryFocus;
+      final ctx = primary?.context;
+      final inPage0 =
+          ctx != null &&
+          find
+              .ancestor(
+                of: find.byElementPredicate((e) => e == ctx),
+                matching: find.text('第0页按钮'),
+              )
+              .evaluate()
+              .isNotEmpty;
+      expect(inPage0, isFalse, reason: 'Tab 键不能穿透到隐藏 Tab');
+    }
+
+    final excludeFocusWidgets = tester.widgetList<ExcludeFocus>(
+      find.descendant(
+        of: find.byType(LazyIndexedStack),
+        matching: find.byType(ExcludeFocus),
+      ),
+    );
+    expect(excludeFocusWidgets.where((w) => w.excluding).length, 1);
+
+    final excludeSemanticsWidgets = tester.widgetList<ExcludeSemantics>(
+      find.descendant(
+        of: find.byType(LazyIndexedStack),
+        matching: find.byType(ExcludeSemantics),
+      ),
+    );
+    expect(excludeSemanticsWidgets.where((w) => w.excluding).length, 1);
   });
 }

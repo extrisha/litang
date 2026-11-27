@@ -92,19 +92,31 @@ class RollcallMonitor {
     notify: _notify,
     deviceLocation: _deviceLocation,
     studentId: () => JwglAuth.instance.activeAccount,
+    canSubmit: _canSubmitKind,
   );
+
+  bool _canSubmitKind(SignKind kind) {
+    if (_paused) return false;
+    final settings = InternalMode.instance.settings.value;
+    if (!settings.enabled || !settings.monitor) return false;
+    return kind == SignKind.number
+        ? settings.submitsNumberInsteadOfNotify
+        : settings.submitsInsteadOfNotify;
+  }
 
   bool get running => _timer != null;
 
   /// 清空处理记录后同步清掉提示去重缓存，避免后续点名被静默跳过。
   void resetSigner() => _signer.reset();
 
+  void _onSettingsChanged() {
+    unawaited(syncWithSettings());
+  }
+
   void _ensureListening() {
     if (_listening) return;
     _listening = true;
-    InternalMode.instance.settings.addListener(() {
-      unawaited(syncWithSettings());
-    });
+    InternalMode.instance.settings.addListener(_onSettingsChanged);
   }
 
   /// 按当前配置启动或停止（配置改变、App 启动时调用）。
@@ -312,7 +324,10 @@ class RollcallMonitor {
     _interval = null;
     _busy = false;
     _paused = false;
-    _listening = false;
+    if (_listening) {
+      InternalMode.instance.settings.removeListener(_onSettingsChanged);
+      _listening = false;
+    }
     _syncing = null;
     _syncAgain = false;
     _signer.reset();

@@ -22,6 +22,10 @@ class AppWebViewEnv {
   @visibleForTesting
   static bool skipPlatformInitForTest = false;
 
+  /// 测试环境替换应用支持目录。
+  @visibleForTesting
+  static Future<Directory> Function()? supportDirectoryOverride;
+
   static bool get isSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -48,6 +52,17 @@ class AppWebViewEnv {
     });
   }
 
+  static Future<String> _resolveUserDataDirPath() async {
+    final cached = _userDataDirPath;
+    if (cached != null && cached.isNotEmpty) return cached;
+    final supportDir =
+        await (supportDirectoryOverride?.call() ??
+            getApplicationSupportDirectory());
+    final resolved = '${supportDir.path}${Platform.pathSeparator}webview2';
+    _userDataDirPath = resolved;
+    return resolved;
+  }
+
   static Future<bool> _initWindows() async {
     try {
       final version = await WebViewEnvironment.getAvailableVersion();
@@ -56,11 +71,7 @@ class AppWebViewEnv {
         return false;
       }
       _runtimeMissing = false;
-      final supportDir = await getApplicationSupportDirectory();
-      final userDataDir = Directory(
-        '${supportDir.path}${Platform.pathSeparator}webview2',
-      );
-      _userDataDirPath = userDataDir.path;
+      final userDataDir = Directory(await _resolveUserDataDirPath());
       final marker = File(
         '${userDataDir.path}${Platform.pathSeparator}$_pendingClearMarker',
       );
@@ -91,8 +102,14 @@ class AppWebViewEnv {
   /// 若当前进程仍持有文件锁，则写入待清理标记，在下次初始化 [WebViewEnvironment] 前整目录重建。
   static Future<void> clearWindowsBrowsingData() async {
     if (skipPlatformInitForTest || !isWindows) return;
-    final dirPath = _userDataDirPath;
-    if (dirPath == null || dirPath.isEmpty) return;
+    final String dirPath;
+    try {
+      dirPath = await _resolveUserDataDirPath();
+    } catch (e) {
+      debugPrint('[webview] 解析 WebView2 目录失败: $e');
+      return;
+    }
+    if (dirPath.isEmpty) return;
 
     final userDataDir = Directory(dirPath);
     if (!await userDataDir.exists()) return;
@@ -130,5 +147,6 @@ class AppWebViewEnv {
     _runtimeMissing = false;
     _userDataDirPath = null;
     skipPlatformInitForTest = false;
+    supportDirectoryOverride = null;
   }
 }

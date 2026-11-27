@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../app_exception.dart';
 import '../auth/cas_client.dart';
 import '../auth/jwgl_auth.dart';
 import '../date_format.dart';
@@ -172,7 +173,10 @@ class SpaceBookingApi {
 
       return code;
     } catch (e) {
-      debugPrint('[space] 获取 authCode 失败: $e');
+      debugPrint(
+        '[space] 获取 authCode 失败: '
+        '${e is DioException ? e.type.name : e.runtimeType}',
+      );
     }
     return null;
   }
@@ -199,12 +203,15 @@ class SpaceBookingApi {
       return Future<bool>.value(false);
     }
 
-    final future = _loginOnce()
+    late final Future<bool> future;
+    future = _loginOnce()
         .then((ok) {
           _loginCooldownUntil = ok ? null : DateTime.now().add(_loginCooldown);
           return ok;
         })
-        .whenComplete(() => _loginInFlight = null);
+        .whenComplete(() {
+          if (identical(_loginInFlight, future)) _loginInFlight = null;
+        });
     _loginInFlight = future;
     return future;
   }
@@ -332,7 +339,9 @@ class SpaceBookingApi {
         debugPrint('[space] 登录失败：令牌响应里没有 accessToken');
       }
     } catch (e) {
-      debugPrint('[space] 登录异常: $e');
+      debugPrint(
+        '[space] 登录异常: ${e is DioException ? e.type.name : e.runtimeType}',
+      );
     }
     return false;
   }
@@ -345,15 +354,16 @@ class SpaceBookingApi {
 
     final uri = Uri.parse('$_libspaceBase/api/studyroom/v1/user/$userId');
     try {
+      final usedToken = accessToken!;
       var resp = await casClient.getApi(
         uri,
         headers: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
       if (_isUnauthorized(resp)) {
-        if (await login()) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           resp = await casClient.getApi(
             uri,
             headers: <String, String>{
@@ -426,15 +436,16 @@ class SpaceBookingApi {
       '$_libspaceBase/api/studyroom/v1/dict/type?type=reservation_use',
     );
     try {
+      final usedToken = accessToken!;
       var resp = await casClient.getApi(
         uri,
         headers: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
       if (_isUnauthorized(resp)) {
-        if (await login()) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           resp = await casClient.getApi(
             uri,
             headers: <String, String>{
@@ -481,12 +492,27 @@ class SpaceBookingApi {
   /// ② 接口明确拒绝了当前 token（400/401/403）——不主动清掉的话，
   /// `isTokenValid` 还按签发时间认为它有效，用户点「重试」会拿同一个死 token
   /// 再撞一次，永远好不了。
-  void invalidateToken() {
+  void invalidateToken({String? expectedToken}) {
+    if (expectedToken != null && accessToken != expectedToken) return;
     accessToken = null;
     tokenObtainedAt = null;
     authCode = null;
     // 换了认证身份就重来：上一个会话里「结果未知」的提交不该锁住新会话。
     _uncertainSubmissions.clear();
+  }
+
+  /// 并发请求均携旧 token 被拒时，后返回的响应应复用已换到的新 token，避免误杀新会话。
+  Future<bool> _reauthenticateAfterReject(String? rejectedToken) {
+    final current = accessToken;
+    if (rejectedToken != null &&
+        current != null &&
+        current.isNotEmpty &&
+        current != rejectedToken &&
+        isTokenValid) {
+      return Future<bool>.value(true);
+    }
+    invalidateToken(expectedToken: rejectedToken);
+    return login();
   }
 
   /// 服务端对「Token 过期/无效」有时返回 400 而不是 401（网关判成「格式错误」）。
@@ -504,6 +530,31 @@ class SpaceBookingApi {
     return (resp.data ?? '').trim().isEmpty;
   }
 
+  static SpaceBookingException _mapRequestError(Object e, String message) {
+    if (e is SpaceBookingException) return e;
+    if (e is AppException) {
+      return SpaceBookingException(
+        e.message,
+        failure: e.failure,
+        cause: e.cause ?? e,
+      );
+    }
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return SpaceBookingException(
+        '空间预约服务暂时不可用，请稍后重试',
+        failure: AppFailure.server,
+        cause: e,
+      );
+    }
+    return SpaceBookingException(
+      message,
+      failure: AppFailure.network,
+      cause: e,
+    );
+  }
+
   /// 获取研讨间列表 (mRooms)
   ///
   /// 失败会抛 [SpaceBookingException]，不再返回空列表——否则页面会把
@@ -511,7 +562,7 @@ class SpaceBookingApi {
   Future<List<SpaceRoom>> fetchRooms({String? date}) async {
     final authed = await ensureAuthenticated();
     if (!authed) {
-      throw SpaceBookingException('空间预约登录失败，请重新登录统一身份认证后重试');
+      throw SpaceBookingException('空间预约登录失败，请重新登录统一身份认证后重试', authRelated: true);
     }
 
     final queryDate = date ?? _formatDate(DateTime.now());
@@ -519,11 +570,13 @@ class SpaceBookingApi {
         .replace(queryParameters: <String, String>{'date': queryDate});
 
     Response<String> resp;
+    String? retryToken;
     try {
+      final usedToken = accessToken ?? '';
       resp = await casClient.getApi(
         uri,
         headers: <String, String>{
-          'Authorization': accessToken ?? '',
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
@@ -531,15 +584,15 @@ class SpaceBookingApi {
       // 遇到 Token 失效（401/403，或网关把过期 token 判成 400）
       // 自动重新登录并重试一次
       if (_isAuthRejectedForRead(resp)) {
-        invalidateToken();
-        final reAuthOk = await login();
+        final reAuthOk = await _reauthenticateAfterReject(usedToken);
         if (!reAuthOk) {
           throw SpaceBookingException('空间预约登录已失效，请重新登录后重试', authRelated: true);
         }
+        retryToken = accessToken ?? '';
         resp = await casClient.getApi(
           uri,
           headers: <String, String>{
-            'Authorization': accessToken ?? '',
+            'Authorization': retryToken,
             'Accept': 'application/json;charset=UTF-8',
           },
         );
@@ -547,14 +600,17 @@ class SpaceBookingApi {
     } on SpaceBookingException {
       rethrow;
     } catch (e) {
-      throw SpaceBookingException('获取房间列表失败：$e');
+      debugPrint('[space] 获取房间列表失败: $e');
+      throw SpaceBookingException(
+        e is AppException ? e.message : '获取房间列表失败，请检查校园网连接后重试',
+      );
     }
 
     if (resp.statusCode != 200 || resp.data == null) {
       final authLike = _isAuthRejectedForRead(resp);
       if (authLike) {
         // 重登之后还是被拒：把 token 彻底作废，让下次「重试」必定重新认证
-        invalidateToken();
+        invalidateToken(expectedToken: retryToken ?? accessToken);
         throw SpaceBookingException('空间预约登录已失效，请重新登录后重试', authRelated: true);
       }
       // 400 但不像认证问题：把服务端原话带出来，别再一律说成「登录失效」
@@ -586,7 +642,10 @@ class SpaceBookingApi {
         }
       }
     } catch (e) {
-      throw SpaceBookingException('房间列表解析失败：$e');
+      debugPrint('[space] 房间列表解析失败: $e');
+      throw SpaceBookingException(
+        e is AppException ? e.message : '房间列表解析失败，请稍后重试',
+      );
     }
     return list;
   }
@@ -616,35 +675,40 @@ class SpaceBookingApi {
 
     Response<String> resp;
     try {
+      final usedToken = accessToken ?? '';
       resp = await casClient.getApi(
         uri,
         headers: <String, String>{
-          'Authorization': accessToken ?? '',
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
 
       if (_isAuthRejectedForRead(resp)) {
         // 只读接口：400 也当成 token 失效，作废后重登一次
-        invalidateToken();
-        if (await login()) {
+        String? retryToken;
+        if (await _reauthenticateAfterReject(usedToken)) {
+          retryToken = accessToken ?? '';
           resp = await casClient.getApi(
             uri,
             headers: <String, String>{
-              'Authorization': accessToken ?? '',
+              'Authorization': retryToken,
               'Accept': 'application/json;charset=UTF-8',
             },
           );
         }
         if (_isAuthRejectedForRead(resp)) {
-          invalidateToken();
+          invalidateToken(expectedToken: retryToken ?? usedToken);
           throw SpaceBookingException('空间预约登录已失效，请重新登录后重试', authRelated: true);
         }
       }
     } on SpaceBookingException {
       rethrow;
     } catch (e) {
-      throw SpaceBookingException('获取房间时段失败：$e');
+      debugPrint('[space] 获取房间时段失败: $e');
+      throw SpaceBookingException(
+        e is AppException ? e.message : '获取房间时段失败，请检查校园网连接后重试',
+      );
     }
 
     if (resp.statusCode != 200 || resp.data == null) {
@@ -748,7 +812,10 @@ class SpaceBookingApi {
     } on SpaceBookingException {
       rethrow;
     } catch (e) {
-      throw SpaceBookingException('房间时段数据解析失败：$e');
+      debugPrint('[space] 房间时段数据解析失败: $e');
+      throw SpaceBookingException(
+        e is AppException ? e.message : '房间时段数据解析失败，请稍后重试',
+      );
     }
   }
 
@@ -788,11 +855,16 @@ class SpaceBookingApi {
       final uri = Uri.parse(
         '$_libspaceBase/api/studyroom/v1/reservation/reservationByUserId',
       ).replace(queryParameters: <String, String>{'userId': userId!});
+      final usedToken = headers['Authorization'];
       var response = await casClient.getApi(uri, headers: headers);
-      if (_isUnauthorized(response)) {
-        if (await login()) {
+      if (_isAuthRejectedForRead(response)) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           headers['Authorization'] = accessToken!;
           response = await casClient.getApi(uri, headers: headers);
+        }
+        if (_isAuthRejectedForRead(response)) {
+          invalidateToken(expectedToken: headers['Authorization']);
+          throw SpaceBookingException('空间预约登录已失效，请重新登录后重试', authRelated: true);
         }
       }
       final data = _reservationData(response, '获取当前预约');
@@ -803,7 +875,7 @@ class SpaceBookingApi {
           ? data
           : null;
       if (records == null || records.any((item) => item is! Map)) {
-        throw SpaceBookingException('当前预约数据格式不正确');
+        throw SpaceBookingException('当前预约数据格式不正确', failure: AppFailure.parse);
       }
       return records
           .map(
@@ -815,8 +887,17 @@ class SpaceBookingApi {
           .toList();
     } on SpaceBookingException {
       rethrow;
+    } on FormatException catch (e) {
+      throw SpaceBookingException(
+        '当前预约数据解析失败，请稍后重试',
+        failure: AppFailure.parse,
+        cause: e,
+      );
     } catch (e) {
-      throw SpaceBookingException('获取当前预约失败：$e');
+      debugPrint(
+        '[space] 获取当前预约失败: ${e is DioException ? e.type.name : e.runtimeType}',
+      );
+      throw _mapRequestError(e, '获取当前预约失败，请检查校园网连接后重试');
     }
   }
 
@@ -830,13 +911,14 @@ class SpaceBookingApi {
       final uri = Uri.parse(
         '$_libspaceBase/api/studyroom/v1/reservation/pageByUserId',
       ).replace(queryParameters: {'page': '$page', 'size': '$size'});
+      final usedToken = headers['Authorization'];
       var response = await casClient.sendJsonWithHeaders(
         uri,
         data: <String, dynamic>{'userId': userId},
         extraHeaders: headers,
       );
-      if (_isUnauthorized(response)) {
-        if (await login()) {
+      if (_isAuthRejectedForRead(response)) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           headers['Authorization'] = accessToken!;
           response = await casClient.sendJsonWithHeaders(
             uri,
@@ -844,11 +926,15 @@ class SpaceBookingApi {
             extraHeaders: headers,
           );
         }
+        if (_isAuthRejectedForRead(response)) {
+          invalidateToken(expectedToken: headers['Authorization']);
+          throw SpaceBookingException('空间预约登录已失效，请重新登录后重试', authRelated: true);
+        }
       }
       final data = _reservationData(response, '获取历史预约');
       final records = data is Map ? data['records'] : null;
       if (records is! List || records.any((item) => item is! Map)) {
-        throw SpaceBookingException('历史预约数据格式不正确');
+        throw SpaceBookingException('历史预约数据格式不正确', failure: AppFailure.parse);
       }
       final total = _parseInt(data['total'], -1);
       final pages = _parseInt(data['pages'], -1);
@@ -872,8 +958,17 @@ class SpaceBookingApi {
       );
     } on SpaceBookingException {
       rethrow;
+    } on FormatException catch (e) {
+      throw SpaceBookingException(
+        '历史预约数据解析失败，请稍后重试',
+        failure: AppFailure.parse,
+        cause: e,
+      );
     } catch (e) {
-      throw SpaceBookingException('获取历史预约失败：$e');
+      debugPrint(
+        '[space] 获取历史预约失败: ${e is DioException ? e.type.name : e.runtimeType}',
+      );
+      throw _mapRequestError(e, '获取历史预约失败，请检查校园网连接后重试');
     }
   }
 
@@ -920,7 +1015,7 @@ class SpaceBookingApi {
     String remark = '',
     String filePath = '',
   }) {
-    final key = '$userId|$roomId|$startTime|$endTime';
+    final key = '${userId ?? ''}|$roomId|$startTime|$endTime';
     return _submissions.putIfAbsent(
       key,
       () =>
@@ -949,13 +1044,19 @@ class SpaceBookingApi {
     final since = _uncertainSubmissions.putIfAbsent(key, DateTime.now);
     try {
       final current = await fetchCurrentReservations();
+      final targetStart = DateTime.tryParse(startTime);
+      final targetEnd = DateTime.tryParse(endTime);
       for (final item in current) {
         final start = DateTime.tryParse('${item.date} ${item.beginTime}');
         final end = DateTime.tryParse('${item.date} ${item.endTime}');
         if (item.roomId == roomId &&
             !item.isCancelled &&
-            start == DateTime.tryParse(startTime) &&
-            end == DateTime.tryParse(endTime)) {
+            start != null &&
+            end != null &&
+            targetStart != null &&
+            targetEnd != null &&
+            start == targetStart &&
+            end == targetEnd) {
           _uncertainSubmissions.remove(key);
           return ReservationResult(
             success: true,
@@ -1025,17 +1126,18 @@ class SpaceBookingApi {
     ).replace(queryParameters: queryParams);
 
     try {
+      final usedToken = accessToken!;
       var resp = await casClient.postApi(
         uri,
         <String, String>{},
         extraHeaders: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
 
       if (_isUnauthorized(resp)) {
-        if (await login()) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           resp = await casClient.postApi(
             uri,
             <String, String>{},
@@ -1168,33 +1270,38 @@ class SpaceBookingApi {
 
     Response<String> resp;
     try {
+      final usedToken = accessToken!;
       resp = await casClient.getApi(
         uri,
         headers: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
       if (_isAuthRejectedForRead(resp)) {
-        invalidateToken();
-        if (await login()) {
+        String? retryToken;
+        if (await _reauthenticateAfterReject(usedToken)) {
+          retryToken = accessToken!;
           resp = await casClient.getApi(
             uri,
             headers: <String, String>{
-              'Authorization': accessToken!,
+              'Authorization': retryToken,
               'Accept': 'application/json;charset=UTF-8',
             },
           );
         }
         if (_isAuthRejectedForRead(resp)) {
-          invalidateToken();
+          invalidateToken(expectedToken: retryToken ?? usedToken);
           throw SpaceBookingException('空间预约登录已失效，请重新登录后重试', authRelated: true);
         }
       }
     } on SpaceBookingException {
       rethrow;
     } catch (e) {
-      throw SpaceBookingException('查询同学信息失败：$e');
+      debugPrint('[space] 查询同学信息失败: $e');
+      throw SpaceBookingException(
+        e is AppException ? e.message : '查询同学信息失败，请检查校园网连接后重试',
+      );
     }
 
     if (resp.statusCode != 200 || resp.data == null) {
@@ -1210,7 +1317,10 @@ class SpaceBookingApi {
       final first = records.first;
       return first is Map ? first.cast<String, dynamic>() : null;
     } catch (e) {
-      throw SpaceBookingException('同学信息解析失败：$e');
+      debugPrint('[space] 同学信息解析失败: $e');
+      throw SpaceBookingException(
+        e is AppException ? e.message : '同学信息解析失败，请稍后重试',
+      );
     }
   }
 
@@ -1229,16 +1339,17 @@ class SpaceBookingApi {
         );
 
     try {
+      final usedToken = accessToken!;
       var resp = await casClient.postApi(
         uri,
         <String, String>{},
         extraHeaders: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
       if (_isUnauthorized(resp)) {
-        if (await login()) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           resp = await casClient.postApi(
             uri,
             <String, String>{},
@@ -1273,16 +1384,17 @@ class SpaceBookingApi {
         );
 
     try {
+      final usedToken = accessToken!;
       var resp = await casClient.postApi(
         uri,
         <String, String>{},
         extraHeaders: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
       if (_isUnauthorized(resp)) {
-        if (await login()) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           resp = await casClient.postApi(
             uri,
             <String, String>{},
@@ -1314,16 +1426,17 @@ class SpaceBookingApi {
           queryParameters: <String, String>{'reservationId': reservationId},
         );
     try {
+      final usedToken = accessToken!;
       var resp = await casClient.postApi(
         uri,
         <String, String>{},
         extraHeaders: <String, String>{
-          'Authorization': accessToken!,
+          'Authorization': usedToken,
           'Accept': 'application/json;charset=UTF-8',
         },
       );
       if (_isUnauthorized(resp)) {
-        if (await login()) {
+        if (await _reauthenticateAfterReject(usedToken)) {
           resp = await casClient.postApi(
             uri,
             <String, String>{},
@@ -1545,10 +1658,11 @@ class SpaceBookingApi {
     final str = val.toString().trim();
     if (str.isEmpty) return '';
 
-    // 若是毫秒时间戳（数字或大于 10 位的数字字符串）
+    // 若是秒/毫秒时间戳（10 位秒级或 13 位毫秒级数字字符串）
     final numVal = int.tryParse(str);
     if (numVal != null && str.length >= 10) {
-      final dt = DateTime.fromMillisecondsSinceEpoch(numVal);
+      final ms = str.length <= 10 ? numVal * 1000 : numVal;
+      final dt = DateTime.fromMillisecondsSinceEpoch(ms);
       final y = dt.year.toString().padLeft(4, '0');
       final m = dt.month.toString().padLeft(2, '0');
       final d = dt.day.toString().padLeft(2, '0');

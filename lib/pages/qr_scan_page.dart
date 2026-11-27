@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../widgets/app_scanner.dart';
 
@@ -26,10 +23,7 @@ class QrScanPage extends StatelessWidget {
       ),
       body: AppScannerView(
         hint: hint ?? '将二维码放入取景框内，也可以从相册选图',
-        onDetected: (raw) {
-          unawaited(HapticFeedback.mediumImpact());
-          Navigator.of(context).pop(raw);
-        },
+        onDetected: (raw) => Navigator.of(context).pop(raw),
       ),
     );
   }

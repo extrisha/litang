@@ -9,6 +9,7 @@ import 'package:project_usst/data/auth/session_store.dart';
 import 'package:project_usst/data/ecard/ecard_api.dart';
 import 'package:project_usst/data/ecard/ecard_auth.dart';
 import 'package:project_usst/data/ecard/ecard_config.dart';
+import 'package:project_usst/data/ecard/ecard_models.dart';
 import 'package:project_usst/data/ecard/ecard_session_store.dart';
 
 class _StubStore extends EcardSessionStore {
@@ -235,5 +236,43 @@ void main() {
       api.fetchMonthlyTransactions('2026-09'),
       throwsA(isA<AppException>()),
     );
+  });
+
+  test('fetchMonthlyTransactions 遇到含失效文案的错误码自动清 token 重试并归类 auth', () async {
+    final auth = _FakeEcardAuth();
+    var calls = 0;
+    final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
+      ..httpClientAdapter = _ApiAdapter((_) async {
+        calls++;
+        return ResponseBody.fromString(
+          jsonEncode(<String, dynamic>{
+            'code': 40100,
+            'message': 'token 已过期，请重新登录',
+          }),
+          200,
+        );
+      });
+
+    final api = EcardApi(
+      auth: auth,
+      configService: EcardConfigService.forTesting(
+        dio: dio,
+        remoteUrls: const <String>[],
+      ),
+      dio: dio,
+    );
+
+    await expectLater(
+      api.fetchMonthlyTransactions('2026-11'),
+      throwsA(
+        isA<EcardException>().having(
+          (e) => e.failure,
+          'failure',
+          AppFailure.auth,
+        ),
+      ),
+    );
+    expect(calls, 2);
+    expect(auth.invalidateCalls, 1);
   });
 }

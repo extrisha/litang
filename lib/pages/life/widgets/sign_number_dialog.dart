@@ -91,6 +91,7 @@ class SignNumberDialogState extends State<SignNumberDialog> {
 
     return AppPressable(
       highlight: false,
+      focusable: false,
       onTap: () => _focusNode.requestFocus(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -126,6 +127,9 @@ class SignNumberDialogState extends State<SignNumberDialog> {
                   final isCurrent =
                       index == text.length ||
                       (text.length == count && index == count - 1);
+                  final digitFontSize = count <= 4
+                      ? AppType.title2
+                      : AppType.title3;
                   return Container(
                     width: count <= 4 ? 48 : 38,
                     height: count <= 4 ? 54 : 46,
@@ -145,13 +149,20 @@ class SignNumberDialogState extends State<SignNumberDialog> {
                         width: isCurrent ? 1.8 : 1,
                       ),
                     ),
-                    child: Text(
-                      hasChar ? text[index] : '',
-                      style: TextStyle(
-                        fontSize: count <= 4 ? AppType.title2 : AppType.title3,
-                        fontWeight: FontWeight.w700,
-                        color: p.textPrimary,
-                        fontFeatures: AppType.numeric,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpace.xs),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          hasChar ? text[index] : '',
+                          style: TextStyle(
+                            fontSize: digitFontSize,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                            height: AppType.lineSingle,
+                            fontFeatures: AppType.numeric,
+                          ),
+                        ),
                       ),
                     ),
                   );

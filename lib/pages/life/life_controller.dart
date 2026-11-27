@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/cas_client.dart';
 import '../../data/auth/jwgl_auth.dart';
+import '../../data/auth/xuegong_auth.dart';
 import '../../data/calendar/calendar_service.dart';
 import '../../data/chaoxing/chaoxing_auth.dart';
 import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/course_name.dart';
+import '../../data/ecard/ecard_auth.dart';
 import '../../data/jwc/course_api.dart';
 import '../../data/jwc/course_repository.dart';
 import '../../data/life_cache.dart';
@@ -120,6 +122,7 @@ class LifeController extends ChangeNotifier {
 
   /// 整页级代次（登录态 / bootstrap / warmup）。
   final RequestGuard _lifeGuard = RequestGuard();
+  final RequestGuard _refreshGuard = RequestGuard();
 
   /// 三块教务数据各自的代次：卡片各自重试时互不影响。
   final RequestGuard _rollcallsGuard = RequestGuard();
@@ -201,16 +204,27 @@ class LifeController extends ChangeNotifier {
     if (prev != null &&
         prev.isNotEmpty &&
         identical(_auth, JwglAuth.instance)) {
+      unawaited(XuegongAuth.instance.clear());
       unawaited(TronclassAuth.instance.clear());
+      unawaited(EcardAuth.instance.clear());
       unawaited(ChaoxingAuth.instance.logout());
     }
     _lifeGuard.invalidate();
+    _refreshGuard.invalidate();
     _rollcallsGuard.invalidate();
     _todosGuard.invalidate();
     _examsGuard.invalidate();
     _ensuringCourseNames = null;
     _ensuringCourseNamesClient = null;
-    if (_disposed || !_bootstrapped) {
+    final wasLoading = _loading;
+    _loading = false;
+    if (_disposed) {
+      return;
+    }
+    if (!_bootstrapped) {
+      if (wasLoading) {
+        _notify();
+      }
       return;
     }
     _timetableNames.clear();
@@ -448,12 +462,19 @@ class LifeController extends ChangeNotifier {
       }
       return;
     }
+    final requestId = _refreshGuard.begin();
+    final user = _auth.savedUsername;
+    bool isCurrent() =>
+        !_disposed &&
+        _refreshGuard.isCurrent(requestId) &&
+        _auth.savedUsername == user;
+
     _loading = true;
     _notify();
     try {
       await (_ensureTronLoggedInOverride?.call() ??
           TronclassAuth.instance.ensureLoggedIn());
-      if (_disposed) {
+      if (!isCurrent()) {
         return;
       }
 
@@ -462,7 +483,7 @@ class LifeController extends ChangeNotifier {
         refreshSlice(LifeSlice.todos),
         refreshSlice(LifeSlice.exams),
       ]);
-      if (_disposed) {
+      if (!isCurrent()) {
         return;
       }
 
@@ -484,12 +505,12 @@ class LifeController extends ChangeNotifier {
         unawaited(_syncHomeworkReminders(client, _todos));
       }
     } catch (e) {
-      if (!_disposed) {
+      if (isCurrent()) {
         _rollcallError = e is AppException ? e.message : '签到信息拉取失败，请稍后重试';
         _notify();
       }
     } finally {
-      if (!_disposed) {
+      if (!_disposed && _refreshGuard.isCurrent(requestId)) {
         _loading = false;
         _notify();
       }
@@ -553,10 +574,9 @@ class LifeController extends ChangeNotifier {
     } catch (e) {
       // 签到失败保持静默：卡片只表达"有没有正在进行的签到"，
       // 网络抖动时保留旧列表即可，不必弹错误。
+      debugPrint('[life] $slice 拉取失败: $e');
       if (isCurrent() && slice != LifeSlice.rollcalls) {
-        final reason = e is AppException
-            ? e.message
-            : e.toString().split('\n').first;
+        final reason = e is AppException ? e.message : '请检查网络后重试';
         if (slice == LifeSlice.todos) {
           _todosError = '待办拉取失败：$reason';
         } else {
@@ -580,6 +600,13 @@ class LifeController extends ChangeNotifier {
       _notify();
       return;
     }
+    final requestId = _refreshGuard.begin();
+    final user = _auth.savedUsername;
+    bool isCurrent() =>
+        !_disposed &&
+        _refreshGuard.isCurrent(requestId) &&
+        _auth.savedUsername == user;
+
     _authError = null;
     _tronclassError = null;
     _rollcallError = null;
@@ -587,10 +614,13 @@ class LifeController extends ChangeNotifier {
     _notify();
     try {
       await _auth.reauthenticate();
+      if (!isCurrent()) {
+        return;
+      }
       final ok =
           await (_ensureTronLoggedInOverride?.call() ??
               TronclassAuth.instance.ensureLoggedIn());
-      if (_disposed) {
+      if (!isCurrent()) {
         return;
       }
       if (!ok) {
@@ -600,7 +630,7 @@ class LifeController extends ChangeNotifier {
       }
       await refresh(force: true);
     } finally {
-      if (!_disposed && _loading) {
+      if (!_disposed && _refreshGuard.isCurrent(requestId) && _loading) {
         _loading = false;
         _notify();
       }
@@ -736,6 +766,7 @@ class LifeController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _lifeGuard.invalidate();
+    _refreshGuard.invalidate();
     _rollcallsGuard.invalidate();
     _todosGuard.invalidate();
     _examsGuard.invalidate();

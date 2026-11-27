@@ -65,12 +65,19 @@ class _AboutPageState extends State<AboutPage> {
                         borderRadius: BorderRadius.circular(AppRadius.xxl),
                       ),
                       alignment: Alignment.center,
-                      child: const Text(
-                        '理',
-                        style: TextStyle(
-                          fontSize: AppType.display,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                      child: const Padding(
+                        padding: EdgeInsets.all(AppSpace.xs),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '理',
+                            style: TextStyle(
+                              fontSize: AppType.display,
+                              height: AppType.lineSingle,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -121,7 +128,7 @@ class _AboutPageState extends State<AboutPage> {
                 children: <Widget>[
                   _row(
                     icon: Icons.person_outline,
-                    title: 'Xtris',
+                    title: 'litang@victoirex.com',
                     subtitle: '独立开发与维护',
                   ),
                   _row(
@@ -200,7 +207,13 @@ class _AboutPageState extends State<AboutPage> {
       subtitle: subtitle,
       trailing:
           trailing ??
-          Icon(Icons.chevron_right, size: 18, color: context.palette.textMuted),
+          (onTap != null
+              ? Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: context.palette.textMuted,
+                )
+              : null),
       onTap: onTap,
     );
   }

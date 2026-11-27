@@ -7,6 +7,8 @@ import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 /**
  * 小组件天气：只走**中国天气网**（`weather.cma.cn`，国家站 58362 宝山）。
@@ -20,6 +22,7 @@ object WeatherFetcher {
 
     private const val CMA_URL =
         "https://weather.cma.cn/api/weather/view?stationid=58362"
+    private val refreshInFlight = AtomicBoolean(false)
 
     /** 抓取并写回 SharedPreferences；成功返回 true。调用方需在后台线程执行。 */
     fun refresh(context: Context): Boolean {
@@ -51,7 +54,9 @@ object WeatherFetcher {
     fun refreshIfStale(context: Context, minIntervalMs: Long = 30 * 60 * 1000L) {
         val prefs = HomeWidgetPlugin.getData(context)
         val last = readTimestamp(prefs, "weather_synced_at")
-        if (System.currentTimeMillis() - last < minIntervalMs) return
+        val elapsed = System.currentTimeMillis() - last
+        if (elapsed in 0 until minIntervalMs) return
+        if (!refreshInFlight.compareAndSet(false, true)) return
         Thread {
             try {
                 if (refresh(context)) {
@@ -59,6 +64,8 @@ object WeatherFetcher {
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "定期抓取异常", t)
+            } finally {
+                refreshInFlight.set(false)
             }
         }.start()
     }
@@ -104,12 +111,12 @@ object WeatherFetcher {
         val low = today.optDouble("low", Double.NaN)
         val dayCode = today.optInt("dayCode", -1)
         val nightCode = today.optInt("nightCode", -1)
-        val dayText = today.optString("dayText", "")
-        val nightText = today.optString("nightText", "")
+        val dayText = if (today.isNull("dayText")) "" else today.optString("dayText", "")
+        val nightText = if (today.isNull("nightText")) "" else today.optString("nightText", "")
 
         val dayWet = isCmaWet(dayCode)
         val nightWet = isCmaWet(nightCode)
-        val snow = dayCode in setOf(13, 14, 15, 16, 17, 26, 27, 28)
+        val snow = if (dayWet) isCmaSnow(dayCode) else isCmaSnow(nightCode)
 
         val window: String
         val umbrella: String
@@ -128,10 +135,10 @@ object WeatherFetcher {
             }
         }
 
-        val tempRange = if (high.isNaN() || low.isNaN()) {
+        val tempRange = if (!high.isFinite() || !low.isFinite()) {
             "--° ~ --°C"
         } else {
-            "${low.toInt()}° ~ ${high.toInt()}°C"
+            "${low.roundToInt()}° ~ ${high.roundToInt()}°C"
         }
 
         return Summary(
@@ -140,7 +147,7 @@ object WeatherFetcher {
             umbrella = umbrella,
             probability = if (dayWet || nightWet) "有降水" else "全天干爽",
             icon = when {
-                dayWet && snow -> "snow"
+                (dayWet || nightWet) && snow -> "snow"
                 dayWet || nightWet -> "rain"
                 dayText.contains("晴") -> "sunny"
                 else -> "cloudy"
@@ -188,5 +195,9 @@ object WeatherFetcher {
     private fun isCmaWet(code: Int): Boolean = code in setOf(
         3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
         19, 21, 22, 23, 24, 25, 26, 27, 28
+    )
+
+    private fun isCmaSnow(code: Int): Boolean = code in setOf(
+        13, 14, 15, 16, 17, 26, 27, 28
     )
 }

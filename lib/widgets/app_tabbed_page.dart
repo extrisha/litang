@@ -41,7 +41,7 @@ class AppTabbedPage extends StatefulWidget {
 }
 
 class _AppTabbedPageState extends State<AppTabbedPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _controller;
   int _lastIndex = 0;
 
@@ -72,6 +72,7 @@ class _AppTabbedPageState extends State<AppTabbedPage>
     super.didUpdateWidget(oldWidget);
     _assertMatchingLengths();
     if (oldWidget.tabs.length != widget.tabs.length) {
+      final prevIndex = _lastIndex;
       final nextIndex = _controller.index.clamp(
         0,
         widget.tabs.isEmpty ? 0 : widget.tabs.length - 1,
@@ -85,6 +86,13 @@ class _AppTabbedPageState extends State<AppTabbedPage>
       );
       _lastIndex = nextIndex;
       _controller.addListener(_handleTabChange);
+      if (nextIndex != prevIndex) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _lastIndex == nextIndex) {
+            widget.onTabChanged?.call(nextIndex);
+          }
+        });
+      }
     }
   }
 

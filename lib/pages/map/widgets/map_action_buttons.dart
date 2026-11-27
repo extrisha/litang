@@ -78,19 +78,24 @@ class MapActionButtons extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.snug),
         ],
-        GestureDetector(
-          // 长按定位键进入定位诊断（隐藏入口，不打扰日常使用）
-          onLongPress: onLocateLongPress,
-          child: FloatingActionButton.small(
-            heroTag: 'map-locate',
-            backgroundColor: p.card,
-            foregroundColor: hasUserLocation ? p.usstRedText : p.textPrimary,
-            elevation: 3,
-            tooltip: '定位到当前位置',
-            onPressed: onLocate,
-            child: locating
-                ? AppSpinner.inline(color: p.usstRed)
-                : const Icon(Icons.my_location, size: 20),
+        Tooltip(
+          message: '定位到当前位置',
+          triggerMode: TooltipTriggerMode.manual,
+          child: GestureDetector(
+            // 长按定位键进入定位诊断（隐藏入口，不打扰日常使用）。
+            // 必须由外层 manual Tooltip 提供提示/读屏文案：FAB 自带的 Tooltip
+            // 默认 triggerMode 是 longPress，会在手势竞技场里先赢下长按、把这里吞掉。
+            onLongPress: onLocateLongPress,
+            child: FloatingActionButton.small(
+              heroTag: 'map-locate',
+              backgroundColor: p.card,
+              foregroundColor: hasUserLocation ? p.usstRedText : p.textPrimary,
+              elevation: 3,
+              onPressed: onLocate,
+              child: locating
+                  ? AppSpinner.inline(color: p.usstRedText)
+                  : const Icon(Icons.my_location, size: 20),
+            ),
           ),
         ),
       ],

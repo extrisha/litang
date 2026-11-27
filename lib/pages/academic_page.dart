@@ -126,7 +126,9 @@ class _AcademicPageState extends State<AcademicPage> {
     expiredMessage: AuthGate.jwgl.expiredMessage,
   );
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (mounted) AppToast.show(context, message);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -204,46 +206,47 @@ class _AcademicPageState extends State<AcademicPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: p.redTint,
-                child: Icon(Icons.description_outlined, color: p.usstRedText),
-              ),
-              const SizedBox(width: AppSpace.lg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: AppType.callout,
-                        fontWeight: FontWeight.w700,
-                        color: p.textPrimary,
-                        height: AppType.lineSnug,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.tight),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: AppType.footnote,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                  ],
+          AppPressable(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: _planBusy
+                ? null
+                : (major.isEmpty ? _openPlanWeb : _openPlan),
+            child: Row(
+              children: <Widget>[
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: p.redTint,
+                  child: Icon(Icons.description_outlined, color: p.usstRedText),
                 ),
-              ),
-              if (!_planBusy)
-                major.isEmpty
-                    ? TextButton(
-                        onPressed: _openPlanWeb,
-                        child: const Text('查看网页'),
-                      )
-                    : TextButton(onPressed: _openPlan, child: const Text('查看')),
-            ],
+                const SizedBox(width: AppSpace.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: AppType.callout,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.tight),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: AppType.footnote,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_planBusy && _planError == null)
+                  Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+              ],
+            ),
           ),
           if (_planBusy) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
@@ -356,7 +359,7 @@ class _AcademicPageState extends State<AcademicPage> {
     var major = _effectiveMajor;
     if (major.isEmpty) {
       final snapshot = await CourseRepository.loadCache();
-      if (!mounted) return;
+      if (!mounted || _planBusy) return;
       major = (snapshot?.majorName ?? _progress?.majorName ?? '').trim();
     }
     if (major.isEmpty) {
@@ -371,11 +374,13 @@ class _AcademicPageState extends State<AcademicPage> {
       _planProgress = null;
       _planError = null;
     });
+    TrainingPlanOpenResult? result;
     try {
+      final account = await _auth.resolveLocalAccount();
+      if (!mounted || cancel.isCancelled) return;
       final cohort =
-          _effectiveCohort ??
-          PdfTrimService.cohortFromStudentId(await _auth.resolveLocalAccount());
-      final result = await _planRepo.resolveMyPlan(
+          _effectiveCohort ?? PdfTrimService.cohortFromStudentId(account);
+      result = await _planRepo.resolveMyPlan(
         major: major,
         cohort: cohort,
         cancelToken: cancel,
@@ -387,18 +392,6 @@ class _AcademicPageState extends State<AcademicPage> {
           });
         },
       );
-      if (!mounted || cancel.isCancelled) return;
-      setState(() {
-        _planBusy = false;
-        _planStage = null;
-        _planProgress = null;
-      });
-      await _openPdf(
-        result.title,
-        result.path,
-        trimBanner: _formatTrimBanner(result.meta),
-        fullDocument: result.fullDocument,
-      );
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
       setState(() {
@@ -407,14 +400,24 @@ class _AcademicPageState extends State<AcademicPage> {
             : '培养计划获取失败，请检查网络或查看学校网页';
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _planBusy = false;
-          _planStage = null;
-          _planProgress = null;
-        });
+      if (identical(_planCancel, cancel)) {
+        _planCancel = null;
+        if (mounted) {
+          setState(() {
+            _planBusy = false;
+            _planStage = null;
+            _planProgress = null;
+          });
+        }
       }
     }
+    if (result == null || !mounted || cancel.isCancelled) return;
+    await _openPdf(
+      result.title,
+      result.path,
+      trimBanner: _formatTrimBanner(result.meta),
+      fullDocument: result.fullDocument,
+    );
   }
 
   Future<void> _openCohortVolumes() async {
@@ -427,11 +430,13 @@ class _AcademicPageState extends State<AcademicPage> {
       _planProgress = null;
       _planError = null;
     });
+    TrainingPlanOpenResult? result;
     try {
+      final account = await _auth.resolveLocalAccount();
+      if (!mounted || cancel.isCancelled) return;
       final cohort =
-          _effectiveCohort ??
-          PdfTrimService.cohortFromStudentId(await _auth.resolveLocalAccount());
-      final result = await _planRepo.openMergedVolumes(
+          _effectiveCohort ?? PdfTrimService.cohortFromStudentId(account);
+      result = await _planRepo.openMergedVolumes(
         cohort: cohort,
         cancelToken: cancel,
         onProgress: (stage, progress) {
@@ -442,13 +447,6 @@ class _AcademicPageState extends State<AcademicPage> {
           });
         },
       );
-      if (!mounted || cancel.isCancelled) return;
-      setState(() {
-        _planBusy = false;
-        _planStage = null;
-        _planProgress = null;
-      });
-      await _openPdf(result.title, result.path);
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
       setState(() {
@@ -457,14 +455,19 @@ class _AcademicPageState extends State<AcademicPage> {
             : '完整培养计划获取失败，请检查网络或查看学校网页';
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _planBusy = false;
-          _planStage = null;
-          _planProgress = null;
-        });
+      if (identical(_planCancel, cancel)) {
+        _planCancel = null;
+        if (mounted) {
+          setState(() {
+            _planBusy = false;
+            _planStage = null;
+            _planProgress = null;
+          });
+        }
       }
     }
+    if (result == null || !mounted || cancel.isCancelled) return;
+    await _openPdf(result.title, result.path);
   }
 
   Future<void> _openFullDocument(TrainingPlan doc) async {
@@ -477,8 +480,9 @@ class _AcademicPageState extends State<AcademicPage> {
       _planProgress = null;
       _planError = null;
     });
+    String? path;
     try {
-      final path = await _planRepo.download(
+      path = await _planRepo.download(
         doc,
         cancelToken: cancel,
         onProgress: (r, t) {
@@ -488,13 +492,6 @@ class _AcademicPageState extends State<AcademicPage> {
           });
         },
       );
-      if (!mounted || cancel.isCancelled) return;
-      setState(() {
-        _planBusy = false;
-        _planStage = null;
-        _planProgress = null;
-      });
-      await _openPdf(doc.title, path);
     } catch (e) {
       if (!mounted || cancel.isCancelled) return;
       setState(() {
@@ -503,14 +500,19 @@ class _AcademicPageState extends State<AcademicPage> {
             : '完整原件获取失败，请检查网络或查看学校网页';
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _planBusy = false;
-          _planStage = null;
-          _planProgress = null;
-        });
+      if (identical(_planCancel, cancel)) {
+        _planCancel = null;
+        if (mounted) {
+          setState(() {
+            _planBusy = false;
+            _planStage = null;
+            _planProgress = null;
+          });
+        }
       }
     }
+    if (path == null || !mounted || cancel.isCancelled) return;
+    await _openPdf(doc.title, path);
   }
 
   Future<void> _openPdf(
@@ -672,7 +674,7 @@ class _AcademicPageState extends State<AcademicPage> {
   Widget _courseRow(AcademicCourse course, {required int depth}) {
     final p = context.palette;
     final color = switch (course.status) {
-      'passed' => p.success,
+      'passed' => p.successText,
       'inProgress' => p.usstRedText,
       'failed' => p.danger,
       _ => p.textSecondary,
@@ -860,14 +862,14 @@ class _AcademicPageState extends State<AcademicPage> {
                         vertical: AppSpace.xxs,
                       ),
                       decoration: BoxDecoration(
-                        color: p.success.withValues(alpha: 0.12),
+                        color: p.successBg,
                         borderRadius: BorderRadius.circular(AppRadius.micro),
                       ),
                       child: Text(
                         '已达标',
                         style: TextStyle(
                           fontSize: AppType.caption2,
-                          color: p.success,
+                          color: p.successText,
                         ),
                       ),
                     )
@@ -916,7 +918,7 @@ class _AcademicPageState extends State<AcademicPage> {
                       style: TextStyle(
                         fontSize: AppType.caption1,
                         fontWeight: FontWeight.w600,
-                        color: node.satisfied ? p.success : p.danger,
+                        color: node.satisfied ? p.successText : p.danger,
                       ),
                     ),
                     const Spacer(),

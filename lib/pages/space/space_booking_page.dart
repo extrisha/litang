@@ -4,9 +4,11 @@ import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/jwc/space_booking_api.dart';
 import '../../widgets/app_alert.dart';
+import '../../widgets/app_motion.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/auth_gate.dart';
 import 'space_booking_controller.dart';
 import 'space_room_detail_page.dart';
 import 'space_web_navigator.dart';
@@ -60,6 +62,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
     required String content,
     required String confirmLabel,
     String cancelLabel = '取消',
+    bool destructive = false,
     Color? confirmColor,
   }) async {
     final confirmed = await showAppDialog<bool>(
@@ -68,10 +71,15 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
         title: title,
         message: content,
         actions: <AppAlertAction<bool>>[
-          AppAlertAction<bool>(label: cancelLabel, result: false),
+          AppAlertAction<bool>(
+            label: cancelLabel,
+            result: false,
+            isCancel: true,
+          ),
           AppAlertAction<bool>(
             label: confirmLabel,
             result: true,
+            destructive: destructive,
             color: confirmColor,
           ),
         ],
@@ -82,7 +90,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
 
   Future<void> _handleCancel(SpaceReservation res) async {
     if (_controller.api == null) {
-      _showSnack('登录状态已失效，请返回重新登录');
+      _showSnack(AuthGate.jwgl.expiredMessage);
       return;
     }
     final confirmed = await _confirm(
@@ -90,6 +98,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
       content: '您确定要取消【${res.roomName}】(${res.date} ${res.timeRange}) 的预约吗？',
       confirmLabel: '确认取消',
       cancelLabel: '放弃',
+      destructive: true,
     );
     if (!confirmed || !mounted) return;
 
@@ -109,6 +118,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
       title: '确认签退',
       content: '确认对【${res.roomName}】执行签退并释放房间吗？',
       confirmLabel: '确认签退',
+      destructive: true,
     );
     if (!confirmed || !mounted) return;
 
@@ -159,7 +169,11 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
     );
     if (!mounted) return;
     if (goToReservations == true) {
-      _tabs.animateTo(1);
+      _tabs.animateTo(
+        1,
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.standard,
+      );
       _controller.loadCurrentReservations();
     }
     if (!_isSameDay(prevDate, _controller.selectedDate) && mounted) {
@@ -209,14 +223,28 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
             fontWeight: FontWeight.normal,
             fontSize: AppType.body,
           ),
-          tabs: const <Widget>[
+          tabs: <Widget>[
             Tab(
-              icon: Icon(Icons.meeting_room_outlined, size: 20),
-              text: '研修空间',
+              icon: const Icon(Icons.meeting_room_outlined, size: 20),
+              iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 44),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('研修空间', maxLines: 1, softWrap: false),
+                ),
+              ),
             ),
             Tab(
-              icon: Icon(Icons.calendar_today_outlined, size: 20),
-              text: '我的预约',
+              icon: const Icon(Icons.calendar_today_outlined, size: 20),
+              iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 44),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('我的预约', maxLines: 1, softWrap: false),
+                ),
+              ),
             ),
           ],
         ),
@@ -236,7 +264,11 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
               controller: _controller,
               onRefresh: _controller.initAndLoad,
               onOpenWebBooking: _openWebBooking,
-              onGoToRooms: () => _tabs.animateTo(0),
+              onGoToRooms: () => _tabs.animateTo(
+                0,
+                duration: AppMotion.of(context, AppMotion.quick),
+                curve: AppMotion.standard,
+              ),
               onCancel: _handleCancel,
               onSignOut: _handleSignOut,
               onAfk: _handleAfk,

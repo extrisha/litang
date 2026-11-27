@@ -39,6 +39,8 @@ class _EcardTransactionsPageState extends State<EcardTransactionsPage> {
 
   late DateTime _selectedMonth;
   late final DateTime _currentMonth;
+  bool _openingWebAuth = false;
+  bool _pickingMonth = false;
 
   EcardApi get _api => widget.api ?? EcardApi.instance;
 
@@ -71,44 +73,61 @@ class _EcardTransactionsPageState extends State<EcardTransactionsPage> {
     await _c.run(
       () => _api.fetchMonthlyTransactions(ym),
       preempt: preempt,
-      onFailure: (msg) {
-        if (mounted) AppToast.show(context, msg);
-      },
+      onFailure: !_c.hasData
+          ? null
+          : (msg) {
+              if (mounted) AppToast.show(context, msg);
+            },
     );
   }
 
   void _shiftMonth(int delta) {
     final target = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
     if (target.isAfter(_currentMonth) || target.isBefore(_minMonth)) return;
+    if (target == _selectedMonth) return;
     setState(() => _selectedMonth = target);
+    _c.clear();
     unawaited(_load(preempt: true));
   }
 
   Future<void> _pickMonth() async {
-    final months = <DateTime>[];
-    var cursor = _currentMonth;
-    while (!cursor.isBefore(_minMonth)) {
-      months.add(cursor);
-      cursor = DateTime(cursor.year, cursor.month - 1);
-    }
-    final picked = await showEcardMonthPicker(
-      context: context,
-      months: months,
-      selectedMonth: _selectedMonth,
-    );
-    if (picked != null && mounted) {
-      setState(() => _selectedMonth = picked);
-      unawaited(_load(preempt: true));
+    if (_pickingMonth) return;
+    _pickingMonth = true;
+    try {
+      final months = <DateTime>[];
+      var cursor = _currentMonth;
+      while (!cursor.isBefore(_minMonth)) {
+        months.add(cursor);
+        cursor = DateTime(cursor.year, cursor.month - 1);
+      }
+      final picked = await showEcardMonthPicker(
+        context: context,
+        months: months,
+        selectedMonth: _selectedMonth,
+      );
+      if (picked != null && picked != _selectedMonth && mounted) {
+        setState(() => _selectedMonth = picked);
+        _c.clear();
+        unawaited(_load(preempt: true));
+      }
+    } finally {
+      _pickingMonth = false;
     }
   }
 
   Future<void> _openWebAuth() async {
-    final config = await EcardConfigService.instance.resolve();
-    if (!mounted) return;
-    final ok = await Navigator.of(context)
-        .push<bool>(appRoute<bool>((_) => EcardOAuthWebPage(config: config)));
-    if (ok == true && mounted) {
-      unawaited(_load(preempt: true));
+    if (_openingWebAuth) return;
+    _openingWebAuth = true;
+    try {
+      final config = await EcardConfigService.instance.resolve();
+      if (!mounted) return;
+      final ok = await Navigator.of(context)
+          .push<bool>(appRoute<bool>((_) => EcardOAuthWebPage(config: config)));
+      if (ok == true && mounted) {
+        unawaited(_load(preempt: true));
+      }
+    } finally {
+      _openingWebAuth = false;
     }
   }
 
@@ -209,11 +228,19 @@ class _EcardTransactionsPageState extends State<EcardTransactionsPage> {
                         );
                       }
                       if (data == null || data.items.isEmpty) {
+                        final hasAuthErr = _c.error != null && needsWeb;
                         return AsyncStateView(
                           loading: false,
                           error: _c.error,
                           emptyText: '本月暂无消费记录',
-                          onRetry: () => _load(preempt: true),
+                          retryLabel: hasAuthErr ? '统一认证登录' : '重试',
+                          onRetry: hasAuthErr
+                              ? _openWebAuth
+                              : () => _load(preempt: true),
+                          secondaryLabel: hasAuthErr ? '重试' : null,
+                          onSecondary: hasAuthErr
+                              ? () => _load(preempt: true)
+                              : null,
                         );
                       }
 

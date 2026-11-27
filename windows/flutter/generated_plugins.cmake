@@ -9,6 +9,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_timezone
   geolocator_windows
   pdfx
+  screen_brightness_windows
   url_launcher_windows
 )
 

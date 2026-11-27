@@ -22,27 +22,47 @@ import java.util.concurrent.Executors
 object DownloadExportHandler {
     private const val CHANNEL = "litang/downloads"
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun register(messenger: BinaryMessenger, context: Context) {
+        val appContext = context.applicationContext
         MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
             if (call.method != "exportToDownloads") {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
             val sourcePath = call.argument<String>("sourcePath")
-            val fileName = call.argument<String>("fileName")
-            val subDir = call.argument<String>("subDir") ?: "理堂"
-            if (sourcePath.isNullOrEmpty() || fileName.isNullOrEmpty()) {
+            val fileName = sanitizeFileName(call.argument<String>("fileName"))
+            val subDir = sanitizeSubDir(call.argument<String>("subDir"))
+            if (sourcePath.isNullOrEmpty() || fileName.isEmpty()) {
                 result.error("invalid_args", "缺少文件路径或文件名", null)
                 return@setMethodCallHandler
             }
             executor.execute {
-                val ok = exportFile(context, File(sourcePath), fileName, subDir)
-                Handler(Looper.getMainLooper()).post {
+                val ok = exportFile(appContext, File(sourcePath), fileName, subDir)
+                mainHandler.post {
                     result.success(ok)
                 }
             }
         }
+    }
+
+    internal fun sanitizeFileName(raw: String?): String {
+        val cleaned = (raw ?: "")
+            .replace('\\', '_')
+            .replace('/', '_')
+            .replace(Regex("[\\u0000-\\u001F]"), "")
+            .trim()
+        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "download" else cleaned
+    }
+
+    internal fun sanitizeSubDir(raw: String?): String {
+        val parts = (raw ?: "")
+            .replace('\\', '/')
+            .split('/')
+            .map { it.replace(Regex("[\\u0000-\\u001F]"), "").trim() }
+            .filter { it.isNotEmpty() && it != "." && it != ".." }
+        return if (parts.isEmpty()) "理堂" else parts.joinToString("/")
     }
 
     private fun exportFile(
@@ -85,12 +105,30 @@ object DownloadExportHandler {
                 val downloads = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS,
                 )
+                val baseCanonical = downloads.canonicalFile
                 val targetDir = File(downloads, subDir)
                 if (!targetDir.exists()) {
                     targetDir.mkdirs()
                 }
-                val target = uniqueTargetFile(targetDir, fileName)
-                source.copyTo(target, overwrite = false)
+                val dirCanonical = targetDir.canonicalFile
+                if (dirCanonical != baseCanonical &&
+                    !dirCanonical.path.startsWith(baseCanonical.path + File.separator)
+                ) {
+                    return false
+                }
+                val target = uniqueTargetFile(dirCanonical, fileName)
+                val targetCanonical = target.canonicalFile
+                if (!targetCanonical.path.startsWith(dirCanonical.path + File.separator)) {
+                    return false
+                }
+                try {
+                    source.copyTo(targetCanonical, overwrite = false)
+                } catch (e: Exception) {
+                    if (targetCanonical.exists()) {
+                        targetCanonical.delete()
+                    }
+                    throw e
+                }
                 true
             }
         } catch (e: Exception) {

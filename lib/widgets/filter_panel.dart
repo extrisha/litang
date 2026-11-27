@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, LogicalKeyboardKey;
 
 import '../app_tokens.dart';
 import 'app_motion.dart';
@@ -44,6 +45,12 @@ class FilterOption {
 /// 而「学院」「周次」这类几十项的列表本来就需要滚动，多露两行没有收益。
 const int kFilterPanelRows = 6;
 
+double _estimatedRowHeight(BuildContext context, {required bool dense}) {
+  final fontSize = dense ? AppType.subhead : AppType.body;
+  final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+  return (dense ? 38.0 : 44.0) * (scale < 1 ? 1.0 : scale);
+}
+
 /// 锚在某个按钮下方的固定高度面板（iOS 的 menu / popover 观感）。
 ///
 /// 不用 `showMenu`：Material 那个会按剩余空间自动上翻、50 多项时压成惯性
@@ -63,7 +70,6 @@ Future<String?> showFilterPanel({
   // 场馆/人数），5 项面板能矮掉 70px，不至于糊住半个列表。
   bool dense = false,
   double initialScrollOffset = 0,
-  ValueChanged<OverlayEntry>? onEntryCreated,
 }) {
   final rootNav = Navigator.of(context, rootNavigator: true);
   final box = anchorKey.currentContext?.findRenderObject() as RenderBox?;
@@ -77,30 +83,30 @@ Future<String?> showFilterPanel({
   final size = box.size;
   final screenHeight = overlay.size.height;
   final screenWidth = overlay.size.width;
+  final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
   const margin = 12.0;
   const gap = 6.0;
   // 行高估算必须和实际相符：
   //   * 行本身是 `minHeight 44 / 38`，两行文字（主 + 副）在 1x 下仍是 44，
   //     旧公式按 54 估，于是 5 项面板底部会空出 50px——看着就是"展开栏过长"；
   //   * 大字号下两行会撑破 44，所以按 textScaler 等比放大估算。
-  final textScale = MediaQuery.textScalerOf(context).scale(1);
-  final rowHeight = (dense ? 38.0 : 44.0) * (textScale < 1 ? 1 : textScale);
+  final rowHeight = _estimatedRowHeight(context, dense: dense);
   const vPadding = 8.0;
-  final searchHeight = searchable ? 42.0 : 0.0;
+  final searchScale =
+      MediaQuery.textScalerOf(context).scale(AppType.body) / AppType.body;
+  final searchHeight = searchable
+      ? 42.0 * (searchScale < 1 ? 1.0 : searchScale)
+      : 0.0;
 
   // 高度：按内容算，超过 maxRows 行就截断并滚动
   final contentHeight = items.length * rowHeight + vPadding + searchHeight;
   final cappedHeight = maxRows * rowHeight + vPadding + searchHeight;
   final availableHeight =
-      screenHeight - topLeft.dy - size.height - gap - margin;
+      screenHeight - bottomInset - topLeft.dy - size.height - gap - margin;
   final double height = math
       .min(contentHeight, cappedHeight)
       .clamp(88.0, math.max(88.0, availableHeight))
       .toDouble();
-  // 可滚判定必须看**最终高度**，不能只看 maxRows 那一档：
-  // 锚点靠屏幕底部时 height 会被 availableHeight 夹矮，内容照样溢出——
-  // 那时若按 cappedHeight 判，面板能滚却没有常显滑条（用户看不出"还有下面"）。
-  final scrollable = contentHeight > height + 0.5;
 
   // 宽度：先跟锚点按钮同宽（点哪个按钮，面板就和哪个按钮一样宽），
   // 但不超过 [minWidth]——「第3周」这种三四个字的锚点下面挂 20 行周次，
@@ -111,7 +117,7 @@ Future<String?> showFilterPanel({
       .toDouble();
 
   final reduceMotion = AppMotion.reduce(context);
-  final maxTop = math.max(margin, screenHeight - margin - height);
+  final maxTop = math.max(margin, screenHeight - bottomInset - margin - height);
   final left = topLeft.dx.clamp(margin, screenWidth - width - margin);
   final top = math.min(topLeft.dy + size.height + gap, maxTop);
 
@@ -121,9 +127,11 @@ Future<String?> showFilterPanel({
       top: top,
       width: width,
       height: height,
+      contentHeight: contentHeight,
+      margin: margin,
       initialOverlaySize: overlay.size,
       reduce: reduceMotion,
-      child: FilterPanel(
+      panelBuilder: (scrollable) => FilterPanel(
         items: items,
         searchable: searchable,
         searchHint: searchHint,
@@ -143,18 +151,22 @@ class _FilterPanelRoute extends PopupRoute<String> {
     required this.top,
     required this.width,
     required this.height,
+    required this.contentHeight,
+    required this.margin,
     required this.initialOverlaySize,
     required this.reduce,
-    required this.child,
+    required this.panelBuilder,
   });
 
   final double left;
   final double top;
   final double width;
   final double height;
+  final double contentHeight;
+  final double margin;
   final Size initialOverlaySize;
   final bool reduce;
-  final Widget child;
+  final Widget Function(bool scrollable) panelBuilder;
 
   @override
   Color? get barrierColor => null;
@@ -179,8 +191,10 @@ class _FilterPanelRoute extends PopupRoute<String> {
       top: top,
       width: width,
       height: height,
+      contentHeight: contentHeight,
+      margin: margin,
       initialSize: initialOverlaySize,
-      child: child,
+      panelBuilder: panelBuilder,
     );
   }
 
@@ -192,13 +206,7 @@ class _FilterPanelRoute extends PopupRoute<String> {
     Widget child,
   ) {
     if (reduce) return child;
-    final curved = animation.drive(
-      CurveTween(
-        curve: animation.status == AnimationStatus.reverse
-            ? AppMotion.exit
-            : AppMotion.standard,
-      ),
-    );
+    final curved = AppMotion.curve(animation);
     return FadeTransition(
       opacity: curved,
       child: ScaleTransition(
@@ -218,37 +226,38 @@ class _FilterPanelRouteHost extends StatefulWidget {
     required this.top,
     required this.width,
     required this.height,
+    required this.contentHeight,
+    required this.margin,
     required this.initialSize,
-    required this.child,
+    required this.panelBuilder,
   });
 
   final double left;
   final double top;
   final double width;
   final double height;
+  final double contentHeight;
+  final double margin;
   final Size initialSize;
-  final Widget child;
+  final Widget Function(bool scrollable) panelBuilder;
 
   @override
   State<_FilterPanelRouteHost> createState() => _FilterPanelRouteHostState();
 }
 
-class _FilterPanelRouteHostState extends State<_FilterPanelRouteHost>
-    with WidgetsBindingObserver {
+class _FilterPanelRouteHostState extends State<_FilterPanelRouteHost> {
+  Size? _lastMediaSize;
   bool _closingOnResize = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeMetrics() {
-    if (!mounted || _closingOnResize) return;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     final current = MediaQuery.sizeOf(context);
-    if ((current.width - widget.initialSize.width).abs() > 1 ||
-        (current.height - widget.initialSize.height).abs() > 1) {
+    final prev = _lastMediaSize;
+    _lastMediaSize = current;
+    if (prev == null || _closingOnResize) return;
+    if ((current.width - prev.width).abs() > 1 ||
+        (current.height - prev.height).abs() > 1) {
       _closingOnResize = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) Navigator.of(context).maybePop();
@@ -257,21 +266,36 @@ class _FilterPanelRouteHostState extends State<_FilterPanelRouteHost>
   }
 
   @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final usableBottom = math.max(
+      widget.margin + 88.0,
+      widget.initialSize.height - bottomInset - widget.margin,
+    );
+    var effectiveTop = widget.top;
+    var effectiveHeight = widget.height;
+    if (effectiveTop + effectiveHeight > usableBottom) {
+      final belowSpace = usableBottom - effectiveTop;
+      if (belowSpace >= 132.0) {
+        effectiveHeight = belowSpace;
+      } else {
+        effectiveHeight = math.min(
+          widget.height,
+          math.max(88.0, usableBottom - widget.margin),
+        );
+        effectiveTop = math.max(widget.margin, usableBottom - effectiveHeight);
+      }
+    }
+    final scrollable = widget.contentHeight > effectiveHeight + 0.5;
+
     return Stack(
       children: <Widget>[
         Positioned(
           left: widget.left,
-          top: widget.top,
+          top: effectiveTop,
           width: widget.width,
-          height: widget.height,
-          child: widget.child,
+          height: effectiveHeight,
+          child: widget.panelBuilder(scrollable),
         ),
       ],
     );
@@ -321,8 +345,31 @@ class _FilterPanelState extends State<FilterPanel> {
     initialScrollOffset: widget.initialScrollOffset,
   );
   final TextEditingController _query = TextEditingController();
+  late final FocusNode _searchFocus = FocusNode(onKeyEvent: _onSearchKeyEvent);
   String _keyword = '';
   int _highlightedIndex = -1;
+
+  KeyEventResult _onSearchKeyEvent(FocusNode node, KeyEvent event) {
+    if (!AppMotion.isDesktop || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed ||
+        hw.isAltPressed ||
+        hw.isShiftPressed ||
+        hw.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      _moveHighlight(1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _moveHighlight(-1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   List<FilterOption> get _visibleItems {
     if (_keyword.isEmpty) return widget.items;
@@ -346,6 +393,7 @@ class _FilterPanelState extends State<FilterPanel> {
   void dispose() {
     _scroll.dispose();
     _query.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -370,6 +418,28 @@ class _FilterPanelState extends State<FilterPanel> {
         );
       }
     });
+    _scrollHighlightIntoView();
+  }
+
+  void _scrollHighlightIntoView() {
+    if (!_scroll.hasClients || _highlightedIndex < 0) return;
+    final pos = _scroll.position;
+    if (!pos.hasViewportDimension || !pos.hasContentDimensions) return;
+    final rowHeight = _estimatedRowHeight(context, dense: widget.dense);
+    final itemTop = _highlightedIndex * rowHeight;
+    final itemBottom = itemTop + rowHeight;
+    final viewTop = pos.pixels;
+    final viewBottom = viewTop + pos.viewportDimension;
+    double? target;
+    if (itemTop < viewTop) {
+      target = itemTop;
+    } else if (itemBottom > viewBottom) {
+      target = itemBottom - pos.viewportDimension;
+    }
+    if (target == null) return;
+    final clamped = target.clamp(0.0, pos.maxScrollExtent);
+    if ((clamped - pos.pixels).abs() < 0.5) return;
+    _scroll.jumpTo(clamped);
   }
 
   void _confirmHighlight() {
@@ -450,7 +520,7 @@ class _FilterPanelState extends State<FilterPanel> {
   /// 否则滑条头会压在"第一行上方那道空白"里，看着像把第 2 项当成了第一项。
   double _barInset(BuildContext context) {
     final textScaler = MediaQuery.textScalerOf(context);
-    final rowHeight = textScaler.scale(widget.dense ? 38 : 44);
+    final rowHeight = _estimatedRowHeight(context, dense: widget.dense);
     final textHeight =
         textScaler.scale(widget.dense ? AppType.subhead : AppType.body) *
         AppType.lineSnug;
@@ -503,10 +573,10 @@ class _FilterPanelState extends State<FilterPanel> {
                     Expanded(
                       child: TextField(
                         controller: _query,
+                        focusNode: _searchFocus,
                         autofocus: true,
                         style: const TextStyle(fontSize: AppType.body),
                         cursorColor: context.palette.usstRedText,
-                        cursorHeight: 16,
                         decoration: InputDecoration(
                           isDense: true,
                           border: InputBorder.none,
@@ -533,12 +603,15 @@ class _FilterPanelState extends State<FilterPanel> {
                           _query.clear();
                           _setKeyword('');
                         },
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.xs),
-                          child: Icon(
-                            Icons.cancel,
-                            size: 15,
-                            color: context.palette.iconMuted,
+                        child: SizedBox(
+                          width: 34,
+                          height: 34,
+                          child: Center(
+                            child: Icon(
+                              Icons.cancel,
+                              size: 15,
+                              color: context.palette.iconMuted,
+                            ),
                           ),
                         ),
                       ),

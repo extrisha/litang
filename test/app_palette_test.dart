@@ -267,6 +267,33 @@ void main() {
         );
       });
     });
+
+    test('浅色与深色：通知分类色在 12% 叠加标签底上全部 ≥ 4.5:1', () {
+      for (final (name, p) in <(String, AppPalette)>[
+        ('light', AppPalette.light),
+        ('dark', AppPalette.dark),
+      ]) {
+        p.noticeKind.forEach((kind, color) {
+          final tagBg = Color.alphaBlend(color.withValues(alpha: 0.12), p.card);
+          expect(
+            contrast(color, p.card),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name noticeKind[$kind] / card',
+          );
+          expect(
+            contrast(color, tagBg),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name noticeKind[$kind] / 12% tag',
+          );
+        });
+      }
+    });
+
+    test('深色：usstRedText 在 redTint 叠加卡片底上 ≥ 4.5:1', () {
+      const p = AppPalette.dark;
+      final tintOverCard = Color.alphaBlend(p.redTint, p.card);
+      expect(contrast(p.usstRedText, tintOverCard), greaterThanOrEqualTo(4.5));
+    });
   });
 
   test('外观模式默认跟随系统', () {

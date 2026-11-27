@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -18,6 +19,7 @@ import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/async_state.dart';
 import '../data/app_exception.dart';
+import '../data/request_guard.dart';
 import '../widgets/app_scroll_list.dart';
 
 /// 通知搜索页。
@@ -76,6 +78,8 @@ class _SearchPageState extends State<SearchPage> {
   /// 通知类型标签色表已上收到 [AppColors.noticeKind]（和首页共用一份）
 
   final TextEditingController _controller = TextEditingController();
+  final RequestGuard _guard = RequestGuard();
+  StreamSubscription<NoticeFeed>? _sub;
   Timer? _debounce;
 
   NoticeSearchIndex? _index;
@@ -96,6 +100,8 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
+    _guard.invalidate();
+    unawaited(_sub?.cancel());
     _debounce?.cancel();
     _controller.dispose();
     super.dispose();
@@ -112,27 +118,51 @@ class _SearchPageState extends State<SearchPage> {
       });
       return;
     }
+    unawaited(_sub?.cancel());
+    final token = _guard.begin();
     try {
       final source = widget.source;
       final updates = source is NoticeUpdates
           ? (source as NoticeUpdates).fetchUpdates()
           : Stream.fromFuture(source.fetch());
-      await for (final feed in updates) {
-        if (!mounted) {
-          return;
-        }
-        _buildIndex(feed.notices, feed.fetchedAt);
-      }
+      _sub = updates.listen(
+        (feed) {
+          if (!mounted || !_guard.isCurrent(token)) return;
+          _buildIndex(feed.notices, feed.fetchedAt);
+        },
+        onError: (Object e) {
+          if (!mounted || !_guard.isCurrent(token)) return;
+          final msg = e is AppException ? e.message : '通知加载失败，请检查网络后重试';
+          if (_notices.isNotEmpty) {
+            setState(() => _loading = false);
+            AppToast.show(context, msg);
+          } else {
+            setState(() {
+              _loading = false;
+              _error = msg;
+            });
+          }
+        },
+        onDone: () {
+          if (!mounted || !_guard.isCurrent(token)) return;
+          if (_loading) {
+            setState(() => _loading = false);
+          }
+        },
+        cancelOnError: true,
+      );
     } catch (e) {
-      if (!mounted) {
-        return;
+      if (!mounted || !_guard.isCurrent(token)) return;
+      final msg = e is AppException ? e.message : '通知加载失败，请检查网络后重试';
+      if (_notices.isNotEmpty) {
+        setState(() => _loading = false);
+        AppToast.show(context, msg);
+      } else {
+        setState(() {
+          _loading = false;
+          _error = msg;
+        });
       }
-      setState(() {
-        _loading = false;
-        // 不把 `$e` 直接抛给用户：以前这里落下去的是 `DioException …` 原文。
-        // 数据层已经写好可读原因（AppException），有就用它。
-        _error = e is AppException ? e.message : '通知加载失败，请检查网络后重试';
-      });
     }
   }
 
@@ -237,21 +267,22 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   String _urlFor(Notice notice) {
-    final raw = notice.url;
+    final raw = notice.url?.trim();
     if (raw == null || raw.isEmpty) {
       return '';
     }
     final uri = Uri.tryParse(raw);
-    if (uri != null && uri.hasScheme) {
-      return raw;
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      return '';
     }
-    return 'https://jwc.usst.edu.cn${raw.startsWith('/') ? '' : '/'}$raw';
+    return uri.toString();
   }
 
   Future<void> _openNotice(Notice notice) async {
     final url = _urlFor(notice);
     if (url.isEmpty) {
-      AppToast.show(context, '这条通知没有原文链接');
+      final hasRaw = (notice.url?.trim() ?? '').isNotEmpty;
+      AppToast.show(context, hasRaw ? '该通知链接不完整，无法在应用内打开' : '这条通知没有原文链接');
       return;
     }
     _remember(_query);
@@ -314,10 +345,17 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _filterBar() {
     final kinds = _availableKinds;
+    final chipTextHeight =
+        MediaQuery.textScalerOf(context).scale(AppType.footnote) *
+        AppType.lineNormal;
+    final barHeight = math.max(
+      38.0,
+      (chipTextHeight + AppSpace.lg).ceilToDouble(),
+    );
     return SizedBox(
       // 横向 ListView 的视口高度必须是有界值，不能换成 minHeight 约束；
-      // 跟着系统字号等比放大，chip 才不会在大字号下被视口切掉
-      height: MediaQuery.textScalerOf(context).scale(38),
+      // 按实际字号缩放，chip 才不会在非线性大字号下被视口切掉
+      height: barHeight,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
@@ -376,14 +414,24 @@ class _SearchPageState extends State<SearchPage> {
     }
     return AppScrollList(
       scrollToTop: true,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.xs,
+        AppSpace.lg,
+        AppSpace.xxl,
+      ),
       // 原来是 ListView.builder（无间隔），别吃进 AppScrollList 默认的 10px
       separator: const SizedBox.shrink(),
       itemCount: _hits.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xxs,
+              AppSpace.xxs,
+              AppSpace.xxs,
+              AppSpace.sm,
+            ),
             child: Text(
               '找到 ${_hits.length} 条通知',
               style: TextStyle(
@@ -403,7 +451,12 @@ class _SearchPageState extends State<SearchPage> {
     final at = _fetchedAt;
     final dataLabel = at == null ? '' : '（数据 ${DateFmt.md(at)}）';
     return AppScrollList.children(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.sm,
+        AppSpace.lg,
+        AppSpace.xxl,
+      ),
       children: <Widget>[
         const AppSectionTitle(
           '热门搜索',
@@ -446,7 +499,12 @@ class _SearchPageState extends State<SearchPage> {
   Widget _emptyResult() {
     final p = context.palette;
     return AppScrollList.children(
-      padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.xxxl,
+        AppSpace.lg,
+        AppSpace.xxl,
+      ),
       children: <Widget>[
         Icon(Icons.search_off, size: 48, color: p.textSecondary),
         const SizedBox(height: AppSpace.md),

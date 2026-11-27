@@ -97,6 +97,7 @@ class WidgetSyncService {
     Future<void> Function(String key, Object? value)? writer,
     int? syncedAtMs,
   }) async {
+    if (writer == null && !isSupported) return;
     Future<void> put<T>(String key, T value) async {
       if (writer != null) {
         await writer(key, value);
@@ -122,12 +123,14 @@ class WidgetSyncService {
     if (upcomingMinutesLoader != null) {
       return (await upcomingMinutesLoader!()).clamp(0, 120);
     }
-    try {
-      final raw = await HomeWidget.getWidgetData<int>(
-        'widget_upcoming_minutes',
-      );
-      if (raw != null) return raw.clamp(0, 120);
-    } catch (_) {}
+    if (isSupported) {
+      try {
+        final raw = await HomeWidget.getWidgetData<int>(
+          'widget_upcoming_minutes',
+        );
+        if (raw != null) return raw.clamp(0, 120);
+      } catch (_) {}
+    }
     try {
       final entry = await CacheStore.read('widget_appearance_v1');
       final decoded = WidgetAppearance.decode(entry?.data);
@@ -256,13 +259,11 @@ class WidgetSyncService {
 
       if (todayCourses.isEmpty || allPastToday) {
         for (int offset = 1; offset <= 14; offset++) {
-          final targetDate = now.add(Duration(days: offset));
+          final targetDate = DateTime(now.year, now.month, now.day + offset);
           final targetWeekdayIndex = targetDate.weekday - 1; // 0..6
           final int? targetWeek = activeTerm != null
               ? activeTerm.weekFor(targetDate)
-              : ((currentWeek ?? 1) +
-                    ((targetDate.difference(now).inDays + now.weekday - 1) ~/
-                        7));
+              : ((currentWeek ?? 1) + ((offset + now.weekday - 1) ~/ 7));
           if (targetWeek == null || targetWeek < 1 || targetWeek > totalWeeks) {
             continue;
           }

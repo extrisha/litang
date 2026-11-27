@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.cos.COSBase
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
@@ -11,6 +12,8 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -125,7 +128,8 @@ object PdfTrimHandler {
             val outlines = ArrayList<Map<String, Any>>()
             val root = doc.documentCatalog.documentOutline
             if (root != null) {
-                collectOutlines(doc, root.firstChild, 0, outlines)
+                val visited = Collections.newSetFromMap(IdentityHashMap<COSBase, Boolean>())
+                collectOutlines(doc, root.firstChild, 0, outlines, visited)
             }
             return mapOf(
                 "pageCount" to pageCount,
@@ -171,9 +175,12 @@ object PdfTrimHandler {
         first: PDOutlineItem?,
         level: Int,
         out: MutableList<Map<String, Any>>,
+        visited: MutableSet<COSBase>,
     ) {
+        if (level >= 64) return
         var current = first
         while (current != null) {
+            if (!visited.add(current.cosObject)) break
             val title = current.title?.trim().orEmpty()
             val page = try {
                 current.findDestinationPage(doc)
@@ -192,7 +199,7 @@ object PdfTrimHandler {
             }
             val child = current.firstChild
             if (child != null) {
-                collectOutlines(doc, child, level + 1, out)
+                collectOutlines(doc, child, level + 1, out, visited)
             }
             current = current.nextSibling
         }
@@ -211,48 +218,63 @@ object PdfTrimHandler {
         val setting = memorySetting(context)
         val srcDocs = ArrayList<PDDocument>(inputs.size)
         val outDoc = PDDocument(setting)
+        var committed = false
         try {
-            for (input in inputs) {
-                val srcPath = input["path"] as? String ?: continue
-                @Suppress("UNCHECKED_CAST")
-                val ranges = input["ranges"] as? List<List<Number>> ?: continue
-                // PDFBox 的 importPage 延迟读取 COSStream，必须等 outDoc.save 完成再统一关闭源文档。
-                val srcDoc = PDDocument.load(File(srcPath), setting)
-                srcDocs.add(srcDoc)
-                val total = srcDoc.numberOfPages
-                for (range in ranges) {
-                    if (range.size < 2) continue
-                    val start = range[0].toInt().coerceIn(1, total)
-                    val end = range[1].toInt().coerceIn(start, total)
-                    for (pageNum in start..end) {
-                        outDoc.importPage(srcDoc.getPage(pageNum - 1))
+            try {
+                for (input in inputs) {
+                    val srcPath = input["path"] as? String ?: continue
+                    @Suppress("UNCHECKED_CAST")
+                    val ranges = input["ranges"] as? List<List<Number>> ?: continue
+                    // PDFBox 的 importPage 延迟读取 COSStream，必须等 outDoc.save 完成再统一关闭源文档。
+                    val srcDoc = PDDocument.load(File(srcPath), setting)
+                    srcDocs.add(srcDoc)
+                    val total = srcDoc.numberOfPages
+                    if (total <= 0) continue
+                    for (range in ranges) {
+                        if (range.size < 2) continue
+                        val rawStart = range[0].toInt()
+                        val rawEnd = range[1].toInt()
+                        if (rawStart > rawEnd || rawEnd < 1 || rawStart > total) continue
+                        val start = rawStart.coerceAtLeast(1)
+                        val end = rawEnd.coerceAtMost(total)
+                        for (pageNum in start..end) {
+                            outDoc.importPage(srcDoc.getPage(pageNum - 1))
+                        }
                     }
                 }
-            }
-            if (outDoc.numberOfPages == 0) {
-                throw IllegalStateException("未导出任何页面")
-            }
-            outDoc.save(tempFile)
-        } finally {
-            try {
-                outDoc.close()
-            } catch (_: Throwable) {}
-            for (src in srcDocs) {
+                if (outDoc.numberOfPages == 0) {
+                    throw IllegalStateException("未导出任何页面")
+                }
+                outDoc.save(tempFile)
+            } finally {
                 try {
-                    src.close()
+                    outDoc.close()
                 } catch (_: Throwable) {}
+                for (src in srcDocs) {
+                    try {
+                        src.close()
+                    } catch (_: Throwable) {}
+                }
+            }
+
+            val writtenPages: Int
+            PDDocument.load(tempFile, setting).use { check ->
+                writtenPages = check.numberOfPages
+            }
+            if (writtenPages <= 0) {
+                throw IllegalStateException("导出 PDF 校验失败：页面数为 0")
+            }
+            if (outFile.exists()) outFile.delete()
+            if (!tempFile.renameTo(outFile)) {
+                tempFile.copyTo(outFile, overwrite = true)
+                tempFile.delete()
+            }
+            committed = true
+            return writtenPages
+        } finally {
+            if (!committed && tempFile.exists()) {
+                tempFile.delete()
             }
         }
-
-        val writtenPages: Int
-        PDDocument.load(tempFile, setting).use { check ->
-            writtenPages = check.numberOfPages
-        }
-        if (outFile.exists()) outFile.delete()
-        if (!tempFile.renameTo(outFile)) {
-            tempFile.copyTo(outFile, overwrite = true)
-            tempFile.delete()
-        }
-        return writtenPages
     }
 }

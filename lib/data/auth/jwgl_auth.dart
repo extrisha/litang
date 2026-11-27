@@ -102,7 +102,7 @@ class JwglAuth extends ChangeNotifier {
       try {
         await _store.save(client, username: username, password: password);
       } catch (e) {
-        debugPrint('[auth] 保存登录态失败（本次会话仍可用）: $e');
+        debugPrint('[auth] 保存登录态失败（本次会话仍可用）: ${e.runtimeType}');
       }
     });
     await _writes.timeout(
@@ -222,13 +222,21 @@ class JwglAuth extends ChangeNotifier {
   }
 
   /// 返回当前可感知的本地学号；内存还没有时读持久化记录（不会触发网络）。
-  Future<String> resolveLocalAccount() async {
-    final active = activeAccount;
-    if (active.isNotEmpty) return active;
+  ///
+  /// [refresh] 为 true 时跳过内存缓存、直接重读持久化记录，供小组件后台 Isolate
+  /// 感知主进程发生的切号或退出。
+  Future<String> resolveLocalAccount({bool refresh = false}) async {
+    if (!refresh) {
+      final active = activeAccount;
+      if (active.isNotEmpty) return active;
+    }
     final generation = _generation;
     String username;
     try {
-      username = await _store.loadUsername();
+      username = await _store.loadUsername().timeout(
+        const Duration(milliseconds: 500),
+        onTimeout: () => '',
+      );
     } catch (_) {
       return '';
     }
@@ -326,6 +334,7 @@ class JwglAuth extends ChangeNotifier {
     if (_loginInFlight != null ||
         _restoreInFlight != null ||
         (_client == null && !_restored)) {
+      _recoveryCooldownUntil = null;
       return ensureSession();
     }
     return _startSessionRecovery(
@@ -333,11 +342,20 @@ class JwglAuth extends ChangeNotifier {
     );
   }
 
-  Future<bool> _startSessionRecovery(Future<bool> Function() recover) {
+  Future<bool> _startSessionRecovery(
+    Future<bool> Function() recover, {
+    bool applyCooldownOnFailure = false,
+  }) {
     if (_sessionInFlight != null) return _sessionInFlight!;
     final generation = _generation;
     late final Future<bool> operation;
     operation = recover()
+        .then((ok) {
+          if (!ok && applyCooldownOnFailure && generation == _generation) {
+            _recoveryCooldownUntil = DateTime.now().add(_recoveryCooldown);
+          }
+          return ok;
+        })
         .timeout(
           recoveryTimeout,
           onTimeout: () {
@@ -345,6 +363,9 @@ class JwglAuth extends ChangeNotifier {
               _invalidateAuthentication();
               _client = null;
               _restored = false;
+              if (applyCooldownOnFailure) {
+                _recoveryCooldownUntil = DateTime.now().add(_recoveryCooldown);
+              }
               notifyListeners();
             }
             return false;
@@ -416,12 +437,10 @@ class JwglAuth extends ChangeNotifier {
     }
     // 失败后进入冷却：离线状态下别让每个页面都各触发一轮 CAS 登录。
     // 用户主动操作（reauthenticate / login）不受这里影响。
-    return _startSessionRecovery(_ensureSessionInner).then((ok) {
-      if (!ok) {
-        _recoveryCooldownUntil = DateTime.now().add(_recoveryCooldown);
-      }
-      return ok;
-    });
+    return _startSessionRecovery(
+      _ensureSessionInner,
+      applyCooldownOnFailure: true,
+    );
   }
 
   Future<bool> _ensureSessionInner() async {
@@ -528,6 +547,7 @@ class JwglAuth extends ChangeNotifier {
     _savedUsername = '';
     _savedPassword = null;
     _sessionCheckedAt = null;
+    _recoveryCooldownUntil = null;
     try {
       _writes = _writes.then((_) => _store.clear());
       await _writes;
@@ -535,7 +555,7 @@ class JwglAuth extends ChangeNotifier {
       _writes = Future<void>.value();
       // 清不掉也不能让「退出登录」失败：内存里的登录态已经清了，
       // 下次启动最多是恢复出一个无效会话，会在 checkSession 处被拒。
-      debugPrint('[auth] 清除本地登录态失败: $e');
+      debugPrint('[auth] 清除本地登录态失败: ${e.runtimeType}');
     }
   }
 

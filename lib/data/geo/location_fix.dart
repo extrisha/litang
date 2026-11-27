@@ -145,7 +145,8 @@ class MapLocationFixer {
         heading: last.heading,
         measuredAt: last.timestamp,
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[map] 读取最近定位失败: ${e.runtimeType}');
       return null;
     }
   }
@@ -201,7 +202,9 @@ class MapLocationFixer {
             ),
           ).listen(
             (p) {
-              if (!p.accuracy.isFinite ||
+              if (!p.latitude.isFinite ||
+                  !p.longitude.isFinite ||
+                  !p.accuracy.isFinite ||
                   p.accuracy <= 0 ||
                   p.accuracy > maxUsableAccuracy) {
                 return;
@@ -209,12 +212,16 @@ class MapLocationFixer {
               samples.add(p);
               if (p.accuracy <= goodEnoughAccuracy) finish();
             },
-            onError: (_) => finish(),
+            onError: (Object e) {
+              debugPrint('[map] 定位流异常，准备回退纯 GPS: ${e.runtimeType}');
+              finish();
+            },
             cancelOnError: false,
           );
       timer = Timer(fixBudget, finish);
-    } catch (_) {
-      return null;
+    } catch (e) {
+      debugPrint('[map] 启动定位流失败，尝试纯 GPS 兜底: ${e.runtimeType}');
+      finish();
     }
 
     final streamed = await completer.future;
@@ -222,7 +229,14 @@ class MapLocationFixer {
 
     // 流里一个点都没有：可能是融合定位不可用，退回纯 GPS 再试一次
     final fallback = await _tryGps();
-    if (fallback == null) return null;
+    if (fallback == null ||
+        !fallback.latitude.isFinite ||
+        !fallback.longitude.isFinite ||
+        !fallback.accuracy.isFinite ||
+        fallback.accuracy <= 0 ||
+        fallback.accuracy > maxUsableAccuracy) {
+      return null;
+    }
     return LocationFix(
       latitude: fallback.latitude,
       longitude: fallback.longitude,
@@ -246,7 +260,8 @@ class MapLocationFixer {
               timeLimit: gpsFallbackBudget,
             );
       return await Geolocator.getCurrentPosition(locationSettings: settings);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[map] 纯 GPS 兜底失败: ${e.runtimeType}');
       return null;
     }
   }

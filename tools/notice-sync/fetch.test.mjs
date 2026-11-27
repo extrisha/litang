@@ -1,7 +1,7 @@
 // 解析器单测：用实测到的 5 种模板结构做 fixture
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseList, parseDate, yearFromUrl } from './fetch.mjs';
+import { parseList, parseDate, todayBeijing, yearFromUrl } from './fetch.mjs';
 
 const SOURCE = {
   id: 'test',
@@ -212,5 +212,39 @@ test('整行塞进一个 <a>（日期 + 标题 + 浏览量）时只留标题', (
   const items = parseList(html, SOURCE);
   assert.equal(items.length, 1);
   assert.equal(items[0].title, '2025-2026学年外语学院华贞助学奖学金名单公示');
+  assert.equal(items[0].date, '2026-10-22');
+});
+
+test('北京时间凌晨 06:00（UTC 22:00）发布的当天通知日期不被误判为未来日期', () => {
+  // 2026-11-27T22:00:00Z = 北京时间 2026-11-28 06:00:00
+  const utc22 = Date.parse('2026-11-27T22:00:00Z');
+  assert.equal(todayBeijing(utc22), '2026-11-28');
+  const html = `
+    <li class="news n1">
+      <div class="news_title"><a href="/2026/1128/c1a1/page.htm">早间发布通知</a></div>
+      <div class="news_date">2026-11-28</div>
+    </li>`;
+  const items = parseList(html, SOURCE, utc22);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].date, '2026-11-28');
+});
+
+test('越界数字实体不抛异常，十六进制实体正确解码', () => {
+  const html = `
+    <li class="news n1">
+      <div class="news_title"><a href="/2026/1022/c1a9/page.htm">&#x4E2D;&#x6587;通知&#99999999;详情</a></div>
+      <div class="news_date">2026-10-22</div>
+    </li>`;
+  const items = parseList(html, SOURCE, Date.parse('2026-10-23T00:00:00Z'));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, '中文通知&#99999999;详情');
+});
+
+test('大写 <A>...</A> 标签能正确提取标题与日期', () => {
+  const html = `
+    <TR><TD><A HREF="/2026/1022/c1a10/page.htm">关于校园网升级维护的通知</A></TD><TD>2026-10-22</TD></TR>`;
+  const items = parseList(html, SOURCE, Date.parse('2026-10-23T00:00:00Z'));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, '关于校园网升级维护的通知');
   assert.equal(items[0].date, '2026-10-22');
 });

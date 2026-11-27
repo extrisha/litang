@@ -75,13 +75,28 @@ class ForumReviewItem {
     'createdAt': createdAt.toIso8601String(),
   };
 
+  static double? _asDouble(Object? raw) {
+    if (raw is num) return raw.isFinite ? raw.toDouble() : null;
+    if (raw is String) {
+      final v = double.tryParse(raw.trim());
+      return (v != null && v.isFinite) ? v : null;
+    }
+    return null;
+  }
+
+  static int? _asInt(Object? raw) {
+    if (raw is num) return raw.isFinite ? raw.toInt() : null;
+    if (raw is String) return int.tryParse(raw.trim());
+    return null;
+  }
+
+  static List<dynamic> _asList(Object? raw) =>
+      raw is List<dynamic> ? raw : const <dynamic>[];
+
   static ForumReviewItem fromJson(Map<String, dynamic> json) => ForumReviewItem(
     id: '${json['id'] ?? ''}',
-    rating: (json['rating'] as num?)?.toDouble() ?? 0,
-    tags: <String>[
-      for (final t in (json['tags'] as List<dynamic>? ?? const <dynamic>[]))
-        '$t',
-    ],
+    rating: _asDouble(json['rating']) ?? 0,
+    tags: <String>[for (final t in _asList(json['tags'])) '$t'],
     body: '${json['body'] ?? ''}',
     term: '${json['term'] ?? ''}',
     createdAt:
@@ -201,15 +216,17 @@ class ForumSubject {
     );
 
     final reviews = <ForumReviewItem>[
-      for (final raw
-          in (json['reviews'] as List<dynamic>? ?? const <dynamic>[]))
+      for (final raw in ForumReviewItem._asList(json['reviews']))
         if (raw is Map<String, dynamic>)
           ForumReviewItem.fromJson(raw)
         else if (raw is Map)
-          ForumReviewItem.fromJson(raw.cast<String, dynamic>()),
+          ForumReviewItem.fromJson(<String, dynamic>{
+            for (final e in raw.entries)
+              if (e.key is String) e.key as String: e.value,
+          }),
     ];
 
-    final rawAvg = (json['avgRating'] as num?)?.toDouble();
+    final rawAvg = ForumReviewItem._asDouble(json['avgRating']);
     final avgRating = rawAvg != null && rawAvg > 0
         ? rawAvg
         : (reviews.isEmpty
@@ -217,14 +234,13 @@ class ForumSubject {
               : reviews.fold<double>(0, (s, r) => s + r.rating) /
                     reviews.length);
 
-    final rawCount = (json['reviewCount'] as num?)?.toInt();
+    final rawCount = ForumReviewItem._asInt(json['reviewCount']);
     final reviewCount = rawCount != null && rawCount > 0
         ? rawCount
         : reviews.length;
 
     final rawTopTags = <String>[
-      for (final t in (json['topTags'] as List<dynamic>? ?? const <dynamic>[]))
-        '$t',
+      for (final t in ForumReviewItem._asList(json['topTags'])) '$t',
     ];
     final topTags = rawTopTags.isNotEmpty
         ? rawTopTags

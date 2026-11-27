@@ -12,7 +12,9 @@ import '../data/chaoxing/web_cookie_bridge.dart';
 import '../services/webview_env.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_progress.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/auth_gate.dart';
 
 /// 免密进入教务系统网页版：先注入当前会话 cookie，再打开 jwglxt 首页。
 class JwglWebPage extends StatefulWidget {
@@ -67,13 +69,24 @@ class _JwglWebPageState extends State<JwglWebPage> {
 
   bool _onKeyEvent(KeyEvent event) {
     if (!mounted || event is! KeyDownEvent) return false;
-    final isF5 = event.logicalKey == LogicalKeyboardKey.f5;
+    if (isTextInputFocused()) return false;
+    final hw = HardwareKeyboard.instance;
+    final isF5 =
+        event.logicalKey == LogicalKeyboardKey.f5 &&
+        !hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
     final isCtrlR =
         event.logicalKey == LogicalKeyboardKey.keyR &&
-        HardwareKeyboard.instance.isControlPressed;
+        hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
     if (!isF5 && !isCtrlR) return false;
-    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? false;
-    if (!isCurrentRoute || !TickerMode.valuesOf(context).enabled) return false;
+    if (!isPageRouteTopmost(context) || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
     _controller?.reload();
     return true;
   }
@@ -129,7 +142,7 @@ class _JwglWebPageState extends State<JwglWebPage> {
         _ready = true;
         _supported = true;
         _loading = false;
-        _error = '登录状态已失效，请回 App 重新登录';
+        _error = AuthGate.jwgl.expiredMessage;
       });
       return;
     }
@@ -234,10 +247,11 @@ class _JwglWebPageState extends State<JwglWebPage> {
                       onReceivedError: (controller, request, error) {
                         if (!mounted) return;
                         if (request.isForMainFrame ?? true) {
+                          debugPrint('[jwgl_web] 页面加载失败: ${error.description}');
                           setState(() {
                             _loading = false;
                             _controller = null;
-                            _error = '页面加载失败：${error.description}';
+                            _error = '页面加载失败，请检查网络后重试';
                           });
                         }
                       },
@@ -318,34 +332,18 @@ class _JwglWebPageState extends State<JwglWebPage> {
   }
 
   Widget _message(String text) {
-    final p = context.palette;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.xxl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
-            ),
-            const SizedBox(height: AppSpace.md),
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() {
-                  _error = null;
-                  _loading = true;
-                  _ready = false;
-                  _controller = null;
-                });
-                unawaited(_bootstrap());
-              },
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('重试'),
-            ),
-          ],
-        ),
+      child: AuthAwareErrorState(
+        message: text,
+        onRetry: () {
+          setState(() {
+            _error = null;
+            _loading = true;
+            _ready = false;
+            _controller = null;
+          });
+          unawaited(_bootstrap());
+        },
       ),
     );
   }

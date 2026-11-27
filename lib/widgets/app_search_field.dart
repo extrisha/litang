@@ -41,7 +41,7 @@ class AppSearchField extends StatelessWidget {
     final p = context.palette;
     return Container(
       constraints: BoxConstraints(minHeight: minHeight),
-      padding: const EdgeInsets.only(left: AppSpace.sm + 2, right: AppSpace.xs),
+      padding: const EdgeInsets.only(left: AppSpace.snug, right: AppSpace.xs),
       decoration: BoxDecoration(
         color: p.card,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -95,7 +95,7 @@ class AppSearchField extends StatelessWidget {
                   }
                 },
                 child: SizedBox(
-                  width: 36,
+                  width: 44,
                   height: minHeight,
                   child: Center(
                     child: Icon(Icons.cancel, size: 16, color: p.textMuted),

@@ -148,6 +148,7 @@ class TronAttachmentRunner extends ChangeNotifier {
         ),
       );
       if (ok != true || !context.mounted) return;
+      if (_disposed || _openingId != null) return;
     }
 
     _cancelled = false;
@@ -156,6 +157,7 @@ class TronAttachmentRunner extends ChangeNotifier {
     try {
       if (ensureTronLogin) {
         await TronclassAuth.instance.ensureLoggedIn();
+        if (_disposed) return;
       }
       final client = JwglAuth.instance.client;
       if (client == null) {

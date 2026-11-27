@@ -54,20 +54,50 @@ class EcardConfig {
     );
   }
 
+  static bool _isUsstHost(String host) =>
+      host == 'usst.edu.cn' || host.endsWith('.usst.edu.cn');
+
+  static bool _isWelinkHost(String host) =>
+      host == 'huaweicloud.com' ||
+      host.endsWith('.huaweicloud.com') ||
+      _isUsstHost(host);
+
+  String get _callbackHost {
+    final redirectHost =
+        Uri.tryParse(oauthRedirectUri)?.host.toLowerCase() ?? '';
+    if (redirectHost.isNotEmpty) return redirectHost;
+    return Uri.tryParse(welinkApiBase)?.host.toLowerCase() ?? '';
+  }
+
   /// 校验 WebView 导航目标是否属于学校统一认证或 WeLink 回调白名单。
   bool isAllowedOAuthUri(Uri uri) {
-    if (uri.scheme == 'about') return true;
+    if (uri.scheme == 'about' && uri.path == 'blank') return true;
     if (uri.scheme != 'http' && uri.scheme != 'https') return false;
     final host = uri.host.toLowerCase();
     final welinkHost = Uri.tryParse(welinkApiBase)?.host.toLowerCase() ?? '';
-    return host == 'usst.edu.cn' ||
-        host.endsWith('.usst.edu.cn') ||
-        (welinkHost.isNotEmpty && host == welinkHost);
+    final cbHost = _callbackHost;
+    return _isUsstHost(host) ||
+        (welinkHost.isNotEmpty && host == welinkHost) ||
+        (cbHost.isNotEmpty && host == cbHost);
   }
 
-  /// 若 [uri] 命中 OAuth2 回调特征，提取非空 `code` 参数；否则返回 null。
-  String? extractOAuthCode(Uri uri) {
-    if (!uri.toString().contains(oauthCallbackMatch)) return null;
+  /// 判断 [uri] 是否命中 WeLink OAuth2 回调路径且主机匹配（强制 HTTPS）。
+  bool isOAuthCallbackUri(Uri uri) {
+    if (uri.scheme != 'https') return false;
+    final cbHost = _callbackHost;
+    if (cbHost.isEmpty || uri.host.toLowerCase() != cbHost) {
+      return false;
+    }
+    return uri.path.contains(oauthCallbackMatch);
+  }
+
+  /// 若 [uri] 命中 OAuth2 回调特征且（若传入）`state` 匹配，提取非空 `code` 参数；否则返回 null。
+  String? extractOAuthCode(Uri uri, {String? expectedState}) {
+    if (!isOAuthCallbackUri(uri)) return null;
+    if (expectedState != null && expectedState.isNotEmpty) {
+      final actualState = uri.queryParameters['state']?.trim() ?? '';
+      if (actualState != expectedState) return null;
+    }
     final code = uri.queryParameters['code']?.trim();
     return (code != null && code.isNotEmpty) ? code : null;
   }
@@ -89,25 +119,42 @@ class EcardConfig {
       return null;
     }
 
-    String pickHttps(String key, String fallback) {
+    String pickHttps(
+      String key,
+      String fallback, {
+      required bool Function(String host) allowHost,
+    }) {
       final raw = (map[key] as String? ?? '').trim();
       final value = raw.isEmpty ? fallback : raw;
       final uri = Uri.tryParse(value);
-      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      if (uri == null ||
+          uri.scheme != 'https' ||
+          uri.host.isEmpty ||
+          !allowHost(uri.host.toLowerCase())) {
         return '';
       }
       return value.endsWith('/') ? value.substring(0, value.length - 1) : value;
     }
 
-    final welinkApiBase = pickHttps('welink_api_base', defaults.welinkApiBase);
-    final ecardApiBase = pickHttps('ecard_api_base', defaults.ecardApiBase);
+    final welinkApiBase = pickHttps(
+      'welink_api_base',
+      defaults.welinkApiBase,
+      allowHost: _isWelinkHost,
+    );
+    final ecardApiBase = pickHttps(
+      'ecard_api_base',
+      defaults.ecardApiBase,
+      allowHost: _isUsstHost,
+    );
     final oauthAuthorizeBase = pickHttps(
       'oauth_authorize_base',
       defaults.oauthAuthorizeBase,
+      allowHost: _isUsstHost,
     );
     final oauthRedirectUri = pickHttps(
       'oauth_redirect_uri',
       defaults.oauthRedirectUri,
+      allowHost: _isWelinkHost,
     );
     if (welinkApiBase.isEmpty ||
         ecardApiBase.isEmpty ||
@@ -118,6 +165,13 @@ class EcardConfig {
 
     final clientId = (map['oauth_client_id'] as String? ?? '').trim();
     final callbackMatch = (map['oauth_callback_match'] as String? ?? '').trim();
+    final effectiveCallbackMatch = callbackMatch.isEmpty
+        ? defaults.oauthCallbackMatch
+        : callbackMatch;
+    if (effectiveCallbackMatch == '/' ||
+        !Uri.parse(oauthRedirectUri).path.contains(effectiveCallbackMatch)) {
+      return null;
+    }
     return EcardConfig(
       tenantId: tenantId,
       welinkApiBase: welinkApiBase,
@@ -125,9 +179,7 @@ class EcardConfig {
       oauthClientId: clientId.isEmpty ? defaults.oauthClientId : clientId,
       oauthAuthorizeBase: oauthAuthorizeBase,
       oauthRedirectUri: oauthRedirectUri,
-      oauthCallbackMatch: callbackMatch.isEmpty
-          ? defaults.oauthCallbackMatch
-          : callbackMatch,
+      oauthCallbackMatch: effectiveCallbackMatch,
     );
   }
 }
@@ -242,18 +294,22 @@ class EcardConfigService {
         _lastFailedAt = null;
         await CacheStore.write(cacheKey, config.toJson());
         return config;
-      } catch (_) {
+      } catch (e) {
         // 换下一个静态源
+        debugPrint('[ecard] 拉取静态配置失败，尝试回退源: ${e.runtimeType}');
       }
     }
     _lastFailedAt = DateTime.now();
     return null;
   }
 
-  @visibleForTesting
-  void resetMemoryForTesting() {
+  /// 清空进程内配置缓存（供设置页「清理缓存」联动）。
+  void resetMemory() {
     _memory = null;
     _memorySavedAt = null;
     _lastFailedAt = null;
   }
+
+  @visibleForTesting
+  void resetMemoryForTesting() => resetMemory();
 }

@@ -105,14 +105,14 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
                 }
                 itemList.add(
                     ScheduleOrTodoItemData(
-                        name = obj.optString("name", "未命名"),
-                        time = obj.optString("time", obj.optString("period", "")),
-                        room = obj.optString("room", ""),
-                        teacher = obj.optString("teacher", ""),
-                        accentColor = obj.optString("accentColor", "#9E9E9E"),
-                        status = obj.optString("status", "upcoming"),
-                        statusTag = obj.optString("statusTag", ""),
-                        linkUri = obj.optString("linkUri", ""),
+                        name = WidgetData.optCleanString(obj, "name", "未命名").ifBlank { "未命名" },
+                        time = WidgetData.optCleanString(obj, "time", WidgetData.optCleanString(obj, "period", "")),
+                        room = WidgetData.optCleanString(obj, "room", ""),
+                        teacher = WidgetData.optCleanString(obj, "teacher", ""),
+                        accentColor = WidgetData.optCleanString(obj, "accentColor", "#9E9E9E"),
+                        status = WidgetData.optCleanString(obj, "status", "upcoming"),
+                        statusTag = WidgetData.optCleanString(obj, "statusTag", ""),
+                        linkUri = WidgetData.optCleanString(obj, "linkUri", ""),
                         startMin = startMin,
                         endMin = endMin
                     )
@@ -141,6 +141,7 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
             // 状态按渲染时刻现算（课表条目带 startMin/endMin），待办沿用推演时给的状态
             val (statusValue, statusTagText) = liveStatus(item)
             val views = RemoteViews(context.packageName, R.layout.widget_course_item)
+            WidgetTypography.applyCourseItemSizes(context, views)
 
             // 1. 设置主标题与时间/截止
             views.setTextViewText(R.id.item_course_name, item.name)
@@ -168,23 +169,27 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
                     views.setTextColor(R.id.item_course_name, colors.statusPast)
                     views.setTextColor(R.id.item_course_room, colors.textFaint)
                     views.setTextColor(R.id.item_course_time, colors.textFaint)
+                    views.setTextColor(R.id.item_course_teacher, colors.statusPast)
                 }
                 "urgent" -> {
                     // 待办紧急临期（24小时内）
                     views.setTextColor(R.id.item_course_name, colors.textPrimary)
                     views.setTextColor(R.id.item_course_room, colors.textSecondary)
                     views.setTextColor(R.id.item_course_time, colors.statusUrgent)
+                    views.setTextColor(R.id.item_course_teacher, colors.textFaint)
                 }
                 "near" -> {
                     // 待办临近（3天内）
                     views.setTextColor(R.id.item_course_name, colors.textPrimary)
                     views.setTextColor(R.id.item_course_room, colors.textSecondary)
                     views.setTextColor(R.id.item_course_time, colors.statusNear)
+                    views.setTextColor(R.id.item_course_teacher, colors.textFaint)
                 }
                 else -> {
                     views.setTextColor(R.id.item_course_name, colors.textPrimary)
                     views.setTextColor(R.id.item_course_room, colors.textSecondary)
                     views.setTextColor(R.id.item_course_time, colors.textMuted)
+                    views.setTextColor(R.id.item_course_teacher, colors.textFaint)
                 }
             }
 
@@ -205,7 +210,10 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
             // 5. 点击列表项时的触发动作（将对应深层跳转 URI 填入 pendingIntentTemplate）
             val fillInIntent = Intent().apply {
                 if (item.linkUri.isNotEmpty()) {
-                    data = Uri.parse(item.linkUri)
+                    val parsed = Uri.parse(item.linkUri)
+                    if (parsed.scheme == "litang") {
+                        data = parsed
+                    }
                 }
             }
             views.setOnClickFillInIntent(R.id.item_root, fillInIntent)
@@ -214,9 +222,15 @@ class TodayScheduleRemoteViewsFactory(private val context: Context) :
         } catch (t: Throwable) {
             Log.e("TodayWidgetFactory", "getViewAt 渲染异常", t)
             // 返回 null 会让部分桌面（Launcher）在绑定列表项时直接崩，
-            // 这里给一张空白项，宁可少一行也不要桌面挂掉。
+            // 这里给一张清空示例文案的空白项，宁可少一行也不要桌面挂掉。
             return try {
-                RemoteViews(context.packageName, R.layout.widget_course_item)
+                RemoteViews(context.packageName, R.layout.widget_course_item).apply {
+                    setTextViewText(R.id.item_course_name, "")
+                    setTextViewText(R.id.item_course_time, "")
+                    setTextViewText(R.id.item_course_room, "")
+                    setTextViewText(R.id.item_course_teacher, "")
+                    setViewVisibility(R.id.item_course_status, View.GONE)
+                }
             } catch (_: Throwable) {
                 null
             }

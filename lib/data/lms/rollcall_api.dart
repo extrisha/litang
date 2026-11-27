@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../app_exception.dart';
 import '../auth/cas_client.dart';
@@ -34,7 +34,15 @@ class RollcallApi {
         Uri.parse('$_base/api/radar/rollcalls?api_version=1.1.0'),
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '签到信息拉取失败，请检查网络', e);
+      final isServer =
+          e is DioException &&
+          e.type == DioExceptionType.badResponse &&
+          (e.response?.statusCode ?? 0) >= 500;
+      throw AppException(
+        isServer ? AppFailure.server : AppFailure.network,
+        isServer ? '一网畅学服务暂时不可用，请稍后重试' : '签到信息拉取失败，请检查网络',
+        e,
+      );
     }
     final status = resp.statusCode ?? 0;
     if (status == 401 || status == 403) {
@@ -100,9 +108,11 @@ class RollcallApi {
         Uri.parse('$_base/api/rollcall/${rollcall.id}/student_rollcalls'),
       );
       return parseRoster(resp.data?.toString() ?? '');
-    } on AppException {
+    } on AppException catch (e) {
+      debugPrint('[rollcall] 拉取花名册失败: ${e.failure.name}');
       return null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[rollcall] 拉取花名册异常: ${e.runtimeType}');
       return null;
     }
   }
@@ -160,8 +170,10 @@ class RollcallApi {
       );
       return parseNumberCode(resp.data?.toString() ?? '');
     } on AppException catch (e) {
+      debugPrint('[rollcall] 读取数字口令失败: ${e.failure.name}');
       return NumberCodeLookup(message: e.message);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[rollcall] 读取数字口令异常: ${e.runtimeType}');
       return const NumberCodeLookup(message: '读取数字口令失败，请手动输入');
     }
   }
@@ -185,8 +197,10 @@ class RollcallApi {
           ? const SignResult(success: true, statusName: '已签到')
           : const SignResult(success: false, message: '花名册里还没看到你的签到记录');
     } on AppException catch (e) {
+      debugPrint('[rollcall] 复核签到失败: ${e.failure.name}');
       return SignResult(success: false, message: e.message);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[rollcall] 复核签到异常: ${e.runtimeType}');
       return const SignResult(success: false, message: '复核签到结果失败');
     }
   }

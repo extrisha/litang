@@ -17,7 +17,7 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,8 +30,17 @@ const RELATIVE_ROOT = relative(process.cwd(), ROOT) || '.';
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`) || args.includes(`-${name[0]}`);
 const value = (name) => {
+  const prefix = `--${name}=`;
+  const eq = args.find((a) => a.startsWith(prefix));
+  if (eq) {
+    const v = eq.slice(prefix.length);
+    return v.length > 0 ? v : null;
+  }
   const i = args.findIndex((a) => a === `--${name}` || a === `-${name[0]}`);
-  return i >= 0 ? args[i + 1] : null;
+  if (i >= 0 && i + 1 < args.length && !args[i + 1].startsWith('--')) {
+    return args[i + 1];
+  }
+  return null;
 };
 
 const skipTest = flag('skip-test');
@@ -39,13 +48,14 @@ const splitAbi = flag('split-abi');
 const updateManifest = flag('update');
 const notes = value('notes') ?? '修复已知问题，提升稳定性与流畅度。';
 
-function runCmd(command, cmdArgs) {
+function runCmd(command, cmdArgs, { useShell = process.platform === 'win32' } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, cmdArgs, {
       cwd: ROOT,
       stdio: 'inherit',
-      shell: true,
+      shell: useShell,
     });
+    child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0) resolve();
       else reject(new Error(`命令 "${command} ${cmdArgs.join(' ')}" 退出码异常: ${code}`));
@@ -54,6 +64,9 @@ function runCmd(command, cmdArgs) {
 }
 
 async function main() {
+  if (splitAbi && updateManifest) {
+    throw new Error('--split-abi 与 --update 不能同时使用：update.json 仅支持通用包 app-release.apk');
+  }
   const startTime = Date.now();
   console.log('==================================================');
   console.log(' 🚀 理堂 LiTang Android Release 打包助手');
@@ -108,14 +121,40 @@ async function main() {
   const buildSec = ((Date.now() - buildStart) / 1000).toFixed(1);
   console.log(`✅ Release APK 编译完成（耗时 ${buildSec} 秒）`);
 
-  // 4. 收集产物并严格规范命名为 app-release.apk
-  const sourceApk = join(ROOT, 'build', 'app', 'outputs', 'flutter-apk', 'app-release.apk');
+  // 4. 收集产物并严格规范命名为 app-release.apk（分包模式逐个收集 app-*-release.apk）
+  const apkOutDir = join(ROOT, 'build', 'app', 'outputs', 'flutter-apk');
+  await mkdir(DIST_DIR, { recursive: true });
+
+  if (splitAbi) {
+    const entries = await readdir(apkOutDir);
+    const splitApks = entries
+      .filter((name) => /^app-.*-release\.apk$/i.test(name))
+      .sort();
+    if (splitApks.length === 0) {
+      throw new Error(`未找到分包构建产物: ${apkOutDir}`);
+    }
+    const totalSec = ((Date.now() - startTime) / 1000).toFixed(1);
+    console.log('\n==================================================');
+    console.log(` 🎉 分包打包成功！总耗时: ${totalSec} 秒`);
+    console.log('==================================================');
+    for (const fileName of splitApks) {
+      const src = join(apkOutDir, fileName);
+      const dst = join(DIST_DIR, fileName);
+      await copyFile(src, dst);
+      const bytes = await readFile(dst);
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      await writeFile(join(DIST_DIR, `${fileName}.sha256`), `${sha256} *${fileName}\n`, 'utf8');
+      const sizeMb = (bytes.length / (1024 * 1024)).toFixed(2);
+      console.log(` 📦 dist/${fileName} (${sizeMb} MB)  sha256=${sha256}`);
+    }
+    return;
+  }
+
+  const sourceApk = join(apkOutDir, 'app-release.apk');
   const apkStat = await stat(sourceApk).catch(() => null);
   if (!apkStat || !apkStat.isFile()) {
     throw new Error(`未找到构建产物: ${sourceApk}`);
   }
-
-  await mkdir(DIST_DIR, { recursive: true });
 
   const targetApk = join(DIST_DIR, 'app-release.apk');
   await copyFile(sourceApk, targetApk);
@@ -136,17 +175,21 @@ async function main() {
   console.log(` 🔑 SHA-256     : ${sha256}`);
   console.log(` 📄 校验和文件  : dist/app-release.apk.sha256`);
 
-  // 5. 可选更新 update.json
+  // 5. 可选更新 update.json（关闭 shell，防止含空格/换行的中文 notes 被 cmd.exe 截断）
   if (updateManifest) {
     console.log('\n📝 正在同步写入 update.json...');
     const setUpdateScript = join(__dirname, 'set-update.mjs');
-    await runCmd('node', [
-      setUpdateScript,
-      '--apk', targetApk,
-      '--version', versionName,
-      '--code', versionCode,
-      '--notes', notes,
-    ]);
+    await runCmd(
+      process.execPath,
+      [
+        setUpdateScript,
+        '--apk', targetApk,
+        '--version', versionName,
+        '--code', versionCode,
+        '--notes', notes,
+      ],
+      { useShell: false },
+    );
   }
 
   console.log('\n--------------------------------------------------');

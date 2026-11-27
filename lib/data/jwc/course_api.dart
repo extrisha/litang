@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../auth/cas_client.dart';
 import '../app_exception.dart';
@@ -158,7 +159,9 @@ class CourseApi {
         ),
       );
       return parseUserInfo(resp.data ?? '');
-    } catch (_) {
+    } catch (e) {
+      // 有意的局部降级：用户信息只用于补齐学院与班级，不影响课表主列表
+      debugPrint('[course] 读取用户信息失败（不影响课表）: ${e.runtimeType}');
       return null;
     }
   }
@@ -174,8 +177,10 @@ class CourseApi {
       final html = resp.data ?? '';
       final match = RegExp(r'<input[^>]*dqzc[^>]*value="(\d+)"')
           .firstMatch(html);
-      return match == null ? null : int.parse(match.group(1)!);
-    } catch (_) {
+      return match == null ? null : int.tryParse(match.group(1)!);
+    } catch (e) {
+      // 有意的局部降级：当前周获取失败时退回校历推算
+      debugPrint('[course] 读取当前教学周失败（不影响课表）: ${e.runtimeType}');
       return null;
     }
   }
@@ -191,17 +196,30 @@ class CourseApi {
 
     for (final params in attempts) {
       final resp = await _post(_kbPath, params);
+      final status = resp.statusCode ?? 0;
+      if (status == 401 || status == 403) {
+        throw const AppException(AppFailure.auth, '课表登录已失效，请重新登录后重试');
+      }
+      if (status < 200 || status >= 300) {
+        throw AppException(AppFailure.server, '课表拉取失败（HTTP $status）');
+      }
       final raw = resp.data ?? '';
       if (!raw.trimLeft().startsWith('{')) {
-        if (RegExp(
-          r'login_slogin|authserver|用户登录|name=["\x27]password',
-          caseSensitive: false,
-        ).hasMatch(raw)) {
+        if (CasTokens.parse(raw) != null ||
+            RegExp(
+              r'login_slogin|authserver|用户登录|统一身份认证|name=["\x27]password',
+              caseSensitive: false,
+            ).hasMatch(raw)) {
           throw const AppException(AppFailure.auth, '课表登录已失效，请重新登录后重试');
         }
         continue;
       }
-      final data = jsonDecode(raw);
+      final Object? data;
+      try {
+        data = jsonDecode(raw);
+      } on FormatException catch (e) {
+        throw AppException(AppFailure.parse, '课表数据格式异常，请稍后重试', e);
+      }
       if (data is! Map || data['kbList'] is! List) continue;
       final snapshot = parseKb(raw);
       // 正常的空课表也是结果，不能回退到旧学期寻找非空课程。
@@ -235,10 +253,30 @@ class CourseApi {
 
   /// 解析正方课表 JSON（字段名来自 2026-10 实测抓包）。
   static CourseSnapshot parseKb(String raw) {
-    final map = jsonDecode(raw) as Map<String, dynamic>;
-    final xsxx =
-        (map['xsxx'] as Map<dynamic, dynamic>?)?.cast<String, dynamic>() ??
-        <String, dynamic>{};
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return CourseSnapshot(
+        termLabel: '当前学期',
+        xnm: '',
+        xqm: '',
+        courses: const <Course>[],
+        updatedAt: DateTime.now(),
+      );
+    }
+    if (decoded is! Map) {
+      return CourseSnapshot(
+        termLabel: '当前学期',
+        xnm: '',
+        xqm: '',
+        courses: const <Course>[],
+        updatedAt: DateTime.now(),
+      );
+    }
+    final map = decoded;
+    final rawXsxx = map['xsxx'];
+    final xsxx = rawXsxx is Map ? rawXsxx : const <dynamic, dynamic>{};
     final xnm = xsxx['XNM']?.toString() ?? '';
     final xqm = xsxx['XQM']?.toString() ?? '';
     final xnmc = xsxx['XNMC']?.toString() ?? '';
@@ -247,8 +285,10 @@ class CourseApi {
 
     final courses = <Course>[];
     final seen = <String>{};
-    for (final item in (map['kbList'] as List<dynamic>? ?? <dynamic>[])) {
-      final it = (item as Map<dynamic, dynamic>).cast<String, dynamic>();
+    final kbList = map['kbList'];
+    for (final item in (kbList is List ? kbList : const <dynamic>[])) {
+      if (item is! Map) continue;
+      final it = item;
       final name = it['kcmc']?.toString().trim() ?? '';
       if (name.isEmpty) {
         continue;
@@ -259,10 +299,15 @@ class CourseApi {
       }
       final jcs = it['jcs']?.toString() ?? '';
       final match = RegExp(r'(\d+)(?:\s*-\s*(\d+))?').firstMatch(jcs);
-      final start = match == null ? 0 : int.parse(match.group(1)!) - 1;
-      final end = match?.group(2) == null
+      if (match == null) {
+        continue;
+      }
+      final startNum = int.tryParse(match.group(1)!);
+      if (startNum == null) continue;
+      final start = startNum - 1;
+      final end = match.group(2) == null
           ? start + 1
-          : int.parse(match!.group(2)!);
+          : (int.tryParse(match.group(2)!) ?? start + 1);
       final span = end - start < 1 ? 1 : end - start;
       final room = it['cdmc']?.toString().trim() ?? '';
       final teacher = it['xm']?.toString().trim();
@@ -272,7 +317,7 @@ class CourseApi {
       final credit = double.tryParse('${it['xf'] ?? ''}');
       final weeksText = it['zcd']?.toString().trim() ?? '';
       final weeks = parseCourseWeeks(weeksText);
-      final key = '$name|$day|$start|$span|$room';
+      final key = '$name|$day|$start|$span|$room|$weeksText|${teacher ?? ''}';
       if (!seen.add(key)) {
         continue;
       }

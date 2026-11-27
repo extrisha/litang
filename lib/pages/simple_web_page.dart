@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_palette.dart';
 import '../data/auth/cas_client.dart';
 import '../widgets/app_motion.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/cookie_web_view.dart';
 
@@ -54,13 +55,24 @@ class _SimpleWebPageState extends State<SimpleWebPage> {
 
   bool _onKeyEvent(KeyEvent event) {
     if (!mounted || event is! KeyDownEvent) return false;
-    final isF5 = event.logicalKey == LogicalKeyboardKey.f5;
+    if (isTextInputFocused()) return false;
+    final hw = HardwareKeyboard.instance;
+    final isF5 =
+        event.logicalKey == LogicalKeyboardKey.f5 &&
+        !hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
     final isCtrlR =
         event.logicalKey == LogicalKeyboardKey.keyR &&
-        HardwareKeyboard.instance.isControlPressed;
+        hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed;
     if (!isF5 && !isCtrlR) return false;
-    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? false;
-    if (!isCurrentRoute || !TickerMode.valuesOf(context).enabled) return false;
+    if (!isPageRouteTopmost(context) || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
     _webKey.currentState?.reload();
     return true;
   }

@@ -277,13 +277,12 @@ void main() {
     });
 
     test('AttachmentPreview.useSystemOpener 仅在 Windows 端启用', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       expect(AttachmentPreview.useSystemOpener, isTrue);
 
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(AttachmentPreview.useSystemOpener, isFalse);
-
-      debugDefaultTargetPlatformOverride = null;
     });
 
     test('Windows 便携版使用单参数 /select,<path> 拉起资源管理器', () async {

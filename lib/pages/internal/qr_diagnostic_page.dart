@@ -51,12 +51,21 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
       final entry = await CacheStore.read(_storeKey, secure: true);
       final data = entry?.data;
       if (data is List) {
-        final restored = data
-            .whereType<Map>()
-            .map((row) => QrSample.fromJson(row.cast<String, dynamic>()))
-            .whereType<QrSample>()
-            .toList();
+        final restored = <QrSample>[];
+        for (final row in data) {
+          if (row is! Map) continue;
+          try {
+            final sample = QrSample.fromJson(<String, dynamic>{
+              for (final e in row.entries)
+                if (e.key is String) e.key as String: e.value,
+            });
+            if (sample != null) restored.add(sample);
+          } catch (e) {
+            debugPrint('[qr-diag] 跳过损坏历史样本: ${e.runtimeType}');
+          }
+        }
         if (!mounted) return;
+        final hadNewDuringLoad = _samples.isNotEmpty;
         setState(() {
           // 若加载期间已有新扫码样本进入，保留新样本在前，避免被历史覆盖
           final merged = <QrSample>[..._samples, ...restored];
@@ -69,13 +78,17 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
           _current = _samples.isEmpty ? null : _samples.first;
           _loaded = true;
         });
+        if (hadNewDuringLoad) unawaited(_persist());
         return;
       }
-    } catch (_) {
+    } catch (e) {
       // 读不出来就当没历史
+      debugPrint('[qr-diag] 读取历史失败: ${e.runtimeType}');
     }
     if (!mounted) return;
+    final hadNewDuringLoad = _samples.isNotEmpty;
     setState(() => _loaded = true);
+    if (hadNewDuringLoad) unawaited(_persist());
   }
 
   Future<void> _persist() async {
@@ -85,8 +98,9 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
         _samples.map((sample) => sample.toJson()).toList(),
         secure: true,
       );
-    } catch (_) {
+    } catch (e) {
       // 落盘失败只影响下次打开，不影响本次诊断
+      debugPrint('[qr-diag] 保存历史失败: ${e.runtimeType}');
     }
   }
 
@@ -102,7 +116,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
       _current = sample;
     });
     HapticFeedback.selectionClick();
-    unawaited(_persist());
+    if (_loaded) unawaited(_persist());
   }
 
   Future<void> _pasteRaw() async {
@@ -110,7 +124,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
       context: context,
       builder: (_) => const _PasteQrDialog(),
     );
-    if (raw == null || raw.isEmpty) return;
+    if (!mounted || raw == null || raw.isEmpty) return;
     _absorb(raw);
   }
 
@@ -129,7 +143,10 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
     _toast('已复制 ${_samples.length} 枚样本的 JSON');
   }
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (!mounted) return;
+    AppToast.show(context, message);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +185,12 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
               constraints: const BoxConstraints(maxHeight: 340),
               color: Colors.black.withValues(alpha: 0.78),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  14,
+                  AppSpace.lg,
+                  22,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -239,9 +261,7 @@ class _QrDiagnosticPageState extends State<QrDiagnosticPage> {
                             style: const TextStyle(
                               color: Colors.white38,
                               fontSize: AppType.caption2,
-                              fontFeatures: <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
+                              fontFeatures: AppType.numeric,
                             ),
                           ),
                         ),
@@ -297,9 +317,7 @@ class _DiagnosisCard extends StatelessWidget {
                     style: TextStyle(
                       color: row.$3 ? AppPalette.dark.danger : Colors.white,
                       fontSize: AppType.caption1,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
+                      fontFeatures: AppType.numeric,
                     ),
                   ),
                 ),

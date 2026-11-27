@@ -81,22 +81,26 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
     if (_pickingStyle) return;
     final current = _appearance.style;
     setState(() => _pickingStyle = true);
-    final pickedName = await showFilterPanel(
-      context: context,
-      anchorKey: _stylePillKey,
-      dense: true,
-      minWidth: 136,
-      items: <FilterOption>[
-        for (final style in WidgetStyle.values)
-          FilterOption(
-            value: style.name,
-            label: _styleLabel(style),
-            selected: style == current,
-          ),
-      ],
-    );
-    if (mounted) setState(() => _pickingStyle = false);
-    if (pickedName == null) return;
+    String? pickedName;
+    try {
+      pickedName = await showFilterPanel(
+        context: context,
+        anchorKey: _stylePillKey,
+        dense: true,
+        minWidth: 136,
+        items: <FilterOption>[
+          for (final style in WidgetStyle.values)
+            FilterOption(
+              value: style.name,
+              label: _styleLabel(style),
+              selected: style == current,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _pickingStyle = false);
+    }
+    if (!mounted || pickedName == null) return;
     final picked = WidgetStyle.values.firstWhere(
       (s) => s.name == pickedName,
       orElse: () => current,
@@ -109,22 +113,26 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
     if (_pickingTheme) return;
     final current = _appearance.theme;
     setState(() => _pickingTheme = true);
-    final pickedName = await showFilterPanel(
-      context: context,
-      anchorKey: _themePillKey,
-      dense: true,
-      minWidth: 136,
-      items: <FilterOption>[
-        for (final theme in WidgetTheme.values)
-          FilterOption(
-            value: theme.name,
-            label: _themeLabel(theme),
-            selected: theme == current,
-          ),
-      ],
-    );
-    if (mounted) setState(() => _pickingTheme = false);
-    if (pickedName == null) return;
+    String? pickedName;
+    try {
+      pickedName = await showFilterPanel(
+        context: context,
+        anchorKey: _themePillKey,
+        dense: true,
+        minWidth: 136,
+        items: <FilterOption>[
+          for (final theme in WidgetTheme.values)
+            FilterOption(
+              value: theme.name,
+              label: _themeLabel(theme),
+              selected: theme == current,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _pickingTheme = false);
+    }
+    if (!mounted || pickedName == null) return;
     final picked = WidgetTheme.values.firstWhere(
       (t) => t.name == pickedName,
       orElse: () => current,
@@ -189,7 +197,6 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
           dense: true,
           open: open,
           trailingIcon: Icons.keyboard_arrow_down_rounded,
-          onTap: onTap,
         ),
       ),
     );

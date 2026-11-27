@@ -36,7 +36,6 @@ void main() {
     'plugins.it_nomads.com/flutter_secure_storage',
   );
   final stored = <String, String>{};
-  late Directory directory;
 
   setUp(() async {
     stored.clear();
@@ -66,8 +65,8 @@ void main() {
               return null;
           }
         });
-    directory = await Directory.systemTemp.createTemp('litang-academic-plan-');
-    CacheStore.directoryOverride = () async => directory;
+    CacheStore.directoryOverride = () async =>
+        throw const FileSystemException('测试环境不落盘');
     CacheStore.clearMemory();
     stored['usst_cas_session_v2'] = SessionStore.encode(
       StoredSession(
@@ -83,10 +82,13 @@ void main() {
         .setMockMethodCallHandler(storageChannel, null);
     CacheStore.directoryOverride = null;
     CacheStore.clearMemory();
-    await directory.delete(recursive: true);
   });
 
   testWidgets('具体专业不展示完整上下册入口，点查看在卡片内展示进度与错误兜底查看网页', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     await CourseRepository.save(
       CourseSnapshot(
         termLabel: '2025-2026-1',
@@ -112,17 +114,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('康复工程'), findsOneWidget);
-    expect(find.text('查看'), findsOneWidget);
+    expect(find.text('查看'), findsNothing);
     expect(find.text('查看完整培养计划（上、下册）'), findsNothing);
 
-    // 点查看：卡片原地出现进度条与阶段提示、取消按钮
-    await tester.tap(find.text('查看'));
+    // 点整行：卡片原地出现进度条与阶段提示、取消按钮
+    await tester.tap(find.text('康复工程'));
     await tester.pump();
     expect(find.byType(AppProgressBar), findsOneWidget);
     expect(find.textContaining('2025级本科培养计划-下册.pdf'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
 
-    // 失败后显示错误与「重试」「查看网页」兜底
+    // 失败后显示错误与唯一的「重试」「查看网页」兜底
     repo.completer!.completeError(const TrainingPlanException('测试匹配失败'));
     await tester.pumpAndSettle();
     expect(find.text('测试匹配失败'), findsOneWidget);
@@ -131,6 +133,10 @@ void main() {
   });
 
   testWidgets('招生大类在培养计划卡片下方展示查看完整培养计划（上、下册）入口', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     await CourseRepository.save(
       CourseSnapshot(
         termLabel: '2025-2026-1',

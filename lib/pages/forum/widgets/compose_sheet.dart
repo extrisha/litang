@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/auth/jwgl_auth.dart';
 import '../../../data/forum/forum_form_helper.dart';
@@ -15,13 +17,16 @@ import '../../../data/jwc/grade_api.dart';
 import '../../../data/jwc/grade_repository.dart';
 import '../../../data/jwc/school_schedule_store.dart';
 import '../../../widgets/app_choice_chip.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_notice.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_routes.dart';
+import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_search_field.dart';
 import '../../../widgets/app_spinner.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/app_toast.dart';
+import '../../../widgets/auth_gate.dart';
 import '../../simple_web_page.dart';
 
 typedef ForumFormResult = ({ForumFormTarget target, Uri uri});
@@ -100,6 +105,23 @@ class _ComposeSheetState extends State<ComposeSheet> {
   String _query = '';
   String? _manualError;
 
+  final AppPageScrollHandoff _candidateHandoff = AppPageScrollHandoff();
+
+  late final AppBoundedBouncePhysics _candidateMobilePhysics =
+      AppBoundedBouncePhysics(
+        handoff: _candidateHandoff.forwardDelta,
+        flingHandoff: _candidateHandoff.forwardFling,
+        onHandoffEnd: _candidateHandoff.endDrag,
+      );
+
+  late final AppBoundedBouncePhysics _candidateDesktopPhysics =
+      AppBoundedBouncePhysics(
+        handoff: _candidateHandoff.forwardDelta,
+        flingHandoff: _candidateHandoff.forwardFling,
+        onHandoffEnd: _candidateHandoff.endDrag,
+        allowOverscroll: false,
+      );
+
   ForumSubmitHistory get _history =>
       widget.submitHistory ?? ForumSubmitHistory.instance;
 
@@ -125,6 +147,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
 
   @override
   void dispose() {
+    _candidateHandoff.dispose();
     _search.dispose();
     _manualTitle.dispose();
     super.dispose();
@@ -203,7 +226,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
   }) async {
     if (_syncingJwc) return;
     if (_studentId.isEmpty) {
-      if (!silent) AppToast.show(context, '请先在「我的」页面登录教务账号');
+      if (!silent) AppToast.show(context, AuthGate.jwgl.message);
       return;
     }
     setState(() => _syncingJwc = true);
@@ -214,7 +237,9 @@ class _ComposeSheetState extends State<ComposeSheet> {
         client = JwglAuth.instance.client;
       }
       if (client == null) {
-        if (mounted && !silent) AppToast.show(context, '教务会话已失效，请重新登录');
+        if (mounted && !silent) {
+          AppToast.show(context, AuthGate.jwgl.expiredMessage);
+        }
         return;
       }
       CourseSnapshot? enrolled = _enrolledSnapshot;
@@ -516,7 +541,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
     final target = _selected;
     if (target == null || _opening) return;
     if (_studentId.isEmpty) {
-      AppToast.show(context, '请先登录教务账号后再填写评价表单');
+      AppToast.show(context, AuthGate.jwgl.messageFor('填写评价表单'));
       return;
     }
 
@@ -535,9 +560,15 @@ class _ComposeSheetState extends State<ComposeSheet> {
     }
 
     setState(() => _opening = true);
-    await _history.markSubmitted(target.targetKey, studentId: _studentId);
-    if (!mounted) return;
-    Navigator.of(context).pop<ForumFormResult>((target: target, uri: uri));
+    try {
+      await _history.markSubmitted(target.targetKey, studentId: _studentId);
+      if (!mounted) return;
+      Navigator.of(context).pop<ForumFormResult>((target: target, uri: uri));
+    } catch (_) {
+      if (mounted) AppToast.show(context, '保存提交记录失败，请重试');
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
   }
 
   @override
@@ -585,6 +616,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
   }
 
   Widget _pickerView() {
+    _candidateHandoff.attach(pageScrollableOf(context));
     final p = context.palette;
     final allUserCourses = _isCourse
         ? _allUserCourseTargets()
@@ -718,10 +750,15 @@ class _ComposeSheetState extends State<ComposeSheet> {
         else
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 280),
-            child: ListView.separated(
+            child: AppScrollList(
               shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              dragStartBehavior: DragStartBehavior.down,
+              physics: AppMotion.isDesktop
+                  ? _candidateDesktopPhysics
+                  : _candidateMobilePhysics,
               itemCount: candidates.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpace.xs),
+              separator: const SizedBox(height: AppSpace.xs),
               itemBuilder: (context, index) {
                 final item = candidates[index];
                 final sub = _targetSubtitle(item);

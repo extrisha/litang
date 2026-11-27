@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/jwc/space_booking_api.dart';
+import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 
 /// 「我的预约」里的一张预约卡。
@@ -245,22 +246,24 @@ class _PrimaryAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ElevatedButton.icon(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: background,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.sm,
+    return AppPressable.isolateParent(
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.sm,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
+        icon: Icon(icon, size: 14),
+        label: Text(label, style: const TextStyle(fontSize: AppType.footnote)),
+        onPressed: onPressed,
       ),
-      icon: Icon(icon, size: 14),
-      label: Text(label, style: const TextStyle(fontSize: AppType.footnote)),
-      onPressed: onPressed,
     );
   }
 }

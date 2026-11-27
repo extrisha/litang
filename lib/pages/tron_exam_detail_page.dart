@@ -184,7 +184,11 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         tags: <Widget>[
           AppTag(detail.status, color: color),
           if (detail.score != null)
-            AppTag('得分 ${_num(detail.score)}', color: p.success),
+            AppTag(
+              '得分 ${_num(detail.score)}',
+              color: p.successText,
+              background: p.successFaint,
+            ),
         ],
       ),
     );
@@ -222,7 +226,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           AppCardTitle('提交记录', count: '${detail.submissions.length} 次'),
-          const SizedBox(height: AppSpace.sm + 2),
+          const SizedBox(height: AppSpace.snug),
           for (var i = 0; i < detail.submissions.length; i++) ...<Widget>[
             if (i > 0) const AppInsetDivider(indent: 0, height: 18),
             Row(

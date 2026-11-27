@@ -177,4 +177,54 @@ void main() {
         .where((o) => o.opacity > 0);
     expect(visible, isEmpty);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Bouncing 物理下快速甩动回顶冲进负越界不误触发刷新', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      host(
+        onRefresh: () async => calls++,
+        items: 40,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+      ),
+    );
+
+    final pos = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    pos.jumpTo(500);
+    await tester.pump();
+
+    // 高速度向下甩动回顶，惯性冲进顶部负越界，但手指并未在顶部下拉过阈值
+    await tester.fling(find.byType(ListView), const Offset(0, 260), 4000);
+    await tester.pumpAndSettle();
+
+    expect(calls, 0);
+  });
+
+  testWidgets('横向滚动子视图越界不触发垂直下拉刷新', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppRefreshView(
+            onRefresh: () async => calls++,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              children: const <Widget>[SizedBox(width: 200, child: Text('h'))],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.drag(find.byType(ListView), const Offset(200, 0));
+    await tester.pumpAndSettle();
+
+    expect(calls, 0);
+  });
 }

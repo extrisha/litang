@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_scroll_list.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -67,7 +68,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
       if (mounted) setState(() => _text = text);
     } catch (e) {
       debugPrint('[docx] 解析失败: $e');
-      if (mounted) setState(() => _error = 'DOCX 解析失败');
+      if (mounted) setState(() => _error = 'DOCX 解析失败，请尝试用右上角其他应用打开');
     }
   }
 
@@ -135,15 +136,17 @@ class _DocxTextPageState extends State<DocxTextPage> {
                 style: TextStyle(color: p.textSecondary),
               ),
             )
-          : SingleChildScrollView(
+          : AppScrollList.children(
               padding: const EdgeInsets.all(18),
-              child: SelectableText(
-                _text!,
-                style: const TextStyle(
-                  fontSize: AppType.body,
-                  height: AppType.lineReading,
+              children: <Widget>[
+                SelectableText(
+                  _text!,
+                  style: const TextStyle(
+                    fontSize: AppType.body,
+                    height: AppType.lineReading,
+                  ),
                 ),
-              ),
+              ],
             ),
     );
   }

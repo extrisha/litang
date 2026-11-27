@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../bounded_requests.dart';
 import '../task_deadline.dart';
 
@@ -204,7 +207,9 @@ class ChaoxingCourseDetailApi {
         ChaoxingCourseAttachment(
           objectId: objectId,
           name: name,
-          size: (fields['size'] as num?)?.toInt() ?? 0,
+          size: fields['size'] is num
+              ? (fields['size'] as num).toInt()
+              : (int.tryParse('${fields['size'] ?? ''}') ?? 0),
           isVideo: '${item['type']}' == 'video',
         ),
       );
@@ -279,7 +284,8 @@ class ChaoxingCourseDetailApi {
         downloadUrl: (data['download'] ?? '').toString(),
         streamUrl: (data['http'] ?? '').toString(),
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[chaoxing] 获取云盘转换链接失败: ${e.runtimeType}');
       return null;
     }
   }
@@ -328,18 +334,37 @@ class ChaoxingCourseDetailApi {
     return uri.toString();
   }
 
+  static AppException _mapDioError(Object e, String message) {
+    if (e is AppException) return e;
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '学习通服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
+  }
+
   Future<List<ChaoxingExam>> fetchExams(ChaoxingCourse course) async {
     final requestUri = examListUri(course);
     final refererHost = requestUri.host;
-    final response = await client.getPage(
-      requestUri,
-      headers: <String, String>{
-        'Referer':
-            'https://$refererHost/visit/interaction'
-            '?courseid=${course.courseId}&clazzid=${course.classId}'
-            '&personid=${course.cpi}',
-      },
-    );
+    final Response<dynamic> response;
+    try {
+      response = await client.getPage(
+        requestUri,
+        headers: <String, String>{
+          'Referer':
+              'https://$refererHost/visit/interaction'
+              '?courseid=${course.courseId}&clazzid=${course.classId}'
+              '&personid=${course.cpi}',
+        },
+      );
+    } catch (e) {
+      throw _mapDioError(e, '学习通考试列表拉取失败，请检查网络');
+    }
+    final status = response.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '学习通登录已失效，请回到「我的」重新登录');
+    }
     final html = (response.data as String?) ?? '';
     _ensureNotLoginPage(html);
     return parseExams(html, listUrl: _usableExamListUrl(response.realUri));
@@ -516,10 +541,19 @@ class ChaoxingCourseDetailApi {
       '?courseid=${course.courseId}&clazzid=${course.classId}'
       '&cpi=${course.cpi}&ut=s',
     );
-    final response = await client.getPage(
-      url,
-      headers: <String, String>{'Referer': referer.toString()},
-    );
+    final Response<dynamic> response;
+    try {
+      response = await client.getPage(
+        url,
+        headers: <String, String>{'Referer': referer.toString()},
+      );
+    } catch (e) {
+      throw _mapDioError(e, '学习通章节拉取失败，请检查网络');
+    }
+    final status = response.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '学习通登录已失效，请回到「我的」重新登录');
+    }
     final html = (response.data as String?) ?? '';
     _ensureNotLoginPage(html);
     final units = <ChaoxingChapterUnit>[];

@@ -1044,4 +1044,115 @@ void main() {
     await tester.pumpAndSettle();
     expect(cardHeight(tester), closeTo(before, 0.5));
   });
+
+  testWidgets('跨边界单帧大步滑到顶：卡片精准贴顶 0，超出量交给页面且不阻断惯性', (tester) async {
+    final page = await pumpInScrollablePage(tester);
+    page.jumpTo(300);
+    await tester.pumpAndSettle();
+
+    final inner = cardPosition(tester);
+    inner.jumpTo(8);
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    // 跨过 slop
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    // 单帧大步向下滑 40px（其中 8px 贴顶，剩余 ~32px 交给外层）
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    expect(inner.pixels, 0, reason: '卡片必须精准落到 0，不能卡在 pixels=8');
+    expect(page.pixels, lessThan(300));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('交接拖动期间外层不产生伪 ScrollEndNotification，松手后仅触发一次', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    var outerEndCount = 0;
+    final pageCtrl = ScrollController(initialScrollOffset: 300);
+    addTearDown(pageCtrl.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        scrollBehavior: AppTheme.scrollBehavior(),
+        home: Scaffold(
+          body: NotificationListener<ScrollEndNotification>(
+            onNotification: (n) {
+              if (n.depth == 0) outerEndCount++;
+              return false;
+            },
+            child: ListView(
+              controller: pageCtrl,
+              physics: kAppListPhysics,
+              padding: const EdgeInsets.all(16),
+              children: <Widget>[
+                const SizedBox(height: 600),
+                LifeTodoCard(
+                  todos: todos(8),
+                  cxWorks: const [],
+                  onOpenTodo: (_) {},
+                  onOpenCxWork: (_) {},
+                ),
+                const SizedBox(height: 900),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    outerEndCount = 0;
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+    );
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+
+    expect(outerEndCount, 0, reason: '拖动未松手前外层不应收到伪 ScrollEndNotification');
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(outerEndCount, 1);
+  });
+
+  testWidgets('桌面端下卡片到边依然交接给外层页面，且到顶不越界回弹', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final page = await pumpInScrollablePage(tester);
+      page.jumpTo(200);
+      await tester.pumpAndSettle();
+
+      final inner = cardPosition(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('todo-row-tron_1'))),
+      );
+      await gesture.moveBy(const Offset(0, 60));
+      await tester.pump();
+      expect(page.pixels, lessThan(200), reason: '桌面端到边也应交接外层页面');
+
+      page.jumpTo(0);
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 60));
+      await tester.pump();
+      expect(inner.pixels, 0, reason: '桌面端页面到顶后卡片也不越界');
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

@@ -16,14 +16,8 @@ bool _isTokenFile(String path) =>
     path.endsWith('app_tokens.dart') ||
     path.endsWith('course_theme.dart');
 
-/// 登记过的例外：文件 → 允许出现的那几个槽位。
-const Map<String, Set<String>> _sanctioned = <String, Set<String>>{
-  // 内部模式的二维码诊断页是纯黑底调试界面，不跟 App 主题走。
-  'lib/pages/internal/qr_diagnostic_page.dart': <String>{
-    'AppColors.successText',
-    'AppColors.danger',
-  },
-};
+/// 登记过的例外：文件 → 允许出现的那几个槽位（当前已归零）。
+const Map<String, Set<String>> _sanctioned = <String, Set<String>>{};
 
 List<File> _libDartFiles() {
   return Directory('lib')
@@ -64,7 +58,7 @@ void main() {
   });
 
   test('登记表本身保持最小', () {
-    // 迁移收尾后只剩确实不该跟随主题的特例（内部模式纯黑底二维码诊断页）。
-    expect(_sanctioned.length, lessThanOrEqualTo(1));
+    // 迁移收尾后所有页面均已改用 context.palette / AppPalette，豁免归零。
+    expect(_sanctioned, isEmpty);
   });
 }

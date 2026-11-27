@@ -4,6 +4,26 @@ import 'package:flutter/material.dart';
 
 import 'app_motion.dart';
 
+/// 全局页面路由观察者：供需要在被覆盖/恢复时感知可见性的页面（如消费码拉亮）订阅。
+final RouteObserver<PageRoute<dynamic>> appRouteObserver =
+    RouteObserver<PageRoute<dynamic>>();
+
+/// 桌面端嵌套内容区 Navigator 专用路由观察者，避免与根级共享实例触发重复绑定断言。
+final RouteObserver<PageRoute<dynamic>> appContentRouteObserver =
+    RouteObserver<PageRoute<dynamic>>();
+
+/// 按当前路由所属的 Navigator 返回对应的 [RouteObserver]。
+RouteObserver<PageRoute<dynamic>> routeObserverFor(BuildContext context) {
+  final route = ModalRoute.of(context);
+  final rootNav = Navigator.maybeOf(context, rootNavigator: true);
+  if (route != null &&
+      rootNav != null &&
+      !identical(route.navigator, rootNav)) {
+    return appContentRouteObserver;
+  }
+  return appRouteObserver;
+}
+
 /// 当前页面路由是否处于最顶层且未被根级弹窗/浮层遮挡。
 bool isPageRouteTopmost(BuildContext context) {
   final route = ModalRoute.of(context);

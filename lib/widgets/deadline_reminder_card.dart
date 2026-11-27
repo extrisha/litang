@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/request_guard.dart';
 import '../services/reminder_service.dart';
 import 'app_surfaces.dart';
 import 'app_toast.dart';
@@ -30,6 +31,7 @@ class DeadlineReminderCard extends StatefulWidget {
 }
 
 class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
+  final RequestGuard _toggleGuard = RequestGuard();
   bool? _on;
 
   @override
@@ -42,9 +44,16 @@ class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
   void didUpdateWidget(covariant DeadlineReminderCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.reminderKey != widget.reminderKey) {
+      _toggleGuard.invalidate();
       setState(() => _on = null);
       _load();
     }
+  }
+
+  @override
+  void dispose() {
+    _toggleGuard.invalidate();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -57,23 +66,25 @@ class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
   }
 
   Future<void> _toggle(bool value) async {
+    final token = _toggleGuard.begin();
     final previous = _on;
     setState(() => _on = value);
     try {
       final saver =
           widget.saveEnabled ?? ReminderService.instance.setReminderEnabled;
       await saver(widget.reminderKey, value);
+      if (!mounted || !_toggleGuard.isCurrent(token)) return;
       if (value) {
         await widget.onSchedule();
       }
     } catch (e) {
       debugPrint('[reminder] 提醒设置失败: $e');
-      if (!mounted) return;
+      if (!mounted || !_toggleGuard.isCurrent(token)) return;
       setState(() => _on = previous ?? !value);
       AppToast.show(context, '提醒设置失败，请检查通知权限后重试');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !_toggleGuard.isCurrent(token)) return;
     AppToast.show(context, value ? '已开启截止提醒' : '已关闭截止提醒');
   }
 

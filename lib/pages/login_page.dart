@@ -116,7 +116,12 @@ class _LoginPageState extends State<LoginPage> {
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('登录教务系统')),
       body: AppScrollList.children(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xxl,
+          AppSpace.xxl,
+          AppSpace.xxl,
+          AppSpace.xxxl,
+        ),
         children: <Widget>[
           Icon(Icons.school_outlined, size: 56, color: p.usstRedText),
           const SizedBox(height: AppSpace.md),

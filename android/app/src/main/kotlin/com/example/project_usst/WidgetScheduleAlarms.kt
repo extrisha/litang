@@ -2,6 +2,8 @@ package com.example.project_usst
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -33,7 +35,6 @@ object WidgetScheduleAlarms {
             val raw = prefs.getString("semester_period_times_json", "") ?: ""
             val upcomingMinutes = prefs.getInt("widget_upcoming_minutes", 45).coerceIn(0, 120)
             val boundaries = periodBoundaries(raw, upcomingMinutes)
-            if (boundaries.isEmpty()) return
 
             val now = Calendar.getInstance()
             val nowMs = now.timeInMillis
@@ -79,6 +80,45 @@ object WidgetScheduleAlarms {
         }
     }
 
+    /** 桌面上一块小组件都不剩时，停掉到点刷新闹钟。 */
+    fun cancelIfOrphaned(context: Context) {
+        try {
+            val manager = AppWidgetManager.getInstance(context)
+            val fourByTwo = manager.getAppWidgetIds(
+                ComponentName(context, TodayScheduleWidgetProvider::class.java)
+            ).size
+            val fourByOne = manager.getAppWidgetIds(
+                ComponentName(context, TodayCompactWidgetProvider::class.java)
+            ).size
+            if (fourByTwo == 0 && fourByOne == 0) {
+                cancel(context)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "检查到点闹钟残留失败", t)
+        }
+    }
+
+    fun cancel(context: Context) {
+        try {
+            val manager = context.getSystemService(AlarmManager::class.java) ?: return
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_IMMUTABLE
+                } else 0
+            val pending = PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE,
+                Intent(context, TodayScheduleWidgetProvider::class.java).apply {
+                    action = TodayScheduleWidgetProvider.ACTION_SCHEDULE_TICK
+                },
+                flags
+            )
+            manager.cancel(pending)
+        } catch (t: Throwable) {
+            Log.w(TAG, "取消到点刷新失败", t)
+        }
+    }
+
     /** 13 节的开始、结束+1（结课立即隐藏）、以及「距上课 N 分钟」边界（去重、升序）。 */
     private fun periodBoundaries(raw: String, upcomingMinutes: Int): List<Int> {
         if (raw.isEmpty()) return emptyList()
@@ -109,6 +149,7 @@ object WidgetScheduleAlarms {
         if (hm.size != 2) return null
         val hour = hm[0].toIntOrNull() ?: return null
         val minute = hm[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
         return hour * 60 + minute
     }
 }

@@ -159,7 +159,11 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
                       ],
                     ),
                   ),
-                  AppTag(exam.status, color: p.success),
+                  AppTag(
+                    exam.status,
+                    color: p.successText,
+                    background: p.successFaint,
+                  ),
                 ],
               ),
             ),
@@ -196,7 +200,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
     final color = exam.status.contains('过期')
         ? p.textSecondary
         : exam.status.contains('已完成')
-        ? p.success
+        ? p.successText
         : p.usstRedText;
     return Scaffold(
       backgroundColor: p.bg,
@@ -209,9 +213,17 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
               title: exam.title,
               subtitle: widget.course.name,
               tags: <Widget>[
-                AppTag(exam.status.isEmpty ? '—' : exam.status, color: color),
+                AppTag(
+                  exam.status.isEmpty ? '—' : exam.status,
+                  color: color,
+                  background: color == p.successText ? p.successFaint : null,
+                ),
                 if (exam.score.isNotEmpty)
-                  AppTag('${exam.score} 分', color: p.success),
+                  AppTag(
+                    '${exam.score} 分',
+                    color: p.successText,
+                    background: p.successFaint,
+                  ),
               ],
             ),
           ),

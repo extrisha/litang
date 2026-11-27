@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
+import 'package:project_usst/data/models.dart';
+import 'package:project_usst/pages/today/models/course_theme.dart';
+import 'package:project_usst/pages/today/widgets/course_detail_sheet.dart';
 import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/app_overlays.dart';
 
@@ -302,5 +305,142 @@ void main() {
     // 这里锁的是"入口只有一处参数"，避免以后有人偷偷传 250ms
     expect(AppMotion.base, const Duration(milliseconds: 300));
     expect(AppMotion.dialogScale, greaterThan(1));
+  });
+
+  testWidgets('桌面宽屏 showAppSheet 退场阶段走 AppMotion.exit 非对称曲线', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      host(
+        onPressed: (context) => showAppSheet<void>(
+          context: context,
+          builder: (sheetCtx) => SizedBox(
+            height: 160,
+            child: TextButton(
+              onPressed: () => Navigator.of(sheetCtx).pop(),
+              child: const Text('关闭'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('关闭'));
+    await tester.pump();
+    // 200ms 时长过半（100ms）：AppMotion.exit (easeIn) 在 t=0.5 处远低于 0.5
+    await tester.pump(const Duration(milliseconds: 100));
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(of: find.text('关闭'), matching: find.byType(FadeTransition))
+          .first,
+    );
+    expect(fade.opacity.value, lessThan(0.5));
+    await tester.pumpAndSettle();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Windows 宽屏下 showAppSheet 传自定义 constraints 仍强制 maxWidth <= 520', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      host(
+        onPressed: (context) => showAppSheet<void>(
+          context: context,
+          constraints: const BoxConstraints(maxHeight: 300),
+          builder: (_) => const SizedBox(
+            width: 1000,
+            height: 200,
+            child: Center(child: Text('限宽内容')),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final box = tester.getSize(
+      find
+          .ancestor(of: find.text('限宽内容'), matching: find.byType(Material))
+          .first,
+    );
+    expect(box.width, lessThanOrEqualTo(520));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  group('showCourseDetailModal 抓手条统一', () {
+    const course = Course(
+      name: '高等数学',
+      room: '一教101',
+      teacher: '张老师',
+      day: 0,
+      start: 0,
+      span: 2,
+      weeksText: '1-16周',
+    );
+    const courseTheme = CourseTheme(
+      bg: Color(0xFFFEF2F2),
+      border: Color(0xFFFCA5A5),
+      accent: Color(0xFFA31C1C),
+      text: Color(0xFF7F1D1D),
+      subText: Color(0xFF991B1B),
+    );
+
+    testWidgets('移动端仅渲染单个 AppSheetGrabber', (tester) async {
+      await tester.pumpWidget(
+        host(
+          onPressed: (context) => showCourseDetailModal(
+            context,
+            course: course,
+            theme: courseTheme,
+            activeInThisWeek: true,
+            onLocateOnMap: () {},
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppSheetGrabber), findsOneWidget);
+      expect(find.text('高等数学'), findsOneWidget);
+    });
+
+    testWidgets('Windows 宽屏下隐藏抓手条', (tester) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        host(
+          onPressed: (context) => showCourseDetailModal(
+            context,
+            course: course,
+            theme: courseTheme,
+            activeInThisWeek: true,
+            onLocateOnMap: () {},
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppSheetGrabber), findsNothing);
+      expect(find.text('高等数学'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 }

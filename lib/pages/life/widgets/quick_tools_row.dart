@@ -44,7 +44,7 @@ class QuickToolsRow extends StatelessWidget {
             context: context,
             icon: Icons.meeting_room_outlined,
             title: '教室与排课',
-            color: p.usstRed,
+            color: p.usstRedText,
             bgColor: p.redTintBg,
             onTap: () => _pushIfLoggedIn(context, const ClassroomQueryPage()),
           ),

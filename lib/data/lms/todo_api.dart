@@ -241,6 +241,15 @@ class LmsApi {
     });
   }
 
+  static AppException _mapDioError(Object e, String message) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '教务/畅学服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
+  }
+
   Future<String> _fetchUserId() async {
     final Response<dynamic> index;
     try {
@@ -248,7 +257,7 @@ class LmsApi {
         Uri.parse('https://1906.usst.edu.cn/user/index'),
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '课程信息拉取失败，请检查网络', e);
+      throw _mapDioError(e, '课程信息拉取失败，请检查网络');
     }
     _checkStatus(index, '课程信息');
     final uid = RegExp(r'id="userId"[^>]*value="([^"]+)"')
@@ -272,7 +281,7 @@ class LmsApi {
         ),
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '课程信息拉取失败，请检查网络', e);
+      throw _mapDioError(e, '课程信息拉取失败，请检查网络');
     }
     final list = _responseList(response, 'courses', '课程信息');
     final out = <LmsCourseInfo>[];
@@ -315,7 +324,7 @@ class LmsApi {
     try {
       resp = await client.getApi(Uri.parse(_todosUrl));
     } catch (e) {
-      throw AppException(AppFailure.network, '待办列表拉取失败，请检查网络', e);
+      throw _mapDioError(e, '待办列表拉取失败，请检查网络');
     }
     final list = _parseTodoItems(_responseList(resp, 'todo_list', '待办列表'));
     list.sort((a, b) {
@@ -356,7 +365,7 @@ class LmsApi {
         },
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '考试安排拉取失败，请检查网络', e);
+      throw _mapDioError(e, '考试安排拉取失败，请检查网络');
     }
     return _parseExamItems(_responseList(resp, 'items', '考试安排'));
   }
@@ -413,8 +422,15 @@ class LmsApi {
     if (!trimmed.startsWith('{')) {
       return const <LmsTodo>[];
     }
-    final map = jsonDecode(trimmed) as Map<String, dynamic>;
-    final list = (map['todo_list'] as List<dynamic>? ?? <dynamic>[]);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } catch (_) {
+      return const <LmsTodo>[];
+    }
+    if (decoded is! Map) return const <LmsTodo>[];
+    final list = decoded['todo_list'];
+    if (list is! List) return const <LmsTodo>[];
     return _parseTodoItems(list);
   }
 
@@ -443,11 +459,12 @@ class LmsApi {
     final Object? decoded;
     try {
       decoded = jsonDecode(trimmed);
-    } on FormatException {
+    } catch (_) {
       return const <LmsExam>[];
     }
     if (decoded is! Map) return const <LmsExam>[];
-    final items = (decoded['items'] as List<dynamic>? ?? <dynamic>[]);
+    final items = decoded['items'];
+    if (items is! List) return const <LmsExam>[];
     return _parseExamItems(items);
   }
 

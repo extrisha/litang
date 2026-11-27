@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +45,14 @@ class AppScannerView extends StatefulWidget {
 
   final List<BarcodeFormat> formats;
 
+  /// 对数缩放映射：放大（scale: 1→2）与缩小（scale: 1→0.5）对称，
+  /// 从满倍率 1.0 一次自然捏合即可回到 0.0。
+  static double computeZoomUi(double startZoom, double scale) {
+    if (scale <= 0 || !scale.isFinite) return startZoom.clamp(0.0, 1.0);
+    final delta = (math.log(scale) / math.ln2) * 0.85;
+    return (startZoom + delta).clamp(0.0, 1.0);
+  }
+
   @override
   State<AppScannerView> createState() => _AppScannerViewState();
 }
@@ -78,6 +87,7 @@ class _AppScannerViewState extends State<AppScannerView>
   double _scaleStart = 0;
   DateTime _lastZoomApplied = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _zoomTimer;
+  Timer? _cooldownTimer;
   bool _analyzing = false;
 
   /// 取景框里的扫描光带：0 = 框顶，1 = 框底，往返循环。
@@ -97,6 +107,7 @@ class _AppScannerViewState extends State<AppScannerView>
   @override
   void dispose() {
     _zoomTimer?.cancel();
+    _cooldownTimer?.cancel();
     _sweep.dispose();
     _controller?.dispose();
     super.dispose();
@@ -117,14 +128,14 @@ class _AppScannerViewState extends State<AppScannerView>
     _handled = true;
     unawaited(HapticFeedback.mediumImpact());
     widget.onDetected(value);
-    unawaited(
-      Future<void>.delayed(const Duration(milliseconds: 1200), () {
-        if (mounted) setState(() => _handled = false);
-      }),
-    );
+    _cooldownTimer?.cancel();
+    _cooldownTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _handled = false);
+    });
   }
 
   void _onDetect(BarcodeCapture capture) {
+    if (_analyzing) return;
     for (final barcode in capture.barcodes) {
       final raw = barcode.rawValue;
       if (raw != null && raw.trim().isNotEmpty) {
@@ -171,7 +182,7 @@ class _AppScannerViewState extends State<AppScannerView>
     setState(() => _analyzing = true);
     try {
       final file = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (file == null) return;
+      if (file == null || !mounted) return;
       final capture = await controller.analyzeImage(file.path);
       final raw = capture?.barcodes
           .map((barcode) => barcode.rawValue)
@@ -183,7 +194,7 @@ class _AppScannerViewState extends State<AppScannerView>
         AppToast.show(context, '这张图里没找到二维码');
         return;
       }
-      widget.onDetected(raw);
+      _emit(raw);
     } catch (error) {
       if (mounted) {
         AppToast.show(context, '读取图片失败，换一张试试');
@@ -297,7 +308,9 @@ class _AppScannerViewState extends State<AppScannerView>
             onScaleStart: (_) => _scaleStart = _zoomUi,
             onScaleUpdate: (details) {
               if (details.pointerCount < 2) return;
-              _setZoomUi(_scaleStart + (details.scale - 1) * 0.6);
+              _setZoomUi(
+                AppScannerView.computeZoomUi(_scaleStart, details.scale),
+              );
             },
             child: const SizedBox.expand(),
           ),
@@ -308,55 +321,93 @@ class _AppScannerViewState extends State<AppScannerView>
           bottom: 0,
           child: SafeArea(
             top: false,
-            child: Container(
-              margin: const EdgeInsets.all(AppSpace.lg),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.md,
-                AppSpace.sm,
-                AppSpace.sm,
-                AppSpace.sm,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    widget.hint,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: AppType.footnote,
-                      color: Colors.white,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _zoomUi > 0.01 ? 1 : 0,
+                    duration: AppMotion.of(context, AppMotion.quick),
+                    curve: AppMotion.standard,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                        vertical: AppSpace.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '${(1 + _zoomUi * 3).toStringAsFixed(1)}x',
+                        style: const TextStyle(
+                          fontSize: AppType.caption1,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          fontFeatures: AppType.numeric,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: AppSpace.xs),
-                  // 只留两个动作：从相册选图 / 切换前摄。缩放交给双指捏合，
-                  // 滑杆在取景框上又长又难拖，反而挡住画面。
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                ),
+                Container(
+                  margin: const EdgeInsets.all(AppSpace.lg),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.md,
+                    AppSpace.sm,
+                    AppSpace.sm,
+                    AppSpace.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      _ScanAction(
-                        icon: Icons.photo_library_outlined,
-                        label: '相册',
-                        busy: _analyzing,
-                        onPressed: _analyzing ? null : _pickFromGallery,
-                      ),
-                      const SizedBox(width: AppSpace.xxl),
-                      _ScanAction(
-                        icon: Icons.cameraswitch_outlined,
-                        label: '切换镜头',
-                        onPressed: () => unawaited(
-                          controller.switchCamera().catchError((Object e) {
-                            debugPrint('[scan] 切换摄像头失败: $e');
-                          }),
+                      Text(
+                        widget.hint,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: AppType.footnote,
+                          color: Colors.white,
                         ),
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      // 只留两个动作：从相册选图 / 切换前摄。缩放交给双指捏合，
+                      // 滑杆在取景框上又长又难拖，反而挡住画面。
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          _ScanAction(
+                            icon: Icons.photo_library_outlined,
+                            label: '相册',
+                            busy: _analyzing,
+                            onPressed: _analyzing ? null : _pickFromGallery,
+                          ),
+                          const SizedBox(width: AppSpace.xxl),
+                          _ScanAction(
+                            icon: Icons.cameraswitch_outlined,
+                            label: '切换镜头',
+                            onPressed: () => unawaited(
+                              controller
+                                  .switchCamera()
+                                  .then((_) {
+                                    if (mounted && _zoomUi != 0) {
+                                      setState(() => _zoomUi = 0);
+                                    }
+                                  })
+                                  .catchError((Object e) {
+                                    debugPrint('[scan] 切换摄像头失败: $e');
+                                  }),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

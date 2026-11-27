@@ -47,14 +47,29 @@ class HomeworkDetail {
   final List<HomeworkAttachment> attachments;
   final int courseId;
 
+  static int _asInt(Object? value, [int fallback = 0]) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? fallback;
+    return fallback;
+  }
+
+  static double? _asDouble(Object? value) {
+    if (value is num) return value.isFinite ? value.toDouble() : null;
+    if (value is String) return double.tryParse(value.trim());
+    return null;
+  }
+
   static HomeworkDetail? fromJson(Map<String, dynamic> json) {
     final title = (json['title'] ?? '').toString().trim();
     if (title.isEmpty) {
       return null;
     }
-    final data =
-        (json['data'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
-    final uploads = (json['uploads'] as List<dynamic>? ?? <dynamic>[]);
+    final rawData = json['data'];
+    final data = rawData is Map
+        ? rawData.cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final rawUploads = json['uploads'];
+    final uploads = rawUploads is List ? rawUploads : const <dynamic>[];
     final attachments = <HomeworkAttachment>[];
     for (final item in uploads) {
       if (item is Map) {
@@ -63,16 +78,16 @@ class HomeworkDetail {
         if (name.isNotEmpty) {
           attachments.add(
             HomeworkAttachment(
-              id: (map['id'] as num?)?.toInt() ?? 0,
+              id: _asInt(map['id']),
               name: name,
-              size: (map['size'] as num?)?.toInt() ?? 0,
+              size: _asInt(map['size']),
             ),
           );
         }
       }
     }
     final type = (data['homework_type'] ?? '').toString();
-    final submitCount = (json['user_submit_count'] as num?)?.toInt() ?? 0;
+    final submitCount = _asInt(json['user_submit_count']);
     return HomeworkDetail(
       title: title,
       description: _stripHtml((data['description'] ?? '').toString()),
@@ -87,7 +102,7 @@ class HomeworkDetail {
         _ => '作业',
       },
       attachments: attachments,
-      courseId: (json['course_id'] as num?)?.toInt() ?? 0,
+      courseId: _asInt(json['course_id']),
     );
   }
 
@@ -197,7 +212,7 @@ class HomeworkApi {
       final uploadUrl = (map?['upload_url'] ?? '').toString();
       final id = (map?['id'] as num?)?.toInt();
       if (map == null || uploadUrl.isEmpty || id == null) {
-        throw Exception('申请上传地址失败');
+        throw const AppException(AppFailure.server, '申请上传地址失败，请稍后重试');
       }
       final target = Uri.parse(uploadUrl).isAbsolute
           ? Uri.parse(uploadUrl)
@@ -208,23 +223,35 @@ class HomeworkApi {
         cookieFor: (uri) => client.jar.headerFor(uri),
         longRunning: true,
       );
-      final response = await withDioCancel(
-        cancelToken,
-        (dioToken) => dio.putUri<dynamic>(
-          target,
-          data: FormData.fromMap(<String, dynamic>{'file': file.multipart()}),
-          cancelToken: dioToken,
-          onSendProgress: (current, count) {
-            if (count > 0 && total > 0) {
-              onProgress?.call(
-                (sent + file.length * (current / count).clamp(0, 1)) / total,
-              );
-            }
-          },
-        ),
-      );
-      if ((response.statusCode ?? 0) >= 400) {
-        throw Exception('文件上传失败');
+      final Response<dynamic> response;
+      try {
+        response = await withDioCancel(
+          cancelToken,
+          (dioToken) => dio.putUri<dynamic>(
+            target,
+            data: FormData.fromMap(<String, dynamic>{'file': file.multipart()}),
+            cancelToken: dioToken,
+            onSendProgress: (current, count) {
+              if (count > 0 && total > 0) {
+                onProgress?.call(
+                  (sent + file.length * (current / count).clamp(0, 1)) / total,
+                );
+              }
+            },
+          ),
+        );
+      } catch (e) {
+        if (e is RequestCancelledException || e is AppException) rethrow;
+        throw _mapDioError(e, '文件上传失败，请检查网络后重试');
+      } finally {
+        dio.close();
+      }
+      final uploadStatus = response.statusCode ?? 0;
+      if (uploadStatus == 401 || uploadStatus == 403) {
+        throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后提交');
+      }
+      if (uploadStatus >= 400) {
+        throw const AppException(AppFailure.server, '文件上传失败，请稍后重试');
       }
       uploadIds.add(id);
       sent += file.length;
@@ -232,20 +259,39 @@ class HomeworkApi {
 
     cancelToken?.throwIfCancelled();
     onSubmitting?.call();
-    final submit = await client.sendJson(
-      Uri.parse(
-        'https://1906.usst.edu.cn/api/course/activities/$activityId/submissions',
-      ),
-      data: <String, dynamic>{
-        'comment': comment,
-        'uploads': uploadIds,
-        'slides': <dynamic>[],
-        'is_draft': false,
-      },
-    );
-    if ((submit.statusCode ?? 0) >= 400) {
-      throw Exception('作业提交失败');
+    final Response<String> submit;
+    try {
+      submit = await client.sendJson(
+        Uri.parse(
+          'https://1906.usst.edu.cn/api/course/activities/$activityId/submissions',
+        ),
+        data: <String, dynamic>{
+          'comment': comment,
+          'uploads': uploadIds,
+          'slides': <dynamic>[],
+          'is_draft': false,
+        },
+      );
+    } catch (e) {
+      if (e is AppException) rethrow;
+      throw _mapDioError(e, '作业提交失败，请检查网络后重试');
     }
+    final submitStatus = submit.statusCode ?? 0;
+    if (submitStatus == 401 || submitStatus == 403) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后提交');
+    }
+    if (submitStatus >= 400) {
+      throw const AppException(AppFailure.server, '作业提交失败，请稍后重试');
+    }
+  }
+
+  static AppException _mapDioError(Object e, String message) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '一网畅学服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
   }
 
   /// 我在某门课里的全部提交记录（用来回看交过什么）。
@@ -263,39 +309,57 @@ class HomeworkApi {
         ),
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '提交记录拉取失败，请检查网络', e);
+      throw _mapDioError(e, '提交记录拉取失败，请检查网络');
     }
-    final raw = resp.data ?? '';
+    final status = resp.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    if (status < 200 || status >= 300) {
+      throw AppException(AppFailure.server, '提交记录拉取失败（HTTP $status）');
+    }
+    final raw = (resp.data ?? '').toString();
     if (!raw.trimLeft().startsWith('{')) {
       // 拿到 HTML（登录页）而不是 JSON：这说明会话失效，不是「没有提交记录」
       throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
     }
-    final map = jsonDecode(raw) as Map<String, dynamic>;
-    final list = map['submissions'] as List<dynamic>? ?? <dynamic>[];
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException catch (e) {
+      throw AppException(AppFailure.parse, '提交记录解析失败，请稍后重试', e);
+    }
+    if (decoded is! Map) {
+      throw const AppException(AppFailure.parse, '提交记录格式异常，请稍后重试');
+    }
+    final rawList = decoded['submissions'];
+    final list = rawList is List ? rawList : const <dynamic>[];
     final out = <HomeworkSubmission>[];
     for (final item in list) {
       if (item is! Map) continue;
       final m = item.cast<String, dynamic>();
       final uploads = <HomeworkAttachment>[];
-      for (final u in (m['uploads'] as List<dynamic>? ?? <dynamic>[])) {
+      final rawItemUploads = m['uploads'];
+      for (final u
+          in (rawItemUploads is List ? rawItemUploads : const <dynamic>[])) {
         if (u is! Map) continue;
         final um = u.cast<String, dynamic>();
         final name = (um['name'] ?? '').toString().trim();
         if (name.isEmpty) continue;
         uploads.add(
           HomeworkAttachment(
-            id: (um['id'] as num?)?.toInt() ?? 0,
+            id: HomeworkDetail._asInt(um['id']),
             name: name,
-            size: (um['size'] as num?)?.toInt() ?? 0,
+            size: HomeworkDetail._asInt(um['size']),
           ),
         );
       }
       out.add(
         HomeworkSubmission(
-          id: (m['id'] as num?)?.toInt() ?? 0,
-          activityId: (m['activity_id'] as num?)?.toInt() ?? 0,
+          id: HomeworkDetail._asInt(m['id']),
+          activityId: HomeworkDetail._asInt(m['activity_id']),
           createdAt: _formatTime(m['created_at']),
-          score: (m['score'] as num?)?.toDouble(),
+          score: HomeworkDetail._asDouble(m['score']),
           comment: (m['comment'] ?? '').toString().trim(),
           attachments: uploads,
         ),
@@ -313,18 +377,41 @@ class HomeworkApi {
   }
 
   Future<HomeworkDetail> fetch(int activityId) async {
-    final resp = await client.getApi(
-      Uri.parse('https://1906.usst.edu.cn/api/activities/$activityId'),
-    );
-    final raw = resp.data ?? '';
-    if (!raw.trimLeft().startsWith('{')) {
-      throw Exception('作业详情接口返回异常');
+    final Response<String> resp;
+    try {
+      resp = await client.getApi(
+        Uri.parse('https://1906.usst.edu.cn/api/activities/$activityId'),
+      );
+    } catch (e) {
+      throw _mapDioError(e, '作业详情拉取失败，请检查网络');
     }
-    final detail = HomeworkDetail.fromJson(
-      jsonDecode(raw) as Map<String, dynamic>,
-    );
+    final status = resp.statusCode ?? 0;
+    if (status == 401 || status == 403) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    if (status < 200 || status >= 300) {
+      throw AppException(AppFailure.server, '作业详情拉取失败（HTTP $status）');
+    }
+    final raw = resp.data ?? '';
+    final trimmed = raw.trimLeft();
+    if (trimmed.startsWith('<')) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    if (!trimmed.startsWith('{')) {
+      throw const AppException(AppFailure.parse, '作业详情接口返回异常，请稍后重试');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException catch (e) {
+      throw AppException(AppFailure.parse, '作业详情解析失败，请稍后重试', e);
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const AppException(AppFailure.parse, '作业详情接口返回异常，请稍后重试');
+    }
+    final detail = HomeworkDetail.fromJson(decoded);
     if (detail == null) {
-      throw Exception('作业不存在');
+      throw const AppException(AppFailure.server, '作业不存在或已被删除');
     }
     return detail;
   }

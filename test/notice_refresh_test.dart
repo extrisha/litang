@@ -149,7 +149,9 @@ void main() {
     expect(find.text('新通知'), findsOneWidget);
     expect(find.text('缓存通知'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-    await source.controllers.single.close();
+    expect(source.controllers.single.hasListener, isFalse);
+    unawaited(source.controllers.single.close());
+    await tester.pump();
     expect(tester.takeException(), isNull);
   });
 
@@ -173,8 +175,9 @@ void main() {
     await source.controllers[1].close();
     await tester.pumpAndSettle();
     await pending;
+    expect(source.controllers[0].hasListener, isFalse);
     source.controllers[0].add(_feed('迟到通知'));
-    await source.controllers[0].close();
+    unawaited(source.controllers[0].close());
     await tester.pumpAndSettle();
     expect(find.text('最新通知'), findsOneWidget);
     expect(find.text('迟到通知'), findsNothing);

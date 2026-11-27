@@ -165,4 +165,70 @@ void main() {
     await pumpFrames(tester);
     expect(find.text('处理中…'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('360dp 窄屏 + 2x 大字号 + 长提示文案不溢出', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late BuildContext rootCtx;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: Builder(
+            builder: (ctx) {
+              rootCtx = ctx;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+    final gate = Completer<void>();
+    final running = runWithBlockingProgress<void>(
+      rootCtx,
+      '正在同步免密凭据并打开校园空间预约网页端，请稍候…',
+      () => gate.future,
+    );
+    await pumpFrames(tester, frames: 4);
+    expect(tester.takeException(), isNull);
+
+    gate.complete();
+    await running;
+    await pumpFrames(tester, frames: 4);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('showAppDialogRoute 同步抛错后全局锁会复位，不永久卡死', (tester) async {
+    late BuildContext orphanCtx;
+    await tester.pumpWidget(
+      Builder(
+        builder: (ctx) {
+          orphanCtx = ctx;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+
+    await expectLater(
+      runWithBlockingProgress<void>(orphanCtx, '无导航器…', () async {}),
+      throwsA(isA<FlutterError>()),
+    );
+
+    final validCtx = await host(tester);
+    final gate = Completer<void>();
+    final running = runWithBlockingProgress<void>(
+      validCtx,
+      '恢复正常…',
+      () => gate.future,
+    );
+    await pumpFrames(tester, frames: 4);
+    expect(find.text('恢复正常…'), findsOneWidget);
+
+    gate.complete();
+    await running;
+    await pumpFrames(tester);
+    expect(find.text('恢复正常…'), findsNothing);
+  });
 }

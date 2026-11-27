@@ -37,88 +37,86 @@ class ProfileUserCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.md,
-        AppSpace.sm,
-        AppSpace.md,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.md,
       ),
       child: Row(
         children: <Widget>[
-          AppPressable(
-            tooltip: '编辑头像与昵称',
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: CircleAvatar(
-              radius: 27,
-              backgroundColor: p.redTint,
-              child: Text(
-                // 默认头像只在这一处兜底：页面传空串（还没设过头像）就落到 🎓
-                avatar.isEmpty ? '🎓' : avatar,
-                style: const TextStyle(fontSize: AppType.title1),
+          CircleAvatar(
+            radius: 27,
+            backgroundColor: p.redTint,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.xs),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  // 默认头像只在这一处兜底：页面传空串（还没设过头像）就落到 🎓
+                  avatar.isEmpty ? '🎓' : avatar,
+                  style: const TextStyle(fontSize: AppType.title1),
+                ),
               ),
             ),
           ),
           const SizedBox(width: AppSpace.md),
           Expanded(
-            child: AppPressable(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  nickname,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.title3,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                    height: AppType.lineSnug,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                if (!loggedIn)
                   Text(
-                    nickname,
+                    '未登录',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: AppType.title3,
-                      fontWeight: FontWeight.w700,
-                      color: p.textPrimary,
-                      height: AppType.lineSnug,
+                      fontSize: AppType.caption1,
+                      color: p.textSecondary,
+                      height: AppType.lineNormal,
+                    ),
+                  )
+                else ...<Widget>[
+                  Text(
+                    '学号 ${studentId ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: p.textSecondary,
+                      height: AppType.lineNormal,
                     ),
                   ),
-                  const SizedBox(height: AppSpace.xs),
-                  if (!loggedIn)
-                    Text(
-                      '未登录',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.textSecondary,
-                        height: AppType.lineNormal,
-                      ),
-                    )
-                  else ...<Widget>[
-                    Text(
-                      '学号 ${studentId ?? ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.textSecondary,
-                        height: AppType.lineNormal,
-                      ),
+                  const SizedBox(height: AppSpace.xxs),
+                  // 班级信息原来被右侧的「退出」按钮挤成一行省略号，
+                  // 退出挪到页面底部后，这里可以完整换行显示
+                  Text(
+                    collegeLine,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      color: p.textSecondary,
+                      height: AppType.lineNormal,
                     ),
-                    const SizedBox(height: AppSpace.xxs),
-                    // 班级信息原来被右侧的「退出」按钮挤成一行省略号，
-                    // 退出挪到页面底部后，这里可以完整换行显示
-                    Text(
-                      collegeLine,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.textSecondary,
-                        height: AppType.lineNormal,
-                      ),
-                    ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
+          const SizedBox(width: AppSpace.sm),
+          Icon(Icons.chevron_right, size: 18, color: p.textMuted),
         ],
       ),
     );

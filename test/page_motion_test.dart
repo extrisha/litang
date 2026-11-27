@@ -135,6 +135,47 @@ void main() {
 
       expect(searchFocus.hasFocus, isTrue, reason: '搜索页打开就该聚焦');
     });
+
+    testWidgets('PopupRoute 弹出/关闭不误收弹层内输入框焦点', (tester) async {
+      final navKey = GlobalKey<NavigatorState>();
+      final fieldFocus = FocusNode();
+      final dialogFocus = FocusNode();
+      addTearDown(fieldFocus.dispose);
+      addTearDown(dialogFocus.dispose);
+
+      await tester.pumpWidget(host(fieldFocus: fieldFocus, navKey: navKey));
+      await tester.pumpAndSettle();
+
+      showDialog<void>(
+        context: navKey.currentContext!,
+        builder: (_) => AlertDialog(
+          content: TextField(focusNode: dialogFocus, autofocus: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(dialogFocus.hasFocus, isTrue, reason: '弹层打开后内部输入框应保持聚焦');
+    });
+
+    testWidgets('pushReplacement（didReplace）时收起旧页面输入框焦点', (tester) async {
+      final navKey = GlobalKey<NavigatorState>();
+      final fieldFocus = FocusNode();
+      addTearDown(fieldFocus.dispose);
+
+      await tester.pumpWidget(host(fieldFocus: fieldFocus, navKey: navKey));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      expect(fieldFocus.hasFocus, isTrue);
+
+      navKey.currentState!.pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('替换页')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(fieldFocus.hasFocus, isFalse);
+    });
   });
 
   group('动效竞态与监听泄漏回归', () {

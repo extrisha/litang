@@ -127,6 +127,10 @@ void main() {
     }
 
     testWidgets('分别确认后只清理各自目标文件并保留长驻配置', (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
       late File downloadFile;
       late File ephemeralFile;
       late File durableFile;
@@ -173,6 +177,13 @@ void main() {
       expect(find.text('清理缓存'), findsOneWidget);
       expect(find.textContaining('临时缓存：'), findsOneWidget);
       expect(find.text('临时缓存：暂无缓存'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(SettingsPage),
+          matching: find.byType(TextButton),
+        ),
+        findsNothing,
+      );
 
       // 1. 先点「清理下载」并确认：只清 downloads/，缓存与长驻项都在
       await tester.tap(find.text('清理下载'));
@@ -237,6 +248,10 @@ void main() {
     });
 
     testWidgets('转移下载文件：部分失败保留未成功项，全部成功后清零', (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
       late File doc1;
       late File doc2;
 

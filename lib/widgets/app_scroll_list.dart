@@ -75,6 +75,109 @@ bool forwardFlingToPage(ScrollableState? page, double velocity) {
   return true;
 }
 
+/// 嵌套滚动向外交接的连续会话句柄：通过单个 `position.drag(...)` 驱动外层页面，
+/// 避免每帧 `jumpTo` 产生大量伪 `ScrollStart`/`ScrollEnd` 通知。
+class AppPageScrollHandoff {
+  ScrollableState? _page;
+  Drag? _drag;
+  ScrollPosition? _dragPosition;
+
+  void attach(ScrollableState? page) {
+    if (identical(_page, page)) return;
+    endDrag();
+    _page = page;
+  }
+
+  void _clearDrag() {
+    _drag = null;
+    _dragPosition = null;
+  }
+
+  double forwardDelta(double delta) {
+    final position = _page?.position;
+    if (position == null ||
+        !position.hasPixels ||
+        !position.hasContentDimensions) {
+      return 0;
+    }
+    final min = position.minScrollExtent;
+    final max = position.maxScrollExtent;
+    if (!min.isFinite || !max.isFinite || max <= min) return 0;
+    final before = position.pixels;
+    final target = (before - delta).clamp(min, max);
+    final taken = before - target;
+    if (taken == 0) return 0;
+
+    if (!identical(_dragPosition, position)) {
+      endDrag();
+    }
+    if (_drag == null) {
+      _dragPosition = position;
+      _drag = position.drag(DragStartDetails(), _clearDrag);
+    }
+    _drag?.update(
+      DragUpdateDetails(
+        sourceTimeStamp: Duration.zero,
+        delta: Offset(0, taken),
+        primaryDelta: taken,
+        globalPosition: Offset.zero,
+      ),
+    );
+    return taken;
+  }
+
+  bool forwardFling(double velocity) {
+    final position = _page?.position;
+    if (position == null ||
+        !position.hasPixels ||
+        !position.hasContentDimensions) {
+      endDrag();
+      return false;
+    }
+    final min = position.minScrollExtent;
+    final max = position.maxScrollExtent;
+    if (!min.isFinite || !max.isFinite || max <= min) {
+      endDrag();
+      return false;
+    }
+    final noRoomLeft = velocity > 0
+        ? position.pixels >= max - 0.5
+        : position.pixels <= min + 0.5;
+    if (noRoomLeft) {
+      endDrag();
+      return false;
+    }
+    final activeDrag = _drag;
+    final activePos = _dragPosition;
+    if (activeDrag != null && identical(activePos, position)) {
+      _clearDrag();
+      activeDrag.end(
+        DragEndDetails(
+          velocity: Velocity(pixelsPerSecond: Offset(0, -velocity)),
+          primaryVelocity: -velocity,
+        ),
+      );
+      return true;
+    }
+    endDrag();
+    if (position is! ScrollPositionWithSingleContext) return false;
+    position.goBallistic(velocity);
+    return true;
+  }
+
+  void endDrag() {
+    final activeDrag = _drag;
+    if (activeDrag == null) return;
+    _clearDrag();
+    activeDrag.end(DragEndDetails(primaryVelocity: 0.0));
+  }
+
+  void dispose() {
+    _clearDrag();
+    _page = null;
+  }
+}
+
 /// 全站滑条的皮肤：细、圆头、**纯黑**（深色下纯白，不然黑底上是一块看不见的黑）。
 ///
 /// 框架默认的 6px + `onSurface` 半透明贴在任何东西上都像一块补丁，深色下还会糊成
@@ -171,6 +274,7 @@ class AppScrollList extends StatefulWidget {
     this.barInset = AppScrollbar.inset,
     this.showBar = false,
     this.scrollToTop = false,
+    this.dragStartBehavior = DragStartBehavior.start,
   }) : assert(children == null, '要传 children 就用 AppScrollList.children');
 
   /// 现成的一串子控件：等价于 `ListView(children: [...])`，只是换成统一滑条
@@ -187,6 +291,7 @@ class AppScrollList extends StatefulWidget {
     this.barInset = AppScrollbar.inset,
     this.showBar = false,
     this.scrollToTop = false,
+    this.dragStartBehavior = DragStartBehavior.start,
   }) : itemCount = 0,
        itemBuilder = null,
        separator = null;
@@ -230,6 +335,8 @@ class AppScrollList extends StatefulWidget {
 
   /// 是否在滚动超过一屏多后于右下角展示「返回顶部」圆钮（页面级长列表用）。
   final bool scrollToTop;
+
+  final DragStartBehavior dragStartBehavior;
 
   @override
   State<AppScrollList> createState() => _AppScrollListState();
@@ -422,9 +529,7 @@ class _AppScrollListState extends State<AppScrollList>
           ? ListView(
               controller: controller,
               physics: widget.physics,
-              // 拖动从**按下点**起算：默认的 `start` 会整帧吃掉第一段位移，
-              // 在卡片这种小视口里，"按住再拖"的第一下看着像被锁住
-              dragStartBehavior: DragStartBehavior.down,
+              dragStartBehavior: widget.dragStartBehavior,
               padding: widget.padding,
               shrinkWrap: widget.shrinkWrap,
               children: children,
@@ -432,7 +537,7 @@ class _AppScrollListState extends State<AppScrollList>
           : ListView.separated(
               controller: controller,
               physics: widget.physics,
-              dragStartBehavior: DragStartBehavior.down,
+              dragStartBehavior: widget.dragStartBehavior,
               padding: widget.padding,
               shrinkWrap: widget.shrinkWrap,
               itemCount: widget.itemCount,
@@ -469,6 +574,7 @@ class AppScrollView extends StatefulWidget {
     this.barTopInset = 0,
     this.showBar = false,
     this.scrollToTop = false,
+    this.dragStartBehavior = DragStartBehavior.start,
   });
 
   final List<Widget> slivers;
@@ -492,6 +598,8 @@ class AppScrollView extends StatefulWidget {
 
   /// 是否在滚动超过一屏多后于右下角展示「返回顶部」圆钮（页面级长列表用）。
   final bool scrollToTop;
+
+  final DragStartBehavior dragStartBehavior;
 
   @override
   State<AppScrollView> createState() => _AppScrollViewState();
@@ -522,7 +630,7 @@ class _AppScrollViewState extends State<AppScrollView>
       CustomScrollView(
         controller: controller,
         physics: widget.physics,
-        dragStartBehavior: DragStartBehavior.down,
+        dragStartBehavior: widget.dragStartBehavior,
         slivers: widget.slivers,
       ),
     );

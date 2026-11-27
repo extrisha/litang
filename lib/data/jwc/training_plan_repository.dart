@@ -21,8 +21,11 @@ import 'pdf_trim_service.dart';
 /// 继承 [AppException]，页面可以直接用 `e.message`，
 /// 与项目其它业务异常保持同一套处理方式。
 class TrainingPlanException extends AppException {
-  const TrainingPlanException(String message)
-    : super(AppFailure.server, message);
+  const TrainingPlanException(
+    String message, {
+    AppFailure failure = AppFailure.server,
+    Object? cause,
+  }) : super(failure, message, cause);
 }
 
 class TrainingPlan {
@@ -163,7 +166,12 @@ class TrainingPlanRepository {
     for (final anchor in anchors) {
       final href = anchor.attributes['href']?.trim() ?? '';
       if (href.isEmpty || href.startsWith('#')) continue;
-      final url = base.resolve(href);
+      final Uri url;
+      try {
+        url = base.resolve(href);
+      } on FormatException {
+        continue;
+      }
       if (!['http', 'https'].contains(url.scheme) ||
           !allowedHosts.contains(url.host) ||
           url == base) {
@@ -187,9 +195,15 @@ class TrainingPlanRepository {
       )) {
         final raw =
             element.attributes['src'] ?? element.attributes['data'] ?? '';
-        final embedded = base.resolve(raw);
-        final file = embedded.queryParameters['file'];
-        final url = file == null ? embedded : base.resolve(file);
+        if (raw.trim().isEmpty) continue;
+        final Uri url;
+        try {
+          final embedded = base.resolve(raw);
+          final file = embedded.queryParameters['file'];
+          url = file == null ? embedded : base.resolve(file);
+        } on FormatException {
+          continue;
+        }
         if (allowedHosts.contains(url.host) &&
             url.path.toLowerCase().endsWith('.pdf')) {
           plans.putIfAbsent(
@@ -210,7 +224,12 @@ class TrainingPlanRepository {
       if (label != '下一页' && anchor.attributes['rel'] != 'next') continue;
       final href = anchor.attributes['href'] ?? '';
       if (href.isEmpty || href.startsWith('#')) continue;
-      final candidate = base.resolve(href);
+      final Uri candidate;
+      try {
+        candidate = base.resolve(href);
+      } on FormatException {
+        continue;
+      }
       if (allowedHosts.contains(candidate.host) &&
           candidate.path.startsWith('/pyjh/') &&
           candidate != base) {
@@ -263,10 +282,26 @@ class TrainingPlanRepository {
     Future<String> fetchOnce(Uri target, {bool retriedLogin = false}) async {
       final cas = await _resolveCasClient();
       if (cas != null) {
-        final response = await withDioCancel(
-          cancelToken,
-          (dioToken) => cas.getHtml(target, cancelToken: dioToken),
-        );
+        final Response<String> response;
+        try {
+          response = await withDioCancel(
+            cancelToken,
+            (dioToken) => cas.getHtml(target, cancelToken: dioToken),
+          );
+        } catch (e) {
+          if (e is TrainingPlanException || e is RequestCancelledException) {
+            rethrow;
+          }
+          final isServer =
+              e is DioException &&
+              e.type == DioExceptionType.badResponse &&
+              (e.response?.statusCode ?? 0) >= 500;
+          throw TrainingPlanException(
+            isServer ? '教务网站暂时不可用，请稍后重试' : '培养计划拉取失败，请检查网络',
+            failure: isServer ? AppFailure.server : AppFailure.network,
+            cause: e,
+          );
+        }
         final body = response.data ?? '';
         if (_isCasLoginPage(body, response.realUri)) {
           if (!retriedLogin && JwglAuth.instance.hasSavedPassword) {
@@ -279,7 +314,16 @@ class TrainingPlanRepository {
               return fetchOnce(target, retriedLogin: true);
             }
           }
-          throw const TrainingPlanException('培养计划需要登录教务账号，请先在「我的」页登录后重试');
+          throw const TrainingPlanException(
+            '培养计划需要登录教务账号，请先在「我的」页登录后重试',
+            failure: AppFailure.auth,
+          );
+        }
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw const TrainingPlanException(
+            '培养计划需要登录教务账号，请先在「我的」页登录后重试',
+            failure: AppFailure.auth,
+          );
         }
         if (response.statusCode != 200 || body.isEmpty) {
           throw TrainingPlanException(
@@ -289,17 +333,38 @@ class TrainingPlanRepository {
         return body;
       }
 
-      final response = await withDioCancel(
-        cancelToken,
-        (dioToken) => _client.get<String>(
-          target.toString(),
-          options: Options(responseType: ResponseType.plain),
-          cancelToken: dioToken,
-        ),
-      );
+      final Response<String> response;
+      try {
+        response = await withDioCancel(
+          cancelToken,
+          (dioToken) => _client.get<String>(
+            target.toString(),
+            options: Options(responseType: ResponseType.plain),
+            cancelToken: dioToken,
+          ),
+        );
+      } catch (e) {
+        if (e is TrainingPlanException || e is RequestCancelledException) {
+          rethrow;
+        }
+        final isServer =
+            e is DioException &&
+            e.type == DioExceptionType.badResponse &&
+            (e.response?.statusCode ?? 0) >= 500;
+        throw TrainingPlanException(
+          isServer ? '教务网站暂时不可用，请稍后重试' : '培养计划拉取失败，请检查网络',
+          failure: isServer ? AppFailure.server : AppFailure.network,
+          cause: e,
+        );
+      }
       final body = response.data ?? '';
-      if (_isCasLoginPage(body, response.realUri)) {
-        throw const TrainingPlanException('培养计划需要登录教务账号，请先在「我的」页登录后重试');
+      if (_isCasLoginPage(body, response.realUri) ||
+          response.statusCode == 401 ||
+          response.statusCode == 403) {
+        throw const TrainingPlanException(
+          '培养计划需要登录教务账号，请先在「我的」页登录后重试',
+          failure: AppFailure.auth,
+        );
       }
       if (response.statusCode != 200 || body.isEmpty) {
         throw TrainingPlanException('教务网站返回 HTTP ${response.statusCode}，请稍后重试');
@@ -316,8 +381,10 @@ class TrainingPlanRepository {
       if (cancelToken?.isCancelled ?? false) rethrow;
       if (!_viaWebVpn && url.host == catalogUrl.host) {
         final vpnUrl = _toWebVpn(url);
+        final vpnHtml = await fetchOnce(vpnUrl);
+        checkAccess(vpnHtml);
         _viaWebVpn = true;
-        return fetchOnce(vpnUrl);
+        return vpnHtml;
       }
       rethrow;
     }
@@ -352,14 +419,22 @@ class TrainingPlanRepository {
 
   String _id(Uri url) => sha256.convert(utf8.encode(url.toString())).toString();
 
+  static const Duration _documentsTtl = Duration(hours: 24);
+
   Future<List<TrainingPlan>> documents(
     TrainingPlan plan, {
     RequestCancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
     if (plan.isPdf) return [plan];
     final key = 'jwc_plan_documents_${_id(plan.url)}';
-    final cached = _decodePlans((await CacheStore.read(key))?.data);
-    if (cached.isNotEmpty) return cached;
+    if (!forceRefresh) {
+      final entry = await CacheStore.read(key);
+      if (entry != null && entry.isFresh(_documentsTtl)) {
+        final cached = _decodePlans(entry.data);
+        if (cached.isNotEmpty) return cached;
+      }
+    }
     final links = parseLinks(
       await _getHtml(plan.url, cancelToken),
       plan.url,
@@ -624,7 +699,10 @@ class TrainingPlanRepository {
         cancelToken: cancelToken,
         onProgress: onProgress,
       );
-    } on TrainingPlanException {
+    } on TrainingPlanException catch (e) {
+      if (e.failure == AppFailure.auth || e.failure == AppFailure.network) {
+        rethrow;
+      }
       // 若本地目录缓存过期（例如缺最新年级），刷新一次目录再重试。
       if (cancelToken?.isCancelled ?? false) rethrow;
       onProgress?.call('正在刷新培养计划目录…', null);

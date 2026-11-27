@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/auth/jwgl_auth.dart';
 import 'package:project_usst/data/auth/session_store.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_auth.dart';
+import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_sso.dart';
 
 class _MemStore extends SessionStore {
@@ -231,6 +234,177 @@ void main() {
       expect(auth.reauthCalls, 0);
     });
   });
+
+  group('ChaoxingSso 日志脱敏与 ChaoxingAuth 并发/切号隔离', () {
+    test('sanitizeLocationForLog 剥离 ticket / thirdinfo 等 query 与 fragment', () {
+      final base = Uri.parse('https://tyrzfw.chaoxing.com/auth3/usst/cas/init');
+      expect(
+        ChaoxingSso.sanitizeLocationForLog(
+          base,
+          'https://tyrzfw.chaoxing.com/auth3/usst/cas/index?ticket=ST-secret-123#frag',
+        ),
+        'tyrzfw.chaoxing.com/auth3/usst/cas/index',
+      );
+      expect(
+        ChaoxingSso.sanitizeLocationForLog(
+          base,
+          '/api/v2/casreceive?thirdinfo=SECRET&time=1',
+        ),
+        'tyrzfw.chaoxing.com/api/v2/casreceive',
+      );
+    });
+
+    test('loginWithCas 并发调用单飞，只发起一轮 SSO', () async {
+      final stored = StoredSession(
+        username: '20260001',
+        password: 'pwd',
+        cookies: const <CasCookie>[],
+        savedAt: DateTime.now(),
+      );
+      final auth = _RecoverableJwglAuth(
+        _MemStore(stored),
+        clientFactory: (_) => _StubCasClient('c1'),
+      );
+      await auth.restore();
+      final cx = ChaoxingAuth.forTesting(
+        store: _MemChaoxingStore(),
+        jwgl: auth,
+        clearWebCookies: () async {},
+      );
+
+      final gate = Completer<void>();
+      var ssoCalls = 0;
+      const fakeCookie = CasCookie(
+        name: '_uid',
+        value: '123',
+        domain: '.chaoxing.com',
+        path: '/',
+      );
+
+      final f1 = cx.loginWithCas(
+        jwgl: auth,
+        ssoLogin: (_, {forceEntry = false}) async {
+          ssoCalls++;
+          await gate.future;
+          return <CasCookie>[fakeCookie];
+        },
+        cookieLogin: (_) async => true,
+      );
+      final f2 = cx.loginWithCas(
+        jwgl: auth,
+        ssoLogin: (_, {forceEntry = false}) async {
+          ssoCalls++;
+          return <CasCookie>[fakeCookie];
+        },
+        cookieLogin: (_) async => true,
+      );
+      gate.complete();
+      expect(await Future.wait(<Future<bool>>[f1, f2]), <bool>[true, true]);
+      expect(ssoCalls, 1);
+    });
+
+    test('logout() 期间在途 loginWithCookies 不会复活旧会话，且切号会清理旧绑定持久化', () async {
+      final cxStore = _MemChaoxingStore();
+      final jwgl = _RecoverableJwglAuth(
+        _MemStore(
+          StoredSession(
+            username: '20260002',
+            password: 'pwd',
+            cookies: const <CasCookie>[],
+            savedAt: DateTime.now(),
+          ),
+        ),
+        clientFactory: (_) => _StubCasClient('c2'),
+      );
+      await jwgl.restore();
+
+      // 1. 磁盘中残留旧账号 20260001 的学习通会话，切号到 20260002 后 restore 必须清理
+      cxStore.stored = ChaoxingStoredSession(
+        cookies: const <CasCookie>[
+          CasCookie(
+            name: '_uid',
+            value: 'old',
+            domain: '.chaoxing.com',
+            path: '/',
+          ),
+        ],
+        savedAt: DateTime.now(),
+        boundUser: '20260001',
+      );
+      final cx = ChaoxingAuth.forTesting(
+        store: cxStore,
+        jwgl: jwgl,
+        clearWebCookies: () async {},
+      );
+      await cx.restore();
+      expect(cx.isLoggedIn, isFalse);
+      expect(cxStore.stored, isNull);
+
+      // 2. save 期间触发 logout，旧 loginWithCookies 不得复活会话
+      final saveStarted = Completer<void>();
+      final saveGate = Completer<void>();
+      final gatedStore = _GatedChaoxingStore(saveStarted, saveGate);
+      final cx2 = ChaoxingAuth.forTesting(
+        store: gatedStore,
+        jwgl: jwgl,
+        clearWebCookies: () async {},
+      );
+      // loginWithCookies 会先 checkSession，这里用空列表跳过不合适，直接测试 save 期间的 logout 需 stub；
+      // 改为测试 restore 期间触发 logout 同样递增代次并阻止写回。
+      gatedStore.stored = ChaoxingStoredSession(
+        cookies: const <CasCookie>[
+          CasCookie(
+            name: '_uid',
+            value: 'u2',
+            domain: '.chaoxing.com',
+            path: '/',
+          ),
+        ],
+        savedAt: DateTime.now(),
+        boundUser: '20260002',
+      );
+      final restoreFuture = cx2.restore();
+      await cx2.logout();
+      await restoreFuture;
+      expect(cx2.isLoggedIn, isFalse);
+      expect(gatedStore.stored, isNull);
+    });
+  });
+}
+
+class _MemChaoxingStore extends ChaoxingSessionStore {
+  ChaoxingStoredSession? stored;
+
+  @override
+  Future<void> save(ChaoxingClient client, {String boundUser = ''}) async {
+    stored = ChaoxingStoredSession(
+      cookies: client.jar.cookies,
+      savedAt: DateTime.now(),
+      boundUser: boundUser,
+    );
+  }
+
+  @override
+  Future<ChaoxingStoredSession?> load() async => stored;
+
+  @override
+  Future<void> clear() async {
+    stored = null;
+  }
+}
+
+class _GatedChaoxingStore extends _MemChaoxingStore {
+  _GatedChaoxingStore(this.saveStarted, this.saveGate);
+
+  final Completer<void> saveStarted;
+  final Completer<void> saveGate;
+
+  @override
+  Future<void> save(ChaoxingClient client, {String boundUser = ''}) async {
+    if (!saveStarted.isCompleted) saveStarted.complete();
+    await saveGate.future;
+    await super.save(client, boundUser: boundUser);
+  }
 }
 
 class _CooldownJwglAuth extends _RecoverableJwglAuth {

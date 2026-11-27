@@ -44,7 +44,7 @@
                 android:shadowRadius="3"
                 android:text="第 9 周"
                 android:textColor="@color/widget_accent_red"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -52,6 +52,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:maxLines="1"
                 android:shadowColor="@color/widget_shadow"
                 android:shadowDy="1"
                 android:shadowRadius="3"
@@ -103,7 +104,7 @@
                 android:shadowRadius="3"
                 android:text="卓越楼 405 · 张老师"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <!-- 右：天气一句话 + 温度 -->
@@ -119,12 +120,13 @@
                 android:id="@+id/compact_temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:shadowColor="@color/widget_shadow"
                 android:shadowDy="1"
                 android:shadowRadius="3"
                 android:text="12°~19°"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="10sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView

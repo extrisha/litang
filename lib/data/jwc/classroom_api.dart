@@ -46,6 +46,12 @@ class ClassroomInfo {
     if (occupiedCount > 1) 'occupiedCount': occupiedCount,
   };
 
+  static int _asInt(Object? value, int fallback) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? fallback;
+    return fallback;
+  }
+
   static ClassroomInfo fromJson(Map<String, dynamic> json) => ClassroomInfo(
     name: json['name']?.toString() ?? '',
     building: json['building']?.toString() ?? '',
@@ -53,7 +59,7 @@ class ClassroomInfo {
     occupiedCourse: json['occupiedCourse']?.toString() ?? '',
     occupiedTeacher: json['occupiedTeacher']?.toString() ?? '',
     timeRange: json['timeRange']?.toString() ?? '',
-    occupiedCount: (json['occupiedCount'] as num?)?.toInt() ?? 1,
+    occupiedCount: _asInt(json['occupiedCount'], 1),
   );
 }
 
@@ -302,10 +308,12 @@ class CourseTimeSlot {
   bool isActiveInWeek(int week) {
     if (week <= 0) return true;
     if (weeksText.isNotEmpty) {
-      final parts = weeksText.split(',');
-      for (final p in parts) {
-        if (int.tryParse(p.trim()) == week) return true;
+      final nums = <int>{};
+      for (final p in weeksText.split(',')) {
+        final v = int.tryParse(p.trim());
+        if (v != null && v > 0) nums.add(v);
       }
+      if (nums.isNotEmpty) return nums.contains(week);
     }
     if (startWeek >= 1 && endWeek >= startWeek) {
       return week >= startWeek && week <= endWeek;
@@ -513,8 +521,18 @@ class ClassroomApi {
         }
       }
       return false;
-    } catch (_) {
-      return false;
+    } on AppException {
+      rethrow;
+    } catch (e) {
+      final isServer =
+          e is DioException &&
+          e.type == DioExceptionType.badResponse &&
+          (e.response?.statusCode ?? 0) >= 500;
+      throw AppException(
+        isServer ? AppFailure.server : AppFailure.network,
+        isServer ? '教务服务暂时不可用，请稍后重试' : '教务连接失败，请检查网络',
+        e,
+      );
     }
   }
 
@@ -699,7 +717,15 @@ class ClassroomApi {
         },
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '排课数据拉取失败，请检查网络', e);
+      final isServer =
+          e is DioException &&
+          e.type == DioExceptionType.badResponse &&
+          (e.response?.statusCode ?? 0) >= 500;
+      throw AppException(
+        isServer ? AppFailure.server : AppFailure.network,
+        isServer ? '排课服务暂时不可用，请稍后重试' : '排课数据拉取失败，请检查网络',
+        e,
+      );
     }
 
     final raw = resp.data ?? '';
@@ -970,30 +996,39 @@ class ClassroomApi {
       if (total > maxItems) {
         throw const AppException(AppFailure.parse, '排课结果过多，请缩小查询条件后重试');
       }
-      var nextOffset = first.items.length;
-      while (combined.length < total && nextOffset < total) {
-        final batchOffsets = <int>[];
-        for (var i = 0; i < concurrency && nextOffset < total; i++) {
-          batchOffsets.add(nextOffset);
-          nextOffset += pageSize;
+      if (combined.length < total) {
+        final step = first.items.length;
+        if (step <= 0) {
+          throw const AppException(AppFailure.parse, '排课数据未完整取得，无法确认空闲状态');
         }
-        final pages = await Future.wait(
-          batchOffsets.map(
-            (offset) => _fetchSchedulePage(
-              xn: xn,
-              xq: xq,
-              page: offset,
-              rows: pageSize,
-            ),
-          ),
-        );
-        for (final p in pages) {
-          if (p.items.isEmpty && combined.length < total) {
-            throw const AppException(AppFailure.parse, '排课数据未完整取得，无法确认空闲状态');
+        var nextOffset = step;
+        while (combined.length < total && nextOffset < total) {
+          final batchOffsets = <int>[];
+          for (var i = 0; i < concurrency && nextOffset < total; i++) {
+            batchOffsets.add(nextOffset);
+            nextOffset += step;
           }
-          appendPage(p);
+          final pages = await Future.wait(
+            batchOffsets.map(
+              (offset) => _fetchSchedulePage(
+                xn: xn,
+                xq: xq,
+                page: offset,
+                rows: pageSize,
+              ),
+            ),
+          );
+          for (final p in pages) {
+            if (p.items.isEmpty && combined.length < total) {
+              throw const AppException(AppFailure.parse, '排课数据未完整取得，无法确认空闲状态');
+            }
+            appendPage(p);
+          }
+          onProgress?.call(combined.length, total);
         }
-        onProgress?.call(combined.length, total);
+        if (combined.length < total) {
+          throw const AppException(AppFailure.parse, '排课数据未完整取得，无法确认空闲状态');
+        }
       }
       return List<LappScheduleItem>.unmodifiable(combined);
     }
@@ -1042,13 +1077,14 @@ class ClassroomApi {
             c.className.toLowerCase().contains(kw);
         if (!match) return false;
       }
-      if (dayOfWeek > 0) {
-        if (!c.slots.any((s) => s.dayOfWeek == dayOfWeek)) return false;
-      }
-      if (week == 0) {
-        if (!c.slots.any((s) => s.isActiveInWeek(currentWeek))) return false;
-      } else if (week > 0) {
-        if (!c.slots.any((s) => s.isActiveInWeek(week))) return false;
+      final targetWeek = week == 0 ? currentWeek : (week > 0 ? week : null);
+      if (dayOfWeek > 0 || targetWeek != null) {
+        final hasMatchingSlot = c.slots.any((s) {
+          if (dayOfWeek > 0 && s.dayOfWeek != dayOfWeek) return false;
+          if (targetWeek != null && !s.isActiveInWeek(targetWeek)) return false;
+          return true;
+        });
+        if (!hasMatchingSlot) return false;
       }
       return true;
     }).toList();

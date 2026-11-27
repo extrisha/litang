@@ -67,6 +67,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$scale x 字号下底部导航溢出');
+        final barBox = tester.getSize(find.byType(NavigationBar));
+        if (scale == 1) {
+          expect(barBox.height, 60);
+        } else {
+          expect(barBox.height, greaterThan(60));
+          final labelRect = tester.getRect(find.text('信息'));
+          expect(labelRect.height, greaterThanOrEqualTo(10 * scale * 0.9));
+        }
       }
     });
   });

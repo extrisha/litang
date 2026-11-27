@@ -8,6 +8,7 @@ import '../widgets/app_overlays.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/app_exception.dart';
 import '../services/update_service.dart';
 
 /// 发现新版本时的提示 + 下载进度。
@@ -156,9 +157,10 @@ class _UpdateProgressDialogState extends State<_UpdateProgressDialog> {
     } on UpdateCancelledException {
       return;
     } catch (e) {
+      debugPrint('[update] 更新失败: $e');
       if (mounted) {
         setState(() {
-          _error = e.toString().split('\n').first;
+          _error = AppException.messageOf(e, fallback: '下载或安装失败，请重试或改用手动下载');
         });
       }
     }

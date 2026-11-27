@@ -49,6 +49,7 @@ function runCmd(
       shell: useShell,
       env: env ? { ...process.env, ...env } : process.env,
     });
+    child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0) resolve();
       else reject(new Error(`命令 "${command} ${cmdArgs.join(' ')}" 退出码异常: ${code}`));
@@ -139,15 +140,18 @@ async function main() {
   }
 
   const releaseDir = join(ROOT, 'build', 'windows', 'x64', 'runner', 'Release');
-  // 清理改名前遗留的旧可执行文件与旧命名压缩包，避免打入新包
+  // 清理改名前遗留的旧可执行文件、旧命名压缩包与已替换的 Medium 字体，避免打入新包
   await rm(join(releaseDir, 'project_usst.exe'), { force: true });
+  await rm(join(releaseDir, 'data', 'fonts', 'NotoSansSC-Medium.otf'), {
+    force: true,
+  });
   await rm(join(DIST_DIR, 'litang-windows-x64.zip'), { force: true });
   await rm(join(DIST_DIR, 'litang-windows-x64.zip.sha256'), { force: true });
   for (const requiredFile of [
     'litang.exe',
     'litang_pdf_trim.dll',
     join('data', 'fonts', 'NotoSansSC-Regular.otf'),
-    join('data', 'fonts', 'NotoSansSC-Medium.otf'),
+    join('data', 'fonts', 'NotoSansSC-SemiBold.otf'),
     join('data', 'fonts', 'NotoSansSC-Bold.otf'),
   ]) {
     const filePath = join(releaseDir, requiredFile);
@@ -155,8 +159,6 @@ async function main() {
       throw new Error(`缺少 Release 产物: ${filePath}`);
     }
   }
-
-  await rm(join(releaseDir, 'project_usst.exe'), { force: true });
 
   await mkdir(DIST_DIR, { recursive: true });
   const portableName = 'litang-windows-x64-portable.zip';

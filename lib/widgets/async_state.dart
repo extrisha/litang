@@ -68,7 +68,7 @@ class AsyncStateView extends StatelessWidget {
       return MotionSwitcher(
         child: Padding(
           key: const ValueKey<String>('loading'),
-          padding: EdgeInsets.symmetric(vertical: compact ? 20 : 48),
+          padding: EdgeInsets.symmetric(vertical: compact ? AppSpace.xl : 48),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -104,12 +104,13 @@ class AsyncStateView extends StatelessWidget {
     }
 
     final isError = error != null;
+    final hasSecondary = onSecondary != null && secondaryLabel != null;
     return MotionSwitcher(
       child: Padding(
-        key: ValueKey<String>('msg:$message'),
+        key: ValueKey<String>('${isError ? 'error' : 'empty'}:$message'),
         padding: EdgeInsets.symmetric(
           horizontal: AppSpace.xxl,
-          vertical: compact ? 16 : 40,
+          vertical: compact ? AppSpace.lg : 40,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -129,8 +130,7 @@ class AsyncStateView extends StatelessWidget {
                 height: AppType.lineNormal,
               ),
             ),
-            if (isError &&
-                (onRetry != null || onSecondary != null)) ...<Widget>[
+            if (isError && (onRetry != null || hasSecondary)) ...<Widget>[
               SizedBox(height: compact ? 10 : 16),
               // 用 Wrap 而不是 Row：窄屏 + 两个按钮时不会溢出
               Wrap(
@@ -144,7 +144,7 @@ class AsyncStateView extends StatelessWidget {
                       icon: const Icon(Icons.refresh, size: 16),
                       label: Text(retryLabel),
                     ),
-                  if (onSecondary != null && secondaryLabel != null)
+                  if (hasSecondary)
                     FilledButton(
                       onPressed: onSecondary,
                       style: FilledButton.styleFrom(backgroundColor: p.usstRed),
@@ -152,9 +152,7 @@ class AsyncStateView extends StatelessWidget {
                     ),
                 ],
               ),
-            ] else if (!isError &&
-                onSecondary != null &&
-                secondaryLabel != null) ...<Widget>[
+            ] else if (!isError && hasSecondary) ...<Widget>[
               // 空态也能带一个动作（「重置筛选条件」「清除搜索」）：
               // 以前这种空态只能手写「图标 + 文案 + 按钮」，样式和这里对不齐
               SizedBox(height: compact ? 10 : 16),

@@ -7,6 +7,7 @@ import '../bounded_requests.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../app_exception.dart';
 import '../auth/cas_client.dart';
 import '../http/api_client.dart';
 import '../http/cancel_token.dart';
@@ -468,7 +469,24 @@ class ChaoxingClient {
       }
       return response;
     }
-    throw Exception('登录跳转次数过多，请稍后重试');
+    throw const AppException(AppFailure.network, '登录跳转次数过多，请稍后重试');
+  }
+
+  static bool _looksLikeLoginHtml(String html, [int status = 200]) =>
+      status == 401 ||
+      status == 403 ||
+      html.contains('passport2.chaoxing.com/login') ||
+      html.contains('请输入密码') ||
+      html.contains('loginForm');
+
+  static AppException _mapDioError(Object e, String message) {
+    if (e is AppException) return e;
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '学习通服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
   }
 
   /// 检查当前 cookie 是否仍有效。
@@ -578,12 +596,20 @@ class ChaoxingClient {
   }
 
   Future<List<ChaoxingCourse>> _fetchCoursesFromHtml() async {
-    final response = await _send(
-      Uri.parse(
-        'https://mooc1-1.chaoxing.com/visit/courselistdata?courseType=1&isActive=1',
-      ),
-    );
+    final Response<dynamic> response;
+    try {
+      response = await _send(
+        Uri.parse(
+          'https://mooc1-1.chaoxing.com/visit/courselistdata?courseType=1&isActive=1',
+        ),
+      );
+    } catch (e) {
+      throw _mapDioError(e, '学习通课程拉取失败，请检查网络');
+    }
     final html = (response.data as String?) ?? '';
+    if (_looksLikeLoginHtml(html, response.statusCode ?? 0)) {
+      throw const AppException(AppFailure.auth, '学习通登录已失效，请回到「我的」重新登录');
+    }
 
     // 1) DOM 解析（同时兼容 `<li courseId>` 和 `stucoursemiddle?courseid=` 两种模板）
     final domRows = ChaoxingHtml.courseRows(html);
@@ -940,19 +966,29 @@ class ChaoxingClient {
         ? _cookieValue('_uid')
         : _cookieValue('UID');
     if (uid.isEmpty) {
-      throw StateError('学习通登录信息不完整，请重新登录');
+      throw const AppException(AppFailure.auth, '学习通登录信息不完整，请重新登录');
     }
-    final tokenResp = await _send(
-      Uri.parse('https://pan-yz.chaoxing.com/api/token/uservalid'),
-      headers: const <String, String>{
-        'Accept': 'application/json, text/plain, */*',
-        'Referer': 'https://mobilelearn.chaoxing.com/',
-      },
-    );
-    final tokenJson = jsonDecode((tokenResp.data as String?) ?? '{}');
+    final Response<dynamic> tokenResp;
+    try {
+      tokenResp = await _send(
+        Uri.parse('https://pan-yz.chaoxing.com/api/token/uservalid'),
+        headers: const <String, String>{
+          'Accept': 'application/json, text/plain, */*',
+          'Referer': 'https://mobilelearn.chaoxing.com/',
+        },
+      );
+    } catch (e) {
+      throw _mapDioError(e, '获取图片上传凭证失败，请检查网络');
+    }
+    final Object? tokenJson;
+    try {
+      tokenJson = jsonDecode((tokenResp.data as String?) ?? '{}');
+    } on FormatException catch (e) {
+      throw AppException(AppFailure.parse, '图片上传凭证解析失败，请稍后重试', e);
+    }
     final token = tokenJson is Map ? tokenJson['_token']?.toString() : null;
     if (token == null || token.isEmpty) {
-      throw StateError('获取图片上传凭证失败');
+      throw const AppException(AppFailure.server, '获取图片上传凭证失败，请稍后重试');
     }
 
     final uploadUri = Uri.parse('https://pan-yz.chaoxing.com/upload')
@@ -961,21 +997,31 @@ class ChaoxingClient {
       'file': MultipartFile.fromBytes(bytes, filename: filename),
       'puid': uid,
     });
-    final uploadResp = await _dio.postUri<String>(
-      uploadUri,
-      data: form,
-      options: Options(
-        headers: const <String, String>{
-          'Referer': 'https://mobilelearn.chaoxing.com/',
-        },
-      ),
-    );
-    final uploadJson = jsonDecode(uploadResp.data ?? '{}');
+    final Response<String> uploadResp;
+    try {
+      uploadResp = await _dio.postUri<String>(
+        uploadUri,
+        data: form,
+        options: Options(
+          headers: const <String, String>{
+            'Referer': 'https://mobilelearn.chaoxing.com/',
+          },
+        ),
+      );
+    } catch (e) {
+      throw _mapDioError(e, '图片上传失败，请检查网络');
+    }
+    final Object? uploadJson;
+    try {
+      uploadJson = jsonDecode(uploadResp.data ?? '{}');
+    } on FormatException catch (e) {
+      throw AppException(AppFailure.parse, '图片上传响应解析失败，请改用网页签到', e);
+    }
     final objectId = uploadJson is Map
         ? uploadJson['objectId']?.toString()
         : null;
     if (objectId == null || objectId.isEmpty) {
-      throw StateError('图片上传失败，请改用网页签到');
+      throw const AppException(AppFailure.server, '图片上传失败，请改用网页签到');
     }
     return objectId;
   }
@@ -1547,7 +1593,7 @@ class ChaoxingClient {
             ?.group(1) ??
         '';
     if (uid.isEmpty || timestamp.isEmpty || uploadEnc.isEmpty) {
-      throw Exception('学习通上传参数解析失败');
+      throw const AppException(AppFailure.parse, '学习通上传参数解析失败，请稍后重试');
     }
     final uri =
         Uri.parse('https://mooc1.chaoxing.com/upload-ans/ueditorupload/upload')
@@ -1578,7 +1624,7 @@ class ChaoxingClient {
     final map = jsonDecode(raw) as Map<String, dynamic>?;
     final url = (map?['url'] ?? '').toString();
     if (map?['state'] != 'SUCCESS' || url.isEmpty) {
-      throw Exception('图片上传失败');
+      throw const AppException(AppFailure.server, '图片上传失败，请稍后重试');
     }
     return Uri.parse(url);
   }
@@ -1652,7 +1698,7 @@ class ChaoxingClient {
             ?.replaceAll('&amp;', '&') ??
         '';
     if (action.isEmpty) {
-      throw Exception('未找到作业提交入口');
+      throw const AppException(AppFailure.parse, '未找到作业提交入口，请尝试在网页端提交');
     }
     final fields = <String, String>{};
     for (final match in RegExp(
@@ -1677,7 +1723,7 @@ class ChaoxingClient {
       map = null;
     }
     if (map == null || map['status'] != true) {
-      throw Exception('作业提交失败：${map?['msg'] ?? '未知错误'}');
+      throw AppException(AppFailure.server, '作业提交失败：${map?['msg'] ?? '请稍后重试'}');
     }
   }
 

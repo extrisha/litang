@@ -101,11 +101,19 @@ class _LazyIndexedStackState extends State<LazyIndexedStack>
     return IgnorePointer(
       // 只有真正在屏上（且是当前页）的那一页吃点击
       ignoring: !active,
-      // Opacity 在 TickerMode 外面：它的值来自本组件的控制器，页面自己的 ticker
-      // 被停掉也不会影响淡出。opacity 为 0 时框架直接跳过绘制。
-      child: Opacity(
-        opacity: opacity,
-        child: TickerMode(enabled: active, child: widget.children[i]),
+      child: ExcludeFocus(
+        // 隐藏页移出焦点遍历树，防止桌面端 Tab 键走进不可见 Tab
+        excluding: !active,
+        child: ExcludeSemantics(
+          // 隐藏页移出无障碍语义树，防止读屏同时朗读多个已访问 Tab
+          excluding: !active,
+          // Opacity 在 TickerMode 外面：它的值来自本组件的控制器，页面自己的 ticker
+          // 被停掉也不会影响淡出。opacity 为 0 时框架直接跳过绘制。
+          child: Opacity(
+            opacity: opacity,
+            child: TickerMode(enabled: active, child: widget.children[i]),
+          ),
+        ),
       ),
     );
   }

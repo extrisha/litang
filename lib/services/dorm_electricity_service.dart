@@ -52,11 +52,11 @@ class DormElectricity {
 
   factory DormElectricity.fromJson(Map<String, dynamic> data) {
     return DormElectricity(
-      dormAddress: (data['SSDZ'] as String?)?.trim() ?? '',
-      zmKwh: (data['SurplusZM'] as String?)?.trim() ?? '',
-      zmMoney: (data['SurplusZMMoney'] as String?)?.trim() ?? '',
-      ktKwh: (data['SurplusKT'] as String?)?.trim() ?? '',
-      ktMoney: (data['SurplusKTMoney'] as String?)?.trim() ?? '',
+      dormAddress: data['SSDZ']?.toString().trim() ?? '',
+      zmKwh: data['SurplusZM']?.toString().trim() ?? '',
+      zmMoney: data['SurplusZMMoney']?.toString().trim() ?? '',
+      ktKwh: data['SurplusKT']?.toString().trim() ?? '',
+      ktMoney: data['SurplusKTMoney']?.toString().trim() ?? '',
       hasAirConditioner: data['HasKT'] == true,
     );
   }
@@ -119,6 +119,7 @@ class DormElectricityCache {
   static String? _username;
   static DormElectricity? _data;
   static DateTime? _fetchedAt;
+  static int _epoch = 0;
 
   static String _keyFor(String username) => '${_keyPrefix}_$username';
 
@@ -134,15 +135,18 @@ class DormElectricityCache {
     if (_data != null && _username == key) {
       return;
     }
+    final epoch = ++_epoch;
     // 换账号时先清掉内存里的旧账号数据，安全存储按 username 各存一份。
     _username = null;
     _data = null;
     _fetchedAt = null;
 
     var entry = await CacheStore.read(_keyFor(key), secure: true);
+    if (_epoch != epoch) return;
     if (entry == null) {
       // 兼容读取旧版本明文文件缓存
       entry = await CacheStore.read(_keyFor(key), secure: false);
+      if (_epoch != epoch) return;
       if (entry != null && entry.data is Map) {
         // 自动迁移升级到加密存储，并清除旧的明文缓存
         unawaited(CacheStore.write(_keyFor(key), entry.data!, secure: true));
@@ -155,7 +159,7 @@ class DormElectricityCache {
       return;
     }
     final data = DormElectricity.fromCacheJson(Map<String, dynamic>.from(raw));
-    if (data == null) {
+    if (data == null || _epoch != epoch) {
       return;
     }
     _username = key;
@@ -183,6 +187,7 @@ class DormElectricityCache {
     if (key.isEmpty) {
       return;
     }
+    _epoch++;
     _username = key;
     _data = data;
     _fetchedAt = DateTime.now();
@@ -190,20 +195,26 @@ class DormElectricityCache {
     unawaited(CacheStore.write(_keyFor(key), data.toCacheJson(), secure: true));
   }
 
-  static Future<void> clear() async {
+  static Future<void> clear({String? username}) async {
+    _epoch++;
     final key = _username;
     _username = null;
     _data = null;
     _fetchedAt = null;
-    if (key != null) {
-      await CacheStore.remove(_keyFor(key), secure: true);
-      await CacheStore.remove(_keyFor(key), secure: false);
+    final targets = <String>{
+      if (key != null && key.isNotEmpty) key,
+      if (username != null && username.trim().isNotEmpty) username.trim(),
+    };
+    for (final target in targets) {
+      await CacheStore.remove(_keyFor(target), secure: true);
+      await CacheStore.remove(_keyFor(target), secure: false);
     }
   }
 
   /// 只清内存、保留磁盘，用来模拟「App 冷启动」。
   @visibleForTesting
   static void resetMemoryForTest() {
+    _epoch++;
     _username = null;
     _data = null;
     _fetchedAt = null;
@@ -214,8 +225,10 @@ class DormElectricityCache {
 ///
 /// 继承 [AppException]，页面统一用 `e.message` 展示。
 class DormElectricityException extends AppException {
-  const DormElectricityException(String message)
-    : super(AppFailure.server, message);
+  const DormElectricityException(
+    String message, {
+    AppFailure failure = AppFailure.server,
+  }) : super(failure, message);
 }
 
 /// 按 URI 取 Cookie 请求头的值（复用 `CasClient.jar` 时用它）。
@@ -235,7 +248,8 @@ class DormElectricityService {
       '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
   final Dio _dio;
-  final Map<String, String> _cookies = <String, String>{};
+  final Map<String, Map<String, String>> _hostCookies =
+      <String, Map<String, String>>{};
 
   /// 从外部会话（例如 `CasClient.jar`）读 Cookie 头。
   final CookieHeaderProvider? _cookieHeader;
@@ -247,7 +261,10 @@ class DormElectricityService {
     : _dio = dio ?? ApiClient.dio,
       _cookieHeader = null,
       _onSetCookie = null {
-    if (cookies != null) _cookies.addAll(cookies);
+    if (cookies != null && cookies.isNotEmpty) {
+      final host = Uri.parse(_base).host.toLowerCase();
+      _hostCookies[host] = Map<String, String>.from(cookies);
+    }
   }
 
   /// 复用已有的 CAS 会话（`JwglAuth.instance.client!.jar`），不再需要账号密码。
@@ -299,12 +316,12 @@ class DormElectricityService {
   }
 
   /// 是否已经建立过会话。
-  bool get isLoggedIn => _cookies.isNotEmpty;
+  bool get isLoggedIn => _hostCookies.values.any((m) => m.isNotEmpty);
 
   // ------------------------------------------------------------------ 登录
 
   Future<void> _login(String username, String password) async {
-    _cookies.clear();
+    _hostCookies.clear();
 
     final loginPage = await _request(
       Uri.parse(_casBase).replace(queryParameters: {'service': _service}),
@@ -369,9 +386,31 @@ class DormElectricityService {
     if (resp.statusCode != 200) {
       throw DormElectricityException('电费接口 HTTP ${resp.statusCode}');
     }
-    final decoded = jsonDecode(resp.data.toString());
+    final rawText = resp.data?.toString() ?? '';
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty) {
+      throw const DormElectricityException(
+        '电费接口返回为空',
+        failure: AppFailure.parse,
+      );
+    }
+    if (trimmed.startsWith('<') || trimmed.contains('authserver')) {
+      throw const _DormAuthRequiredException('身份认证已失效，正在重新认证');
+    }
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } catch (_) {
+      throw const DormElectricityException(
+        '电费接口返回格式异常',
+        failure: AppFailure.parse,
+      );
+    }
     if (decoded is! Map) {
-      throw DormElectricityException('电费接口返回格式异常');
+      throw const DormElectricityException(
+        '电费接口返回格式异常',
+        failure: AppFailure.parse,
+      );
     }
     if (decoded['Status'] == 999) {
       throw _DormAuthRequiredException(
@@ -383,13 +422,22 @@ class DormElectricityService {
       throw DormElectricityException('电费接口返回失败：${msg ?? decoded}');
     }
     final data = decoded['Data'];
-    if (data is! Map<String, dynamic>) {
-      throw DormElectricityException('电费接口缺少 Data 字段');
+    if (data is! Map) {
+      throw const DormElectricityException(
+        '电费接口缺少 Data 字段',
+        failure: AppFailure.parse,
+      );
     }
-    return DormElectricity.fromJson(data);
+    return DormElectricity.fromJson(Map<String, dynamic>.from(data));
   }
 
   // ------------------------------------------------------- cookie / 重定向
+
+  String _cookieHeaderForHost(String host) {
+    final jar = _hostCookies[host.toLowerCase()];
+    if (jar == null || jar.isEmpty) return '';
+    return jar.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
 
   Future<Response<dynamic>> _request(
     Uri url, {
@@ -404,27 +452,37 @@ class DormElectricityService {
 
     for (var hop = 0; hop < 10; hop++) {
       // 有外部会话就按 URI 现取（不同 host 的 cookie 不能混发），
-      // 否则用自己维护的那份。
+      // 否则按 host 隔离读取自身维护的 Cookie。
       final cookieHeader =
-          _cookieHeader?.call(current) ??
-          _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+          _cookieHeader?.call(current) ?? _cookieHeaderForHost(current.host);
 
-      final resp = await _dio.requestUri<dynamic>(
-        current,
-        data: currentBody,
-        options: Options(
-          method: currentMethod,
-          contentType: contentType,
-          responseType: ResponseType.plain,
-          // CAS 登录要逐跳收集 cookie，不能让 Dio 自动跟随重定向
-          followRedirects: false,
-          headers: {
-            'User-Agent': _ua,
-            if (cookieHeader.isNotEmpty) 'Cookie': cookieHeader,
-            ...?headers,
-          },
-        ),
-      );
+      final Response<dynamic> resp;
+      try {
+        resp = await _dio.requestUri<dynamic>(
+          current,
+          data: currentBody,
+          options: Options(
+            method: currentMethod,
+            contentType: contentType,
+            responseType: ResponseType.plain,
+            // CAS 登录要逐跳收集 cookie，不能让 Dio 自动跟随重定向
+            followRedirects: false,
+            validateStatus: (status) => status != null && status < 400,
+            headers: {
+              'User-Agent': _ua,
+              if (cookieHeader.isNotEmpty) 'Cookie': cookieHeader,
+              ...?headers,
+            },
+          ),
+        );
+      } on DioException catch (e) {
+        final code = e.response?.statusCode ?? 0;
+        final isServer = e.type == DioExceptionType.badResponse && code >= 500;
+        throw DormElectricityException(
+          isServer ? '电费服务暂时不可用（HTTP $code）' : '电费查询网络异常，请检查校园网连接',
+          failure: isServer ? AppFailure.server : AppFailure.network,
+        );
+      }
 
       _absorbCookies(current, resp);
 
@@ -438,7 +496,8 @@ class DormElectricityService {
                 current.host.endsWith('.usst.edu.cn'))) {
           current = current.replace(scheme: 'https');
         }
-        if (status == 303) {
+        if (status == 303 ||
+            ((status == 301 || status == 302) && currentMethod == 'POST')) {
           currentMethod = 'GET';
           currentBody = null;
           contentType = null;
@@ -447,12 +506,16 @@ class DormElectricityService {
       }
       return resp;
     }
-    throw DormElectricityException('重定向次数过多');
+    throw const DormElectricityException('重定向次数过多');
   }
 
   void _absorbCookies(Uri from, Response<dynamic> resp) {
     final raw = resp.headers['set-cookie'];
     if (raw == null) return;
+    final hostJar = _hostCookies.putIfAbsent(
+      from.host.toLowerCase(),
+      () => <String, String>{},
+    );
     for (final line in raw) {
       // 有外部会话时交给它管理（domain/path 由它自己判断）
       _onSetCookie?.call(from, line);
@@ -463,9 +526,9 @@ class DormElectricityService {
       final name = first.substring(0, eq).trim();
       final value = first.substring(eq + 1).trim();
       if (value.isEmpty) {
-        _cookies.remove(name);
+        hostJar.remove(name);
       } else {
-        _cookies[name] = value;
+        hostJar[name] = value;
       }
     }
   }
@@ -489,10 +552,10 @@ class DormElectricityService {
 
   static String? _attr(String tag, String name) {
     final m = RegExp(
-      '$name\\s*=\\s*"([^"]*)"',
+      '$name\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')',
       caseSensitive: false,
     ).firstMatch(tag);
-    return m?.group(1);
+    return m?.group(1) ?? m?.group(2);
   }
 
   static String _unescape(String s) => s

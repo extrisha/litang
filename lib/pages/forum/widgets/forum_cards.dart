@@ -157,22 +157,26 @@ class SubjectCard extends StatelessWidget {
                 onTap: onFavorite,
                 builder: (context, pressed) => PressScaleContent(
                   pressed: pressed,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.sm,
-                      vertical: AppSpace.xs,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
                     ),
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.of(context, AppMotion.quick),
-                      switchInCurve: AppMotion.standard,
-                      switchOutCurve: AppMotion.exit,
-                      child: Icon(
-                        subject.favorited
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        key: ValueKey<bool>(subject.favorited),
-                        size: 18,
-                        color: subject.favorited ? p.usstRedText : p.textMuted,
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: AppMotion.of(context, AppMotion.quick),
+                        switchInCurve: AppMotion.standard,
+                        switchOutCurve: AppMotion.exit,
+                        child: Icon(
+                          subject.favorited
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          key: ValueKey<bool>(subject.favorited),
+                          size: 18,
+                          color: subject.favorited
+                              ? p.usstRedText
+                              : p.textMuted,
+                        ),
                       ),
                     ),
                   ),

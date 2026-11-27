@@ -36,40 +36,51 @@ Future<T> runWithBlockingProgress<T>(
   if (_progressVisible) return task();
 
   _progressVisible = true;
-  final (:route, :future) = showAppDialogRoute<void>(
-    context: context,
-    barrierDismissible: false,
-    // iOS 的 HUD 只淡入，不从 1.15 弹出来
-    startScale: 1,
-    builder: (_) => PopScope(
-      canPop: false,
-      child: Center(
-        child: AppCard(
-          // 按内容收拢成一颗小胶囊，不铺满屏宽
-          width: null,
-          radius: AppRadius.xl,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.xxl,
-            vertical: AppSpace.lg,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const AppSpinner.hud(),
-              const SizedBox(width: AppSpace.lg),
-              Text(message, style: const TextStyle(fontSize: AppType.body)),
-            ],
+  AppDialogRoute<void>? route;
+  try {
+    final pushed = showAppDialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      // iOS 的 HUD 只淡入，不从 1.15 弹出来
+      startScale: 1,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxl),
+            child: AppCard(
+              // 按内容收拢成一颗小胶囊，不铺满屏宽
+              width: null,
+              radius: AppRadius.xl,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.xxl,
+                vertical: AppSpace.lg,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const AppSpinner.hud(),
+                  const SizedBox(width: AppSpace.lg),
+                  Flexible(
+                    child: Text(
+                      message,
+                      style: const TextStyle(fontSize: AppType.body),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
-  unawaited(future);
-
-  try {
+    );
+    route = pushed.route;
+    unawaited(pushed.future);
     return await task();
   } finally {
-    _dismiss(route);
+    if (route != null) {
+      _dismiss(route);
+    }
     _progressVisible = false;
   }
 }

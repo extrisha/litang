@@ -127,7 +127,7 @@ void main() {
     expect(bgText, contains('MAX_BITMAP_PIXELS'));
   });
 
-  test('4×2 小组件左上角包含消费码按钮并绑定 litang://ecard', () {
+  test('4×2 小组件左上角包含消费码按钮并绑定 litang://ecard（独立 requestCode）', () {
     final xml = File(
       'android/app/src/main/res/layout/widget_today_schedule.xml',
     ).readAsStringSync();
@@ -139,5 +139,89 @@ void main() {
         .readAsStringSync();
     expect(providerText, contains('R.id.widget_ecard_btn'));
     expect(providerText, contains('litang://ecard'));
+    expect(
+      RegExp(r'PendingIntent\.getActivity\(\s*context,\s*4,\s*ecardIntent')
+          .hasMatch(providerText),
+      isTrue,
+    );
+  });
+
+  test(
+    'Android 端不再保留自研 ScreenControlHandler，且 MainActivity 清理历史小组件 Intent',
+    () {
+      expect(
+        kotlinFiles().any((f) => f.path.endsWith('ScreenControlHandler.kt')),
+        isFalse,
+      );
+      final mainActivityText = kotlinFiles()
+          .firstWhere((f) => f.path.endsWith('MainActivity.kt'))
+          .readAsStringSync();
+      expect(mainActivityText, contains('FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY'));
+      expect(mainActivityText, contains('override fun onNewIntent('));
+      expect(mainActivityText, contains('setIntent(intent)'));
+    },
+  );
+
+  group('小组件字号与封顶缩放契约', () {
+    test('原生 XML 不再使用 9sp，且 4×2 日期行防换行截断', () {
+      for (final path in <String>[
+        'android/app/src/main/res/layout/widget_today_schedule.xml',
+        'android/app/src/main/res/layout/widget_course_item.xml',
+        'android/app/src/main/res/layout/widget_today_schedule_compact.xml',
+      ]) {
+        final xml = File(path).readAsStringSync();
+        expect(xml, isNot(contains('"9sp"')), reason: '$path 仍包含 9sp');
+      }
+      final mainXml = File(
+        'android/app/src/main/res/layout/widget_today_schedule.xml',
+      ).readAsStringSync();
+      final dateBlock = RegExp(r'android:id="@\+id/widget_date_text"[\s\S]*?/>')
+          .firstMatch(mainXml)
+          ?.group(0);
+      expect(dateBlock, isNotNull);
+      expect(dateBlock, contains('android:maxLines="1"'));
+      expect(dateBlock, contains('android:ellipsize="end"'));
+
+      final weekdayBlock = RegExp(
+        r'android:id="@\+id/widget_weekday_text"[\s\S]*?/>',
+      ).firstMatch(mainXml)?.group(0);
+      expect(weekdayBlock, isNotNull);
+      expect(weekdayBlock, contains('android:maxLines="1"'));
+      expect(weekdayBlock, contains('android:ellipsize="end"'));
+    });
+
+    test('WidgetTypography 定义 0.95f..1.15f 封顶缩放并在三处渲染入口接入', () {
+      final typoFile = kotlinFiles().firstWhere(
+        (f) => f.path.endsWith('WidgetTypography.kt'),
+      );
+      final typoText = typoFile.readAsStringSync();
+      expect(typoText, contains('MIN_FONT_SCALE = 0.95f'));
+      expect(typoText, contains('MAX_FONT_SCALE = 1.15f'));
+      expect(typoText, contains('TypedValue.COMPLEX_UNIT_DIP'));
+
+      for (final (name, method) in <(String, String)>[
+        (
+          'TodayScheduleWidgetProvider.kt',
+          'WidgetTypography.applyMainWidgetSizes',
+        ),
+        (
+          'TodayScheduleWidgetProvider.kt',
+          'WidgetTypography.applyModeViewSizes',
+        ),
+        (
+          'TodayScheduleWidgetService.kt',
+          'WidgetTypography.applyCourseItemSizes',
+        ),
+        (
+          'TodayCompactWidgetProvider.kt',
+          'WidgetTypography.applyCompactWidgetSizes',
+        ),
+      ]) {
+        final text = kotlinFiles()
+            .firstWhere((f) => f.path.endsWith(name))
+            .readAsStringSync();
+        expect(text, contains(method), reason: '$name 缺少 $method');
+      }
+    });
   });
 }

@@ -86,13 +86,28 @@ class AppPressable extends StatefulWidget {
   /// 确实需要"长按看提示"的场景再显式传 `longPress`。
   final TooltipTriggerMode? tooltipTriggerMode;
 
+  static final Expando<bool> _claimedDownEvents = Expando<bool>(
+    'app_pressable_claimed',
+  );
+
+  /// 阻止子级原生按钮（如卡片内的 `ElevatedButton`）触发祖先 [AppPressable] 的按压柔光与缩放。
+  static Widget isolateParent({required Widget child}) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (event) =>
+        _claimedDownEvents[event.original ?? event] = true,
+    child: child,
+  );
+
   @override
   State<AppPressable> createState() => _AppPressableState();
 }
 
 class _AppPressableState extends State<AppPressable>
     with SingleTickerProviderStateMixin {
+  static const double _outOfBoundsSlop = 12.0;
+
   bool _pressed = false;
+  int? _activePointer;
   final ValueNotifier<bool> _hovered = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _focused = ValueNotifier<bool>(false);
 
@@ -147,21 +162,29 @@ class _AppPressableState extends State<AppPressable>
         (event.buttons & kPrimaryMouseButton) == 0) {
       return;
     }
-    final wasPressed = _pressed;
+    final claimKey = event.original ?? event;
+    if (AppPressable._claimedDownEvents[claimKey] == true) return;
+    AppPressable._claimedDownEvents[claimKey] = true;
+    if (_activePointer != null) return;
+    _activePointer = event.pointer;
     // 先更新触点：即使这一帧不重建内容，高亮也要立刻锚到手指下面
     _updateGeometry(event.localPosition);
-    if (!wasPressed) {
+    if (!_pressed) {
       setState(() => _pressed = true);
-      // 已经在按下状态（多指、或上一帧还没抬手）时不要重启动画，
-      // 否则光晕会闪回 0 再涨一次。
       if (widget.highlight) _tint.forward();
     }
   }
 
-  void _handleUp() {
+  void _clearPressed() {
+    _activePointer = null;
     if (!_pressed) return;
     setState(() => _pressed = false);
     if (widget.highlight) _tint.reverse();
+  }
+
+  void _handleUp(PointerEvent event) {
+    if (event.pointer != _activePointer) return;
+    _clearPressed();
   }
 
   void _setHovered(bool value) {
@@ -183,9 +206,21 @@ class _AppPressableState extends State<AppPressable>
     _geometry.value = _PressGeometry(fraction, size);
   }
 
-  /// 按住后手指在行内滑动：高亮跟着走（不重新起动画、不重建内容）。
+  /// 按住后手指在行内滑动：高亮跟着走（不重新起动画、不重建内容）；
+  /// 若拖出控件外扩容差范围，则取消按压态。
   void _handleMove(PointerMoveEvent event) {
-    if (!_pressed) return;
+    if (!_pressed || event.pointer != _activePointer) return;
+    final size = context.size;
+    if (size != null && !size.isEmpty) {
+      final pos = event.localPosition;
+      if (pos.dx < -_outOfBoundsSlop ||
+          pos.dx > size.width + _outOfBoundsSlop ||
+          pos.dy < -_outOfBoundsSlop ||
+          pos.dy > size.height + _outOfBoundsSlop) {
+        _clearPressed();
+        return;
+      }
+    }
     _updateGeometry(event.localPosition);
   }
 
@@ -198,11 +233,14 @@ class _AppPressableState extends State<AppPressable>
   ///
   /// `t` 是淡入进度（0..1），所有 stop 的 alpha 一起乘上它，抬手整体褪掉。
   BoxDecoration? _pressedDecoration(AppPalette p, double t) {
-    if (!widget.highlight) return null;
     final base = widget.pressedColor ?? p.pressOverlay;
     if (AppMotion.isDesktop) {
-      final baseAlpha = _hovered.value ? AppMotion.hoverTint : 0.0;
-      final alpha = baseAlpha + (AppMotion.desktopPressTint - baseAlpha) * t;
+      final baseAlpha = widget.highlight && _hovered.value
+          ? AppMotion.hoverTint
+          : 0.0;
+      final alpha = widget.highlight
+          ? baseAlpha + (AppMotion.desktopPressTint - baseAlpha) * t
+          : 0.0;
       final focused = _focused.value;
       if (alpha <= 0 && !focused) return null;
       return BoxDecoration(
@@ -213,6 +251,7 @@ class _AppPressableState extends State<AppPressable>
             : null,
       );
     }
+    if (!widget.highlight) return null;
     if (t <= 0) {
       if (!_hovered.value) return null;
       return BoxDecoration(
@@ -264,10 +303,22 @@ class _AppPressableState extends State<AppPressable>
     super.didUpdateWidget(oldWidget);
     // 按下途中被禁用（转圈、鉴权失败）：`onPointerUp` 不会再进来，
     // 不复位就会永久停在「高亮」那一帧。build 紧随其后，不需要 setState。
-    if (!_interactive && (_pressed || _hovered.value || _focused.value)) {
+    if (!_interactive &&
+        (_pressed ||
+            _hovered.value ||
+            _focused.value ||
+            _tint.value > 0 ||
+            _tint.isAnimating)) {
+      _activePointer = null;
       _pressed = false;
       _hovered.value = false;
       _focused.value = false;
+      _tint.value = 0;
+    }
+    if (!widget.focusable && _focused.value) {
+      _focused.value = false;
+    }
+    if (!widget.highlight && (_tint.value > 0 || _tint.isAnimating)) {
       _tint.value = 0;
     }
   }
@@ -302,7 +353,7 @@ class _AppPressableState extends State<AppPressable>
     if (!_pressed) return;
     for (final notifier in _scrollNotifiers) {
       if (notifier.value) {
-        _handleUp();
+        _clearPressed();
         break;
       }
     }
@@ -365,7 +416,21 @@ class _AppPressableState extends State<AppPressable>
       child: child,
     );
 
-    if (!_interactive) return content;
+    if (!_interactive) {
+      Widget disabled = content;
+      final tooltip = widget.tooltip;
+      if (tooltip != null) {
+        disabled = Tooltip(
+          message: tooltip,
+          triggerMode: widget.tooltipTriggerMode,
+          child: disabled,
+        );
+      }
+      if (!widget.enabled || tooltip != null) {
+        disabled = Semantics(button: true, enabled: false, child: disabled);
+      }
+      return disabled;
+    }
 
     final basePressable = Semantics(
       // 补上「按钮」角色：GestureDetector 只给点击动作，读屏不会说这是按钮。
@@ -378,8 +443,8 @@ class _AppPressableState extends State<AppPressable>
         child: Listener(
           onPointerDown: _handleDown,
           onPointerMove: _handleMove,
-          onPointerUp: (_) => _handleUp(),
-          onPointerCancel: (_) => _handleUp(),
+          onPointerUp: _handleUp,
+          onPointerCancel: _handleUp,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
@@ -542,4 +607,14 @@ class _PressGeometry {
 
   final Offset fraction;
   final Size size;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _PressGeometry &&
+          other.fraction == fraction &&
+          other.size == size;
+
+  @override
+  int get hashCode => Object.hash(fraction, size);
 }

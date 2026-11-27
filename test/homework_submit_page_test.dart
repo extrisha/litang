@@ -11,7 +11,14 @@ void main() {
   Widget host(Widget child) =>
       MaterialApp(theme: AppTheme.light(), home: child);
 
+  void usePhoneViewport(WidgetTester tester) {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+  }
+
   testWidgets('展示标题、说明、三个附件入口与大文件网页提交提示', (tester) async {
+    usePhoneViewport(tester);
     await tester.pumpWidget(
       host(
         HomeworkSubmitPage(
@@ -42,6 +49,7 @@ void main() {
   });
 
   testWidgets('文字与附件都为空时阻止提交并弹轻提示', (tester) async {
+    usePhoneViewport(tester);
     var submitCalls = 0;
     await tester.pumpWidget(
       host(
@@ -65,6 +73,7 @@ void main() {
   });
 
   testWidgets('正常提交展示进度、确认态并回传 true', (tester) async {
+    usePhoneViewport(tester);
     final gate = Completer<void>();
     SubmitPayload? received;
     bool? poppedResult;
@@ -125,6 +134,7 @@ void main() {
   });
 
   testWidgets('上传中点击取消上传会触发 cancelToken 且停留在当前页', (tester) async {
+    usePhoneViewport(tester);
     final gate = Completer<void>();
     var cancelledInCallback = false;
 

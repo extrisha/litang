@@ -45,9 +45,11 @@ void main() {
     });
 
     test('行高按用途分档，正文比标题松', () {
+      expect(AppType.lineSingle, lessThan(AppType.lineTight));
       expect(AppType.lineTight, lessThan(AppType.lineSnug));
       expect(AppType.lineSnug, lessThan(AppType.lineNormal));
       expect(AppType.lineNormal, lessThan(AppType.lineLoose));
+      expect(AppType.lineLoose, lessThan(AppType.lineReading));
     });
   });
 
@@ -145,35 +147,45 @@ void main() {
     test('没有裸行高', () {
       // 行高是"文字长什么样"的第四个维度（字号/字重/颜色之后），原来没人管：
       // 全库 TextStyle 里出现过 1.1 / 1.3 / 1.4 / 1.5 / 1.6 / 1.65 / 1.7 / 1.8
-      // 八个取值，长正文在一屏里能差 30% 的阅读密度。现在只留五档 token。
+      // 八个取值，长正文在一屏里能差 30% 的阅读密度。现在只留六档 token。
       //
-      // 判定方式：行里出现 `height: <数字>`，且往上 4 行内出现过 TextStyle。
-      // 上界收紧到 4 行是因为 `SizedBox(height: 6)` 这类布局值也很常见，
-      // 放宽会把它们误判成行高。
+      // 判定方式：按括号平衡扫描每个 `TextStyle(...)` 块内部的参数，匹配
+      // `height: <数字>`（含整数 1 与小数 1.5），避免误伤 `SizedBox(height: ...)`。
       final offenders = <String>[];
+      final callRe = RegExp(r'\bTextStyle\(');
+      final rawHeightRe = RegExp(r'\bheight:\s*([0-9]+(?:\.[0-9]+)?)\s*[,)]');
       for (final file in _libDartFiles()) {
         // 图标字形指标：1.0 是为了让数字落在字形几何中心，不是排版行高
         if (file.path.endsWith('usst_today_icon.dart')) continue;
-        final lines = file.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final match = RegExp(r'height:\s*(1\.\d+|[0-9]\.\d+)\s*[,)]');
-          final m = match.firstMatch(lines[i]);
-          if (m == null) continue;
-          // 已经是 token 的跳过（AppType.lineLoose 这类不以数字开头）
-          if (lines[i].contains('AppType.line')) continue;
-          final from = i - 4 < 0 ? 0 : i - 4;
-          if (!lines.sublist(from, i + 1).join(' ').contains('TextStyle')) {
-            continue;
+        final text = file.readAsStringSync();
+        for (final match in callRe.allMatches(text)) {
+          var depth = 1;
+          var pos = match.end;
+          while (pos < text.length && depth > 0) {
+            final ch = text.codeUnitAt(pos);
+            if (ch == 40) {
+              depth++;
+            } else if (ch == 41) {
+              depth--;
+            }
+            pos++;
           }
-          offenders.add('${file.path}:${i + 1}: ${lines[i].trim()}');
+          final block = text.substring(match.start, pos);
+          for (final h in rawHeightRe.allMatches(block)) {
+            final line = text
+                .substring(0, match.start + h.start)
+                .split('\n')
+                .length;
+            offenders.add('${file.path}:$line: ${h.group(0)!.trim()}');
+          }
         }
       }
       expect(
         offenders,
         isEmpty,
         reason:
-            '行高请用 AppType.lineTight / lineSnug / lineNormal / lineLoose / '
-            'lineReading\n${offenders.join('\n')}',
+            '行高请用 AppType.lineSingle / lineTight / lineSnug / lineNormal / '
+            'lineLoose / lineReading\n${offenders.join('\n')}',
       );
     });
 
@@ -209,11 +221,22 @@ void main() {
         '0x14000000',
       ];
       final offenders = <String>[];
+      final patterns = <String, RegExp>{
+        for (final value in banned)
+          value: RegExp(
+            r'\bColor\(\s*' + RegExp.escape(value) + r'\s*\)',
+            caseSensitive: false,
+          ),
+      };
       for (final file in _libDartFiles()) {
-        final text = file.readAsStringSync();
-        for (final value in banned) {
-          if (text.contains('Color($value)')) {
-            offenders.add('${file.path}: $value');
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          for (final entry in patterns.entries) {
+            if (entry.value.hasMatch(lines[i])) {
+              offenders.add('${file.path}:${i + 1}: ${entry.key}');
+            }
           }
         }
       }
@@ -233,12 +256,12 @@ void main() {
   // 现在统一走 lib/widgets/app_surfaces.dart，这里拦住它们复活。
   // -------------------------------------------------------------------------
   group('守门：面与标只用 app_surfaces 的组件', () {
-    test('没有私有的 _card / _tag / _sectionTitle', () {
+    test('没有私有的 _card / _tag / _sectionTitle / _group', () {
       final offenders = <String>[];
       for (final file in _libDartFiles()) {
         final text = file.readAsStringSync();
         for (final m in RegExp(
-          r'Widget _(card|tag|sectionTitle)\(',
+          r'Widget _(card|tag|sectionTitle|group)\(',
         ).allMatches(text)) {
           offenders.add('${file.path}: ${m.group(0)}');
         }
@@ -247,9 +270,30 @@ void main() {
         offenders,
         isEmpty,
         reason:
-            '白卡/标签/区块标题请用 AppCard / AppTag / AppSectionTitle / '
-            'AppGroupHeader（lib/widgets/app_surfaces.dart）\n'
+            '白卡/标签/区块标题/分组请用 AppCard / AppTag / AppSectionTitle / '
+            'AppGroupHeader / AppListGroup（lib/widgets/app_surfaces.dart）\n'
             '${offenders.join('\n')}',
+      );
+    });
+
+    test('环境参数按字段订阅，禁止新增 MediaQuery.of(', () {
+      final offenders = <String>[];
+      final mediaQueryRe = RegExp(r'MediaQuery\.(of|maybeOf)\(');
+      for (final file in _libDartFiles()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          if (!mediaQueryRe.hasMatch(lines[i])) continue;
+          offenders.add('${file.path}:${i + 1}');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '请改用 MediaQuery.sizeOf / viewInsetsOf / paddingOf / '
+            'textScalerOf / maybeDisableAnimationsOf\n${offenders.join('\n')}',
       );
     });
 
@@ -335,6 +379,35 @@ void main() {
         isEmpty,
         reason:
             '文字样式请就地写 TextStyle(fontSize: AppType.x, color: p.y)\n'
+            '${offenders.join('\n')}',
+      );
+    });
+
+    test('弹窗、底部弹层与轻提示只用 app_overlays / app_toast，不再裸写框架入口', () {
+      final offenders = <String>[];
+      final banned = RegExp(
+        r'\b(showDialog|showModalBottomSheet|showGeneralDialog|SnackBar|AlertDialog)\s*(?:<[^>]+>)?\s*\(',
+      );
+      for (final file in _libDartFiles()) {
+        if (file.path.endsWith('app_overlays.dart') ||
+            file.path.endsWith('app_toast.dart')) {
+          continue;
+        }
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          final m = banned.firstMatch(lines[i]);
+          if (m != null) {
+            offenders.add('${file.path}:${i + 1}: ${m.group(0)}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '请使用 showAppDialog / showAppSheet / AppAlertDialog / AppToast.show\n'
             '${offenders.join('\n')}',
       );
     });

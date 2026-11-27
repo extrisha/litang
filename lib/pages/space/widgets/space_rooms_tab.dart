@@ -61,47 +61,57 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
   );
 
   Future<void> _openBuildingMenu() async {
+    if (_buildingMenuOpen || _capacityMenuOpen) return;
     setState(() => _buildingMenuOpen = true);
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _buildingPillKey,
-      dense: true,
-      minWidth: 220,
-      items: <FilterOption>[
-        for (final b in _c.availableBuildings)
-          FilterOption(
-            value: b,
-            label: SpaceRoomFilters.buildingShortName(b),
-            secondary: '${_c.countForBuilding(b)} 间',
-            selected: b == _c.selectedBuilding,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _buildingPillKey,
+        dense: true,
+        minWidth: 220,
+        items: <FilterOption>[
+          for (final b in _c.availableBuildings)
+            FilterOption(
+              value: b,
+              label: SpaceRoomFilters.buildingShortName(b),
+              secondary: '${_c.countForBuilding(b)} 间',
+              selected: b == _c.selectedBuilding,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _buildingMenuOpen = false);
+    }
     if (!mounted) return;
-    setState(() => _buildingMenuOpen = false);
     if (picked != null) _c.setBuilding(picked);
   }
 
   Future<void> _openCapacityMenu() async {
+    if (_buildingMenuOpen || _capacityMenuOpen) return;
     const options = <String>['全部', '单人间', '1~4人', '3~6人'];
     setState(() => _capacityMenuOpen = true);
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _capacityPillKey,
-      dense: true,
-      minWidth: 180,
-      items: <FilterOption>[
-        for (final opt in options)
-          FilterOption(
-            value: opt,
-            label: SpaceRoomFilters.capacityLabel(opt),
-            secondary: '${_c.countForCapacity(opt)} 间',
-            selected: opt == _c.selectedCapacityFilter,
-          ),
-      ],
-    );
+    String? picked;
+    try {
+      picked = await showFilterPanel(
+        context: context,
+        anchorKey: _capacityPillKey,
+        dense: true,
+        minWidth: 180,
+        items: <FilterOption>[
+          for (final opt in options)
+            FilterOption(
+              value: opt,
+              label: SpaceRoomFilters.capacityLabel(opt),
+              secondary: '${_c.countForCapacity(opt)} 间',
+              selected: opt == _c.selectedCapacityFilter,
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _capacityMenuOpen = false);
+    }
     if (!mounted) return;
-    setState(() => _capacityMenuOpen = false);
     if (picked != null) _c.setCapacity(picked);
   }
 
@@ -147,7 +157,12 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
           if (filtered.isNotEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.snug,
+                  AppSpace.lg,
+                  0,
+                ),
                 child: Row(
                   children: <Widget>[
                     Text(

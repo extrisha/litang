@@ -102,14 +102,34 @@ class TronExamForumApi {
 
   static const String _base = 'https://1906.usst.edu.cn';
 
+  static AppException _mapDioError(Object e, String message) {
+    if (e is DioException &&
+        e.type == DioExceptionType.badResponse &&
+        (e.response?.statusCode ?? 0) >= 500) {
+      return AppException(AppFailure.server, '一网畅学服务暂时不可用，请稍后重试', e);
+    }
+    return AppException(AppFailure.network, message, e);
+  }
+
+  static void _checkResponseStatus(Response<dynamic> resp, String label) {
+    final code = resp.statusCode ?? 0;
+    if (code == 401 || code == 403) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    if (code < 200 || code >= 300) {
+      throw AppException(AppFailure.server, '$label失败（HTTP $code）');
+    }
+  }
+
   /// 考试详情：元信息来自 /api/exams/{id}，得分与提交记录来自 submissions。
   Future<TronExamDetail> fetchExam(int examId) async {
     final Response<dynamic> examResp;
     try {
       examResp = await client.getApi(Uri.parse('$_base/api/exams/$examId'));
     } catch (e) {
-      throw AppException(AppFailure.network, '考试详情拉取失败，请检查网络', e);
+      throw _mapDioError(e, '考试详情拉取失败，请检查网络');
     }
+    _checkResponseStatus(examResp, '考试详情拉取');
     final exam = _json(examResp.data);
     if (exam.isEmpty) {
       // 拿到的是 HTML（登录页）或空响应，不能当成「考试不存在」
@@ -192,14 +212,16 @@ class TronExamForumApi {
         Uri.parse('$_base/api/activities/$activityId/topics'),
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '讨论区加载失败，请检查网络', e);
+      throw _mapDioError(e, '讨论区加载失败，请检查网络');
     }
+    _checkResponseStatus(resp, '讨论区加载');
     final map = _json(resp.data);
     if (map.isEmpty) {
       // 空响应/HTML 登录页：不是"还没有人发帖"
       throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
     }
-    final list = (map['topics'] as List?) ?? const [];
+    final rawTopics = map['topics'];
+    final list = rawTopics is List ? rawTopics : const <dynamic>[];
     final out = <TronForumTopic>[];
     for (final item in list) {
       if (item is! Map) continue;
@@ -274,7 +296,7 @@ class TronExamForumApi {
         },
       );
     } catch (e) {
-      throw AppException(AppFailure.network, '发言失败，请检查网络后重试', e);
+      throw _mapDioError(e, '发言失败，请检查网络后重试');
     }
     final code = resp.statusCode ?? 0;
     if (code == 401 || code == 403) {
@@ -286,11 +308,21 @@ class TronExamForumApi {
   }
 
   Future<int?> _categoryIdFor(String courseId, String activityId) async {
-    final resp = await client.getApi(
-      Uri.parse('$_base/api/courses/$courseId/topic-categories'),
-    );
+    final Response<String> resp;
+    try {
+      resp = await client.getApi(
+        Uri.parse('$_base/api/courses/$courseId/topic-categories'),
+      );
+    } catch (e) {
+      throw _mapDioError(e, '讨论分类拉取失败，请检查网络');
+    }
+    _checkResponseStatus(resp, '讨论分类拉取');
     final map = _json(resp.data);
-    for (final item in (map['topic_categories'] as List?) ?? const []) {
+    if (map.isEmpty) {
+      throw const AppException(AppFailure.auth, '一网畅学登录已失效，请重新登录后重试');
+    }
+    final rawCats = map['topic_categories'];
+    for (final item in (rawCats is List ? rawCats : const <dynamic>[])) {
       if (item is! Map) continue;
       final activity = item['activity'];
       if (activity is! Map) continue;

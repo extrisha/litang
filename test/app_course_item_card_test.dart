@@ -109,4 +109,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(tapped, 1);
   });
+
+  testWidgets('超长状态与超长时间同行时保持间距且不溢出', (tester) async {
+    await host(
+      tester,
+      AppCourseItemCard(
+        title: '高数期中测试',
+        status: '已完成 · 95.5 分 · 含附加分说明文案很长很长很长',
+        time: '2026-01-05 09:00 ~ 2026-01-05 11:30',
+        onTap: () {},
+      ),
+    );
+
+    final statusRect = tester.getRect(find.textContaining('已完成 · 95.5 分'));
+    final timeRect = tester.getRect(find.textContaining('2026-01-05'));
+    expect(timeRect.left - statusRect.right, greaterThanOrEqualTo(7.5));
+    expect(tester.takeException(), isNull);
+  });
 }

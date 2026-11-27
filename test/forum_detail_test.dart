@@ -7,6 +7,10 @@ import 'package:project_usst/pages/forum/forum_detail_page.dart';
 
 void main() {
   testWidgets('详情页展示聚合概览、已收录评价列表及本地收藏', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     final repo = MemoryForumRepository();
     await tester.pumpWidget(
       MaterialApp(
@@ -34,6 +38,10 @@ void main() {
   });
 
   testWidgets('点击补充评价/纠错打开确认弹窗并跳转预填表单', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     final repo = MemoryForumRepository();
     final history = ForumSubmitHistory(persist: false);
     ForumFormTarget? openedTarget;

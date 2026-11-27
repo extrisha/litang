@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +11,7 @@ import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/models.dart';
 import '../../../widgets/app_motion.dart';
+import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_refresh.dart';
 import '../../../data/jwc/jwgl_schedule.dart';
 import '../models/course_theme.dart';
@@ -53,7 +55,7 @@ class ScheduleGrid extends StatelessWidget {
     required this.isToday,
     required this.onRefresh,
     required this.onCourseTap,
-    required this.onCourseDoubleTap,
+    required this.onCourseLongPress,
     this.jumpAnimation,
     this.jumpFromWeek,
     this.jumpDirection = 0,
@@ -82,7 +84,7 @@ class ScheduleGrid extends StatelessWidget {
   final DateTime? Function(int week, int dayIndex) dateForDay;
   final RefreshCallback onRefresh;
   final void Function(Course course) onCourseTap;
-  final void Function(Course course) onCourseDoubleTap;
+  final void Function(Course course) onCourseLongPress;
   final double periodWidth;
   final double headerHeight;
 
@@ -313,15 +315,20 @@ class ScheduleGrid extends StatelessWidget {
                         columnWidth,
                       ),
                       // 右侧课程网格：只有这一块左右翻页，节次列与表头不动
-                      SizedBox(
-                        width: dayWidth * visibleDays.length,
-                        height: totalGridHeight,
-                        child: _buildPagedGrid(
-                          context,
-                          availableWidth: availableWidth,
-                          columnWidth: columnWidth,
-                          rowHeight: rowHeight,
-                          brightness: brightness,
+                      Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        label: '第$displayedWeek周课表网格',
+                        child: SizedBox(
+                          width: dayWidth * visibleDays.length,
+                          height: totalGridHeight,
+                          child: _buildPagedGrid(
+                            context,
+                            availableWidth: availableWidth,
+                            columnWidth: columnWidth,
+                            rowHeight: rowHeight,
+                            brightness: brightness,
+                          ),
                         ),
                       ),
                     ],
@@ -404,6 +411,8 @@ class ScheduleGrid extends StatelessWidget {
     }
 
     return _HorizontalSwipeDetector(
+      canSwipeLeft: displayedWeek < weekCount,
+      canSwipeRight: displayedWeek > 1,
       onSwipeLeft: () {
         if (displayedWeek < weekCount) {
           onPageChanged(displayedWeek);
@@ -435,16 +444,18 @@ class ScheduleGrid extends StatelessWidget {
     return Stack(
       children: <Widget>[
         Positioned.fill(
-          child: CustomPaint(
-            painter: GridPainter(
-              periods: JwglSchedule.periodCount,
-              activePeriod: pageActive,
-              visibleDays: pageDays,
-              isTodayCol: (d) => page.isCurrentWeek && isToday(d),
-              dayWidth: pageDayWidth,
-              rowHeight: rowHeight,
-              dividerColor: p.divider,
-              accentColor: p.usstRed,
+          child: ExcludeSemantics(
+            child: CustomPaint(
+              painter: GridPainter(
+                periods: JwglSchedule.periodCount,
+                activePeriod: pageActive,
+                visibleDays: pageDays,
+                isTodayCol: (d) => page.isCurrentWeek && isToday(d),
+                dayWidth: pageDayWidth,
+                rowHeight: rowHeight,
+                dividerColor: p.divider,
+                accentColor: p.usstRed,
+              ),
             ),
           ),
         ),
@@ -496,7 +507,7 @@ class ScheduleGrid extends StatelessWidget {
           children: <Widget>[
             Container(
               padding: EdgeInsets.symmetric(
-                horizontal: isT ? 6 : 0,
+                horizontal: isT ? AppSpace.tight : 0,
                 vertical: 1,
               ),
               decoration: isT
@@ -565,6 +576,7 @@ class ScheduleGrid extends StatelessWidget {
     double columnWidth,
   ) {
     final p = context.palette;
+    final baseStyle = DefaultTextStyle.of(context).style;
     final timeStr = JwglSchedule.periodAt(period);
     final quick = AppMotion.of(context, AppMotion.quick);
     // "当前节次"是随时间自己跳的，不是用户点出来的；原来底色/序号块/文字
@@ -599,10 +611,12 @@ class ScheduleGrid extends StatelessWidget {
             child: AnimatedDefaultTextStyle(
               duration: quick,
               curve: AppMotion.standard,
-              style: TextStyle(
-                fontSize: AppType.caption2,
-                fontWeight: FontWeight.w700,
-                color: isActive ? Colors.white : p.textPrimary,
+              style: baseStyle.merge(
+                TextStyle(
+                  fontSize: AppType.caption2,
+                  fontWeight: FontWeight.w700,
+                  color: isActive ? Colors.white : p.textPrimary,
+                ),
               ),
               child: Text('$period'),
             ),
@@ -612,18 +626,22 @@ class ScheduleGrid extends StatelessWidget {
             AnimatedDefaultTextStyle(
               duration: quick,
               curve: AppMotion.standard,
-              style: TextStyle(
-                fontSize: AppType.micro,
-                color: isActive ? p.usstRedText : p.textSecondary,
+              style: baseStyle.merge(
+                TextStyle(
+                  fontSize: AppType.micro,
+                  color: isActive ? p.usstRedText : p.textSecondary,
+                ),
               ),
               child: Text(timeStr.start),
             ),
             AnimatedDefaultTextStyle(
               duration: quick,
               curve: AppMotion.standard,
-              style: TextStyle(
-                fontSize: AppType.micro,
-                color: isActive ? p.usstRedText : p.textSecondary,
+              style: baseStyle.merge(
+                TextStyle(
+                  fontSize: AppType.micro,
+                  color: isActive ? p.usstRedText : p.textSecondary,
+                ),
               ),
               child: Text(timeStr.end),
             ),
@@ -647,122 +665,171 @@ class ScheduleGrid extends StatelessWidget {
     // 深底 + 亮描边本来就像"发光"，这里用课程自己的 accent 色做成真的外发光
     // （浅色下同样加一层，只是更淡），两种模式观感一致。
     final dark = brightness == Brightness.dark;
+    final radius = BorderRadius.circular(AppRadius.sm);
+    final periodLabel = course.span <= 1
+        ? '第${course.start + 1}节'
+        : '第${course.start + 1}-${course.start + course.span}节';
+    final dayLabel = course.day >= 0 && course.day < dayNames.length
+        ? '周${dayNames[course.day]}'
+        : '';
+    final semanticParts = <String>[
+      if (dayLabel.isNotEmpty) dayLabel,
+      periodLabel,
+      course.name,
+      if (course.room.isNotEmpty) course.room,
+      if (teacher.isNotEmpty) teacher,
+    ];
 
     return Positioned(
       left: colIndex * dayWidth + 1.5,
       top: course.start * rowHeight + 1.5,
       width: dayWidth - 3.0,
       height: cardHeight,
-      child: GestureDetector(
-        onTap: () {
-          unawaited(HapticFeedback.lightImpact());
-          onCourseTap(course);
-        },
-        onDoubleTap: () {
-          unawaited(HapticFeedback.mediumImpact());
-          onCourseDoubleTap(course);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 3.0, vertical: 3.0),
-          decoration: BoxDecoration(
-            color: theme.bg,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: theme.border, width: 0.7),
-            boxShadow: AppShadow.tileGlow(theme.accent, dark: dark),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                course.name,
-                maxLines: compact ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  // 课表格子小，两种密度各取阶梯上最低的相邻两档
-                  fontSize: compact ? AppType.micro : AppType.caption2,
-                  height: AppType.lineTight,
-                  fontWeight: FontWeight.w700,
-                  color: theme.text,
+      child: Semantics(
+        label: semanticParts.join('，'),
+        child: AppPressable(
+          borderRadius: radius,
+          onTap: () {
+            unawaited(HapticFeedback.lightImpact());
+            onCourseTap(course);
+          },
+          onLongPress: () {
+            unawaited(HapticFeedback.mediumImpact());
+            onCourseLongPress(course);
+          },
+          builder: (context, pressed) {
+            final scaler = MediaQuery.textScalerOf(context);
+            final titleSize = compact ? AppType.micro : AppType.caption2;
+            final titleLine = scaler.scale(titleSize) * AppType.lineTight;
+            final metaLine = scaler.scale(AppType.micro) * AppType.lineTight;
+            final innerHeight = math.max(0.0, cardHeight - 6.0);
+            final hasRoom = course.room.isNotEmpty;
+            final hasTeacher = teacher.isNotEmpty;
+            final hasMeta = hasRoom || hasTeacher;
+            final showMeta = hasMeta && innerHeight >= titleLine + metaLine + 2;
+            final showBothMeta =
+                !compact &&
+                hasTeacher &&
+                hasRoom &&
+                innerHeight >= titleLine + metaLine * 2 + 4;
+            final roomMaxLines =
+                !compact &&
+                    innerHeight >=
+                        titleLine + metaLine * (showBothMeta ? 3 : 2) + 6
+                ? 2
+                : 1;
+            return Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 3.0,
+                vertical: 3.0,
+              ),
+              decoration: BoxDecoration(
+                color: theme.bg,
+                borderRadius: radius,
+                border: Border.all(color: theme.border, width: 0.7),
+                boxShadow: AppShadow.tileGlow(theme.accent, dark: dark),
+              ),
+              child: PressScaleContent(
+                pressed: pressed,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        course.name,
+                        maxLines: compact ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          // 课表格子小，两种密度各取阶梯上最低的相邻两档
+                          fontSize: titleSize,
+                          height: AppType.lineTight,
+                          fontWeight: FontWeight.w700,
+                          color: theme.text,
+                        ),
+                      ),
+                    ),
+                    if (showMeta) ...<Widget>[
+                      const Spacer(),
+                      if (showBothMeta) ...<Widget>[
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.person_outline_rounded,
+                              size: 8.5,
+                              color: theme.subText,
+                            ),
+                            const SizedBox(width: 1),
+                            Expanded(
+                              child: Text(
+                                teacher,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.micro,
+                                  height: AppType.lineTight,
+                                  color: theme.subText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 1.5),
+                      ],
+                      if (hasRoom)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Icon(
+                              Icons.location_on_rounded,
+                              size: 8.5,
+                              color: theme.subText,
+                            ),
+                            const SizedBox(width: 1),
+                            Expanded(
+                              child: Text(
+                                course.room,
+                                maxLines: roomMaxLines,
+                                softWrap: true,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.micro,
+                                  height: AppType.lineTight,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.subText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else if (hasTeacher)
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.person_outline_rounded,
+                              size: 8.5,
+                              color: theme.subText,
+                            ),
+                            const SizedBox(width: 1),
+                            Expanded(
+                              child: Text(
+                                teacher,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.micro,
+                                  height: AppType.lineTight,
+                                  color: theme.subText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ],
                 ),
               ),
-              if (course.room.isNotEmpty || teacher.isNotEmpty) ...<Widget>[
-                const Spacer(),
-                if (!compact && teacher.isNotEmpty) ...<Widget>[
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.person_outline_rounded,
-                        size: 8.5,
-                        color: theme.subText,
-                      ),
-                      const SizedBox(width: 1),
-                      Expanded(
-                        child: Text(
-                          teacher,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppType.micro,
-                            height: AppType.lineTight,
-                            color: theme.subText,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 1.5),
-                ],
-                if (course.room.isNotEmpty)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Icon(
-                        Icons.location_on_rounded,
-                        size: 8.5,
-                        color: theme.subText,
-                      ),
-                      const SizedBox(width: 1),
-                      Expanded(
-                        child: Text(
-                          course.room,
-                          maxLines: compact ? 1 : 2,
-                          softWrap: true,
-                          style: TextStyle(
-                            fontSize: AppType.micro,
-                            height: AppType.lineTight,
-                            fontWeight: FontWeight.w600,
-                            color: theme.subText,
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                else if (compact && teacher.isNotEmpty)
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.person_outline_rounded,
-                        size: 8.5,
-                        color: theme.subText,
-                      ),
-                      const SizedBox(width: 1),
-                      Expanded(
-                        child: Text(
-                          teacher,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppType.micro,
-                            height: AppType.lineTight,
-                            color: theme.subText,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -779,7 +846,7 @@ class GridPainter extends CustomPainter {
     required this.rowHeight,
     required this.dividerColor,
     required this.accentColor,
-  });
+  }) : _todayColIndex = _findTodayColIndex(visibleDays, isTodayCol);
 
   final int periods;
   final int? activePeriod;
@@ -794,6 +861,18 @@ class GridPainter extends CustomPainter {
   /// 主色（今天列/当前节次的微红底与时段分割线都从这里派生）。
   final Color accentColor;
 
+  final int? _todayColIndex;
+
+  static int? _findTodayColIndex(
+    List<int> visibleDays,
+    bool Function(int dayIndex) isTodayCol,
+  ) {
+    for (var c = 0; c < visibleDays.length; c++) {
+      if (isTodayCol(visibleDays[c])) return c;
+    }
+    return null;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final linePaint = Paint()
@@ -804,15 +883,13 @@ class GridPainter extends CustomPainter {
     final highlightColor = accentColor.withValues(alpha: 0.06);
 
     // 今天所在的列涂微红背景
-    for (var c = 0; c < visibleDays.length; c++) {
-      if (isTodayCol(visibleDays[c])) {
-        final todayBg = Paint()..color = highlightColor;
-        canvas.drawRect(
-          Rect.fromLTWH(c * dayWidth, 0, dayWidth, size.height),
-          todayBg,
-        );
-        break;
-      }
+    final todayCol = _todayColIndex;
+    if (todayCol != null) {
+      final todayBg = Paint()..color = highlightColor;
+      canvas.drawRect(
+        Rect.fromLTWH(todayCol * dayWidth, 0, dayWidth, size.height),
+        todayBg,
+      );
     }
 
     // 如果当前正处于某一节次 (activePeriod != null)，整行使用与日期列完全一致的高亮底色
@@ -858,6 +935,7 @@ class GridPainter extends CustomPainter {
     // 等于这个 shouldRepaint 完全没生效。必须按内容比。
     return oldDelegate.periods != periods ||
         oldDelegate.activePeriod != activePeriod ||
+        oldDelegate._todayColIndex != _todayColIndex ||
         !listEquals(oldDelegate.visibleDays, visibleDays) ||
         oldDelegate.dayWidth != dayWidth ||
         oldDelegate.rowHeight != rowHeight ||
@@ -868,11 +946,15 @@ class GridPainter extends CustomPainter {
 
 class _HorizontalSwipeDetector extends StatefulWidget {
   const _HorizontalSwipeDetector({
+    required this.canSwipeLeft,
+    required this.canSwipeRight,
     required this.onSwipeLeft,
     required this.onSwipeRight,
     required this.child,
   });
 
+  final bool canSwipeLeft;
+  final bool canSwipeRight;
   final VoidCallback onSwipeLeft;
   final VoidCallback onSwipeRight;
   final Widget child;
@@ -882,40 +964,145 @@ class _HorizontalSwipeDetector extends StatefulWidget {
       _HorizontalSwipeDetectorState();
 }
 
-class _HorizontalSwipeDetectorState extends State<_HorizontalSwipeDetector> {
+class _HorizontalSwipeDetectorState extends State<_HorizontalSwipeDetector>
+    with SingleTickerProviderStateMixin {
   static const double _minVelocity = 220.0;
   static const double _minDistance = 48.0;
 
   double _dragDx = 0;
+  double _snapFromDx = 0;
+  bool _ignoreDrag = false;
+  int _snapGeneration = 0;
+
+  late final AnimationController _snapController = AnimationController(
+    vsync: this,
+    duration: AppMotion.quick,
+  );
+
+  @override
+  void dispose() {
+    _snapController.dispose();
+    super.dispose();
+  }
+
+  double _visualDx(bool reduce) {
+    final raw = _snapController.isAnimating
+        ? _snapFromDx *
+              (1 - AppMotion.standard.transform(_snapController.value))
+        : _dragDx;
+    if (reduce || raw == 0) return 0;
+    final allowed =
+        (raw < 0 && widget.canSwipeLeft) || (raw > 0 && widget.canSwipeRight);
+    final resistance = allowed ? 0.45 : 0.18;
+    final cap = allowed ? 88.0 : 36.0;
+    return (raw * resistance).clamp(-cap, cap);
+  }
+
+  void _snapBack() {
+    final gen = ++_snapGeneration;
+    if (!mounted || _dragDx == 0 || AppMotion.reduce(context)) {
+      if (_dragDx != 0 || _snapFromDx != 0) {
+        setState(() {
+          _dragDx = 0;
+          _snapFromDx = 0;
+        });
+      }
+      return;
+    }
+    _snapFromDx = _dragDx;
+    _dragDx = 0;
+    _snapController.duration = AppMotion.of(context, AppMotion.quick);
+    unawaited(
+      _snapController.forward(from: 0).whenComplete(() {
+        if (mounted && gen == _snapGeneration) {
+          setState(() => _snapFromDx = 0);
+        }
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final reduce = AppMotion.reduce(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: (_) => _dragDx = 0,
-      onHorizontalDragUpdate: (details) => _dragDx += details.delta.dx,
-      onHorizontalDragCancel: () => _dragDx = 0,
-      onHorizontalDragEnd: (details) {
-        final v = details.primaryVelocity ?? 0;
-        final dx = _dragDx;
-        _dragDx = 0;
-        if (v.abs() >= _minVelocity) {
-          if (v < 0) {
-            widget.onSwipeLeft();
-          } else {
-            widget.onSwipeRight();
+      onHorizontalDragStart: (details) {
+        _snapGeneration++;
+        _snapController.stop();
+        if (details.kind == PointerDeviceKind.mouse) {
+          _ignoreDrag = true;
+          if (_dragDx != 0 || _snapFromDx != 0) {
+            setState(() {
+              _dragDx = 0;
+              _snapFromDx = 0;
+            });
           }
           return;
         }
-        if (dx.abs() >= _minDistance) {
-          if (dx < 0) {
-            widget.onSwipeLeft();
-          } else {
-            widget.onSwipeRight();
-          }
-        }
+        _ignoreDrag = false;
+        setState(() {
+          _dragDx = 0;
+          _snapFromDx = 0;
+        });
       },
-      child: widget.child,
+      onHorizontalDragUpdate: (details) {
+        if (_ignoreDrag) return;
+        setState(() => _dragDx += details.delta.dx);
+      },
+      onHorizontalDragCancel: () {
+        if (_ignoreDrag) {
+          _ignoreDrag = false;
+          return;
+        }
+        _snapBack();
+      },
+      onHorizontalDragEnd: (details) {
+        if (_ignoreDrag) {
+          _ignoreDrag = false;
+          if (_dragDx != 0) setState(() => _dragDx = 0);
+          return;
+        }
+        final v = details.primaryVelocity ?? 0;
+        final dx = _dragDx;
+        final swipeLeft =
+            (v.abs() >= _minVelocity && v < 0) ||
+            (v.abs() < _minVelocity && dx.abs() >= _minDistance && dx < 0);
+        final swipeRight =
+            (v.abs() >= _minVelocity && v > 0) ||
+            (v.abs() < _minVelocity && dx.abs() >= _minDistance && dx > 0);
+        if (swipeLeft && widget.canSwipeLeft) {
+          _snapGeneration++;
+          _snapController.stop();
+          setState(() {
+            _dragDx = 0;
+            _snapFromDx = 0;
+          });
+          widget.onSwipeLeft();
+          return;
+        }
+        if (swipeRight && widget.canSwipeRight) {
+          _snapGeneration++;
+          _snapController.stop();
+          setState(() {
+            _dragDx = 0;
+            _snapFromDx = 0;
+          });
+          widget.onSwipeRight();
+          return;
+        }
+        _snapBack();
+      },
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _snapController,
+          child: widget.child,
+          builder: (context, child) {
+            final offset = _visualDx(reduce);
+            if (offset == 0) return child!;
+            return Transform.translate(offset: Offset(offset, 0), child: child);
+          },
+        ),
+      ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
@@ -88,6 +89,8 @@ class _LifeTodoCardState extends State<LifeTodoCard>
 
   bool _expanded = false;
   Timer? _ticker;
+  bool _isAppResumed = true;
+  bool _isTickerActive = true;
 
   /// 展开进度（0 = 收起，1 = 全展开）。
   ///
@@ -166,50 +169,44 @@ class _LifeTodoCardState extends State<LifeTodoCard>
 
   /// 上次量的时候的字号档。系统开大字/无障碍改字号 **不会** 触发
   /// `didUpdateWidget`（widget 还是同一个），只能靠 build 里比对一下。
-  double _measuredTextScale = 0;
+  TextScaler? _measuredTextScaler;
   int? _measuredItemCount;
 
-  /// 外层页面那个滚动视图（挂在卡片上方的第一个 `Scrollable`）。
-  ///
-  /// 卡片自己是第二个纵向滚动视图：手势竞技场只判给最里层的一个，它滑到两头
-  /// 之后**不会**自动把拖动递回页面。所以这里要拿到外层，到边时把位移交给它
-  /// （见 [_handOffToPage]），否则手指按在待办卡上时整页既上不去也下不来。
-  ///
-  /// 在 `build` 里取而不是在拖动回调里取：`Scrollable.maybeOf` 会登记依赖，
-  /// 拖动那一帧不属于 build 阶段。
-  ScrollableState? _page;
+  /// 外层页面那个滚动视图的交接会话（见 [AppPageScrollHandoff]）。
+  final AppPageScrollHandoff _handoff = AppPageScrollHandoff();
 
-  /// 卡片内滚动模块的物理：Bouncing + 越界上限 + 到边交给外层页面。
-  ///
-  /// 建一次就复用：`Scrollable` 每次 `applyTo` 都会拷一份物理，回调必须跟着走
-  /// （已经在 `AppBoundedBouncePhysics.applyTo` 里处理）。
-  late final AppBoundedBouncePhysics _physics = AppBoundedBouncePhysics(
-    handoff: _handOffToPage,
-    flingHandoff: _handOffFlingToPage,
+  late final AppBoundedBouncePhysics _mobilePhysics = AppBoundedBouncePhysics(
+    handoff: _handoff.forwardDelta,
+    flingHandoff: _handoff.forwardFling,
+    onHandoffEnd: _handoff.endDrag,
   );
 
-  /// 卡片滑到头以后，把这一下位移交给外层页面。
-  ///
-  /// 返回外层**真的接走**的位移：
-  ///   * 页面还能往这个方向走 → 交给它（实现见 `forwardScrollToPage`）；
-  ///   * 页面也到顶到底了 → 返回 0，卡片自己用那 32/20px 越界回弹给反馈。
-  double _handOffToPage(double delta) => forwardScrollToPage(_page, delta);
-
-  /// 松手时的惯性也交给外层页面（拖动交接之后的下一段）。
-  ///
-  /// 不接的话：手指一松，页面立刻停在原地——"跟手跟到一半断掉"。
-  ///
-  /// `velocity` 的符号和外层 `goBallistic` 一致（正 = `pixels` 增大），原样传。
-  bool _handOffFlingToPage(double velocity) =>
-      forwardFlingToPage(_page, velocity);
+  late final AppBoundedBouncePhysics _desktopPhysics = AppBoundedBouncePhysics(
+    handoff: _handoff.forwardDelta,
+    flingHandoff: _handoff.forwardFling,
+    onHandoffEnd: _handoff.endDrag,
+    allowOverscroll: false,
+  );
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isAppResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _expand.addStatusListener(_onExpandStatus);
     _syncTicker();
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.valuesOf(context).enabled;
+    if (active != _isTickerActive) {
+      _isTickerActive = active;
+      _syncTicker();
+    }
   }
 
   @override
@@ -226,10 +223,16 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 后台切回前台时可能已经跨过好几分钟，立刻重算一次倒计时和逾期颜色
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        _hasTickingDeadline()) {
-      setState(() {});
+    if (state == AppLifecycleState.resumed) {
+      _isAppResumed = true;
+      _syncTicker();
+      if (mounted && _isTickerActive && _hasTickingDeadline()) {
+        setState(() {});
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isAppResumed = false;
       _syncTicker();
     }
   }
@@ -250,7 +253,10 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   }
 
   void _syncTicker() {
-    if (!mounted || !_hasTickingDeadline()) {
+    if (!mounted ||
+        !_isAppResumed ||
+        !_isTickerActive ||
+        !_hasTickingDeadline()) {
       _ticker?.cancel();
       _ticker = null;
       return;
@@ -314,6 +320,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   }
 
   void _onExpandStatus(AnimationStatus status) {
+    if (!mounted) return;
     final animating =
         status == AnimationStatus.forward || status == AnimationStatus.reverse;
     if (animating != _animating) setState(() => _animating = animating);
@@ -342,6 +349,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     _ticker = null;
     _expand.removeStatusListener(_onExpandStatus);
     _expandCurve.dispose();
+    _handoff.dispose();
     _scroll.dispose();
     _expand.dispose();
     super.dispose();
@@ -371,7 +379,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     final p = context.palette;
     if (diff == null) return p.textSecondary;
     if (diff.isNegative || diff.inHours < 24) return p.danger;
-    if (diff.inDays < 3) return p.warning;
+    if (diff.inDays < 3) return p.warningText;
     return p.textSecondary;
   }
 
@@ -469,8 +477,8 @@ class _LifeTodoCardState extends State<LifeTodoCard>
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    // 外层页面（待办卡所在的那个列表）。拖动回调里要用它交接滚动，见 [_handOffToPage]。
-    _page = Scrollable.maybeOf(context);
+    // 外层页面（待办卡所在的那个列表）。拖动回调里要用它交接滚动。
+    _handoff.attach(pageScrollableOf(context));
     final now = _now();
     final items = _buildTodoItems(now);
     final total = items.length;
@@ -490,9 +498,9 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     }
 
     // 字号或过滤后有效条目数变了：重测行高与滚动视口总高
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    if (textScale != _measuredTextScale || _measuredItemCount != total) {
-      _measuredTextScale = textScale;
+    final textScaler = MediaQuery.textScalerOf(context);
+    if (textScaler != _measuredTextScaler || _measuredItemCount != total) {
+      _measuredTextScaler = textScaler;
       _measuredItemCount = total;
       WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     }
@@ -601,12 +609,11 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           controller: _scroll,
           padding: _bodyPadding,
           shrinkWrap: true,
+          dragStartBehavior: DragStartBehavior.down,
           separator: const SizedBox(height: _rowGap),
           physics: _animating
               ? const NeverScrollableScrollPhysics()
-              : (AppMotion.isDesktop
-                    ? const ClampingScrollPhysics()
-                    : _physics),
+              : (AppMotion.isDesktop ? _desktopPhysics : _mobilePhysics),
           itemCount: items.length,
           itemBuilder: (context, i) => i == 0
               ? KeyedSubtree(

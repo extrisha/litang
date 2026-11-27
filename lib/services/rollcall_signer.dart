@@ -3,6 +3,7 @@ import '../data/internal/internal_settings.dart';
 import '../data/internal/rollcall_watch_store.dart';
 import '../data/lms/radar_target.dart';
 import '../data/lms/rollcall_api.dart';
+import '../data/sign/sign_target.dart';
 
 /// 自动签到的「执行层」：按类型把一次点名签掉。
 ///
@@ -20,6 +21,7 @@ class RollcallSigner {
     required this.notify,
     required this.deviceLocation,
     required this.studentId,
+    this.canSubmit,
     RollcallWatchStore? store,
   }) : _store = store ?? RollcallWatchStore.instance;
 
@@ -39,6 +41,9 @@ class RollcallSigner {
 
   /// 当前教务学号，复核花名册用。
   final String? Function() studentId;
+
+  /// 提交前二次确认当前仍允许自动提交（防止等待花名册/定位期间配置被关或切后台）。
+  final bool Function(SignKind kind)? canSubmit;
 
   final RollcallWatchStore _store;
 
@@ -79,6 +84,10 @@ class RollcallSigner {
       return false;
     }
 
+    if (canSubmit != null && !canSubmit!(SignKind.number)) {
+      log('${rollcall.courseName}：监控状态已变更，取消自动提交');
+      return false;
+    }
     final store = _store;
     log('${rollcall.courseName}：读到数字口令 $code，提交中');
     try {
@@ -106,6 +115,10 @@ class RollcallSigner {
     InternalSettings settings,
   ) async {
     if (!await _majorityGate(client, rollcall, settings)) return false;
+    if (canSubmit != null && !canSubmit!(SignKind.selfRegistration)) {
+      log('${rollcall.courseName}：监控状态已变更，取消自动提交');
+      return false;
+    }
     final store = _store;
     log('${rollcall.courseName}：自主签到提交中');
     try {
@@ -269,6 +282,10 @@ class RollcallSigner {
           '没能确定基准点（${settings.radarMode.name}），请手动签到',
         );
       }
+      return false;
+    }
+    if (canSubmit != null && !canSubmit!(SignKind.radar)) {
+      log('${rollcall.courseName}：监控状态已变更，取消自动提交');
       return false;
     }
 

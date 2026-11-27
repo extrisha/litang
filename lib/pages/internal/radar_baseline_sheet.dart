@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_overlays.dart';
+import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_surfaces.dart';
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
@@ -62,7 +63,12 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
     final p = context.palette;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.md,
+          AppSpace.lg,
+          AppSpace.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,8 +94,9 @@ class _RadarBaselineSheetState extends State<_RadarBaselineSheet> {
             ),
             const SizedBox(height: AppSpace.sm),
             Flexible(
-              child: ListView(
+              child: AppScrollList.children(
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 children: <Widget>[
                   for (final mode in RadarLocationMode.values) _modeRow(mode),
                   if (_mode == RadarLocationMode.building) ...<Widget>[

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show kBackMouseButton;
@@ -145,7 +146,10 @@ class CampusApp extends StatelessWidget {
           scrollBehavior: AppTheme.scrollBehavior(),
           // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、
           // 键盘又弹出来（详见 DismissKeyboardObserver 的注释）
-          navigatorObservers: <NavigatorObserver>[DismissKeyboardObserver()],
+          navigatorObservers: <NavigatorObserver>[
+            DismissKeyboardObserver(),
+            appRouteObserver,
+          ],
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
             _LitangMaterialLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
@@ -174,12 +178,20 @@ class CampusApp extends StatelessWidget {
 Future<void> backgroundWidgetCallback(Uri? uri) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (uri?.host == 'refresh' || uri?.toString().contains('refresh') == true) {
-    await WidgetSyncService.instance.syncTodayWidget(
-      forceWeather: true,
-      awaitWeather: true,
-    );
+    try {
+      await WidgetSyncService.instance.syncTodayWidget(
+        forceWeather: true,
+        awaitWeather: true,
+      );
+    } catch (e) {
+      debugPrint('[widget_bg] 小组件后台同步失败: $e');
+    }
   }
-  await EcardAuth.instance.warmUpIfMealWindow();
+  try {
+    await EcardAuth.instance.warmUpIfMealWindow();
+  } catch (e) {
+    debugPrint('[widget_bg] 校园卡后台预热失败: $e');
+  }
 }
 
 class RootScaffold extends StatefulWidget {
@@ -197,7 +209,10 @@ class _RootScaffoldState extends State<RootScaffold>
       GlobalKey<NavigatorState>();
   late final Widget _desktopContentNavigator = Navigator(
     key: _contentNavigatorKey,
-    observers: <NavigatorObserver>[DismissKeyboardObserver()],
+    observers: <NavigatorObserver>[
+      DismissKeyboardObserver(),
+      appContentRouteObserver,
+    ],
     onGenerateRoute: (_) => appRoute<void>(
       (_) => ValueListenableBuilder<int>(
         valueListenable: _tabIndex,
@@ -211,6 +226,7 @@ class _RootScaffoldState extends State<RootScaffold>
   bool _normalizingNarrow = false;
 
   static bool _checkedUpdate = false;
+  static const String _ecardRouteName = '/ecard';
   bool _ecardRouteOpen = false;
   Timer? _updateCheckTimer;
   DateTime? _lastResumeWidgetSync;
@@ -232,6 +248,7 @@ class _RootScaffoldState extends State<RootScaffold>
     WidgetsBinding.instance.addObserver(this);
     MapFocus.target.addListener(_onMapFocus);
     ReminderService.pendingTarget.addListener(_onReminderTap);
+    unawaited(ReminderService.instance.ensureTapHandlerReady());
     if (WidgetSyncService.isSupported) {
       HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetUri);
       _widgetSubscription = HomeWidget.widgetClicked.listen(_handleWidgetUri);
@@ -270,7 +287,8 @@ class _RootScaffoldState extends State<RootScaffold>
       }
       RollcallMonitor.instance.onAppResumed();
     } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       // 前台监控只在 App 可见时跑，锁屏/切后台就停，避免无谓的请求
       RollcallMonitor.instance.onAppPaused();
     }
@@ -299,11 +317,28 @@ class _RootScaffoldState extends State<RootScaffold>
       : Navigator.of(context);
 
   void _openEcard() {
-    if (_ecardRouteOpen || !mounted) return;
+    if (!mounted) return;
+    if (_ecardRouteOpen) {
+      var foundEcard = false;
+      _contentNavigator.popUntil((route) {
+        if (route.settings.name == _ecardRouteName) {
+          foundEcard = true;
+          return true;
+        }
+        return route.isFirst;
+      });
+      if (foundEcard) return;
+      _ecardRouteOpen = false;
+    }
     _ecardRouteOpen = true;
     unawaited(
       _contentNavigator
-          .push(appRoute<void>((_) => const EcardPage()))
+          .push(
+            appRoute<void>(
+              (_) => const EcardPage(),
+              settings: const RouteSettings(name: _ecardRouteName),
+            ),
+          )
           .whenComplete(() => _ecardRouteOpen = false),
     );
   }
@@ -356,15 +391,26 @@ class _RootScaffoldState extends State<RootScaffold>
     final hw = HardwareKeyboard.instance;
     final key = event.logicalKey;
 
-    if (key == LogicalKeyboardKey.escape) {
+    if (key == LogicalKeyboardKey.escape &&
+        !hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed) {
       return _popActiveNavigator();
     }
 
-    if (hw.isAltPressed && key == LogicalKeyboardKey.arrowLeft) {
+    if (hw.isAltPressed &&
+        !hw.isControlPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed &&
+        key == LogicalKeyboardKey.arrowLeft) {
       return _popActiveNavigator();
     }
 
-    if (hw.isControlPressed && !hw.isAltPressed && !hw.isShiftPressed) {
+    if (hw.isControlPressed &&
+        !hw.isAltPressed &&
+        !hw.isShiftPressed &&
+        !hw.isMetaPressed) {
       final rootNav = appNavigatorKey.currentState;
       if (rootNav != null && rootNav.canPop()) return false;
       final tabIndex = switch (key) {
@@ -432,7 +478,21 @@ class _RootScaffoldState extends State<RootScaffold>
     });
   }
 
-  /// 点击桌面小组件深层链接：跳转到对应作业或课表
+  void _popEcardOrOverlaysToRoot() {
+    if (!mounted) return;
+    final contentNav = _contentNavigator;
+    if (contentNav.canPop()) {
+      contentNav.popUntil((route) => route.isFirst);
+    }
+    final rootNav = appNavigatorKey.currentState;
+    if (rootNav != null &&
+        !identical(rootNav, contentNav) &&
+        rootNav.canPop()) {
+      rootNav.popUntil((route) => route.isFirst);
+    }
+  }
+
+  /// 点击桌面小组件深层链接：跳转到对应作业、课表或消费码
   void _handleWidgetUri(Uri? uri) {
     if (uri == null || !mounted) return;
     if (uri.scheme == 'litang') {
@@ -442,13 +502,20 @@ class _RootScaffoldState extends State<RootScaffold>
           if (!mounted) return;
           final page = _pageForReminder(target);
           if (page != null) {
+            if (_ecardRouteOpen) {
+              _popEcardOrOverlaysToRoot();
+            }
             _contentNavigator.push(appRoute<void>((_) => page));
           }
         });
       } else if (uri.host == 'schedule') {
-        if (_index != 2 && mounted) {
-          _selectSection(2);
-        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _popEcardOrOverlaysToRoot();
+          if (_index != 2) {
+            _selectSection(2);
+          }
+        });
       } else if (uri.host == 'ecard') {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _openEcard();
@@ -519,12 +586,39 @@ class _RootScaffoldState extends State<RootScaffold>
     const AboutPage(),
   ];
 
+  void _scheduleNarrowNormalization(int targetIndex) {
+    if (_normalizingNarrow) return;
+    _normalizingNarrow = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _normalizingNarrow = false;
+      if (!mounted) return;
+      if (AppDesktopNavRail.isActiveForWidth(
+        MediaQuery.sizeOf(context).width,
+      )) {
+        return;
+      }
+      if (_index != targetIndex) return;
+      _selectSection(4);
+      unawaited(
+        _contentNavigator.push(
+          appRoute<void>(
+            (_) => targetIndex == 5 ? const SettingsPage() : const AboutPage(),
+          ),
+        ),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final content = LayoutBuilder(
       builder: (context, constraints) {
+        final wide = AppDesktopNavRail.isActiveForWidth(constraints.maxWidth);
+        if (!wide && (_index == 5 || _index == 6)) {
+          _scheduleNarrowNormalization(_index);
+        }
         if (AppMotion.isDesktop) {
-          if (AppDesktopNavRail.isActiveForWidth(constraints.maxWidth)) {
+          if (wide) {
             return Scaffold(
               body: Row(
                 children: <Widget>[
@@ -533,26 +627,6 @@ class _RootScaffoldState extends State<RootScaffold>
                 ],
               ),
             );
-          }
-          if (!AppDesktopNavRail.isActiveForWidth(constraints.maxWidth) &&
-              (_index == 5 || _index == 6) &&
-              !_normalizingNarrow) {
-            final targetIndex = _index;
-            _normalizingNarrow = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _normalizingNarrow = false;
-              if (!mounted) return;
-              _selectSection(4);
-              unawaited(
-                _contentNavigator.push(
-                  appRoute<void>(
-                    (_) => targetIndex == 5
-                        ? const SettingsPage()
-                        : const AboutPage(),
-                  ),
-                ),
-              );
-            });
           }
           return Scaffold(
             body: _desktopContentNavigator,
@@ -563,7 +637,7 @@ class _RootScaffoldState extends State<RootScaffold>
           );
         }
         final stack = LazyIndexedStack(index: _index, children: _pages);
-        if (AppDesktopNavRail.isActiveForWidth(constraints.maxWidth)) {
+        if (wide) {
           return Scaffold(
             body: Row(
               children: <Widget>[
@@ -608,6 +682,9 @@ class AppBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final scaledLabel = MediaQuery.textScalerOf(context)
+        .scale(AppType.caption2);
+    final navHeight = math.max(60.0, 44.0 + scaledLabel * 1.5).ceilToDouble();
     return DecoratedBox(
       // 顶部 0.6px 细线：白栏压在浅灰页面上，只靠颜色差会显得"浮着"，
       // iOS 的 tab bar 同样是一条 hairline 收边。
@@ -615,6 +692,7 @@ class AppBottomNav extends StatelessWidget {
         border: Border(top: BorderSide(color: p.border, width: 0.6)),
       ),
       child: NavigationBar(
+        height: navHeight,
         selectedIndex: index,
         onDestinationSelected: onSelected,
         destinations: <NavigationDestination>[
@@ -782,7 +860,9 @@ class _NavRailItem extends StatelessWidget {
             tooltip: tooltip,
             borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: onTap,
-            child: Container(
+            child: AnimatedContainer(
+              duration: AppMotion.of(context, AppMotion.quick),
+              curve: AppMotion.standard,
               width: 44,
               height: 44,
               alignment: Alignment.center,

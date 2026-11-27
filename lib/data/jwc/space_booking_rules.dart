@@ -33,11 +33,9 @@ class SpaceBookingRules {
     DateTime now, {
     int graceMinutes = 10,
   }) {
-    if (date.year != now.year ||
-        date.month != now.month ||
-        date.day != now.day) {
-      return false;
-    }
+    final isToday =
+        date.year == now.year && date.month == now.month && date.day == now.day;
+    if (!isToday) return false;
     if (hour < now.hour) return true;
     return hour == now.hour && now.minute >= graceMinutes;
   }

@@ -75,7 +75,7 @@ class LifeExamCard extends StatelessWidget {
                   message: '$error（下面是上次的结果）',
                 ),
               ],
-              const SizedBox(height: AppSpace.sm + 2),
+              const SizedBox(height: AppSpace.snug),
               for (var i = 0; i < sorted.length; i++) ...<Widget>[
                 if (i > 0) const SizedBox(height: AppSpace.sm),
                 _examTile(context, sorted[i]),

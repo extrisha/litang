@@ -25,6 +25,9 @@ import '../data/jwc/rank_repository.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../data/profile_store.dart';
 import '../services/dorm_electricity_service.dart';
+import '../services/reminder_service.dart';
+import '../services/rollcall_monitor.dart';
+import '../services/rollcall_notifications.dart';
 import 'academic_page.dart';
 import 'grades_page.dart';
 import 'jwgl_web.dart';
@@ -61,6 +64,8 @@ class _ProfilePageState extends State<ProfilePage> {
   int _localLoadGeneration = 0;
   bool _loading = false;
   bool _openingXuegong = false;
+  bool _openingJwglWeb = false;
+  bool _handlingAuth = false;
   int _week = 1;
 
   @override
@@ -221,26 +226,35 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (!mounted) return;
+    AppToast.show(context, message);
+  }
 
   /// 用当前会话 cookie 免密打开教务系统网页版。
   Future<void> _openJwglWeb() async {
+    if (_openingJwglWeb) return;
     final auth = _auth;
     if (!auth.isLoggedIn) {
       _toast(AuthGate.jwgl.message);
       return;
     }
-    final ok = await auth.ensureSession();
-    if (!mounted) {
-      return;
+    _openingJwglWeb = true;
+    try {
+      final ok = await auth.ensureSession();
+      if (!mounted) {
+        return;
+      }
+      if (!ok) {
+        _toast(AuthGate.jwgl.expiredMessage);
+        setState(() {});
+        return;
+      }
+      await Navigator.of(context)
+          .push(appRoute<void>((_) => const JwglWebPage()));
+    } finally {
+      _openingJwglWeb = false;
     }
-    if (!ok) {
-      _toast(AuthGate.jwgl.expiredMessage);
-      setState(() {});
-      return;
-    }
-    await Navigator.of(context)
-        .push(appRoute<void>((_) => const JwglWebPage()));
   }
 
   Future<void> _openRank() async {
@@ -272,46 +286,69 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _handleAuth() async {
-    final auth = _auth;
-    if (auth.isLoggedIn) {
-      final username = auth.savedUsername;
-      await auth.logout();
-      await CourseRepository.clear(username: username);
-      await GradeRepository.clear();
-      await AcademicRepository.clear();
-      await RankRepository.clear();
-      await XuegongAuth.instance.clear();
-      await TronclassAuth.instance.clear();
-      await DormElectricityCache.clear();
-      await EcardAuth.instance.clear();
-      // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
-      await ChaoxingAuth.instance.logout();
-      if (mounted && _auth.activeAccount.isEmpty) {
-        setState(() {
-          _snapshot = null;
-          _profile = null;
-          _profileUserId = '';
-          _week = 1;
-        });
+    if (_handlingAuth) return;
+    _handlingAuth = true;
+    try {
+      final auth = _auth;
+      if (auth.isLoggedIn) {
+        final username = auth.activeAccount;
+        await auth.logout();
+        await CourseRepository.clear(username: username);
+        await GradeRepository.clear();
+        await AcademicRepository.clear();
+        await RankRepository.clear();
+        await XuegongAuth.instance.clear();
+        await TronclassAuth.instance.clear();
+        await DormElectricityCache.clear(username: username);
+        await EcardAuth.instance.clear();
+        await RollcallMonitor.instance.stop();
+        RollcallMonitor.instance.resetSigner();
+        await RollcallNotifications.instance.cancelAll();
+        await ReminderService.instance.clearAll();
+        // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
+        await ChaoxingAuth.instance.logout();
+        if (mounted && _auth.activeAccount.isEmpty) {
+          setState(() {
+            _snapshot = null;
+            _profile = null;
+            _profileUserId = '';
+            _week = 1;
+          });
+        }
+        return;
       }
-      return;
-    }
-    final ok = await Navigator.of(context)
-        .push<bool>(appRoute<bool>((_) => LoginPage(auth: auth)));
-    if (!mounted) {
-      return;
-    }
-    setState(() {});
-    if (ok == true) {
-      final account = _profileUserId;
-      final generation = _generation;
-      if (account == null || account.isEmpty) return;
-      await GradeRepository.clear();
-      await AcademicRepository.clear();
-      if (!_isCurrent(generation, account)) return;
-      _toast('已登录教务系统');
-      // adopt 通知可能已同步成功，保留按账号隔离的课表和姓名。
-      await _loadLocalAndRefresh();
+      final previousAccount = _profileUserId ?? '';
+      final ok = await Navigator.of(context)
+          .push<bool>(appRoute<bool>((_) => LoginPage(auth: auth)));
+      if (!mounted) {
+        return;
+      }
+      setState(() {});
+      if (ok == true) {
+        final account = _profileUserId;
+        final generation = _generation;
+        if (account == null || account.isEmpty) return;
+        await GradeRepository.clear();
+        await AcademicRepository.clear();
+        if (previousAccount.isNotEmpty && previousAccount != account) {
+          await RankRepository.clear();
+          await XuegongAuth.instance.clear();
+          await TronclassAuth.instance.clear();
+          await DormElectricityCache.clear(username: previousAccount);
+          await EcardAuth.instance.clear();
+          await RollcallMonitor.instance.stop();
+          RollcallMonitor.instance.resetSigner();
+          await RollcallNotifications.instance.cancelAll();
+          await ReminderService.instance.clearAll();
+          await ChaoxingAuth.instance.logout();
+        }
+        if (!mounted || !_isCurrent(generation, account)) return;
+        _toast('已登录教务系统');
+        // adopt 通知可能已同步成功，保留按账号隔离的课表和姓名。
+        await _loadLocalAndRefresh();
+      }
+    } finally {
+      _handlingAuth = false;
     }
   }
 

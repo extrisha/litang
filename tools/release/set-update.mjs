@@ -22,8 +22,17 @@ const MANIFEST = join(ROOT, 'update.json');
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const value = (name) => {
+  const prefix = `--${name}=`;
+  const eq = args.find((a) => a.startsWith(prefix));
+  if (eq) {
+    const v = eq.slice(prefix.length);
+    return v.length > 0 ? v : null;
+  }
   const i = args.indexOf(`--${name}`);
-  return i >= 0 ? args[i + 1] : null;
+  if (i >= 0 && i + 1 < args.length && !args[i + 1].startsWith('--')) {
+    return args[i + 1];
+  }
+  return null;
 };
 
 async function sha256File(filePath, label) {
@@ -39,7 +48,7 @@ async function sha256File(filePath, label) {
 }
 
 const apkPath = value('apk');
-const version = value('version');
+const version = value('version')?.trim().replace(/^v/i, '') ?? null;
 const code = Number(value('code'));
 const notes = value('notes');
 const mandatory = flag('mandatory');
@@ -47,7 +56,7 @@ const dry = flag('dry');
 
 const winSetupPath = value('win-setup');
 const winPortablePath = value('win-portable');
-const winVersionArg = value('win-version');
+const winVersionArg = value('win-version')?.trim().replace(/^v/i, '') ?? null;
 const winCodeArg = value('win-code');
 const winMandatory = flag('win-mandatory') || mandatory;
 
@@ -73,8 +82,8 @@ try {
 const manifest = { ...existing };
 
 if (hasAndroid) {
-  if (!version || !Number.isFinite(code) || code <= 0) {
-    console.error('写入 Android 更新需要提供有效的 --version 与 --code');
+  if (!version || !Number.isInteger(code) || code <= 0) {
+    console.error('写入 Android 更新需要提供有效的 --version 与正整数 --code');
     process.exit(2);
   }
   const apkMeta = await sha256File(apkPath, 'APK');
@@ -91,10 +100,10 @@ if (hasAndroid) {
 }
 
 if (hasWindows) {
-  const winVer = winVersionArg || version || manifest.version;
-  const winCode = winCodeArg ? Number(winCodeArg) : (Number.isFinite(code) && code > 0 ? code : manifest.versionCode);
-  if (!winVer || !Number.isFinite(winCode) || winCode <= 0) {
-    console.error('写入 Windows 更新需要提供 --win-version / --win-code（或 --version / --code）');
+  const winVer = (winVersionArg || version || manifest.version || '').trim().replace(/^v/i, '');
+  const winCode = winCodeArg ? Number(winCodeArg) : (Number.isInteger(code) && code > 0 ? code : manifest.versionCode);
+  if (!winVer || !Number.isInteger(winCode) || winCode <= 0) {
+    console.error('写入 Windows 更新需要提供有效的 --win-version / 正整数 --win-code（或 --version / --code）');
     process.exit(2);
   }
 

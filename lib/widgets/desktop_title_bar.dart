@@ -273,6 +273,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
                       child: AnimatedOpacity(
                         opacity: _windowActive ? 1.0 : 0.58,
                         duration: AppMotion.of(context, AppMotion.quick),
+                        curve: AppMotion.standard,
                         child: Row(
                           children: <Widget>[
                             Container(
@@ -293,18 +294,25 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
                                     fontSize: AppType.caption2,
                                     fontWeight: FontWeight.w700,
                                     color: Colors.white,
-                                    height: 1,
+                                    height: AppType.lineSingle,
                                   ),
                                 ),
                               ),
                             ),
                             const SizedBox(width: AppSpace.sm),
-                            Text(
-                              '理堂',
-                              style: TextStyle(
-                                fontSize: AppType.footnote,
-                                fontWeight: FontWeight.w600,
-                                color: p.textPrimary,
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  '理堂',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: AppType.footnote,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -316,6 +324,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
                 AnimatedOpacity(
                   opacity: _windowActive ? 1.0 : 0.58,
                   duration: AppMotion.of(context, AppMotion.quick),
+                  curve: AppMotion.standard,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[

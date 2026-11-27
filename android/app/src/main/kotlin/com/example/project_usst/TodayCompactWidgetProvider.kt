@@ -46,6 +46,13 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
+        WidgetScheduleAlarms.cancelIfOrphaned(context)
+        WidgetWeatherAlarms.cancelIfOrphaned(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetScheduleAlarms.cancelIfOrphaned(context)
         WidgetWeatherAlarms.cancelIfOrphaned(context)
     }
 
@@ -167,18 +174,19 @@ class TodayCompactWidgetProvider : AppWidgetProvider() {
                 // 4×1 右侧：温度在上、降雨在下
                 views.setTextViewText(
                     R.id.compact_temp,
-                    prefs.getString("weather_temp_range", "--°~--°C") ?: "--°~--°C"
+                    (prefs.getString("weather_temp_range", "") ?: "").ifBlank { "--° ~ --°C" }
                 )
                 views.setTextColor(R.id.compact_temp, colors.textPrimary)
                 views.setTextViewText(
                     R.id.compact_weather,
-                    prefs.getString("weather_time_window", "今日无雨") ?: "今日无雨"
+                    (prefs.getString("weather_time_window", "") ?: "").ifBlank { "今日无雨" }
                 )
                 views.setTextColor(R.id.compact_weather, colors.textMuted)
 
                 views.setTextColor(R.id.compact_title, colors.textPrimary)
                 views.setTextColor(R.id.compact_sub, colors.textSecondary)
                 views.setInt(R.id.compact_divider, "setBackgroundColor", colors.dividerColor)
+                WidgetTypography.applyCompactWidgetSizes(context, views)
 
                 val launch = Intent(context, MainActivity::class.java).apply {
                     action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION

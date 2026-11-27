@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/app_exception.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/geo/coordinate_utils.dart';
 import '../data/geo/radar_location.dart';
@@ -34,7 +35,7 @@ class ChaoxingLocationSignPage extends StatefulWidget {
 }
 
 class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
-  bool _locating = true;
+  bool _locating = false;
   bool _submitting = false;
   String? _locateError;
   double? _gcjLat;
@@ -49,36 +50,44 @@ class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
   }
 
   Future<void> _locate() async {
+    if (_locating) return;
     setState(() {
       _locating = true;
       _locateError = null;
     });
-    final result = await RadarLocationService.instance.locate(prompt: true);
-    if (!mounted) return;
-    final loc = result.location;
-    if (loc == null) {
+    try {
+      final result = await RadarLocationService.instance.locate(prompt: true);
+      if (!mounted) return;
+      final loc = result.location;
+      if (loc == null) {
+        setState(() {
+          _locateError = result.message ?? '定位失败，请检查定位权限后重试';
+        });
+        return;
+      }
+      final (lat, lng) = CoordinateUtils.wgs84ToGcj02(
+        loc.latitude,
+        loc.longitude,
+      );
+      final targetLat = widget.detail.locationLatitude;
+      final targetLng = widget.detail.locationLongitude;
+      final dist = (targetLat != null && targetLng != null)
+          ? CoordinateUtils.distanceMeters(lat, lng, targetLat, targetLng)
+          : null;
       setState(() {
-        _locating = false;
-        _locateError = result.message ?? '定位失败，请检查定位权限后重试';
+        _gcjLat = lat;
+        _gcjLng = lng;
+        _accuracy = loc.accuracy;
+        _distanceMeters = dist;
       });
-      return;
+    } catch (e) {
+      debugPrint('[sign] 位置签到定位失败: $e');
+      if (mounted) {
+        setState(() => _locateError = '定位失败，请检查定位权限后重试');
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
     }
-    final (lat, lng) = CoordinateUtils.wgs84ToGcj02(
-      loc.latitude,
-      loc.longitude,
-    );
-    final targetLat = widget.detail.locationLatitude;
-    final targetLng = widget.detail.locationLongitude;
-    final dist = (targetLat != null && targetLng != null)
-        ? CoordinateUtils.distanceMeters(lat, lng, targetLat, targetLng)
-        : null;
-    setState(() {
-      _locating = false;
-      _gcjLat = lat;
-      _gcjLng = lng;
-      _accuracy = loc.accuracy;
-      _distanceMeters = dist;
-    });
   }
 
   Future<void> _submit() async {
@@ -99,7 +108,13 @@ class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
         Navigator.of(context).pop(true);
       }
     } catch (e) {
-      if (mounted) AppToast.show(context, '签到失败：$e');
+      debugPrint('[sign] 学习通位置签到失败: $e');
+      if (mounted) {
+        AppToast.show(
+          context,
+          AppException.messageOf(e, fallback: '签到失败，请检查网络后重试'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -232,7 +247,7 @@ class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
                               '${inRange ? '（在范围内）' : '（可能超出范围）'}',
                               style: TextStyle(
                                 fontSize: AppType.footnote,
-                                color: inRange ? p.successText : p.warning,
+                                color: inRange ? p.successText : p.warningText,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

@@ -86,7 +86,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                         // 切换模式不动背景图：用 partiallyUpdateAppWidget 避免重传 Bitmap 触发
                         // Binder 丢包/限流，导致列表切到待办但按钮文字还停在「查待办」。
                         val partial = RemoteViews(context.packageName, R.layout.widget_today_schedule)
-                        applyModeViews(partial, prefs, colors, night, newMode, daysAhead)
+                        applyModeViews(context, partial, prefs, colors, night, newMode, daysAhead)
                         appWidgetManager.partiallyUpdateAppWidget(id, partial)
                         appWidgetManager.notifyAppWidgetViewDataChanged(id, R.id.widget_course_list)
                     } catch (t: Throwable) {
@@ -151,7 +151,9 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+            if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE &&
+                intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS) == null
+            ) {
                 val prefs = HomeWidgetPlugin.getData(context)
                 performNativeScheduleRollover(context, prefs)
 
@@ -172,6 +174,13 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
+        WidgetScheduleAlarms.cancelIfOrphaned(context)
+        WidgetWeatherAlarms.cancelIfOrphaned(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetScheduleAlarms.cancelIfOrphaned(context)
         WidgetWeatherAlarms.cancelIfOrphaned(context)
     }
 
@@ -227,10 +236,18 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                         val startMinute = s[1].toIntOrNull() ?: continue
                         val endHour = e[0].toIntOrNull() ?: continue
                         val endMinute = e[1].toIntOrNull() ?: continue
+                        if (startHour !in 0..23 || startMinute !in 0..59 ||
+                            endHour !in 0..23 || endMinute !in 0..59
+                        ) {
+                            continue
+                        }
+                        val startMin = startHour * 60 + startMinute
+                        val endMin = endHour * 60 + endMinute
+                        if (startMin >= endMin) continue
                         parsed.add(
                             Period(
-                                startMin = startHour * 60 + startMinute,
-                                endMin = endHour * 60 + endMinute
+                                startMin = startMin,
+                                endMin = endMin
                             )
                         )
                     }
@@ -243,24 +260,25 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
             return LEGACY_PERIODS
         }
 
-        /** 老版本内置作息（50 分钟一节）。只在 Flutter 还没写入新表时兜底。 */
+        /** 兜底作息（与 Dart `JwglSchedule.periods` 13 节保持一致）。只在 Flutter 还没写入新表时使用。 */
         private val LEGACY_PERIODS: List<Period> = listOf(
             Period(8 * 60, 8 * 60 + 40),
-            Period(8 * 60 + 50, 9 * 60 + 30),
-            Period(9 * 60 + 55, 10 * 60 + 35),
-            Period(10 * 60 + 45, 11 * 60 + 25),
-            Period(11 * 60 + 35, 12 * 60 + 15),
+            Period(8 * 60 + 45, 9 * 60 + 25),
+            Period(9 * 60 + 45, 10 * 60 + 25),
+            Period(10 * 60 + 30, 11 * 60 + 10),
+            Period(11 * 60 + 15, 11 * 60 + 55),
             Period(13 * 60, 13 * 60 + 40),
-            Period(13 * 60 + 50, 14 * 60 + 30),
-            Period(14 * 60 + 55, 15 * 60 + 35),
-            Period(15 * 60 + 45, 16 * 60 + 25),
-            Period(16 * 60 + 35, 17 * 60 + 15),
+            Period(13 * 60 + 45, 14 * 60 + 25),
+            Period(14 * 60 + 45, 15 * 60 + 25),
+            Period(15 * 60 + 30, 16 * 60 + 10),
+            Period(16 * 60 + 15, 16 * 60 + 55),
             Period(18 * 60, 18 * 60 + 40),
-            Period(18 * 60 + 50, 19 * 60 + 30),
-            Period(19 * 60 + 40, 20 * 60 + 20)
+            Period(18 * 60 + 45, 19 * 60 + 25),
+            Period(19 * 60 + 30, 20 * 60 + 10)
         )
 
         private fun applyModeViews(
+            context: Context,
             views: RemoteViews,
             prefs: SharedPreferences,
             colors: WidgetColors,
@@ -321,6 +339,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
             }
             views.setTextColor(R.id.widget_empty_title, colors.textSecondary)
             views.setTextColor(R.id.widget_empty_sub, colors.textFaint)
+            WidgetTypography.applyModeViewSizes(context, views)
         }
 
         fun updateAppWidget(
@@ -340,7 +359,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 val tempRange = prefs.getString("weather_temp_range", "--° ~ --°C") ?: "--° ~ --°C"
 
                 val mode = WidgetData.currentMode(prefs)
-                val daysAhead = prefs.getInt("schedule_days_ahead", 0)
+                val daysAhead = WidgetData.daysAhead(prefs)
 
                 val views = RemoteViews(context.packageName, R.layout.widget_today_schedule)
 
@@ -394,7 +413,8 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.widget_weather_text, colors.textSecondary)
 
                 // 2. 模式相关视图（切换按钮 + 课程数 + 空态 + 「几天后」提示）与增量切换共用
-                applyModeViews(views, prefs, colors, night, mode, daysAhead)
+                applyModeViews(context, views, prefs, colors, night, mode, daysAhead)
+                WidgetTypography.applyMainWidgetSizes(context, views)
 
                 // 2.1 左上角消费码按钮：与右上角「查待办」同款低调胶囊样式，点击直达消费码页
                 views.setInt(
@@ -410,7 +430,7 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 }
                 val pendingEcard = PendingIntent.getActivity(
                     context,
-                    3,
+                    4,
                     ecardIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -583,16 +603,16 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                     }
                     allCourses.add(
                         NativeCourse(
-                            name = obj.optString("name", "未命名"),
+                            name = WidgetData.optCleanString(obj, "name", "未命名").ifBlank { "未命名" },
                             day = obj.optInt("day", 0),
                             start = obj.optInt("start", 0),
-                            span = obj.optInt("span", 1),
-                            room = obj.optString("room", "待定教室"),
-                            teacher = obj.optString("teacher", ""),
+                            span = obj.optInt("span", 1).coerceAtLeast(1),
+                            room = WidgetData.optCleanString(obj, "room", "").ifBlank { "待定教室" },
+                            teacher = WidgetData.optCleanString(obj, "teacher", ""),
                             weeks = weeksSet,
-                            accentColor = obj.optString("accentColor", "#1677FF"),
-                            bgColor = obj.optString("bgColor", "#F7FAFC"),
-                            textColor = obj.optString("textColor", "#1A202C")
+                            accentColor = WidgetData.optCleanString(obj, "accentColor", "#1677FF"),
+                            bgColor = WidgetData.optCleanString(obj, "bgColor", "#F7FAFC"),
+                            textColor = WidgetData.optCleanString(obj, "textColor", "#1A202C")
                         )
                     )
                 }

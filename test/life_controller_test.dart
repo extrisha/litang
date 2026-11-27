@@ -544,6 +544,129 @@ void main() {
 
       expect(controller.todos.single.title, '本地缓存作业');
     });
+
+    test('refresh 抢占/退出登录不会让旧请求把新 loading 置为 false', () async {
+      final store = _MemStore(
+        StoredSession(
+          username: '20260001',
+          password: 'pwd',
+          cookies: const <CasCookie>[],
+          savedAt: DateTime.now(),
+        ),
+      );
+      var firstGate = Completer<bool>();
+      var secondGate = Completer<bool>();
+      var callCount = 0;
+      final auth = _MutableAuth(store, clientFactory: (_) => _FakeCasClient());
+      await auth.restore();
+
+      final controller = LifeController(
+        auth: auth,
+        promptChaoxingLogin: () async => false,
+        ensureTronLoggedInOverride: () =>
+            callCount++ == 0 ? firstGate.future : secondGate.future,
+        ensureChaoxingSessionOverride: () async => false,
+        fetchRollcallsOverride: (_) async => const <Rollcall>[],
+        fetchTodosOverride: (_) async => const <LmsTodo>[],
+        fetchExamsOverride: (_, _) async => const <LmsExam>[],
+        dormController: LifeDormController(
+          auth: auth,
+          fetchOverride: (_, _) async => throw DormElectricityException('skip'),
+        ),
+      );
+      addTearDown(controller.dispose);
+
+      final firstRefresh = controller.refresh();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.loading, isTrue);
+
+      // 新一轮 force 刷新抢占第一轮；旧请求完成后不应把第二轮的 loading 关掉
+      final secondRefresh = controller.refresh(force: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.loading, isTrue);
+
+      firstGate.complete(false);
+      await firstRefresh;
+      expect(controller.loading, isTrue);
+
+      secondGate.complete(true);
+      await secondRefresh;
+      expect(controller.loading, isFalse);
+
+      // 退出登录打断在途刷新时应立即复位 loading
+      callCount = 0;
+      final thirdGate = Completer<bool>();
+      final fourthGate = Completer<bool>();
+      firstGate = thirdGate;
+      secondGate = fourthGate;
+      final thirdRefresh = controller.refresh();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.loading, isTrue);
+      await auth.logout();
+      expect(controller.loading, isFalse);
+      thirdGate.complete(false);
+      await thirdRefresh;
+      expect(controller.loading, isFalse);
+    });
+
+    test('LifeChaoxingController.loginInteractively 在 dispose 后安全返回', () async {
+      final promptGate = Completer<bool>();
+      final cx = LifeChaoxingController(
+        promptLogin: () => promptGate.future,
+        ensureCurrentCourseNames: () async {},
+        timetableNamesGetter: () => const <String>{},
+      );
+
+      final future = cx.loginInteractively();
+      cx.dispose();
+      promptGate.complete(true);
+      await future;
+    });
+
+    test('LifeCourseController 在学习通会话失效时保留已有课程信息', () async {
+      final store = _MemStore(
+        StoredSession(
+          username: '20260001',
+          password: 'pwd',
+          cookies: const <CasCookie>[],
+          savedAt: DateTime.now(),
+        ),
+      );
+      final auth = _MutableAuth(store);
+      await auth.restore();
+
+      var cxCourses = <ChaoxingCourse>[
+        const ChaoxingCourse(
+          courseId: 'c1',
+          classId: 'cl1',
+          cpi: '1',
+          name: '高等数学',
+          teacher: '张老师',
+        ),
+      ];
+      var sessionOk = true;
+      final courseController = LifeCourseController(
+        auth: auth,
+        currentTermGetter: () => '2026-1',
+        ensureCurrentCourseNames: () async {},
+        timetableNamesGetter: () => const <String>{'高等数学'},
+        timetableTeacherGetter: (_) => '张老师',
+        cxCoursesGetter: () => cxCourses,
+        cxCoursesSetter: (v) => cxCourses = v,
+        ensureChaoxingSessionOverride: () async => sessionOk,
+        cxClientOverride: () => ChaoxingClient(),
+      );
+      addTearDown(courseController.dispose);
+
+      courseController.toggleSource();
+      await courseController.load(force: true);
+      expect(courseController.courseInfos, isNotEmpty);
+
+      sessionOk = false;
+      await courseController.load(force: true);
+      expect(courseController.courseInfos, isNotEmpty);
+      expect(courseController.courseInfos.first.name, '高等数学');
+    });
   });
 }
 

@@ -102,7 +102,10 @@ class _SpaceReservationsTabState extends State<SpaceReservationsTab> {
       child: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.snug,
+            ),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -159,7 +162,12 @@ class _SpaceReservationsTabState extends State<SpaceReservationsTab> {
                       child: AppScrollList(
                         key: const ValueKey('reservations-list'),
                         controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpace.lg,
+                          0,
+                          AppSpace.lg,
+                          AppSpace.xxl,
+                        ),
                         physics: kAppListPhysics,
                         separator: const SizedBox.shrink(),
                         itemCount: filtered.length + 1,

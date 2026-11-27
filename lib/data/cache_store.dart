@@ -168,7 +168,14 @@ class CacheStore {
   /// 丢进 `compute()` 到后台 isolate 解析，避免卡住 UI 线程。
   static Future<String?> readRaw(String key, {bool secure = false}) async {
     try {
-      await _writes[_memoryKey(key, secure)];
+      final mKey = _memoryKey(key, secure);
+      while (_writes[mKey] != null) {
+        try {
+          await _writes[mKey];
+        } catch (_) {
+          // A failed durable write leaves the previous disk snapshot readable.
+        }
+      }
       return secure ? await _secure.read(key: key) : await _readFile(key);
     } catch (_) {
       return null;
@@ -278,6 +285,7 @@ class CacheStore {
     'usst_download_prefs', // 课件下载位置偏好
     'widget_appearance',
     'notice_prefs',
+    'forum_favorites', // 理评本地收藏（仅通过理评自身 clearCache 清理）
     'map.', // 地图校准 / 轨迹 / 草稿
   ];
 

@@ -96,6 +96,25 @@ void main() {
     expect(api.isTokenValid, isFalse);
   });
 
+  test('并发请求携旧 token 被拒时，后返回的旧响应复用已换到的新 token，不再二次登录或误清', () async {
+    final client = _ConcurrentRejectClient();
+    final api = SpaceBookingApi(client);
+    // 先拿到 token-1
+    await api.fetchRooms();
+    expect(api.accessToken, 'token-1');
+
+    // 两个并发 fetchRooms 同时带着 token-1 发出并同时收到 400
+    final results = await Future.wait(<Future<List<SpaceRoom>>>[
+      api.fetchRooms(),
+      api.fetchRooms(),
+    ]);
+
+    expect(results, <List<SpaceRoom>>[<SpaceRoom>[], <SpaceRoom>[]]);
+    expect(client.authorizeCalls, 2, reason: '初始 1 次 + 并发失效后仅重登 1 次');
+    expect(api.accessToken, 'token-2');
+    expect(api.isTokenValid, isTrue);
+  });
+
   group('跨网切回校园网时 CAS 重定向恢复', () {
     test('jwglxt 仍在线但 CAS 重定向回登录页时，强制用保存密码重登 CAS', () async {
       var createdClients = 0;
@@ -290,5 +309,70 @@ class _CrossNetworkCasClient extends CasClient {
       statusCode: 404,
       data: '',
     );
+  }
+}
+
+class _ConcurrentRejectClient extends CasClient {
+  int authorizeCalls = 0;
+  int tokenCalls = 0;
+  int oldTokenRejects = 0;
+
+  Response<String> _json(Uri uri, int status, Object body) => Response<String>(
+    requestOptions: RequestOptions(path: uri.toString()),
+    statusCode: status,
+    data: body is String ? body : jsonEncode(body),
+  );
+
+  @override
+  Future<Response<String>> getApi(
+    Uri uri, {
+    Map<String, String>? headers,
+  }) async {
+    final key = uri.toString();
+    if (key.contains('oauth/v1/authorize')) {
+      authorizeCalls++;
+      return Response<String>(
+        requestOptions: RequestOptions(
+          path:
+              'https://libspace.usst.edu.cn/student/studentIndex?code=c-$authorizeCalls',
+        ),
+        statusCode: 200,
+        data: '<html>ok</html>',
+      );
+    }
+    if (key.contains('userAccount/accessToken')) {
+      tokenCalls++;
+      return _json(uri, 200, <String, dynamic>{
+        'accessToken': 'token-$tokenCalls',
+        'expires': 7200,
+      });
+    }
+    if (key.contains('room/mRooms')) {
+      final authHeader = headers?['Authorization'] ?? '';
+      if (authHeader == 'token-1' && oldTokenRejects >= 1) {
+        // 两次并发均携 token-1 被拒，模拟错峰返回
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return _json(uri, 400, <String, dynamic>{'message': 'token invalid'});
+      }
+      if (authHeader == 'token-1') {
+        oldTokenRejects++;
+        return _json(uri, 200, <String, dynamic>{'data': <dynamic>[]});
+      }
+      return _json(uri, 200, <String, dynamic>{'data': <dynamic>[]});
+    }
+    return _json(uri, 404, '');
+  }
+
+  @override
+  Future<Response<String>> postApi(
+    Uri uri,
+    Map<String, String> data, {
+    String? referer,
+    Map<String, String> extraHeaders = const <String, String>{},
+  }) async {
+    if (uri.toString().contains('oauth/v1/user')) {
+      return _json(uri, 200, <String, dynamic>{'userId': 'student-1'});
+    }
+    return _json(uri, 404, '');
   }
 }

@@ -256,8 +256,9 @@ class ForumSubmitHistory {
           }
         }
       }
-    } catch (_) {
+    } catch (e) {
       // 读缓存失败不影响主流程
+      debugPrint('[forum] 读取提交防重记录失败: ${e.runtimeType}');
     }
     return result;
   }
@@ -283,8 +284,8 @@ class ForumSubmitHistory {
     if (!persist) return;
     try {
       await CacheStore.write(_cacheKey, records);
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      debugPrint('[forum] 写入提交防重记录失败: ${e.runtimeType}');
     }
   }
 
@@ -293,8 +294,8 @@ class ForumSubmitHistory {
     if (!persist) return;
     try {
       await CacheStore.remove(_cacheKey);
-    } catch (_) {
-      // ignore
+    } catch (e) {
+      debugPrint('[forum] 清理提交防重记录失败: ${e.runtimeType}');
     }
   }
 }

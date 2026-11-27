@@ -5,8 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString};
 use std::fs;
 use std::os::raw::c_char;
-use std::panic::catch_unwind;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+
+const MAX_RECURSION_DEPTH: usize = 64;
+const MAX_CLONE_DEPTH: usize = 128;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -221,7 +224,7 @@ fn collect_named_dests(doc: &Document) -> HashMap<Vec<u8>, ObjectId> {
         if let Some(Object::Dictionary(names_dict)) = deref(doc, names_obj) {
             if let Ok(dests_tree) = names_dict.get(b"Dests") {
                 let mut visited = HashSet::new();
-                collect_name_tree(doc, dests_tree, &mut visited, &mut map);
+                collect_name_tree(doc, dests_tree, 0, &mut visited, &mut map);
             }
         }
     }
@@ -231,9 +234,13 @@ fn collect_named_dests(doc: &Document) -> HashMap<Vec<u8>, ObjectId> {
 fn collect_name_tree(
     doc: &Document,
     node_obj: &Object,
+    depth: usize,
     visited: &mut HashSet<ObjectId>,
     out: &mut HashMap<Vec<u8>, ObjectId>,
 ) {
+    if depth >= MAX_RECURSION_DEPTH {
+        return;
+    }
     if let Object::Reference(id) = node_obj {
         if !visited.insert(*id) {
             return;
@@ -255,12 +262,30 @@ fn collect_name_tree(
     }
     if let Some(Object::Array(kids)) = dict.get(b"Kids").ok().and_then(|o| deref(doc, o)) {
         for kid in kids {
-            collect_name_tree(doc, kid, visited, out);
+            collect_name_tree(doc, kid, depth + 1, visited, out);
         }
     }
 }
 
 fn resolve_dest_array_page(doc: &Document, dest_obj: &Object) -> Option<ObjectId> {
+    let mut visited = HashSet::new();
+    resolve_dest_array_page_inner(doc, dest_obj, 0, &mut visited)
+}
+
+fn resolve_dest_array_page_inner(
+    doc: &Document,
+    dest_obj: &Object,
+    depth: usize,
+    visited: &mut HashSet<ObjectId>,
+) -> Option<ObjectId> {
+    if depth >= MAX_RECURSION_DEPTH {
+        return None;
+    }
+    if let Object::Reference(id) = dest_obj {
+        if !visited.insert(*id) {
+            return None;
+        }
+    }
     let resolved = deref(doc, dest_obj)?;
     match resolved {
         Object::Array(arr) => match arr.first()? {
@@ -269,7 +294,7 @@ fn resolve_dest_array_page(doc: &Document, dest_obj: &Object) -> Option<ObjectId
         },
         Object::Dictionary(dict) => {
             let d = dict.get(b"D").ok()?;
-            resolve_dest_array_page(doc, d)
+            resolve_dest_array_page_inner(doc, d, depth + 1, visited)
         }
         _ => None,
     }
@@ -314,6 +339,9 @@ fn collect_outlines(
     visited: &mut HashSet<ObjectId>,
     out: &mut Vec<OutlineEntry>,
 ) {
+    if level >= MAX_RECURSION_DEPTH as u32 {
+        return;
+    }
     let mut current = first;
     while let Some(node_id) = current {
         if !visited.insert(node_id) {
@@ -402,10 +430,11 @@ pub fn inspect_pdf(path: &Path) -> Result<InspectResponse, String> {
 
 pub fn scan_page_headings(path: &Path) -> Result<Vec<PageHeading>, String> {
     let doc = load_pdf(path)?;
-    let total = doc.get_pages().len() as u32;
-    let mut headings = Vec::with_capacity(total as usize);
-    for page in 1..=total {
-        if let Ok(raw) = doc.extract_text(&[page]) {
+    let pages = doc.get_pages();
+    let mut headings = Vec::with_capacity(pages.len());
+    for page in pages.keys().copied() {
+        let extracted = catch_unwind(AssertUnwindSafe(|| doc.extract_text(&[page])));
+        if let Ok(Ok(raw)) = extracted {
             let lines: Vec<String> = raw
                 .lines()
                 .map(|l| l.trim())
@@ -437,7 +466,11 @@ fn clone_object_deep(
     dst: &mut Document,
     obj: &Object,
     remap: &mut HashMap<ObjectId, ObjectId>,
+    depth: usize,
 ) -> Object {
+    if depth >= MAX_CLONE_DEPTH {
+        return Object::Null;
+    }
     match obj {
         Object::Reference(old_id) => {
             if let Some(&new_id) = remap.get(old_id) {
@@ -449,7 +482,7 @@ fn clone_object_deep(
                 }
                 let new_id = dst.new_object_id();
                 remap.insert(*old_id, new_id);
-                let cloned = clone_object_deep(src, dst, target, remap);
+                let cloned = clone_object_deep(src, dst, target, remap, depth + 1);
                 dst.objects.insert(new_id, cloned);
                 Object::Reference(new_id)
             } else {
@@ -462,20 +495,20 @@ fn clone_object_deep(
         Object::Array(items) => Object::Array(
             items
                 .iter()
-                .map(|item| clone_object_deep(src, dst, item, remap))
+                .map(|item| clone_object_deep(src, dst, item, remap, depth + 1))
                 .collect(),
         ),
         Object::Dictionary(dict) => {
             let mut new_dict = Dictionary::new();
             for (k, v) in dict.iter() {
-                new_dict.set(k.clone(), clone_object_deep(src, dst, v, remap));
+                new_dict.set(k.clone(), clone_object_deep(src, dst, v, remap, depth + 1));
             }
             Object::Dictionary(new_dict)
         }
         Object::Stream(stream) => {
             let mut new_dict = Dictionary::new();
             for (k, v) in stream.dict.iter() {
-                new_dict.set(k.clone(), clone_object_deep(src, dst, v, remap));
+                new_dict.set(k.clone(), clone_object_deep(src, dst, v, remap, depth + 1));
             }
             Object::Stream(lopdf::Stream::new(new_dict, stream.content.clone()))
         }
@@ -536,11 +569,11 @@ fn copy_page_into(
         ) {
             continue;
         }
-        new_page_dict.set(k.clone(), clone_object_deep(src, dst, v, remap));
+        new_page_dict.set(k.clone(), clone_object_deep(src, dst, v, remap, 0));
     }
     for (k, v) in inherited.iter() {
         if !new_page_dict.has(k) {
-            new_page_dict.set(k.clone(), clone_object_deep(src, dst, v, remap));
+            new_page_dict.set(k.clone(), clone_object_deep(src, dst, v, remap, 0));
         }
     }
     new_page_dict.set(b"Type".to_vec(), Object::Name(b"Page".to_vec()));
@@ -548,6 +581,29 @@ fn copy_page_into(
 
     let new_page_id = dst.add_object(Object::Dictionary(new_page_dict));
     Ok(new_page_id)
+}
+
+struct PartFileGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl PartFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for PartFileGuard {
+    fn drop(&mut self) {
+        if self.armed && self.path.exists() {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
 }
 
 pub fn extract_pages(req: &ExtractRequest) -> Result<ExtractResponse, String> {
@@ -564,6 +620,7 @@ pub fn extract_pages(req: &ExtractRequest) -> Result<ExtractResponse, String> {
     if part_path.exists() {
         let _ = fs::remove_file(&part_path);
     }
+    let mut part_guard = PartFileGuard::new(part_path.clone());
 
     let mut out_doc = Document::with_version("1.5");
     let pages_id = out_doc.new_object_id();
@@ -581,8 +638,13 @@ pub fn extract_pages(req: &ExtractRequest) -> Result<ExtractResponse, String> {
         }
         let mut remap = HashMap::new();
         for range in &input.ranges {
-            let start = range[0].clamp(1, total);
-            let end = range[1].clamp(start, total);
+            let raw_start = range[0];
+            let raw_end = range[1];
+            if raw_start > raw_end || raw_end == 0 || raw_start > total {
+                continue;
+            }
+            let start = raw_start.max(1);
+            let end = raw_end.min(total);
             for page_num in start..=end {
                 if let Some(&src_page_id) = pages.get(&page_num) {
                     let new_page_id =
@@ -615,6 +677,9 @@ pub fn extract_pages(req: &ExtractRequest) -> Result<ExtractResponse, String> {
 
     let verify_doc = load_pdf(&part_path).map_err(|e| format!("导出 PDF 校验失败：{e}"))?;
     let written_pages = verify_doc.get_pages().len() as u32;
+    if written_pages == 0 {
+        return Err("导出 PDF 校验失败：页面数为 0".to_string());
+    }
 
     let backup_path = PathBuf::from(format!("{}.bak", req.output_path));
     if backup_path.exists() {
@@ -634,6 +699,7 @@ pub fn extract_pages(req: &ExtractRequest) -> Result<ExtractResponse, String> {
         }
         let _ = fs::remove_file(&part_path);
     }
+    part_guard.disarm();
     if had_existing && backup_path.exists() {
         let _ = fs::remove_file(&backup_path);
     }
@@ -664,7 +730,11 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("litang_pdf_trim_{name}_{nanos}"));
+        let pid = std::process::id();
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test_tmp")
+            .join(format!("litang_pdf_trim_{name}_{pid}_{nanos}"));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -912,6 +982,97 @@ mod tests {
             .filter(|o| matches!(o, Object::Dictionary(d) if matches!(d.get(b"Type").ok(), Some(Object::Name(n)) if n == b"Page")))
             .count();
         assert_eq!(page_obj_count, 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ffi_handles_null_empty_and_corrupt_inputs_without_panic() {
+        let dir = temp_dir("corrupt_ffi");
+        let bad_pdf = dir.join("corrupt.pdf");
+        fs::write(&bad_pdf, b"not a valid pdf %%%").unwrap();
+
+        unsafe {
+            let null_inspect = litang_pdf_inspect(std::ptr::null());
+            let null_text = CStr::from_ptr(null_inspect).to_str().unwrap().to_owned();
+            litang_pdf_free_string(null_inspect);
+            assert!(null_text.contains(r#""ok":false"#));
+
+            let empty = CString::new("").unwrap();
+            let empty_scan = litang_pdf_scan_headings(empty.as_ptr());
+            let empty_text = CStr::from_ptr(empty_scan).to_str().unwrap().to_owned();
+            litang_pdf_free_string(empty_scan);
+            assert!(empty_text.contains(r#""ok":false"#));
+
+            let bad_c = CString::new(bad_pdf.to_string_lossy().as_ref()).unwrap();
+            let bad_inspect = litang_pdf_inspect(bad_c.as_ptr());
+            let bad_text = CStr::from_ptr(bad_inspect).to_str().unwrap().to_owned();
+            litang_pdf_free_string(bad_inspect);
+            assert!(bad_text.contains(r#""ok":false"#));
+
+            let buf = litang_pdf_alloc(16);
+            assert!(!buf.is_null());
+            litang_pdf_free(buf, 16);
+            litang_pdf_free(std::ptr::null_mut(), 0);
+            litang_pdf_free_string(std::ptr::null_mut());
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cyclic_dest_and_outline_do_not_overflow_stack() {
+        let mut doc = Document::with_version("1.5");
+        let loop_id = doc.new_object_id();
+        doc.objects.insert(
+            loop_id,
+            Object::Dictionary(dictionary! {
+                "D" => Object::Reference(loop_id),
+            }),
+        );
+        assert_eq!(resolve_dest_array_page(&doc, &Object::Reference(loop_id)), None);
+
+        let outline_id = doc.new_object_id();
+        doc.objects.insert(
+            outline_id,
+            Object::Dictionary(dictionary! {
+                "Title" => Object::string_literal("Loop"),
+                "First" => outline_id,
+                "Next" => outline_id,
+            }),
+        );
+        let mut visited = HashSet::new();
+        let mut out = Vec::new();
+        collect_outlines(
+            &doc,
+            Some(outline_id),
+            0,
+            &HashMap::new(),
+            &HashMap::new(),
+            &mut visited,
+            &mut out,
+        );
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn invalid_ranges_fail_without_leaving_part_file() {
+        let dir = temp_dir("invalid_ranges");
+        let src_pdf = dir.join("src.pdf");
+        let out_pdf = dir.join("out.pdf");
+        build_sample_pdf(&src_pdf, &["Page 1", "Page 2"], &[]);
+
+        let err = extract_pages(&ExtractRequest {
+            inputs: vec![ExtractInput {
+                path: src_pdf.to_string_lossy().into_owned(),
+                ranges: vec![[5, 8], [2, 1]],
+            }],
+            output_path: out_pdf.to_string_lossy().into_owned(),
+        })
+        .unwrap_err();
+        assert!(err.contains("未导出任何页面"));
+        assert!(!PathBuf::from(format!("{}.part", out_pdf.display())).exists());
+        assert!(!out_pdf.exists());
 
         let _ = fs::remove_dir_all(&dir);
     }

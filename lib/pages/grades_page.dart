@@ -13,6 +13,7 @@ import '../data/auth/cas_client.dart';
 import '../data/date_format.dart';
 import '../data/jwc/grade_api.dart';
 import '../data/jwc/grade_repository.dart';
+import '../widgets/app_chevron.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
@@ -41,9 +42,8 @@ class _GradesPageState extends State<GradesPage> {
 
   /// null = 全部学期。
   String? _term;
+  bool _termMenuOpen = false;
 
-  /// 学期面板打开时的 overlay 条目（页面销毁要清掉，否则会残留）
-  OverlayEntry? _panelEntry;
   final GlobalKey _termPillKey = GlobalKey();
 
   @override
@@ -54,9 +54,6 @@ class _GradesPageState extends State<GradesPage> {
 
   @override
   void dispose() {
-    final panel = _panelEntry;
-    if (panel != null && panel.mounted) panel.remove();
-    _panelEntry = null;
     _grades.dispose();
     super.dispose();
   }
@@ -119,7 +116,10 @@ class _GradesPageState extends State<GradesPage> {
     }
   }
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (!mounted) return;
+    AppToast.show(context, message);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +231,12 @@ class _GradesPageState extends State<GradesPage> {
                     ),
                   ),
                 ),
-              Icon(Icons.keyboard_arrow_down, size: 20, color: p.textSecondary),
+              AppChevronFlip(
+                open: _termMenuOpen,
+                size: 20,
+                color: p.textSecondary,
+                icon: Icons.keyboard_arrow_down,
+              ),
             ],
           ),
         ),
@@ -240,19 +245,24 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   Future<void> _openTermMenu(GradeSnapshot snapshot) async {
-    final picked = await showFilterPanel(
-      context: context,
-      anchorKey: _termPillKey,
-      // 一屏只看四行：全部学期 + 最近三个学期，再多就滚动（右侧常显滑条）
-      items: <FilterOption>[
-        FilterOption(value: '', label: '全部学期（总绩点）', selected: _term == null),
-        for (final term in snapshot.terms)
-          FilterOption(value: term, label: term, selected: _term == term),
-      ],
-      onEntryCreated: (entry) => _panelEntry = entry,
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _term = picked.isEmpty ? null : picked);
+    if (_termMenuOpen) return;
+    setState(() => _termMenuOpen = true);
+    try {
+      final picked = await showFilterPanel(
+        context: context,
+        anchorKey: _termPillKey,
+        // 一屏只看四行：全部学期 + 最近三个学期，再多就滚动（右侧常显滑条）
+        items: <FilterOption>[
+          FilterOption(value: '', label: '全部学期（总绩点）', selected: _term == null),
+          for (final term in snapshot.terms)
+            FilterOption(value: term, label: term, selected: _term == term),
+        ],
+      );
+      if (picked == null || !mounted) return;
+      setState(() => _term = picked.isEmpty ? null : picked);
+    } finally {
+      if (mounted) setState(() => _termMenuOpen = false);
+    }
   }
 
   Widget _summaryCard(GradeSummary summary, {required String label}) {
@@ -307,7 +317,7 @@ class _GradesPageState extends State<GradesPage> {
                           gpa?.toStringAsFixed(2) ?? '--',
                           style: TextStyle(
                             fontSize: AppType.title1,
-                            height: 1,
+                            height: AppType.lineSingle,
                             fontWeight: FontWeight.w700,
                             fontFeatures: AppType.numeric,
                             color: tier.colorFor(brightness),
@@ -334,8 +344,9 @@ class _GradesPageState extends State<GradesPage> {
                     summary.weightedAverage?.toStringAsFixed(1) ?? '--',
                     style: TextStyle(
                       fontSize: AppType.title2,
-                      height: 1,
+                      height: AppType.lineSingle,
                       fontWeight: FontWeight.w600,
+                      fontFeatures: AppType.numeric,
                       color: p.textPrimary,
                     ),
                   ),

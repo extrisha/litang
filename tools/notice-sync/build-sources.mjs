@@ -22,7 +22,7 @@ const DISC = join(__dirname, 'discovery');
 const args = process.argv.slice(2);
 const dry = args.includes('--dry');
 const mi = args.indexOf('--min-date');
-const MIN_DATE = mi >= 0 ? args[mi + 1] : twoYearsAgo();
+const MIN_DATE = mi >= 0 && args[mi + 1] && !args[mi + 1].startsWith('--') ? args[mi + 1] : twoYearsAgo();
 
 function twoYearsAgo() {
   const d = new Date();

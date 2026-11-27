@@ -12,7 +12,9 @@ class TronclassAuth {
   TronclassAuth._() : _jwgl = JwglAuth.instance;
   TronclassAuth.forTesting(this._jwgl);
   final JwglAuth _jwgl;
-  final _inFlight = Expando<Future<bool>>();
+  int _generation = 0;
+  Future<bool>? _inFlight;
+  CasClient? _inFlightClient;
 
   static final TronclassAuth instance = TronclassAuth._();
 
@@ -48,21 +50,27 @@ class TronclassAuth {
   Future<bool> ensureLoggedIn() {
     final current = client;
     if (current == null) return Future.value(false);
-    final pending = _inFlight[current];
-    if (pending != null) return pending;
+    final pending = _inFlight;
+    if (pending != null && identical(_inFlightClient, current)) return pending;
+    final gen = _generation;
     late final Future<bool> operation;
-    operation = _ensureLoggedIn().whenComplete(() {
-      if (identical(_inFlight[current], operation)) _inFlight[current] = null;
+    operation = _ensureLoggedIn(gen).whenComplete(() {
+      if (identical(_inFlight, operation)) {
+        _inFlight = null;
+        _inFlightClient = null;
+      }
     });
-    _inFlight[current] = operation;
+    _inFlight = operation;
+    _inFlightClient = current;
     return operation;
   }
 
-  Future<bool> _ensureLoggedIn() async {
+  Future<bool> _ensureLoggedIn(int gen) async {
     final jwgl = _jwgl;
     final user = jwgl.studentId;
-    bool current() => user != null && jwgl.studentId == user;
-    if (!jwgl.isLoggedIn) {
+    bool current() =>
+        gen == _generation && user != null && jwgl.studentId == user;
+    if (!current() || !jwgl.isLoggedIn) {
       return false;
     }
     final checkedAt = _validatedAt;
@@ -73,10 +81,11 @@ class TronclassAuth {
       return true;
     }
     if (!await jwgl.ensureSession()) {
-      if (!await jwgl.reauthenticate()) {
+      if (!current() || !await jwgl.reauthenticate()) {
         return false;
       }
     }
+    if (!current()) return false;
     // 第一次失败时后台强制重登教务，再试一次，尽量不让用户手动点
     for (var attempt = 0; attempt < 2; attempt++) {
       if (!current()) return false;
@@ -89,13 +98,17 @@ class TronclassAuth {
         // /login 是 800KB+ 的 SPA 页面，每次刷新都拉一遍非常拖慢，能省就省。
         if (casClient.jar.cookiesForHost(host).isNotEmpty) {
           if (await _probe(casClient)) {
-            return await _cacheCookies(casClient, user);
+            if (!current()) return false;
+            return await _cacheCookies(casClient, user, gen);
           }
+          if (!current()) return false;
         }
         // 没有 cookie 或已经失效，才走 /login 让 Keycloak/CAS 完成认证
         await casClient.getJson(Uri.parse('https://$host/login'));
+        if (!current()) return false;
         if (await _probe(casClient)) {
-          return await _cacheCookies(casClient, user);
+          if (!current()) return false;
+          return await _cacheCookies(casClient, user, gen);
         }
       } catch (_) {
         // 继续重试
@@ -103,11 +116,13 @@ class TronclassAuth {
       if (attempt == 0) {
         if (!current()) return false;
         final ok = await jwgl.reauthenticate();
-        if (!ok) return false;
+        if (!ok || !current()) return false;
       }
     }
-    _validatedAt = null;
-    _validatedUser = null;
+    if (current()) {
+      _validatedAt = null;
+      _validatedUser = null;
+    }
     return false;
   }
 
@@ -125,24 +140,28 @@ class TronclassAuth {
     }
   }
 
-  Future<bool> _cacheCookies(CasClient client, String? user) async {
-    if (user != _jwgl.studentId || !identical(client, _jwgl.client)) {
+  Future<bool> _cacheCookies(CasClient client, String? user, int gen) async {
+    if (gen != _generation ||
+        user != _jwgl.studentId ||
+        !identical(client, _jwgl.client)) {
       return false;
     }
     _cookies = client.jar.cookiesForHost(host);
     _validatedAt = DateTime.now();
     _validatedUser = user;
     _validatedClient = client;
-    await _save();
-    return _cookies.isNotEmpty;
+    await _save(gen);
+    return gen == _generation && _cookies.isNotEmpty;
   }
 
   Future<List<CasCookie>> loadCookies() async {
     if (_cookies.isNotEmpty) {
       return cookies;
     }
+    final gen = _generation;
     try {
       final raw = await _storage.read(key: _key);
+      if (gen != _generation) return const <CasCookie>[];
       if (raw == null || raw.isEmpty) {
         return _cookies;
       }
@@ -169,7 +188,8 @@ class TronclassAuth {
     return cookies;
   }
 
-  Future<void> _save() async {
+  Future<void> _save(int gen) async {
+    if (gen != _generation) return;
     try {
       await _storage.write(
         key: _key,
@@ -182,6 +202,9 @@ class TronclassAuth {
 
   /// 退出或切换账号时清空内存与持久化的 1906 会话。
   Future<void> clear() async {
+    _generation++;
+    _inFlight = null;
+    _inFlightClient = null;
     _cookies = <CasCookie>[];
     _validatedAt = null;
     _validatedUser = null;

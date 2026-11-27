@@ -53,11 +53,6 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
-    // 页面销毁时如果面板还开着，overlay 会泄漏。
-    // 面板自己关闭时已经 remove 过，这里必须先看 mounted，否则二次 remove 会断言
-    final panel = _panelEntry;
-    if (panel != null && panel.mounted) panel.remove();
-    _panelEntry = null;
     if (_keyHandlerAttached) {
       HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     }
@@ -88,6 +83,7 @@ class _HomePageState extends State<HomePage> {
   String? _detectedCollege;
 
   String _kind = '全部';
+  String? _openMenu;
 
   /// 页面内的实时搜索词（不再跳转到单独的搜索页）
   String _query = '';
@@ -367,8 +363,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  OverlayEntry? _panelEntry;
-
   final GlobalKey _collegePillKey = GlobalKey();
   final GlobalKey _kindPillKey = GlobalKey();
 
@@ -397,6 +391,7 @@ class _HomePageState extends State<HomePage> {
               anchorKey: _collegePillKey,
               label: collegeLabel,
               active: collegeActive,
+              open: _openMenu == 'college',
               onTap: _openCollegeMenu,
             ),
           ),
@@ -407,6 +402,7 @@ class _HomePageState extends State<HomePage> {
               anchorKey: _kindPillKey,
               label: _kind,
               active: kindActive,
+              open: _openMenu == 'kind',
               onTap: _openKindMenu,
             ),
           ),
@@ -419,6 +415,7 @@ class _HomePageState extends State<HomePage> {
     required GlobalKey anchorKey,
     required String label,
     required bool active,
+    required bool open,
     required VoidCallback onTap,
   }) {
     // 锚点 key 必须挂在控件本身上：`showFilterPanel` 靠它的 context 算位置
@@ -426,6 +423,7 @@ class _HomePageState extends State<HomePage> {
       key: anchorKey,
       label: label,
       selected: active,
+      open: open,
       dense: false,
       muted: true,
       centered: true,
@@ -452,30 +450,37 @@ class _HomePageState extends State<HomePage> {
       searchable: searchable,
       searchHint: '搜索学院',
       emptyText: '没有匹配的学院',
-      onEntryCreated: (entry) => _panelEntry = entry,
     );
   }
 
   Future<void> _openKindMenu() async {
+    if (_openMenu != null) return;
+    setState(() => _openMenu = 'kind');
     final options = <String>['全部', ..._kinds];
-    final picked = await _showPanel(
-      anchorKey: _kindPillKey,
-      items: <FilterOption>[
-        for (final k in options)
-          FilterOption(value: k, label: k, selected: _kind == k),
-      ],
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _kind = picked;
-      _recompute();
-    });
+    try {
+      final picked = await _showPanel(
+        anchorKey: _kindPillKey,
+        items: <FilterOption>[
+          for (final k in options)
+            FilterOption(value: k, label: k, selected: _kind == k),
+        ],
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _kind = picked;
+        _recompute();
+      });
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
   }
 
   /// 学院面板：全部学院 + 搜索框，教务识别到的置顶并打星。
   Future<void> _openCollegeMenu() async {
+    if (_openMenu != null) return;
     final feed = _feed;
     if (feed == null) return;
+    setState(() => _openMenu = 'college');
     final depts = <String>{
       for (final n in feed.notices)
         if (n.kind != '新闻' && n.kind != '党群') n.dept,
@@ -485,30 +490,34 @@ class _HomePageState extends State<HomePage> {
       depts.insert(0, detected);
     }
 
-    final picked = await _showPanel(
-      anchorKey: _collegePillKey,
-      searchable: true,
-      items: <FilterOption>[
-        FilterOption(
-          value: '',
-          label: '全部学院',
-          selected: _selectedCollege == null,
-        ),
-        for (final d in depts)
+    try {
+      final picked = await _showPanel(
+        anchorKey: _collegePillKey,
+        searchable: true,
+        items: <FilterOption>[
           FilterOption(
-            value: d,
-            label: d,
-            selected: _selectedCollege == d,
-            starred: d == detected,
+            value: '',
+            label: '全部学院',
+            selected: _selectedCollege == null,
           ),
-      ],
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _selectedCollege = picked.isEmpty ? null : picked;
-      _recompute();
-      unawaited(NoticePrefs.setSelected(_selectedCollege));
-    });
+          for (final d in depts)
+            FilterOption(
+              value: d,
+              label: d,
+              selected: _selectedCollege == d,
+              starred: d == detected,
+            ),
+        ],
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _selectedCollege = picked.isEmpty ? null : picked;
+        _recompute();
+        unawaited(NoticePrefs.setSelected(_selectedCollege));
+      });
+    } finally {
+      if (mounted) setState(() => _openMenu = null);
+    }
   }
 
   // ---------------------------------------------------------------- 列表项

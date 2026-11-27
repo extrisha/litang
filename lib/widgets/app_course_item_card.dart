@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
@@ -103,40 +105,47 @@ class AppCourseItemCard extends StatelessWidget {
             // 时间那一段给个上限（60% 宽）：考试时段这种长文案会先把状态挤没，
             // 再整行溢出——上限一卡，长的那边自己省略号，状态至少留得住。
             LayoutBuilder(
-              builder: (context, constraints) => Row(
-                children: <Widget>[
-                  if (hasStatus)
-                    Expanded(
-                      child: Text(
-                        status,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.caption2,
-                          fontWeight: FontWeight.w600,
-                          color: statusColor ?? p.textSecondary,
+              builder: (context, constraints) {
+                final gap = hasStatus && hasTime ? AppSpace.sm : 0.0;
+                final maxTimeWidth = math.max(
+                  0.0,
+                  (constraints.maxWidth - gap) * 0.6,
+                );
+                return Row(
+                  children: <Widget>[
+                    if (hasStatus)
+                      Expanded(
+                        child: Text(
+                          status,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.caption2,
+                            fontWeight: FontWeight.w600,
+                            color: statusColor ?? p.textSecondary,
+                          ),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    if (hasStatus && hasTime)
+                      const SizedBox(width: AppSpace.sm),
+                    if (hasTime)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxTimeWidth),
+                        child: Text(
+                          time,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.caption2,
+                            color: p.textSecondary,
+                          ),
                         ),
                       ),
-                    )
-                  else
-                    const Spacer(),
-                  if (hasTime)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth * 0.6,
-                      ),
-                      child: Text(
-                        time,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.caption2,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
           ],
         ],

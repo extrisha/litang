@@ -62,6 +62,7 @@ class _MapSurveyPointSheetState extends State<_MapSurveyPointSheet> {
   double _spreadMeters = 0;
 
   bool _locatingOnce = false;
+  bool _startingStationary = false;
   bool _sampling = false;
   int _remaining = 0;
   String? _statusError;
@@ -132,68 +133,87 @@ class _MapSurveyPointSheetState extends State<_MapSurveyPointSheet> {
   }
 
   Future<void> _startStationary() async {
-    if (_sampling || _locatingOnce) return;
-    setState(() {
-      _statusError = null;
-    });
-    final blocker = await MapLocationFixer.check();
-    if (!mounted) return;
-    if (blocker != null) {
-      setState(() => _statusError = blocker.message);
-      return;
-    }
-
-    _rawSamples.clear();
-    _timer?.cancel();
-    await _sub?.cancel();
-    if (!mounted) return;
-
-    final settings = defaultTargetPlatform == TargetPlatform.android
-        ? AndroidSettings(
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 0,
-            intervalDuration: const Duration(seconds: 1),
-            forceLocationManager: true,
-          )
-        : const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 0,
-          );
-
-    setState(() {
-      _sampling = true;
-      _remaining = _stationarySeconds;
-    });
-
-    _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
-      (p) {
-        if (!mounted || !_sampling) return;
-        if (!p.accuracy.isFinite || p.accuracy <= 0 || p.accuracy > 50) return;
-        _rawSamples.add((
-          lat: p.latitude,
-          lng: p.longitude,
-          accuracy: p.accuracy,
-        ));
-        setState(() {});
-      },
-      onError: (_) {
-        if (!mounted) return;
-        _finishStationary(error: 'GPS 采样中断，请保持在室外开阔处');
-      },
-      cancelOnError: true,
-    );
-
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || !_sampling) {
-        timer.cancel();
+    if (_sampling || _locatingOnce || _startingStationary) return;
+    _startingStationary = true;
+    try {
+      setState(() {
+        _statusError = null;
+      });
+      final blocker = await MapLocationFixer.check();
+      if (!mounted) return;
+      if (blocker != null) {
+        setState(() => _statusError = blocker.message);
         return;
       }
-      setState(() => _remaining--);
-      if (_remaining <= 0) {
-        timer.cancel();
-        _finishStationary();
+
+      _rawSamples.clear();
+      _timer?.cancel();
+      await _sub?.cancel();
+      if (!mounted) return;
+
+      final settings = defaultTargetPlatform == TargetPlatform.android
+          ? AndroidSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 0,
+              intervalDuration: const Duration(seconds: 1),
+              forceLocationManager: true,
+            )
+          : const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 0,
+            );
+
+      setState(() {
+        _sampling = true;
+        _remaining = _stationarySeconds;
+      });
+
+      _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
+        (p) {
+          if (!mounted || !_sampling) return;
+          if (!p.accuracy.isFinite || p.accuracy <= 0 || p.accuracy > 50) {
+            return;
+          }
+          _rawSamples.add((
+            lat: p.latitude,
+            lng: p.longitude,
+            accuracy: p.accuracy,
+          ));
+          setState(() {});
+        },
+        onError: (_) {
+          if (!mounted) return;
+          _finishStationary(error: 'GPS 采样中断，请保持在室外开阔处');
+        },
+        cancelOnError: true,
+      );
+
+      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || !_sampling) {
+          timer.cancel();
+          return;
+        }
+        setState(() => _remaining--);
+        if (_remaining <= 0) {
+          timer.cancel();
+          _finishStationary();
+        }
+      });
+    } catch (e) {
+      debugPrint('[map] 静止采样启动失败: ${e.runtimeType}');
+      _timer?.cancel();
+      _timer = null;
+      unawaited(_sub?.cancel() ?? Future<void>.value());
+      _sub = null;
+      if (mounted) {
+        setState(() {
+          _sampling = false;
+          _statusError = '启动 GPS 采样失败，请检查定位权限后重试';
+        });
       }
-    });
+    } finally {
+      _startingStationary = false;
+    }
   }
 
   void _finishStationary({String? error}) {
@@ -240,19 +260,33 @@ class _MapSurveyPointSheetState extends State<_MapSurveyPointSheet> {
     );
   }
 
+  LatLng? _cachedNearbyPoint;
+  (double, double) _cachedNearbyOffset = (0, 0);
+  List<({String name, int meters})> _cachedNearby =
+      const <({String name, int meters})>[];
+
+  List<({String name, int meters})> _nearbyFor(LatLng? point) {
+    if (point == null) return const <({String name, int meters})>[];
+    final offset = MapCalibration.offsetMeters;
+    if (_cachedNearbyPoint == point && _cachedNearbyOffset == offset) {
+      return _cachedNearby;
+    }
+    _cachedNearbyPoint = point;
+    _cachedNearbyOffset = offset;
+    return _cachedNearby = <({String name, int meters})>[
+      for (final item in CampusMapGeometry.nearestBuildings(
+        MapCalibration.apply(point),
+        limit: 5,
+      ))
+        (name: item.label.name, meters: item.meters),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final nearby = _point == null
-        ? const <({String name, int meters})>[]
-        : <({String name, int meters})>[
-            for (final item in CampusMapGeometry.nearestBuildings(
-              MapCalibration.apply(_point!),
-              limit: 5,
-            ))
-              (name: item.label.name, meters: item.meters),
-          ];
+    final nearby = _nearbyFor(_point);
 
     return SafeArea(
       child: Padding(
@@ -367,7 +401,7 @@ class _MapSurveyPointSheetState extends State<_MapSurveyPointSheet> {
                               ? null
                               : _locateOnce,
                           child: _locatingOnce
-                              ? AppSpinner.inline(color: p.usstRed)
+                              ? AppSpinner.inline(color: p.usstRedText)
                               : const Text(
                                   '单次定位',
                                   style: TextStyle(fontSize: AppType.footnote),

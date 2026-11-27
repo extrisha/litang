@@ -74,9 +74,12 @@ void main() {
     test('没有裸 duration 字面量', () {
       final offenders = <String>[];
       for (final file in _libDartFiles()) {
-        final text = file.readAsStringSync();
+        final text = file
+            .readAsLinesSync()
+            .where((l) => !l.trimLeft().startsWith('//'))
+            .join('\n');
         for (final m in RegExp(
-          r'(?<![A-Za-z])duration:\s*([^,\n]+)',
+          r'(?:reverseDuration|animationDuration|(?<![A-Za-z])duration)\s*:\s*([^,\)]+)',
         ).allMatches(text)) {
           final value = m.group(1)!.trim();
           // 引用了阶梯就算合规（含 `AppMotion.of(context, AppMotion.press)`）
@@ -101,7 +104,10 @@ void main() {
     test('没有裸曲线', () {
       final offenders = <String>[];
       for (final file in _libDartFiles()) {
-        final text = file.readAsStringSync();
+        final text = file
+            .readAsLinesSync()
+            .where((l) => !l.trimLeft().startsWith('//'))
+            .join('\n');
         for (final m in RegExp(
           r'(?:switchInCurve|switchOutCurve|reverseCurve|curve):\s*([^,\n]+)',
         ).allMatches(text)) {
@@ -124,9 +130,12 @@ void main() {
     test('转场时长同样不许裸写', () {
       final offenders = <String>[];
       for (final file in _libDartFiles()) {
-        final text = file.readAsStringSync();
+        final text = file
+            .readAsLinesSync()
+            .where((l) => !l.trimLeft().startsWith('//'))
+            .join('\n');
         for (final m in RegExp(
-          r'transitionDuration:\s*([^,\n]+)',
+          r'(?:reverseTransitionDuration|transitionDuration)\s*:\s*([^,\)]+)',
         ).allMatches(text)) {
           final value = m.group(1)!.trim();
           if (value.contains('AppMotion.')) continue;
@@ -138,6 +147,27 @@ void main() {
         offenders,
         isEmpty,
         reason: '转场时长请用 AppMotion.page / base\n${offenders.join('\n')}',
+      );
+    });
+
+    test('禁止在 app_motion.dart 之外手写 AnimatedScale', () {
+      final offenders = <String>[];
+      for (final file in _libDartFiles()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final trimmed = lines[i].trimLeft();
+          if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
+          if (lines[i].contains('AnimatedScale(')) {
+            offenders.add('${file.path}:${i + 1}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '按压缩放请统一使用 PressScaleContent / PressableCard（app_motion.dart），'
+            '禁止手写 AnimatedScale 整块缩放卡片\n${offenders.join('\n')}',
       );
     });
     test('展开箭头只用 AppChevronFlip', () {
@@ -177,8 +207,7 @@ void main() {
         for (var i = 0; i < lines.length; i++) {
           final trimmed = lines[i].trimLeft();
           if (trimmed.startsWith('//') || trimmed.startsWith('///')) continue;
-          if (RegExp(r'MediaQuery\.(of|maybeOf)\(context\)')
-              .hasMatch(lines[i])) {
+          if (RegExp(r'MediaQuery\.(of|maybeOf)\(').hasMatch(lines[i])) {
             offenders.add('${file.path}:${i + 1}');
           }
         }

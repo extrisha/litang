@@ -1,7 +1,6 @@
-import 'dart:ui' show PointerDeviceKind;
-
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
@@ -209,7 +208,7 @@ void main() {
     expect(find.byTooltip('向左滚动'), findsOneWidget);
 
     final listCenter = tester.getCenter(find.byType(ListView));
-    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    // 普通纵向滚轮不应劫持横向条带
     await tester.sendEventToBinding(
       PointerScrollEvent(
         position: listCenter,
@@ -217,7 +216,89 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(pointer.pointer, 1);
+    expect(find.text('课程 8'), findsNothing);
+
+    // 按住 Shift + 滚轮可横向滚动
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    try {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: listCenter,
+          scrollDelta: const Offset(0, 1200),
+        ),
+      );
+      await tester.pumpAndSettle();
+    } finally {
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    }
     expect(find.text('课程 8'), findsOneWidget);
+
+    // 原生横向滚轮可滚回起点
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: listCenter,
+        scrollDelta: const Offset(-1200, 0),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('课程 1'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('桌面端开启移除动画时点击翻页箭头不抛断言且直接滚动', (tester) async {
+    tester.view.physicalSize = const Size(420, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final many = <LmsCourseInfo>[
+      for (var i = 1; i <= 8; i++)
+        LmsCourseInfo(
+          id: '$i',
+          name: '课程 $i',
+          teacher: '教师 $i',
+          termCode: '2026-2027-1',
+        ),
+    ];
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: host(list: many),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('课程 8'), findsNothing);
+    await tester.tap(find.byTooltip('向右滚动'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('向左滚动'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('桌面端容器从宽变窄再变宽时左右箭头按 ScrollMetrics 自动显隐', (tester) async {
+    tester.view.physicalSize = const Size(1200, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final list = <LmsCourseInfo>[
+      for (var i = 1; i <= 4; i++)
+        LmsCourseInfo(
+          id: '$i',
+          name: '课程 $i',
+          teacher: '教师 $i',
+          termCode: '2026-2027-1',
+        ),
+    ];
+
+    await tester.pumpWidget(host(list: list));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('向右滚动'), findsNothing);
+
+    tester.view.physicalSize = const Size(380, 600);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('向右滚动'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1200, 600);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('向右滚动'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

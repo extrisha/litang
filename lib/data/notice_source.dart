@@ -232,7 +232,11 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
       // 云端 feed 有 1.2 MB / 7000+ 条，jsonDecode + 建模放主线会卡掉首帧，
       // 扔到后台 isolate 做（Web 上 compute 会退化成同步执行）。
       return await compute(parseFeed, res.data!);
-    } catch (_) {
+    } catch (e) {
+      debugPrint(
+        '[notice] 镜像拉取失败 (${Uri.tryParse(url)?.host ?? 'unknown'}): '
+        '${e is DioException ? e.type.name : e.runtimeType}',
+      );
       return null;
     } finally {
       timer.cancel();
@@ -244,7 +248,11 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
     final timer = Timer(budget, () => token.cancel('通知刷新时间预算已用完'));
     try {
       return await JwcNoticeSource().fetch(cancelToken: token).timeout(budget);
-    } catch (_) {
+    } catch (e) {
+      debugPrint(
+        '[notice] 官网兜底抓取失败: '
+        '${e is DioException ? e.type.name : e.runtimeType}',
+      );
       return null;
     } finally {
       token.cancel();
@@ -253,6 +261,8 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
   }
 
   // ---------------------------------------------------------------- 解析
+
+  static String _optStr(Object? raw) => raw is String ? raw.trim() : '';
 
   /// 解析 `notices.json`。兼容 v1（带 `id`/`category` 的旧格式）。
   static NoticeFeed? parseFeed(String raw) {
@@ -272,27 +282,30 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
       final notices = <Notice>[];
       for (final item in list) {
         if (item is! Map) continue;
-        final title = (item['title'] as String?)?.trim() ?? '';
-        final dept = (item['dept'] as String?)?.trim() ?? '';
+        final title = _optStr(item['title']);
+        final dept = _optStr(item['dept']);
         if (title.isEmpty || dept.isEmpty) continue;
+        final kind = _optStr(item['kind']);
+        final category = _optStr(item['category']);
+        final scope = _optStr(item['scope']);
+        final url = _optStr(item['url']);
         notices.add(
           Notice(
             dept: dept,
             title: title,
-            kind:
-                (item['kind'] as String?) ??
-                (item['category'] as String?) ??
-                '通知',
-            scope: (item['scope'] as String?) ?? 'school',
+            kind: kind.isNotEmpty
+                ? kind
+                : (category.isNotEmpty ? category : '通知'),
+            scope: scope.isNotEmpty ? scope : 'school',
             publishedAt: Notice.parseDate(item['date']),
-            url: (item['url'] as String?)?.trim(),
+            url: url.isEmpty ? null : url,
           ),
         );
       }
       if (notices.isEmpty) return null;
       return NoticeFeed(
         notices: notices,
-        fetchedAt: DateTime.tryParse((map['updatedAt'] as String?) ?? ''),
+        fetchedAt: DateTime.tryParse(_optStr(map['updatedAt'])),
       );
     } catch (_) {
       return null;
@@ -343,32 +356,39 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
   }
 
   static NoticeFeed? _feedFromCache(Object? data) {
-    if (data is! Map) return null;
-    final list = data['notices'];
-    if (list is! List) return null;
-    final notices = <Notice>[];
-    for (final item in list) {
-      if (item is! Map) continue;
-      final title = item['title'] as String?;
-      final dept = item['dept'] as String?;
-      if (title == null || dept == null) continue;
-      notices.add(
-        Notice(
-          dept: dept,
-          title: title,
-          kind: item['kind'] as String? ?? '通知',
-          scope: item['scope'] as String? ?? 'school',
-          publishedAt: Notice.parseDate(item['date']),
-          url: item['url'] as String?,
-        ),
+    try {
+      if (data is! Map) return null;
+      final list = data['notices'];
+      if (list is! List) return null;
+      final notices = <Notice>[];
+      for (final item in list) {
+        if (item is! Map) continue;
+        final title = _optStr(item['title']);
+        final dept = _optStr(item['dept']);
+        if (title.isEmpty || dept.isEmpty) continue;
+        final kind = _optStr(item['kind']);
+        final scope = _optStr(item['scope']);
+        final url = _optStr(item['url']);
+        notices.add(
+          Notice(
+            dept: dept,
+            title: title,
+            kind: kind.isNotEmpty ? kind : '通知',
+            scope: scope.isNotEmpty ? scope : 'school',
+            publishedAt: Notice.parseDate(item['date']),
+            url: url.isEmpty ? null : url,
+          ),
+        );
+      }
+      if (notices.isEmpty) return null;
+      return NoticeFeed(
+        notices: notices,
+        fetchedAt: DateTime.tryParse(_optStr(data['fetchedAt'])),
+        origin: NoticeOrigin.cache,
       );
+    } catch (_) {
+      return null;
     }
-    if (notices.isEmpty) return null;
-    return NoticeFeed(
-      notices: notices,
-      fetchedAt: DateTime.tryParse(data['fetchedAt'] as String? ?? ''),
-      origin: NoticeOrigin.cache,
-    );
   }
 }
 
@@ -421,8 +441,12 @@ class JwcNoticeSource implements NoticeSource {
           final parsed = _parse(res.data!, entry.key, entry.value);
           result.addAll(parsed.take(8));
         }
-      } catch (_) {
+      } catch (e) {
         // 忽略单条失败，继续下一个源
+        debugPrint(
+          '[notice] 官网列表抓取失败 (${entry.key}): '
+          '${e is DioException ? e.type.name : e.runtimeType}',
+        );
       }
     }
     if (result.isEmpty) return _fallback.fetch();
@@ -462,7 +486,11 @@ class JwcNoticeSource implements NoticeSource {
       final href = hrefRe.firstMatch(block)?.group(1);
       String? url;
       if (href != null && href.isNotEmpty) {
-        url = base.resolve(href).toString();
+        try {
+          url = base.resolve(href).toString();
+        } catch (_) {
+          url = null;
+        }
       }
       items.add(
         Notice(

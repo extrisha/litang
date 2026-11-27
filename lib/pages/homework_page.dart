@@ -17,7 +17,6 @@ import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
 import '../data/lms/tronclass_auth.dart';
 import '../services/reminder_service.dart';
-import '../widgets/async_state.dart';
 import 'homework_submit_page.dart';
 import '../data/lms/exam_forum_api.dart';
 import 'simple_web_page.dart';
@@ -72,29 +71,42 @@ class _HomeworkPageState extends State<HomeworkPage> {
   Future<void> _load() async {
     // 失败 → 点重试 → 成功：错误由 controller 在每次 run 开始时清掉，
     // 不会出现「detail 有值但 error 还留着」导致重试永远无效
-    final ok = await _loaded.run(() async {
-      if (!await TronclassAuth.instance.ensureLoggedIn()) {
-        throw AppException(AppFailure.auth, AuthGate.tron.expiredMessage);
-      }
-      final client = JwglAuth.instance.client;
-      if (client == null) {
-        throw AppException(AppFailure.auth, AuthGate.tron.expiredMessage);
-      }
-      final api = HomeworkApi(client);
-      final detail = await api.fetch(widget.todo.id);
-      // 历史提交要单独查：接口按课程返回，再按 activity_id 过滤。
-      var submissions = const <HomeworkSubmission>[];
-      try {
-        final all = await api.fetchSubmissions(widget.todo.courseId);
-        submissions = all.where((s) => s.activityId == widget.todo.id).toList()
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      } catch (_) {
-        submissions = const <HomeworkSubmission>[];
-      }
-      return (detail: detail, submissions: submissions);
-    });
+    final ok = await _loaded.run(
+      () async {
+        if (!await TronclassAuth.instance.ensureLoggedIn()) {
+          throw AppException(AppFailure.auth, AuthGate.tron.expiredMessage);
+        }
+        final client = JwglAuth.instance.client;
+        if (client == null) {
+          throw AppException(AppFailure.auth, AuthGate.tron.expiredMessage);
+        }
+        final api = HomeworkApi(client);
+        final detail = await api.fetch(widget.todo.id);
+        // 历史提交要单独查：接口按课程返回，再按 activity_id 过滤。
+        var submissions = const <HomeworkSubmission>[];
+        try {
+          final all = await api.fetchSubmissions(widget.todo.courseId);
+          submissions =
+              all.where((s) => s.activityId == widget.todo.id).toList()
+                ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        } catch (_) {
+          submissions = const <HomeworkSubmission>[];
+        }
+        return (detail: detail, submissions: submissions);
+      },
+      onFailure: _loaded.hasData
+          ? (msg) {
+              if (mounted) AppToast.show(context, msg);
+            }
+          : null,
+    );
 
-    if (ok || !mounted || _loaded.failure == AppFailure.auth) return;
+    if (ok ||
+        !mounted ||
+        _loaded.hasData ||
+        _loaded.failure == AppFailure.auth) {
+      return;
+    }
 
     // 容错：有些选择题/客观题测试在作业接口里会查不到，试试考试接口；
     // 能查到就无缝替换成测验详情页
@@ -168,15 +180,15 @@ class _HomeworkPageState extends State<HomeworkPage> {
         listenable: _loaded,
         builder: (context, _) {
           final detail = _detail;
-          if (_loaded.loading) {
+          if (_loaded.loading && detail == null) {
             return const Center(child: AppSpinner());
           }
-          if (_loaded.error != null || detail == null) {
+          if (detail == null) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxl),
-                child: AsyncStateView(
-                  error: _loaded.error ?? '没取到作业详情，请点重试',
+                child: AuthAwareErrorState(
+                  message: _loaded.error ?? '没取到作业详情，请点重试',
                   onRetry: _load,
                   secondaryLabel: '在网页中打开',
                   onSecondary: _openWeb,
@@ -287,7 +299,8 @@ class _HomeworkPageState extends State<HomeworkPage> {
         tags: <Widget>[
           AppTag(
             detail.submitted ? '已提交' : '未提交',
-            color: detail.submitted ? p.success : p.warningText,
+            color: detail.submitted ? p.successText : p.warningText,
+            background: detail.submitted ? p.successFaint : p.warningBg,
           ),
           AppTag(detail.typeLabel, color: p.textSecondary),
           if (detail.closed) AppTag('已截止', color: p.danger),
@@ -340,7 +353,10 @@ class _HomeworkPageState extends State<HomeworkPage> {
             ),
             for (final file in attachments)
               AppPressable(
-                onTap: () => _openAttachment(file),
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                onTap: _attachments.openingId == null
+                    ? () => _openAttachment(file)
+                    : null,
                 child: Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Row(
@@ -363,10 +379,12 @@ class _HomeworkPageState extends State<HomeworkPage> {
                         ),
                       ),
                       if (_attachments.isOpening(file.id))
-                        IconButton(
-                          tooltip: '取消下载',
-                          icon: const Icon(Icons.close, size: 16),
-                          onPressed: _attachments.cancel,
+                        AppPressable.isolateParent(
+                          child: IconButton(
+                            tooltip: '取消下载',
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: _attachments.cancel,
+                          ),
                         )
                       else
                         Icon(
@@ -465,7 +483,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                       '${_submissions[i].score!.toStringAsFixed(1)} 分',
                       style: TextStyle(
                         fontSize: AppType.footnote,
-                        color: p.success,
+                        color: p.successText,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

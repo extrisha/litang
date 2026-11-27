@@ -200,14 +200,17 @@ bool Win32Window::Show() {
 void Win32Window::SaveWindowState() {
   if (!window_handle_) return;
   RECT r{};
-  const bool maximized_now = (::IsZoomed(window_handle_) != FALSE);
-  if (maximized_now) {
+  const bool iconic_now = (::IsIconic(window_handle_) != FALSE);
+  const bool zoomed_now = (::IsZoomed(window_handle_) != FALSE);
+  bool maximized_now = zoomed_now;
+  if (zoomed_now || iconic_now) {
     WINDOWPLACEMENT wp{};
     wp.length = sizeof(wp);
     if (!::GetWindowPlacement(window_handle_, &wp)) return;
     r = wp.rcNormalPosition;
+    maximized_now = zoomed_now || ((wp.flags & WPF_RESTORETOMAXIMIZED) != 0);
     HMONITOR monitor =
-        ::MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST);
+        ::MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
     if (::GetMonitorInfo(monitor, &mi)) {
@@ -334,6 +337,10 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_NCDESTROY:
+      ::SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
+      return ::DefWindowProc(hwnd, message, wparam, lparam);
+
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
@@ -359,7 +366,7 @@ Win32Window::MessageHandler(HWND hwnd,
         auto params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
         if (::IsZoomed(hwnd)) {
           HMONITOR monitor =
-              ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+              ::MonitorFromRect(&params->rgrc[0], MONITOR_DEFAULTTONEAREST);
           UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
           int pad_x = GetMetricForDpi(SM_CXFRAME, dpi) +
                       GetMetricForDpi(SM_CXPADDEDBORDER, dpi);
@@ -374,25 +381,56 @@ Win32Window::MessageHandler(HWND hwnd,
           abd.cbSize = sizeof(abd);
           UINT state = static_cast<UINT>(::SHAppBarMessage(ABM_GETSTATE, &abd));
           if ((state & ABS_AUTOHIDE) != 0) {
-            APPBARDATA pos_data{};
-            pos_data.cbSize = sizeof(pos_data);
-            if (::SHAppBarMessage(ABM_GETTASKBARPOS, &pos_data)) {
-              HMONITOR tb_monitor =
-                  ::MonitorFromRect(&pos_data.rc, MONITOR_DEFAULTTONEAREST);
-              if (tb_monitor == monitor) {
-                switch (pos_data.uEdge) {
-                  case ABE_LEFT:
-                    params->rgrc[0].left += 1;
-                    break;
-                  case ABE_TOP:
-                    params->rgrc[0].top += 1;
-                    break;
-                  case ABE_RIGHT:
-                    params->rgrc[0].right -= 1;
-                    break;
-                  case ABE_BOTTOM:
-                    params->rgrc[0].bottom -= 1;
-                    break;
+            bool adjusted = false;
+            MONITORINFO mi{};
+            mi.cbSize = sizeof(mi);
+            if (::GetMonitorInfo(monitor, &mi)) {
+              const UINT edges[] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
+              for (UINT edge : edges) {
+                APPBARDATA edge_data{};
+                edge_data.cbSize = sizeof(edge_data);
+                edge_data.uEdge = edge;
+                edge_data.rc = mi.rcMonitor;
+                if (::SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &edge_data) != 0) {
+                  adjusted = true;
+                  switch (edge) {
+                    case ABE_LEFT:
+                      params->rgrc[0].left += 1;
+                      break;
+                    case ABE_TOP:
+                      params->rgrc[0].top += 1;
+                      break;
+                    case ABE_RIGHT:
+                      params->rgrc[0].right -= 1;
+                      break;
+                    case ABE_BOTTOM:
+                      params->rgrc[0].bottom -= 1;
+                      break;
+                  }
+                }
+              }
+            }
+            if (!adjusted) {
+              APPBARDATA pos_data{};
+              pos_data.cbSize = sizeof(pos_data);
+              if (::SHAppBarMessage(ABM_GETTASKBARPOS, &pos_data)) {
+                HMONITOR tb_monitor =
+                    ::MonitorFromRect(&pos_data.rc, MONITOR_DEFAULTTONEAREST);
+                if (tb_monitor == monitor) {
+                  switch (pos_data.uEdge) {
+                    case ABE_LEFT:
+                      params->rgrc[0].left += 1;
+                      break;
+                    case ABE_TOP:
+                      params->rgrc[0].top += 1;
+                      break;
+                    case ABE_RIGHT:
+                      params->rgrc[0].right -= 1;
+                      break;
+                    case ABE_BOTTOM:
+                      params->rgrc[0].bottom -= 1;
+                      break;
+                  }
                 }
               }
             }
@@ -407,23 +445,24 @@ Win32Window::MessageHandler(HWND hwnd,
 
     case WM_NCHITTEST: {
       if (!::IsZoomed(hwnd)) {
-        RECT rect;
-        ::GetWindowRect(hwnd, &rect);
-        int x = GET_X_LPARAM(lparam);
-        int y = GET_Y_LPARAM(lparam);
-        const int border = ResizeBorderForWindow(hwnd);
-        bool left = x >= rect.left && x < rect.left + border;
-        bool right = x <= rect.right && x > rect.right - border;
-        bool top = y >= rect.top && y < rect.top + border;
-        bool bottom = y <= rect.bottom && y > rect.bottom - border;
-        if (top && left) return HTTOPLEFT;
-        if (top && right) return HTTOPRIGHT;
-        if (bottom && left) return HTBOTTOMLEFT;
-        if (bottom && right) return HTBOTTOMRIGHT;
-        if (top) return HTTOP;
-        if (bottom) return HTBOTTOM;
-        if (left) return HTLEFT;
-        if (right) return HTRIGHT;
+        RECT rect{};
+        if (::GetWindowRect(hwnd, &rect)) {
+          int x = GET_X_LPARAM(lparam);
+          int y = GET_Y_LPARAM(lparam);
+          const int border = ResizeBorderForWindow(hwnd);
+          bool left = x >= rect.left && x < rect.left + border;
+          bool right = x >= rect.right - border && x < rect.right;
+          bool top = y >= rect.top && y < rect.top + border;
+          bool bottom = y >= rect.bottom - border && y < rect.bottom;
+          if (top && left) return HTTOPLEFT;
+          if (top && right) return HTTOPRIGHT;
+          if (bottom && left) return HTBOTTOMLEFT;
+          if (bottom && right) return HTBOTTOMRIGHT;
+          if (top) return HTTOP;
+          if (bottom) return HTBOTTOM;
+          if (left) return HTLEFT;
+          if (right) return HTRIGHT;
+        }
       }
       break;
     }
@@ -459,7 +498,7 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
   }
 
-  return DefWindowProc(window_handle_, message, wparam, lparam);
+  return DefWindowProc(hwnd, message, wparam, lparam);
 }
 
 void Win32Window::Destroy() {
@@ -497,8 +536,8 @@ LRESULT CALLBACK Win32Window::ChildWndProc(HWND const window,
         int x = GET_X_LPARAM(lparam);
         int y = GET_Y_LPARAM(lparam);
         const int border = ResizeBorderForWindow(parent);
-        if (x < rect.left + border || x > rect.right - border ||
-            y < rect.top + border || y > rect.bottom - border) {
+        if (x < rect.left + border || x >= rect.right - border ||
+            y < rect.top + border || y >= rect.bottom - border) {
           return HTTRANSPARENT;
         }
       }

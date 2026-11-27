@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
@@ -31,7 +32,7 @@ class UsstTodayNavIcon extends StatelessWidget {
         selected: selected,
         color: iconColor,
         day: DateTime.now().day,
-        fontFamily: textStyle.fontFamily ?? 'sans-serif',
+        fontFamily: textStyle.fontFamily,
         fontFamilyFallback: textStyle.fontFamilyFallback,
       ),
     );
@@ -42,14 +43,14 @@ class _UsstTodayNavIconPainter extends CustomPainter {
   final bool selected;
   final Color color;
   final int day;
-  final String fontFamily;
+  final String? fontFamily;
   final List<String>? fontFamilyFallback;
 
   const _UsstTodayNavIconPainter({
     required this.selected,
     required this.color,
     required this.day,
-    required this.fontFamily,
+    this.fontFamily,
     this.fontFamilyFallback,
   });
 
@@ -143,6 +144,7 @@ class _UsstTodayNavIconPainter extends CustomPainter {
     final textX = (12.0 * sx) - (textPainter.width / 2.0);
     final textY = (14.5 * sy) - (textPainter.height / 2.0);
     textPainter.paint(canvas, Offset(textX, textY));
+    textPainter.dispose();
   }
 
   @override
@@ -150,6 +152,7 @@ class _UsstTodayNavIconPainter extends CustomPainter {
     return oldDelegate.selected != selected ||
         oldDelegate.color != color ||
         oldDelegate.day != day ||
-        oldDelegate.fontFamily != fontFamily;
+        oldDelegate.fontFamily != fontFamily ||
+        !listEquals(oldDelegate.fontFamilyFallback, fontFamilyFallback);
   }
 }

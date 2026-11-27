@@ -5,6 +5,7 @@ import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/jwc/space_booking_api.dart';
 import 'package:project_usst/data/jwc/space_booking_rules.dart';
 import 'package:project_usst/pages/space/widgets/space_slot_grid.dart';
+import 'package:project_usst/widgets/app_chevron.dart';
 
 /// 明天（不会被判成"已过时"）
 DateTime get _future => DateTime.now().add(const Duration(days: 1));
@@ -225,6 +226,62 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    '时段格子使用 AnimatedContainer 与继承默认字体的 AnimatedDefaultTextStyle，用途选择器支持箭头翻转',
+    (tester) async {
+      final anchorKey = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light().copyWith(
+            textTheme: AppTheme.light().textTheme.apply(
+              fontFamily: 'LitangDesktopSans',
+            ),
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: _card(
+                purposeSelector: SpacePurposeSelector(
+                  anchorKey: anchorKey,
+                  label: '选择用途',
+                  selected: false,
+                  open: true,
+                  maxHours: 2,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(SpaceSlotGridCard),
+          matching: find.byType(AnimatedContainer),
+        ),
+        findsWidgets,
+      );
+      final animatedText = tester.widget<AnimatedDefaultTextStyle>(
+        find
+            .ancestor(
+              of: find.text('08:00 - 09:00'),
+              matching: find.byType(AnimatedDefaultTextStyle),
+            )
+            .first,
+      );
+      expect(animatedText.style.fontFamily, 'LitangDesktopSans');
+
+      final chevron = tester.widget<AppChevronFlip>(
+        find.descendant(
+          of: find.byType(SpacePurposeSelector),
+          matching: find.byType(AppChevronFlip),
+        ),
+      );
+      expect(chevron.open, isTrue);
+    },
+  );
 }
 
 /// 测试用的极简"用途选择器"：验证卡片只负责留位置。

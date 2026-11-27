@@ -88,7 +88,7 @@ class AppNoticeBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Icon(iconData, size: dense ? 14 : 16, color: fg),
-          SizedBox(width: dense ? AppSpace.xs + 2 : AppSpace.sm),
+          SizedBox(width: dense ? AppSpace.tight : AppSpace.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

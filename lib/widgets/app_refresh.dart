@@ -64,6 +64,8 @@ class _AppRefreshViewState extends State<AppRefreshView> {
 
   bool _refreshing = false;
   bool _fadingOut = false;
+  bool _dragging = false;
+  bool _armed = false;
   bool _keyHandlerAttached = false;
 
   static const double _indicatorSize = 22;
@@ -113,40 +115,70 @@ class _AppRefreshViewState extends State<AppRefreshView> {
   }
 
   bool _onScroll(ScrollNotification notification) {
-    // 只跟最外层滚动，别被列表里的横向滚动带跑
+    // 只跟最外层纵向滚动，别被列表里的横向滚动带跑
     if (notification.depth != 0) return false;
 
     final metrics = notification.metrics;
+    if (metrics.axis != Axis.vertical) return false;
     if (_refreshing) return false;
 
-    if (notification is OverscrollNotification) {
-      // clamping 物理（Android 默认）：越界量不进 metrics.pixels，
-      // 走的是 notification.overscroll（向下拉为负），自己累计。
-      _pull.value = (_pull.value - notification.overscroll).clamp(
-        0.0,
-        widget.trigger + 40,
-      );
-    } else if (notification is ScrollUpdateNotification) {
-      // bouncing 物理（iOS / 全站默认）：pixels 会真的小于 minScrollExtent
-      final overscroll = metrics.minScrollExtent - metrics.pixels;
-      _pull.value = overscroll > 0
-          ? overscroll.clamp(0.0, widget.trigger + 40)
-          : 0;
+    if (notification is ScrollStartNotification) {
+      _dragging = notification.dragDetails != null;
+      if (!_dragging) {
+        _armed = false;
+      }
+      return false;
     }
 
-    // 松手判定。
-    //
-    // 单看 `ScrollEndNotification` 在 bouncing 下会晚一步——它要等回弹动画
-    // 结束才发，用户松手后得等两百多毫秒才开始转圈，手感发钝。所以补上
-    // "进入非拖拽滚动（dragDetails == null）"这个更早的信号。
-    final released =
-        notification is ScrollEndNotification ||
-        (notification is ScrollUpdateNotification &&
-            notification.dragDetails == null);
-    if (released && _pull.value >= widget.trigger) {
-      _handleRelease();
-    } else if (released && _pull.value > 0) {
-      _pull.value = 0;
+    if (notification is OverscrollNotification) {
+      // clamping 物理（Android 默认）：仅在手指拖拽期间累计越界量，
+      // 惯性撞边（dragDetails == null）绝不触发刷新。
+      if (notification.dragDetails != null) {
+        _dragging = true;
+        _pull.value = (_pull.value - notification.overscroll).clamp(
+          0.0,
+          widget.trigger + 40,
+        );
+        _armed = _pull.value >= widget.trigger;
+      }
+      return false;
+    }
+
+    if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails != null) {
+        // bouncing 物理（iOS / 全站默认）：仅手指拖拽期间记录负越界，
+        // 避免长列表快速向下甩动回顶时惯性冲进负区间误触发刷新。
+        _dragging = true;
+        final overscroll = metrics.minScrollExtent - metrics.pixels;
+        _pull.value = overscroll > 0
+            ? overscroll.clamp(0.0, widget.trigger + 40)
+            : 0;
+        _armed = _pull.value >= widget.trigger;
+      } else if (_dragging) {
+        // 松手后进入非拖拽滚动（dragDetails == null）的第一帧立刻判定，
+        // 不等回弹动画结束，保持跟手灵敏度。
+        _dragging = false;
+        final shouldTrigger = _armed && _pull.value >= widget.trigger;
+        _armed = false;
+        if (shouldTrigger) {
+          _handleRelease();
+        } else if (_pull.value > 0) {
+          _pull.value = 0;
+        }
+      }
+      return false;
+    }
+
+    if (notification is ScrollEndNotification) {
+      final shouldTrigger =
+          _dragging && _armed && _pull.value >= widget.trigger;
+      _dragging = false;
+      _armed = false;
+      if (shouldTrigger) {
+        _handleRelease();
+      } else if (_pull.value > 0) {
+        _pull.value = 0;
+      }
     }
     return false;
   }
@@ -164,6 +196,8 @@ class _AppRefreshViewState extends State<AppRefreshView> {
   Future<void> triggerRefresh() async {
     if (_refreshing) return;
 
+    _dragging = false;
+    _armed = false;
     setState(() => _refreshing = true);
     _pull.value = widget.trigger;
 
@@ -213,6 +247,7 @@ class _AppRefreshViewState extends State<AppRefreshView> {
                 return AnimatedOpacity(
                   opacity: visible ? (_fadingOut ? 0 : 1) : 0,
                   duration: AppMotion.of(context, AppMotion.quick),
+                  curve: AppMotion.standard,
                   child: Transform.translate(
                     offset: Offset(0, top),
                     child: Center(
@@ -221,6 +256,8 @@ class _AppRefreshViewState extends State<AppRefreshView> {
                       // 形态——一直转同一个黑环看着像卡住了。
                       child: AnimatedSwitcher(
                         duration: AppMotion.of(context, AppMotion.quick),
+                        switchInCurve: AppMotion.standard,
+                        switchOutCurve: AppMotion.exit,
                         child: _refreshing
                             ? const AppSpinner(key: ValueKey<String>('busy'))
                             : _Ring(

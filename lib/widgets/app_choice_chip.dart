@@ -160,11 +160,12 @@ class AppChoiceChip extends StatelessWidget {
     final textSize = dense ? AppType.footnote : AppType.subhead;
     final secondarySize = dense ? AppType.caption2 : AppType.caption1;
 
+    final baseStyle = DefaultTextStyle.of(context).style;
     Widget animatedText(String text, TextStyle style) =>
         AnimatedDefaultTextStyle(
           duration: quick,
           curve: AppMotion.standard,
-          style: style,
+          style: baseStyle.merge(style),
           child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
         );
 
@@ -209,8 +210,8 @@ class AppChoiceChip extends StatelessWidget {
           padding:
               padding ??
               EdgeInsets.symmetric(
-                horizontal: dense ? AppSpace.sm + 2 : AppSpace.md,
-                vertical: dense ? AppSpace.xs + 1 : AppSpace.xs + 2,
+                horizontal: dense ? AppSpace.snug : AppSpace.md,
+                vertical: dense ? AppSpace.xs + 1 : AppSpace.tight,
               ),
           decoration: BoxDecoration(
             color: bg,
@@ -244,11 +245,11 @@ class AppChoiceChip extends StatelessWidget {
                   children: <Widget>[
                     if (icon != null) ...<Widget>[
                       Icon(icon, size: dense ? 14 : 15, color: effectiveFg),
-                      SizedBox(width: dense ? AppSpace.xs : AppSpace.xs + 2),
+                      SizedBox(width: dense ? AppSpace.xs : AppSpace.tight),
                     ],
                     if (centered) Flexible(child: labelBlock) else labelBlock,
                     if (trailingIcon != null) ...<Widget>[
-                      const SizedBox(width: AppSpace.xxs + 2),
+                      const SizedBox(width: AppSpace.xs),
                       // 下拉箭头：面板开着时翻 180°，和「课表周次」「待办展开」同一颗
                       // 动画（AppChevronFlip）。调用方点开面板时把 open 置 true 即可。
                       AppChevronFlip(

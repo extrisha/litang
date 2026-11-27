@@ -91,52 +91,61 @@ class LifeCourseController extends ChangeNotifier {
     _error = null;
     _notify();
 
-    final recent = await CourseVisitHistory.load(cacheUser, source);
-    if (!isCurrent()) {
-      return;
-    }
-    _recentCourseIds = recent;
-    if (source == 'chaoxing' && _cxCoursesGetter().isEmpty) {
-      final cached = await ChaoxingCache.read(cacheUser);
-      if (!isCurrent()) {
-        return;
-      }
-      _cxCoursesSetter(cached?.courses ?? const <ChaoxingCourse>[]);
-    }
-
-    // 缓存优先：有缓存先渲染；缓存过期就不显示加载态、后台静默刷一遍
     var silent = false;
-    if (!force) {
-      final cached = await CourseInfoCache.load(
-        termKey,
-        source,
-        username: cacheUser,
-      );
-      if (!isCurrent()) {
-        return;
-      }
-      if (cached != null) {
-        _courseInfos = CourseVisitHistory.sort(cached, _recentCourseIds);
-        _loading = false;
-        _error = null;
-        _notify();
-        final fresh = await CourseInfoCache.isFresh(
-          termKey,
-          source,
-          username: cacheUser,
-        );
+    try {
+      try {
+        final recent = await CourseVisitHistory.load(cacheUser, source);
         if (!isCurrent()) {
           return;
         }
-        if (fresh && (source == 'tronclass' || _cxCoursesGetter().isNotEmpty)) {
-          _courseRequestKey = null;
-          return;
+        _recentCourseIds = recent;
+        if (source == 'chaoxing' && _cxCoursesGetter().isEmpty) {
+          final cached = await ChaoxingCache.read(cacheUser);
+          if (!isCurrent()) {
+            return;
+          }
+          _cxCoursesSetter(cached?.courses ?? const <ChaoxingCourse>[]);
         }
-        silent = true;
+      } catch (e) {
+        debugPrint('[life_course] 读取访问历史/超星缓存失败: $e');
       }
-    }
 
-    try {
+      // 缓存优先：有缓存先渲染；缓存过期就不显示加载态、后台静默刷一遍
+      if (!force) {
+        try {
+          final cached = await CourseInfoCache.load(
+            termKey,
+            source,
+            username: cacheUser,
+          );
+          if (!isCurrent()) {
+            return;
+          }
+          if (cached != null) {
+            _courseInfos = CourseVisitHistory.sort(cached, _recentCourseIds);
+            _loading = false;
+            _error = null;
+            _notify();
+            final fresh = await CourseInfoCache.isFresh(
+              termKey,
+              source,
+              username: cacheUser,
+            );
+            if (!isCurrent()) {
+              return;
+            }
+            if (fresh &&
+                (source == 'tronclass' || _cxCoursesGetter().isNotEmpty)) {
+              _courseRequestKey = null;
+              return;
+            }
+            silent = true;
+          }
+        } catch (e) {
+          debugPrint('[life_course] 读取课程缓存失败: $e');
+        }
+      }
+
       if (source == 'tronclass') {
         if (!_auth.isLoggedIn) {
           await _auth.restore();
@@ -192,7 +201,9 @@ class LifeCourseController extends ChangeNotifier {
         if (!await (_ensureChaoxingSessionOverride?.call() ??
             cxAuth.ensureSession())) {
           if (isCurrent() && !silent) {
-            _courseInfos = const <LmsCourseInfo>[];
+            if (_courseInfos.isEmpty) {
+              _courseInfos = const <LmsCourseInfo>[];
+            }
             _error = hadSession
                 ? AuthGate.chaoxing.expiredMessage
                 : AuthGate.chaoxing.message;
@@ -205,6 +216,10 @@ class LifeCourseController extends ChangeNotifier {
         }
         final client = _cxClientOverride?.call() ?? cxAuth.client;
         if (client == null) {
+          if (isCurrent() && !silent) {
+            _error = AuthGate.chaoxing.expiredMessage;
+            _notify();
+          }
           return;
         }
         final cxCourses = _cxCoursesGetter();

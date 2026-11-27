@@ -188,10 +188,17 @@ class QrSample {
     'notes': notes,
   };
 
+  static int? _safeTs(Object? raw) {
+    final v = raw is int ? raw : (raw is num ? raw.toInt() : null);
+    if (v == null || v < 0 || v > 8640000000000) return null;
+    return v;
+  }
+
   static QrSample? fromJson(Map<String, dynamic> json) {
     final raw = '${json['raw'] ?? ''}';
     final at = DateTime.tryParse('${json['scanned_at'] ?? ''}');
     if (raw.isEmpty || at == null) return null;
+    final rawNotes = json['notes'];
     return QrSample(
       scannedAt: at,
       raw: raw,
@@ -200,11 +207,11 @@ class QrSample {
       rollcallId: json['rollcall_id'] is int
           ? json['rollcall_id'] as int
           : null,
-      data: json['data'] as String?,
-      ts: json['ts'] is int ? json['ts'] as int : null,
-      notes:
-          (json['notes'] as List?)?.map((note) => '$note').toList() ??
-          const <String>[],
+      data: json['data'] is String ? json['data'] as String : null,
+      ts: _safeTs(json['ts']),
+      notes: rawNotes is List
+          ? <String>[for (final note in rawNotes) '$note']
+          : const <String>[],
     );
   }
 }

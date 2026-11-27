@@ -51,7 +51,11 @@ class AcademicTerm {
   final List<CalendarWeekType> weekTypes;
   final CalendarVacation? vacation;
 
-  DateTime get endDate => week1Monday.add(Duration(days: totalWeeks * 7 - 1));
+  DateTime get endDate => DateTime(
+    week1Monday.year,
+    week1Monday.month,
+    week1Monday.day + totalWeeks * 7 - 1,
+  );
 
   bool containsDate(DateTime date) {
     final d = DateTime(date.year, date.month, date.day);
@@ -60,8 +64,11 @@ class AcademicTerm {
 
   int? weekFor(DateTime date) {
     if (!containsDate(date)) return null;
-    final d = DateTime(date.year, date.month, date.day);
-    final days = d.difference(week1Monday).inDays;
+    final days = DateTime.utc(date.year, date.month, date.day)
+        .difference(
+          DateTime.utc(week1Monday.year, week1Monday.month, week1Monday.day),
+        )
+        .inDays;
     final week = days ~/ 7 + 1;
     if (week < 1 || week > totalWeeks) return null;
     return week;
@@ -92,12 +99,20 @@ class AcademicCalendar {
     required this.academicYear,
     required this.currentTermId,
     required this.terms,
+    this.updatedAt,
   });
 
   final int schemaVersion;
   final String academicYear;
   final String currentTermId;
   final List<AcademicTerm> terms;
+  final DateTime? updatedAt;
+
+  static int? _parseInt(Object? value) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim());
+    return null;
+  }
 
   static AcademicCalendar? fromYaml(String raw) {
     try {
@@ -111,7 +126,7 @@ class AcademicCalendar {
           final id = (item['id'] ?? '').toString().trim();
           final label = (item['label'] ?? '').toString().trim();
           final start = _parseDate(item['week1Monday']);
-          final total = (item['totalWeeks'] as num?)?.toInt() ?? 0;
+          final total = _parseInt(item['totalWeeks']) ?? 0;
           if (id.isEmpty || start == null || total <= 0) continue;
           final types = <CalendarWeekType>[];
           final rawTypes = item['weekTypes'];
@@ -158,10 +173,11 @@ class AcademicCalendar {
       if (terms.isEmpty) return null;
       terms.sort((a, b) => a.week1Monday.compareTo(b.week1Monday));
       return AcademicCalendar(
-        schemaVersion: (doc['schemaVersion'] as num?)?.toInt() ?? 1,
+        schemaVersion: _parseInt(doc['schemaVersion']) ?? 1,
         academicYear: (doc['academicYear'] ?? '').toString(),
         currentTermId: (doc['currentTerm'] ?? '').toString(),
         terms: terms,
+        updatedAt: _parseDate(doc['updatedAt']),
       );
     } catch (_) {
       return null;

@@ -54,7 +54,7 @@ class AppTile extends StatelessWidget {
     final palette = context.palette;
     final accent = destructive
         ? palette.danger
-        : (iconColor ?? palette.usstRed);
+        : (iconColor ?? palette.usstRedText);
     final enabled = (onTap != null || onLongPress != null) && !busy;
 
     return AppPressable(

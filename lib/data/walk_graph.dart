@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -59,61 +60,90 @@ class WalkGraph {
     });
   }
 
+  static List<(LatLng, LatLng)> _edges = const <(LatLng, LatLng)>[];
+
   static Future<void> _load() async {
     try {
       final raw = await rootBundle.loadString(_asset);
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      _nodes = <LatLng>[
+      final nodes = <LatLng>[
         for (final n in (data['nodes'] as List))
           LatLng((n[0] as num).toDouble(), (n[1] as num).toDouble()),
       ];
-      _adjacency = List<List<(int, double)>>.generate(
-        _nodes.length,
+      final adjacency = List<List<(int, double)>>.generate(
+        nodes.length,
         (_) => <(int, double)>[],
       );
       for (final e in (data['edges'] as List)) {
         final a = e[0] as int;
         final b = e[1] as int;
         final w = (e[2] as num).toDouble();
-        _adjacency[a].add((b, w));
-        _adjacency[b].add((a, w));
+        if (a < 0 ||
+            a >= nodes.length ||
+            b < 0 ||
+            b >= nodes.length ||
+            !w.isFinite ||
+            w < 0) {
+          throw RangeError('Invalid walk graph edge: $a -> $b ($w)');
+        }
+        adjacency[a].add((b, w));
+        adjacency[b].add((a, w));
       }
-      _heuristicScale = 1;
-      for (var a = 0; a < _nodes.length; a++) {
-        for (final (b, cost) in _adjacency[a]) {
-          final meters = straightDistance(_nodes[a], _nodes[b]);
+      var heuristicScale = 1.0;
+      for (var a = 0; a < nodes.length; a++) {
+        for (final (b, cost) in adjacency[a]) {
+          final meters = straightDistance(nodes[a], nodes[b]);
           if (meters > 0) {
-            _heuristicScale = math.min(_heuristicScale, cost / meters);
+            heuristicScale = math.min(heuristicScale, cost / meters);
           }
         }
       }
       // 只向主路网接入；孤立建筑点不能成为默认路线起点。
       final seen = <int>{};
-      _mainComponent = {};
-      for (var node = 0; node < _nodes.length; node++) {
+      var mainComponent = <int>{};
+      for (var node = 0; node < nodes.length; node++) {
         if (seen.contains(node)) continue;
         final component = <int>{node};
         final queue = [node];
         seen.add(node);
         for (var i = 0; i < queue.length; i++) {
-          for (final (next, _) in _adjacency[queue[i]]) {
+          for (final (next, _) in adjacency[queue[i]]) {
             if (seen.add(next)) {
               queue.add(next);
               component.add(next);
             }
           }
         }
-        if (component.length > _mainComponent.length) {
-          _mainComponent = component;
+        if (component.length > mainComponent.length) {
+          mainComponent = component;
         }
       }
-      final connectors = data['connectors'] as Map<String, dynamic>;
-      _connectors = <String, int>{
-        for (final entry in connectors.entries)
-          entry.key: (entry.value['node'] as num).toInt(),
-      };
+      final rawConnectors = data['connectors'] as Map<String, dynamic>;
+      final connectors = <String, int>{};
+      for (final entry in rawConnectors.entries) {
+        final nodeIdx = (entry.value['node'] as num).toInt();
+        if (nodeIdx < 0 || nodeIdx >= nodes.length) {
+          throw RangeError('Invalid connector node: $nodeIdx');
+        }
+        connectors[entry.key] = nodeIdx;
+      }
+      final cachedEdges = <(LatLng, LatLng)>[];
+      for (var a = 0; a < adjacency.length; a++) {
+        for (final (b, _) in adjacency[a]) {
+          if (a < b) {
+            cachedEdges.add((nodes[a], nodes[b]));
+          }
+        }
+      }
+      _nodes = nodes;
+      _adjacency = adjacency;
+      _heuristicScale = heuristicScale;
+      _mainComponent = mainComponent;
+      _connectors = connectors;
+      _edges = List<(LatLng, LatLng)>.unmodifiable(cachedEdges);
       _loaded = true;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[map] 路网加载失败: ${e.runtimeType}');
       _loaded = false;
     }
   }
@@ -234,18 +264,8 @@ class WalkGraph {
   }
 
   /// 调试/采样叠加用：所有无向路网边。
-  static List<(LatLng, LatLng)> get edges {
-    if (!_loaded) return const <(LatLng, LatLng)>[];
-    final out = <(LatLng, LatLng)>[];
-    for (var a = 0; a < _adjacency.length; a++) {
-      for (final (b, _) in _adjacency[a]) {
-        if (a < b) {
-          out.add((_nodes[a], _nodes[b]));
-        }
-      }
-    }
-    return out;
-  }
+  static List<(LatLng, LatLng)> get edges =>
+      _loaded ? _edges : const <(LatLng, LatLng)>[];
 
   /// 调试用：路网规模。
   static String get summary =>

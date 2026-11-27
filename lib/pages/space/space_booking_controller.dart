@@ -38,6 +38,7 @@ class SpaceBookingController extends ChangeNotifier {
   final RequestGuard _historyGuard = RequestGuard();
 
   List<SpaceRoom> _rooms = const <SpaceRoom>[];
+  DateTime? _roomsDate;
   List<SpaceReservation> _currentReservations = const <SpaceReservation>[];
   List<SpaceReservation> _historyReservations = const <SpaceReservation>[];
 
@@ -145,6 +146,7 @@ class SpaceBookingController extends ChangeNotifier {
     _historyError = null;
     _currentLoading = true;
     _historyLoading = true;
+    _historyResetFailed = false;
     _notify();
 
     try {
@@ -161,6 +163,7 @@ class SpaceBookingController extends ChangeNotifier {
         if (_api == null || !identical(_api!.casClient, client)) {
           _api = SpaceBookingApi(client);
           _rooms = const <SpaceRoom>[];
+          _roomsDate = null;
           _currentReservations = const <SpaceReservation>[];
           _historyReservations = const <SpaceReservation>[];
         }
@@ -203,6 +206,7 @@ class SpaceBookingController extends ChangeNotifier {
   Future<void> changeDate(DateTime date) async {
     _selectedDate = date;
     _rooms = const <SpaceRoom>[];
+    _roomsDate = null;
     _notify();
     if (_api == null) return initAndLoad();
     await loadRooms(date);
@@ -217,6 +221,7 @@ class SpaceBookingController extends ChangeNotifier {
     final api = _api;
     if (api == null) {
       _rooms = const <SpaceRoom>[];
+      _roomsDate = null;
       _roomsError = AuthGate.jwgl.expiredMessage;
       _loading = false;
       _notify();
@@ -227,15 +232,28 @@ class SpaceBookingController extends ChangeNotifier {
       final rooms = await api.fetchRooms(date: DateFmt.ymd(date));
       if (_disposed || !_roomsGuard.isCurrent(requestId)) return;
       _rooms = rooms;
-      _loading = false;
-      _notify();
+      _roomsDate = date;
     } catch (e) {
       if (_disposed || !_roomsGuard.isCurrent(requestId)) return;
-      // 切日期失败时不能保留上一天的列表，否则变成「新日期 + 旧房间」
-      _rooms = const <SpaceRoom>[];
-      _roomsError = _message(e, '获取空间预约数据失败，请使用校园网访问');
-      _loading = false;
-      _notify();
+      final message = _message(e, '获取空间预约数据失败，请使用校园网访问');
+      final sameDateWithData =
+          _roomsDate != null &&
+          _isSameDay(_roomsDate!, date) &&
+          _rooms.isNotEmpty;
+      if (sameDateWithData) {
+        _roomsError = message;
+        onToast?.call('刷新失败：$message，当前显示上次加载的数据');
+      } else {
+        // 切日期失败时不能保留上一天的列表，否则变成「新日期 + 旧房间」
+        _rooms = const <SpaceRoom>[];
+        _roomsDate = null;
+        _roomsError = message;
+      }
+    } finally {
+      if (!_disposed && _roomsGuard.isCurrent(requestId)) {
+        _loading = false;
+        _notify();
+      }
     }
   }
 
@@ -281,6 +299,7 @@ class SpaceBookingController extends ChangeNotifier {
       _historyReservations = unique.values.toList();
       _historyPage = result.page;
       _hasMoreHistory = result.hasMore;
+      _historyResetFailed = false;
     } catch (e) {
       if (_disposed || !_historyGuard.isCurrent(requestId)) return;
       _historyError = _message(e, '历史预约加载失败，请使用校园网访问');

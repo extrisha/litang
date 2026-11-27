@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/campus_labels.dart';
+import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_search_field.dart';
 
 /// 地图搜索框（复用全站统一的 [AppSearchField]，补充浮层投影）。
@@ -42,10 +43,12 @@ class MapSearchResultsPanel extends StatelessWidget {
     super.key,
     required this.results,
     required this.onTapLabel,
+    this.maxHeight = 320,
   });
 
   final List<CampusLabel> results;
   final ValueChanged<CampusLabel> onTapLabel;
+  final double maxHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -67,32 +70,37 @@ class MapSearchResultsPanel extends StatelessWidget {
       );
     }
     return _Panel(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final label in results)
-            ListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              leading: Icon(
-                Icons.place_outlined,
-                size: 18,
-                color: p.usstRedText,
-              ),
-              title: Text(
-                label.name,
-                style: const TextStyle(fontSize: AppType.subhead),
-              ),
-              subtitle: Text(
-                mapCategoryOf(label.name),
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  color: p.textSecondary,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: AppScrollList.children(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          barInset: AppScrollbar.cardInset,
+          children: <Widget>[
+            for (final label in results)
+              ListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                leading: Icon(
+                  Icons.place_outlined,
+                  size: 18,
+                  color: p.usstRedText,
                 ),
+                title: Text(
+                  label.name,
+                  style: const TextStyle(fontSize: AppType.subhead),
+                ),
+                subtitle: Text(
+                  mapCategoryOf(label.name),
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: p.textSecondary,
+                  ),
+                ),
+                onTap: () => onTapLabel(label),
               ),
-              onTap: () => onTapLabel(label),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

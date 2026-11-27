@@ -75,7 +75,12 @@ class _InternalModePageState extends State<InternalModePage> {
         valueListenable: _mode.settings,
         builder: (context, settings, _) {
           return AppScrollList.children(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.sm,
+              AppSpace.lg,
+              AppSpace.xxxl,
+            ),
             children: <Widget>[
               _statusCard(settings),
               const SizedBox(height: AppSpace.md),
@@ -117,42 +122,29 @@ class _InternalModePageState extends State<InternalModePage> {
             // 用 MotionSwitcher 交叉淡化而不是"啪"地换字——这页是内部调试页，
             // 但也别和全站动效两套语言
             MotionSwitcher(
-              child: ListTile(
+              child: AppTile(
                 key: ValueKey<String>(
                   '${state.checking}|$running|${state.lastError}',
                 ),
-                dense: true,
-                leading: Icon(
-                  running ? Icons.sensors : Icons.sensors_off,
-                  color: color,
-                  size: 20,
-                ),
-                title: Text(
-                  state.checking
-                      ? '正在检查…'
-                      : running
-                      ? '监控中${settings.dryRun ? '（演练）' : ''}'
-                      : '未在监控',
-                  style: TextStyle(fontSize: AppType.body, color: color),
-                ),
-                subtitle: Text(
-                  '上次检查：${_timeText(state.lastCheckAt)}'
-                  '${state.lastMessage == null ? '' : ' · ${state.lastMessage}'}'
-                  '${state.lastError == null ? '' : '\n${state.lastError}'}',
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: p.textSecondary,
-                  ),
-                ),
-                trailing: TextButton(
-                  onPressed: settings.monitor && !state.checking
-                      ? () => RollcallMonitor.instance.checkNow()
-                      : null,
-                  child: const Text(
-                    '立即检查',
-                    style: TextStyle(fontSize: AppType.footnote),
-                  ),
-                ),
+                icon: running ? Icons.sensors : Icons.sensors_off,
+                iconColor: color,
+                title: state.checking
+                    ? '正在检查…'
+                    : running
+                    ? '监控中${settings.dryRun ? '（演练）' : ''}'
+                    : '未在监控',
+                subtitle:
+                    '上次检查：${_timeText(state.lastCheckAt)}'
+                    '${state.lastMessage == null ? '' : ' · ${state.lastMessage}'}'
+                    '${settings.monitor && !state.checking ? ' · 点此立即检查' : ''}'
+                    '${state.lastError == null ? '' : '\n${state.lastError}'}',
+                busy: state.checking,
+                onTap: settings.monitor && !state.checking
+                    ? () => RollcallMonitor.instance.checkNow()
+                    : null,
+                trailing: settings.monitor
+                    ? Icon(Icons.chevron_right, size: 18, color: p.textMuted)
+                    : null,
               ),
             ),
           ],
@@ -180,7 +172,12 @@ class _InternalModePageState extends State<InternalModePage> {
           onChanged: (value) => _save(settings.copyWith(monitor: value)),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            0,
+            AppSpace.lg,
+            AppSpace.sm,
+          ),
           child: Wrap(
             spacing: 8,
             children: <Widget>[

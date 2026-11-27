@@ -62,8 +62,19 @@ const ENTITIES = {
 function decodeEntities(text) {
   let out = text;
   for (const [k, v] of Object.entries(ENTITIES)) out = out.split(k).join(v);
-  // 数字实体
-  out = out.replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
+  // 数字实体（防越界码点导致 RangeError）
+  out = out.replace(/&#(\d+);/g, (raw, d) => {
+    const cp = Number(d);
+    return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff
+      ? String.fromCodePoint(cp)
+      : raw;
+  });
+  out = out.replace(/&#x([0-9a-fA-F]+);/g, (raw, hex) => {
+    const cp = Number.parseInt(hex, 16);
+    return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff
+      ? String.fromCodePoint(cp)
+      : raw;
+  });
   return out;
 }
 
@@ -159,7 +170,12 @@ function normalize(y, mo, d) {
  *
  * 所以不按容器 class 匹配，而是「以文章链接为锚点」倒推出标题和日期。
  */
-export function parseList(html, source) {
+/** 按北京时间 (UTC+8) 计算当日 YYYY-MM-DD，避免凌晨 00:00~07:59 在 UTC 机器上把当天日期误判为未来日期 */
+export function todayBeijing(nowMs = Date.now()) {
+  return new Date(nowMs + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+export function parseList(html, source, nowMs = Date.now()) {
   const items = [];
   const seen = new Set();
 
@@ -180,8 +196,10 @@ export function parseList(html, source) {
     const url = absoluteUrl(href, source.url);
     if (!url || seen.has(url)) continue;
 
-    // 链接内部的 HTML：从当前 <a> 到它对应的 </a>
-    const closeIdx = html.indexOf('</a>', anchorRe.lastIndex);
+    // 链接内部的 HTML：从当前 <a> 到它对应的 </a>（大小写不敏感）
+    const tail = html.slice(anchorRe.lastIndex);
+    const closeMatch = /<\/a>/i.exec(tail);
+    const closeIdx = closeMatch ? anchorRe.lastIndex + closeMatch.index : -1;
     const innerHtml = closeIdx > 0
       ? html.slice(anchorRe.lastIndex, closeIdx)
       : '';
@@ -275,8 +293,8 @@ export function parseList(html, source) {
     }
     // 兜底：webplus 的归档路径 /2026/0914/c... 就是发布日期
     if (!date) date = dateFromUrl(url);
-    // 日期明显晚于今天（比如把文章里的未来日期当成了发布日）就不采信
-    if (date && date > new Date().toISOString().slice(0, 10)) date = null;
+    // 日期明显晚于北京时间今天（比如把文章里的未来日期当成了发布日）就不采信
+    if (date && date > todayBeijing(nowMs)) date = null;
 
     items.push({
       id: `${source.id}:${url}`,
@@ -416,7 +434,7 @@ function dedupe(list) {
   const seen = new Map();
   const out = [];
   for (const n of list) {
-    const key = n.title.replace(/[\s\p{P}]/gu, '');
+    const key = String(n.title ?? '').replace(/[\s\p{P}]/gu, '');
     const prev = seen.get(key);
     if (prev) {
       // 保留日期更新的那条

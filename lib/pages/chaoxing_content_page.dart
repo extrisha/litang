@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/app_toast.dart';
-import '../widgets/app_routes.dart';
-import '../widgets/app_surfaces.dart';
-import '../widgets/attachment_opener.dart';
-import '../data/auth/cas_client.dart';
-import '../data/auth/jwgl_auth.dart';
-import '../data/file_size.dart';
-
 import '../app_palette.dart';
 import '../app_tokens.dart';
-import '../widgets/auth_gate.dart';
+import '../data/app_exception.dart';
 import '../data/attachment_cache.dart';
+import '../data/auth/cas_client.dart';
+import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
-import 'chaoxing_video_page.dart';
-import '../widgets/app_spinner.dart';
+import '../data/file_size.dart';
+import '../data/request_guard.dart';
+import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_spinner.dart';
+import '../widgets/app_surfaces.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/attachment_opener.dart';
+import '../widgets/auth_gate.dart';
+import 'chaoxing_video_page.dart';
 
 /// 学习通章节内容：原生附件列表 + PDF/文档预览 + 右上角下载。
 class ChaoxingContentPage extends StatefulWidget {
@@ -41,9 +42,11 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
   String? _error;
   String? _openingObjectId;
   String? _downloadKey;
+  final RequestGuard _guard = RequestGuard();
 
   @override
   void dispose() {
+    _guard.invalidate();
     if (_downloadKey != null) AttachmentCache.cancel(_downloadKey!);
     super.dispose();
   }
@@ -55,21 +58,36 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
   }
 
   Future<void> _load() async {
+    final token = _guard.begin();
     setState(() => _error = null);
     try {
       final auth = ChaoxingAuth.instance;
       if (!auth.isLoggedIn) await auth.restore();
+      if (!mounted || !_guard.isCurrent(token)) return;
       if (!await auth.ensureSession()) {
+        if (!mounted || !_guard.isCurrent(token)) return;
         setState(() => _error = AuthGate.chaoxing.expiredMessage);
         return;
       }
+      if (!mounted || !_guard.isCurrent(token)) return;
       final client = auth.client;
-      if (client == null) return;
+      if (client == null) {
+        setState(() => _error = AuthGate.chaoxing.expiredMessage);
+        return;
+      }
       final list = await ChaoxingCourseDetailApi(client)
           .fetchAttachments(widget.course, widget.chapterId);
-      if (mounted) setState(() => _attachments = list);
-    } catch (_) {
-      if (mounted) setState(() => _error = '章节内容加载失败');
+      if (mounted && _guard.isCurrent(token)) {
+        setState(() => _attachments = list);
+      }
+    } catch (e) {
+      debugPrint('[chaoxing] 章节内容加载失败: $e');
+      if (mounted && _guard.isCurrent(token)) {
+        setState(
+          () =>
+              _error = AppException.messageOf(e, fallback: '章节内容加载失败，请检查网络后重试'),
+        );
+      }
     }
   }
 
@@ -79,7 +97,9 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
     try {
       final auth = ChaoxingAuth.instance;
       final client = auth.client;
-      if (client == null) throw Exception('登录失效');
+      if (client == null) {
+        throw AppException(AppFailure.auth, AuthGate.chaoxing.expiredMessage);
+      }
       final api = ChaoxingCourseDetailApi(client);
       final yun = await api.fetchYunFile(attachment.objectId);
 
@@ -159,9 +179,13 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
         forcePdf: isPdf,
         externalMessageSuffix: '视频或特殊格式建议使用对应播放器/Office 打开。',
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[chaoxing] 附件下载失败: $e');
       if (mounted) {
-        AppToast.show(context, '附件下载失败，请稍后重试');
+        AppToast.show(
+          context,
+          AppException.messageOf(e, fallback: '附件下载失败，请稍后重试'),
+        );
       }
     } finally {
       _downloadKey = null;
@@ -201,7 +225,10 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                 return AppCard(
                   // ListTile 自带 16 的行内边距，卡片再给 16 会变成 32 的内缩
                   padding: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  onTap: _openingObjectId == null ? () => _open(item) : null,
                   child: ListTile(
+                    splashColor: Colors.transparent,
                     leading: const AppIconBadge(
                       icon: Icons.insert_drive_file_outlined,
                     ),
@@ -223,7 +250,6 @@ class _ChaoxingContentPageState extends State<ChaoxingContentPage> {
                             size: 20,
                             color: p.textSecondary,
                           ),
-                    onTap: _openingObjectId == null ? () => _open(item) : null,
                   ),
                 );
               },

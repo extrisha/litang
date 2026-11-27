@@ -227,6 +227,21 @@ class MapTraces {
     if (trace.points.isEmpty || trace.points.length > 20000) {
       throw StateError('路线点数不合法');
     }
+    for (final p in trace.points) {
+      if (!p.latitude.isFinite ||
+          !p.longitude.isFinite ||
+          p.latitude < -90 ||
+          p.latitude > 90 ||
+          p.longitude < -180 ||
+          p.longitude > 180) {
+        throw StateError('路线坐标不合法');
+      }
+    }
+    for (final s in trace.samples) {
+      if (s != null && (!s.accuracy.isFinite || s.accuracy < 0)) {
+        throw StateError('路线精度不合法');
+      }
+    }
     await _loadIndex();
     final key = _traceKey(trace);
     await CacheStore.write(

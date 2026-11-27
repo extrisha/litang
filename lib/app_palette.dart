@@ -229,7 +229,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surfaceMuted: Color(0xFF2A2A2D),
     surfaceSubtle: Color(0xFF232326),
     surfaceFaint: Color(0xFF1A1A1C),
-    redTint: Color(0x33D64A44),
+    redTint: Color(0x21CE4540),
     redTintBg: Color(0xFF2E1C1C),
     redWash: Color(0xFF291A1A),
     fill: Color(0xFF767680),
@@ -268,7 +268,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       '科研': Color(0xFF7E93F8),
       '招生': Color(0xFF4DD0E1),
       '新闻': Color(0xFFA6A6AD),
-      '党群': Color(0xFF90909A),
+      '党群': Color(0xFF9898A2),
     },
   );
 
@@ -402,7 +402,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     return dark.copyWith(
       usstRed: solid,
       usstRedText: text,
-      redTint: solid.withValues(alpha: 0.22),
+      redTint: solid.withValues(alpha: 0.13),
       redTintBg: tintBg,
       redWash: wash,
     );

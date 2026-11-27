@@ -53,6 +53,16 @@ bool FlutterWindow::OnCreate() {
                  result) {
         HWND hwnd = GetHandle();
         const std::string& method = call.method_name();
+        if (hwnd == nullptr) {
+          if (method == "isMaximized" || method == "isFocused") {
+            result->Success(flutter::EncodableValue(false));
+          } else if (method == "launchElevated") {
+            result->Error("WINDOW_CLOSED", "Window handle is unavailable");
+          } else {
+            result->Success();
+          }
+          return;
+        }
         if (method == "startDrag") {
           result->Success();
           ::ReleaseCapture();
@@ -132,6 +142,10 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           std::wstring wpath = Utf16FromUtf8(*path_str);
+          if (wpath.empty()) {
+            result->Error("INVALID_ARGS", "Invalid executable path");
+            return;
+          }
           std::wstring wparams =
               params_str != nullptr ? Utf16FromUtf8(*params_str) : L"";
           SHELLEXECUTEINFOW sei{};

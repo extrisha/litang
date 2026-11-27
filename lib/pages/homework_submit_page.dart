@@ -9,6 +9,7 @@ import '../widgets/app_surfaces.dart';
 import '../widgets/app_tile.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/app_exception.dart';
 import '../data/file_size.dart';
 import '../data/http/cancel_token.dart';
 import '../data/upload_file.dart';
@@ -80,7 +81,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
 
   int get _totalBytes => _attachments.fold<int>(0, (sum, a) => sum + a.length);
 
-  void _toast(String message) => AppToast.show(context, message);
+  void _toast(String message) {
+    if (mounted) AppToast.show(context, message);
+  }
 
   /// 统一包一层：选文件/读文件都会抛（权限被拒、SAF 异常、文件已删除…），
   /// 不兜住的话用户点「添加图片」就是毫无反应。
@@ -238,12 +241,13 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
+      debugPrint('[submit] 提交作业失败: $e');
       if (mounted) {
         AppToast.show(
           context,
           e is RequestCancelledException || token.isCancelled
               ? '上传已取消，附件仍保留，可重新提交'
-              : '提交失败：${e.toString().split("\n").first}',
+              : AppException.messageOf(e, fallback: '提交失败，请检查网络后重试'),
         );
       }
     } finally {
@@ -390,7 +394,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                           SubmitKind.image => Icons.image_outlined,
                         },
                         size: 16,
-                        color: p.usstRed,
+                        color: p.usstRedText,
                       ),
                       const SizedBox(width: AppSpace.sm),
                       Expanded(
