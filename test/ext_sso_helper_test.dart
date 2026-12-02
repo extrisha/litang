@@ -89,6 +89,9 @@ Dio _testDio(Future<ResponseBody> Function(RequestOptions options) handler) =>
       ..httpClientAdapter = _Adapter(handler);
 
 void main() {
+  setUp(ExtSsoHelper.clearCachedCookies);
+  tearDown(ExtSsoHelper.clearCachedCookies);
+
   test('isUsstHost 与 isAllowedNavigationUri 严格校验证书与域名边界', () {
     expect(ExtSsoHelper.isUsstHost('usst.edu.cn'), isTrue);
     expect(ExtSsoHelper.isUsstHost('ids6.usst.edu.cn'), isTrue);
@@ -382,5 +385,269 @@ void main() {
     expect(res.matched, isTrue);
     expect(res.callbackUrl, 'https://api.example.com/cb?ticket=ST-CLEAN');
     expect(res.reason, isNull);
+  });
+
+  test('exchangeSso 并发调用串行执行且第二个复用进程内缓存的 CASTGC', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(),
+      stubUser: '20250001',
+      stubPass: 'secret',
+    );
+    const formHtml =
+        '<form id="casLoginForm" action="/authserver/login?service=https://api.example.com/cb" method="post">'
+        '<input name="lt" value="LT-1"/>'
+        '<input name="execution" value="e1s1"/>'
+        '<input name="_eventId" value="submit"/></form>';
+
+    var activeCalls = 0;
+    var maxConcurrent = 0;
+    var postCount = 0;
+
+    final dio = _testDio((req) async {
+      activeCalls++;
+      if (activeCalls > maxConcurrent) maxConcurrent = activeCalls;
+      try {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        if (req.uri.path.endsWith('/needCaptcha.html')) {
+          return ResponseBody.fromString('false', 200);
+        }
+        final cookie = req.headers['Cookie']?.toString() ?? '';
+        if (req.method == 'GET' && cookie.contains('CASTGC=TGT-CACHED')) {
+          return _redirect('https://api.example.com/cb?ticket=ST-FROM-CACHE');
+        }
+        if (req.method == 'GET') {
+          return _html(formHtml);
+        }
+        if (req.method == 'POST') {
+          postCount++;
+          return _redirect(
+            'https://api.example.com/cb?ticket=ST-FIRST',
+            cookie: 'CASTGC=TGT-CACHED; Path=/authserver/; HttpOnly',
+          );
+        }
+        return ResponseBody.fromBytes(utf8.encode('err'), 500);
+      } finally {
+        activeCalls--;
+      }
+    });
+
+    final results = await Future.wait(<Future<ExtSsoExchangeResult>>[
+      ExtSsoHelper.exchangeSso(
+        authorizeUri: Uri.parse('https://ids6.usst.edu.cn/authserver/login'),
+        callbackPrefix: 'https://api.example.com/cb',
+        allowedHosts: const <String>{'api.example.com'},
+        dio: dio,
+        jwgl: auth,
+      ),
+      ExtSsoHelper.exchangeSso(
+        authorizeUri: Uri.parse('https://ids6.usst.edu.cn/authserver/login'),
+        callbackPrefix: 'https://api.example.com/cb',
+        allowedHosts: const <String>{'api.example.com'},
+        dio: dio,
+        jwgl: auth,
+      ),
+    ]);
+
+    expect(maxConcurrent, 1);
+    expect(postCount, 1);
+    expect(results[0].matched, isTrue);
+    expect(
+      results[0].callbackUrl,
+      'https://api.example.com/cb?ticket=ST-FIRST',
+    );
+    expect(results[1].matched, isTrue);
+    expect(
+      results[1].callbackUrl,
+      'https://api.example.com/cb?ticket=ST-FROM-CACHE',
+    );
+  });
+
+  test('exchangeSso 旧 Cookie 异常失败时清 Cookie 重试一次成功', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(
+        stored: StoredSession(
+          username: '20250001',
+          password: 'secret',
+          savedAt: DateTime(2026),
+          cookies: const <CasCookie>[
+            CasCookie(
+              name: 'CASTGC',
+              value: 'STALE_BROKEN',
+              domain: 'ids6.usst.edu.cn',
+              path: '/authserver/',
+            ),
+          ],
+        ),
+      ),
+      stubUser: '20250001',
+      stubPass: 'secret',
+    );
+    const formHtml =
+        '<form id="casLoginForm" action="/authserver/login" method="post">'
+        '<input name="lt" value="LT-1"/>'
+        '<input name="execution" value="e1s1"/>'
+        '<input name="_eventId" value="submit"/></form>';
+
+    var attempt = 0;
+    final dio = _testDio((req) async {
+      if (req.uri.path.endsWith('/needCaptcha.html')) {
+        return ResponseBody.fromString('false', 200);
+      }
+      if (req.method == 'GET') {
+        attempt++;
+        if (attempt == 1) {
+          // 第一次带了旧 Cookie，返回非预期 200 非表单页面触发重试
+          return _html('<html><body>stale session</body></html>');
+        }
+        expect(req.headers['Cookie'], isNull);
+        return _html(formHtml);
+      }
+      if (req.method == 'POST') {
+        return _redirect('https://api.example.com/cb?ticket=ST-RETRY-OK');
+      }
+      return ResponseBody.fromBytes(utf8.encode('err'), 500);
+    });
+
+    final res = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse('https://ids6.usst.edu.cn/authserver/login'),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dio,
+      jwgl: auth,
+    );
+    expect(res.matched, isTrue);
+    expect(res.callbackUrl, 'https://api.example.com/cb?ticket=ST-RETRY-OK');
+  });
+
+  test('exchangeSso 命中 http://*.usst.edu.cn 回调时自动升级为 https:// 返回', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(
+        stored: StoredSession(
+          username: '20250001',
+          savedAt: DateTime(2026),
+          cookies: const <CasCookie>[
+            CasCookie(
+              name: 'CASTGC',
+              value: 'TGT-VALID',
+              domain: 'ids6.usst.edu.cn',
+              path: '/',
+            ),
+          ],
+        ),
+      ),
+      stubUser: '20250001',
+    );
+    final dio = _testDio((_) async {
+      return _redirect(
+        'http://app.usst.edu.cn:80/sso/callback?ticket=ST-1',
+      );
+    });
+
+    final res = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse('https://ids6.usst.edu.cn/authserver/login'),
+      callbackPrefix: 'https://app.usst.edu.cn/sso/callback',
+      allowedHosts: const <String>{'app.usst.edu.cn'},
+      dio: dio,
+      jwgl: auth,
+    );
+    expect(res.matched, isTrue);
+    expect(
+      res.callbackUrl,
+      'https://app.usst.edu.cn/sso/callback?ticket=ST-1',
+    );
+  });
+
+  test('exchangeSso 优先匹配 id="casLoginForm" 表单并支持 HTML 跳转回调', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(),
+      stubUser: '20250001',
+      stubPass: 'secret',
+    );
+    const formHtml =
+        '<form action="/search" method="get"></form>'
+        '<form class="login" action="/authserver/login?service=oauth" id="casLoginForm" method="post">'
+        '<input name="lt" value="LT-1"/>'
+        '<input name="execution" value="e1s1"/>'
+        '<input name="_eventId" value="submit"/></form>';
+
+    Uri? postedUri;
+    final dio = _testDio((req) async {
+      if (req.uri.path.endsWith('/needCaptcha.html')) {
+        return ResponseBody.fromString('false', 200);
+      }
+      if (req.method == 'GET' && req.uri.path.contains('callbackAuthorize')) {
+        return _html(
+          '<html><head><meta http-equiv="refresh" content="0;url=https://api.example.com/cb?code=META123"></head></html>',
+        );
+      }
+      if (req.method == 'GET') {
+        return _html(formHtml);
+      }
+      if (req.method == 'POST') {
+        postedUri = req.uri;
+        return _redirect(
+          'http://ids6.usst.edu.cn:80/authserver/oauth2.0/callbackAuthorize?ticket=ST-META',
+        );
+      }
+      return ResponseBody.fromBytes(utf8.encode('err'), 500);
+    });
+
+    final res = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse('https://ids6.usst.edu.cn/authserver/login'),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dio,
+      jwgl: auth,
+    );
+    expect(res.matched, isTrue);
+    expect(postedUri?.queryParameters['service'], 'oauth');
+    expect(res.callbackUrl, 'https://api.example.com/cb?code=META123');
+  });
+
+  test('exchangeSso 表单 action 未带 jsessionid 时保留登录页路径中的 jsessionid', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(),
+      stubUser: '20250001',
+      stubPass: 'secret',
+    );
+    const formHtml =
+        '<form id="casLoginForm" action="/authserver/login?service=oauth" method="post">'
+        '<input name="lt" value="LT-1"/>'
+        '<input name="execution" value="e1s1"/>'
+        '<input name="_eventId" value="submit"/></form>';
+
+    Uri? postedUri;
+    final dio = _testDio((req) async {
+      if (req.uri.path.endsWith('/needCaptcha.html')) {
+        return ResponseBody.fromString('false', 200);
+      }
+      if (req.method == 'GET' && req.uri.path.contains('oauth2.0/authorize')) {
+        return _redirect(
+          'https://ids6.usst.edu.cn/authserver/login;jsessionid=KEEP1?service=oauth',
+        );
+      }
+      if (req.method == 'GET') {
+        return _html(formHtml);
+      }
+      if (req.method == 'POST') {
+        postedUri = req.uri;
+        return _redirect('https://api.example.com/cb?code=REDIR123');
+      }
+      return ResponseBody.fromBytes(utf8.encode('err'), 500);
+    });
+
+    final res = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse(
+        'https://ids6.usst.edu.cn/authserver/oauth2.0/authorize',
+      ),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dio,
+      jwgl: auth,
+    );
+    expect(res.matched, isTrue);
+    expect(postedUri?.path, '/authserver/login;jsessionid=KEEP1');
+    expect(postedUri?.queryParameters['service'], 'oauth');
+    expect(res.callbackUrl, 'https://api.example.com/cb?code=REDIR123');
   });
 }

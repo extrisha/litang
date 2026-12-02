@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
@@ -17,6 +19,27 @@ typedef ExtSsoExchangeResult = ({
 /// 为声明白名单域名的插件完成无感重定向换票，绝不向插件暴露密码、TGT 或底层 Cookie。
 class ExtSsoHelper {
   ExtSsoHelper._();
+
+  static Future<void> _exchangeTail = Future<void>.value();
+  static String _cachedUsername = '';
+  static final List<CasCookie> _cachedAuthCookies = <CasCookie>[];
+
+  /// 清空进程内缓存的 CAS 会话 Cookie（用于登出、切号或测试重置）。
+  static void clearCachedCookies() {
+    _cachedUsername = '';
+    _cachedAuthCookies.clear();
+  }
+
+  static Future<T> _enqueue<T>(Future<T> Function() action) {
+    final prev = _exchangeTail;
+    final completer = Completer<void>();
+    _exchangeTail = completer.future;
+    return prev.then((_) => action(), onError: (_) => action()).whenComplete(
+      () {
+        if (!completer.isCompleted) completer.complete();
+      },
+    );
+  }
 
   static bool isUsstHost(String host) {
     final lower = host.trim().toLowerCase();
@@ -74,45 +97,128 @@ class ExtSsoHelper {
     required Set<String> allowedHosts,
     Dio? dio,
     JwglAuth? jwgl,
-  }) async {
-    final clientDio = dio ?? ApiClient.dio;
-    final auth = jwgl ?? JwglAuth.instance;
+  }) {
+    return _enqueue(() async {
+      final clientDio = dio ?? ApiClient.dio;
+      final auth = jwgl ?? JwglAuth.instance;
 
-    try {
-      final local = await auth.loadLocalSession();
-      if (!auth.isLoggedIn && local == null && auth.activeAccount.isNotEmpty) {
-        await auth.restore();
-      }
+      try {
+        final local = await auth.loadLocalSession();
+        if (!auth.isLoggedIn &&
+            local == null &&
+            auth.activeAccount.isNotEmpty) {
+          await auth.restore();
+        }
 
-      final existingClient = auth.client;
-      final localUser = local?.username.trim() ?? '';
-      final username = auth.savedUsername.isNotEmpty
-          ? auth.savedUsername
-          : (localUser.isNotEmpty ? localUser : auth.activeAccount);
-      final password = (auth.savedPassword?.isNotEmpty ?? false)
-          ? auth.savedPassword
-          : local?.password;
+        final existingClient = auth.client;
+        final localUser = local?.username.trim() ?? '';
+        final username = auth.savedUsername.isNotEmpty
+            ? auth.savedUsername
+            : (localUser.isNotEmpty ? localUser : auth.activeAccount);
+        final password = (auth.savedPassword?.isNotEmpty ?? false)
+            ? auth.savedPassword
+            : local?.password;
 
-      final workingJar = CasCookieJar();
-      _seedWorkingJar(
-        workingJar,
-        localCookies: local?.cookies,
-        liveCookies: existingClient?.jar.cookies,
-      );
+        final cachedCookies =
+            username.trim().isNotEmpty && _cachedUsername == username.trim()
+            ? _cachedAuthCookies
+            : null;
+        final hasPassword =
+            username.isNotEmpty && password != null && password.isNotEmpty;
 
-      final hasPassword =
-          username.isNotEmpty && password != null && password.isNotEmpty;
-      if (existingClient == null &&
-          workingJar.cookies.isEmpty &&
-          !hasPassword) {
-        debugPrint('[ext_sso] fallback_web_auth: no_credentials');
+        final previewJar = CasCookieJar();
+        _seedWorkingJar(
+          previewJar,
+          localCookies: local?.cookies,
+          cachedCookies: cachedCookies,
+          liveCookies: existingClient?.jar.cookies,
+        );
+        final hadSeededCookies = previewJar.cookies.isNotEmpty;
+
+        if (existingClient == null && !hadSeededCookies && !hasPassword) {
+          debugPrint('[ext_sso] fallback_web_auth: no_credentials');
+          return (
+            matched: false,
+            callbackUrl: null,
+            needsWebAuth: true,
+            reason: 'no_credentials',
+          );
+        }
+
+        final first = await _exchangeOnce(
+          clientDio: clientDio,
+          auth: auth,
+          existingClient: existingClient,
+          username: username,
+          password: password,
+          localCookies: local?.cookies,
+          cachedCookies: cachedCookies,
+          authorizeUri: authorizeUri,
+          callbackPrefix: callbackPrefix,
+          allowedHosts: allowedHosts,
+          useSeededCookies: true,
+        );
+        if (first.matched ||
+            !hasPassword ||
+            first.reason == 'captcha_required' ||
+            first.reason == 'network_error' ||
+            !hadSeededCookies) {
+          return first;
+        }
+
+        // 旧 Cookie 可能导致中间态异常，清理后用保存凭据重新走一遍干净会话
+        return await _exchangeOnce(
+          clientDio: clientDio,
+          auth: auth,
+          existingClient: existingClient,
+          username: username,
+          password: password,
+          localCookies: local?.cookies,
+          cachedCookies: cachedCookies,
+          authorizeUri: authorizeUri,
+          callbackPrefix: callbackPrefix,
+          allowedHosts: allowedHosts,
+          useSeededCookies: false,
+        );
+      } catch (e) {
+        // 静默回退到交互式网页授权
+        debugPrint('[ext_sso] 静默换票回退网页授权: ${e.runtimeType}');
         return (
           matched: false,
           callbackUrl: null,
           needsWebAuth: true,
-          reason: 'no_credentials',
+          reason: 'network_error',
         );
       }
+    });
+  }
+
+  static Future<ExtSsoExchangeResult> _exchangeOnce({
+    required Dio clientDio,
+    required JwglAuth auth,
+    required CasClient? existingClient,
+    required String username,
+    required String? password,
+    required List<CasCookie>? localCookies,
+    required List<CasCookie>? cachedCookies,
+    required Uri authorizeUri,
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    required bool useSeededCookies,
+  }) async {
+    try {
+      final workingJar = CasCookieJar();
+      if (useSeededCookies) {
+        _seedWorkingJar(
+          workingJar,
+          localCookies: localCookies,
+          cachedCookies: cachedCookies,
+          liveCookies: existingClient?.jar.cookies,
+        );
+      }
+
+      final hasPassword =
+          username.isNotEmpty && password != null && password.isNotEmpty;
 
       final firstHop = await _followRedirects(
         clientDio,
@@ -165,10 +271,14 @@ class ExtSsoHelper {
         );
       }
 
-      // 旧 CASTGC 已失效才落到登录表单页，提交前清掉旧 CASTGC 但保留本次新会话 JSESSIONID
-      workingJar.cookies.removeWhere(
-        (c) => c.name.toUpperCase() == 'CASTGC' && c.matchesHost(loginUri.host),
-      );
+      // 旧 CASTGC 已失效才落到登录表单页，提交前清掉旧票据但保留本次新会话 JSESSIONID
+      workingJar.cookies.removeWhere((c) {
+        final upper = c.name.toUpperCase();
+        return (upper == 'CASTGC' ||
+                upper == 'CASPRIVACY' ||
+                upper == 'IPLANETDIRECTORYPRO') &&
+            c.matchesHost(loginUri.host);
+      });
 
       final postUri = _resolveCasFormAction(loginUri, loginHtml);
       final form = <String, String>{
@@ -193,6 +303,7 @@ class ExtSsoHelper {
           extra: const <String, dynamic>{'skipRetry': true},
           headers: <String, String>{
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'zh-CN,zh;q=0.9',
             'Referer': loginUri.toString(),
             'User-Agent': CasClient.userAgent,
             'Cookie': ?postCookie,
@@ -219,13 +330,12 @@ class ExtSsoHelper {
       }
 
       final next = postUri.resolve(postLoc);
-      if (matchesCallbackPrefix(next, callbackPrefix) ||
-          (isUsstHost(next.host) &&
-              matchesCallbackPrefix(upgradeCasUrl(next), callbackPrefix))) {
+      final matchedNext = _matchCallbackUri(next, callbackPrefix);
+      if (matchedNext != null) {
         _syncAuthserverCookies(auth, existingClient, username, workingJar);
         return (
           matched: true,
-          callbackUrl: next.toString(),
+          callbackUrl: matchedNext,
           needsWebAuth: false,
           reason: null,
         );
@@ -264,7 +374,6 @@ class ExtSsoHelper {
         reason: 'callback_unmatched',
       );
     } catch (e) {
-      // 静默回退到交互式网页授权
       debugPrint('[ext_sso] 静默换票回退网页授权: ${e.runtimeType}');
       return (
         matched: false,
@@ -273,6 +382,19 @@ class ExtSsoHelper {
         reason: 'network_error',
       );
     }
+  }
+
+  static String? _matchCallbackUri(Uri uri, String callbackPrefix) {
+    if (matchesCallbackPrefix(uri, callbackPrefix)) {
+      return uri.toString();
+    }
+    if (isUsstHost(uri.host)) {
+      final upgraded = upgradeCasUrl(uri);
+      if (matchesCallbackPrefix(upgraded, callbackPrefix)) {
+        return upgraded.toString();
+      }
+    }
+    return null;
   }
 
   static Future<
@@ -301,6 +423,7 @@ class ExtSsoHelper {
           extra: const <String, dynamic>{'skipRetry': true},
           headers: <String, String>{
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'zh-CN,zh;q=0.9',
             'User-Agent': CasClient.userAgent,
             'Cookie': ?cookie,
           },
@@ -314,11 +437,10 @@ class ExtSsoHelper {
           location != null &&
           location.isNotEmpty) {
         final next = current.resolve(location);
-        if (matchesCallbackPrefix(next, callbackPrefix) ||
-            (isUsstHost(next.host) &&
-                matchesCallbackPrefix(upgradeCasUrl(next), callbackPrefix))) {
+        final matchedNext = _matchCallbackUri(next, callbackPrefix);
+        if (matchedNext != null) {
           return (
-            callbackUrl: next.toString(),
+            callbackUrl: matchedNext,
             landingUri: next,
             body: null,
             canSubmitCasForm: false,
@@ -336,10 +458,35 @@ class ExtSsoHelper {
         continue;
       }
       if (code == 200 && _isTrustedCasLoginUri(current)) {
+        final body = resp.data ?? '';
+        if (CasTokens.parse(body) == null) {
+          final htmlRedirect = _extractHtmlRedirect(current, body);
+          if (htmlRedirect != null) {
+            final matchedHtml = _matchCallbackUri(htmlRedirect, callbackPrefix);
+            if (matchedHtml != null) {
+              return (
+                callbackUrl: matchedHtml,
+                landingUri: htmlRedirect,
+                body: null,
+                canSubmitCasForm: false,
+              );
+            }
+            if (!isAllowedNavigationUri(htmlRedirect, allowedHosts)) {
+              return (
+                callbackUrl: null,
+                landingUri: htmlRedirect,
+                body: null,
+                canSubmitCasForm: false,
+              );
+            }
+            current = upgradeCasUrl(htmlRedirect);
+            continue;
+          }
+        }
         return (
           callbackUrl: null,
           landingUri: current,
-          body: resp.data,
+          body: body,
           canSubmitCasForm: true,
         );
       }
@@ -353,17 +500,62 @@ class ExtSsoHelper {
     );
   }
 
-  static Uri _resolveCasFormAction(Uri loginUri, String html) {
-    final match = RegExp(
-      r'''<form\b[^>]*\baction\s*=\s*["']([^"']+)["']''',
+  static Uri? _extractHtmlRedirect(Uri baseUri, String html) {
+    final metaMatch = RegExp(
+      r'''<meta\b[^>]*http-equiv\s*=\s*["']refresh["'][^>]*content\s*=\s*["'][^"']*url\s*=\s*([^"';\s>]+)''',
       caseSensitive: false,
     ).firstMatch(html);
-    if (match == null) return loginUri;
-    final raw = match.group(1)?.replaceAll('&amp;', '&').trim() ?? '';
-    if (raw.isEmpty) return loginUri;
+    final metaRaw = metaMatch?.group(1)?.replaceAll('&amp;', '&').trim() ?? '';
+    if (metaRaw.isNotEmpty) {
+      try {
+        return baseUri.resolve(metaRaw);
+      } catch (_) {}
+    }
+
+    final jsMatch = RegExp(
+      r'''(?:window\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']|location\.replace\(\s*["']([^"']+)["']\s*\)''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    final jsRaw = (jsMatch?.group(1) ?? jsMatch?.group(2) ?? '')
+        .replaceAll('&amp;', '&')
+        .trim();
+    if (jsRaw.isNotEmpty) {
+      try {
+        return baseUri.resolve(jsRaw);
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static Uri _resolveCasFormAction(Uri loginUri, String html) {
+    final actionAttr = RegExp(
+      r'''\baction\s*=\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    );
+    final casFormMatch = RegExp(
+      r'''<form\b[^>]*\bid\s*=\s*["']casLoginForm["'][^>]*>''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    String? raw = casFormMatch != null
+        ? actionAttr.firstMatch(casFormMatch.group(0)!)?.group(1)
+        : null;
+    raw ??= RegExp(
+      r'''<form\b[^>]*\baction\s*=\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    ).firstMatch(html)?.group(1);
+
+    final normalized = raw?.replaceAll('&amp;', '&').trim() ?? '';
+    if (normalized.isEmpty) return loginUri;
     try {
-      final candidate = upgradeCasUrl(loginUri.resolve(raw));
-      return _isTrustedCasLoginUri(candidate) ? candidate : loginUri;
+      final candidate = upgradeCasUrl(loginUri.resolve(normalized));
+      if (!_isTrustedCasLoginUri(candidate)) return loginUri;
+      final candidateLowerPath = candidate.path.toLowerCase();
+      final loginLowerPath = loginUri.path.toLowerCase();
+      if (!candidateLowerPath.contains(';jsessionid=') &&
+          loginLowerPath.startsWith('$candidateLowerPath;jsessionid=')) {
+        return candidate.replace(path: loginUri.path);
+      }
+      return candidate;
     } catch (_) {
       return loginUri;
     }
@@ -417,18 +609,28 @@ class ExtSsoHelper {
     }
   }
 
-  static bool _isSessionIdCookie(String name) =>
-      name.trim().toLowerCase() == 'jsessionid';
+  static bool _isEphemeralSessionCookie(String name) {
+    switch (name.trim().toLowerCase()) {
+      case 'jsessionid':
+      case 'casprivacy':
+      case 'route':
+      case 'serverid':
+        return true;
+      default:
+        return false;
+    }
+  }
 
   static void _seedWorkingJar(
     CasCookieJar workingJar, {
     List<CasCookie>? localCookies,
+    List<CasCookie>? cachedCookies,
     List<CasCookie>? liveCookies,
   }) {
     void mergeAll(List<CasCookie>? list) {
       if (list == null || list.isEmpty) return;
       for (final c in list) {
-        if (_isSessionIdCookie(c.name)) continue;
+        if (_isEphemeralSessionCookie(c.name)) continue;
         workingJar.cookies.removeWhere(
           (old) =>
               old.name == c.name &&
@@ -440,6 +642,7 @@ class ExtSsoHelper {
     }
 
     mergeAll(localCookies);
+    mergeAll(cachedCookies);
     mergeAll(liveCookies);
   }
 
@@ -449,13 +652,33 @@ class ExtSsoHelper {
     String username,
     CasCookieJar workingJar,
   ) {
-    if (client == null ||
-        username.trim().isEmpty ||
-        auth.activeAccount != username.trim()) {
+    final trimmed = username.trim();
+    if (trimmed.isNotEmpty) {
+      if (_cachedUsername != trimmed) {
+        _cachedUsername = trimmed;
+        _cachedAuthCookies.clear();
+      }
+      for (final c in workingJar.cookies) {
+        if (!isUsstHost(c.domain) || _isEphemeralSessionCookie(c.name)) {
+          continue;
+        }
+        _cachedAuthCookies.removeWhere(
+          (old) =>
+              old.name == c.name &&
+              old.domain == c.domain &&
+              old.path == c.path,
+        );
+        _cachedAuthCookies.add(c);
+      }
+    }
+
+    if (client == null || trimmed.isEmpty || auth.activeAccount != trimmed) {
       return;
     }
     for (final c in workingJar.cookies) {
-      if (!isUsstHost(c.domain) || _isSessionIdCookie(c.name)) continue;
+      if (!isUsstHost(c.domain) || _isEphemeralSessionCookie(c.name)) {
+        continue;
+      }
       client.jar.cookies.removeWhere(
         (old) =>
             old.name == c.name && old.domain == c.domain && old.path == c.path,

@@ -12,6 +12,7 @@ import '../../data/ext/ext_store.dart';
 import '../webview_env.dart';
 import 'ext_bridge.dart';
 import 'ext_notifications.dart';
+import 'ext_sso_helper.dart';
 
 /// 原生 UI 挂载上下文回调：由活跃的 [ExtNativeView] / [ExtNativeDetailPage] 注册，
 /// 供 Worker 在前台交互期间触发轻提示或打开内嵌网页。
@@ -156,6 +157,7 @@ class ExtHost {
     _lastAuthStudentId = '';
     _bootstrapping = null;
     _trustedKeysOverride = null;
+    ExtSsoHelper.clearCachedCookies();
   }
 
   static WebUri pluginOrigin(String pluginId) =>
@@ -764,11 +766,11 @@ class ExtHost {
     if (loggedIn == _lastAuthLoggedIn && studentId == _lastAuthStudentId) {
       return;
     }
-    final shouldClear =
-        !loggedIn ||
-        (_lastAuthStudentId.isNotEmpty &&
-            studentId.isNotEmpty &&
-            _lastAuthStudentId != studentId);
+    final shouldClear = shouldClearAccountDataOnTransition(
+      previousStudentId: _lastAuthStudentId,
+      loggedIn: loggedIn,
+      studentId: studentId,
+    );
     unawaited(
       onAccountChanged(
         loggedIn: loggedIn,
@@ -776,6 +778,21 @@ class ExtHost {
         clearAccountData: shouldClear,
       ),
     );
+  }
+
+  /// 仅在明确登出（已无活跃学号）或切换账号时清理扩展账号级缓存，
+  /// 校外离线/教务会话超时导致 `loggedIn` 暂落为 false 时保留插件长效会话。
+  @visibleForTesting
+  static bool shouldClearAccountDataOnTransition({
+    required String previousStudentId,
+    required bool loggedIn,
+    required String studentId,
+  }) {
+    final prev = previousStudentId.trim();
+    final next = studentId.trim();
+    final loggedOut = !loggedIn && next.isEmpty;
+    final switchedAccount = prev.isNotEmpty && next.isNotEmpty && prev != next;
+    return loggedOut || switchedAccount;
   }
 
   Future<void> _ensureWorkerRunning(ExtPackage package) async {
@@ -877,12 +894,14 @@ class ExtHost {
     _lastAuthLoggedIn = loggedIn;
     _lastAuthStudentId = studentId;
     if (clearAccountData) {
+      ExtSsoHelper.clearCachedCookies();
       await ExtStore.instance.clearAllAccountScopedKv();
     }
     if (sameState && !clearAccountData) return;
     final payload = <String, dynamic>{
       'loggedIn': loggedIn,
       'studentId': studentId,
+      'cleared': clearAccountData,
     };
     for (final c in _workerControllers.values) {
       unawaited(_dispatchEvent(c, 'account', payload));
