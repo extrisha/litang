@@ -145,6 +145,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '学号'), 'B');
     await tester.enterText(find.widgetWithText(TextField, '密码'), 'password');
+    // 未勾选同意声明前，登录按钮禁用，键盘提交也会拦截提示
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
     await tester.ensureVisible(find.byType(FilledButton));
     await tester.tap(find.byType(FilledButton));
     await _pumpUntil(tester, () => transport.entryRequests == 1);
@@ -220,9 +228,40 @@ void main() {
     await tester.pump();
     expect(pwField().obscureText, isTrue);
 
+    // 未勾选声明时键盘直接提交会提示先勾选同意
+    tester.widget<TextField>(find.widgetWithText(TextField, '密码')).onSubmitted!(
+      '',
+    );
+    await tester.pump();
+    expect(find.text('请先阅读并勾选同意隐私声明与免责声明'), findsOneWidget);
+
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    expect(find.text('请先阅读并勾选同意隐私声明与免责声明'), findsNothing);
+
     await tester.ensureVisible(find.byType(FilledButton));
     await tester.tap(find.byType(FilledButton));
     await tester.pump();
     expect(find.text('请填写学号和密码'), findsOneWidget);
+  });
+
+  testWidgets('登录页可点击《隐私声明》弹出 showAppSheet 完整条文', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: LoginPage(auth: JwglAuth.forTesting(_Store()))),
+    );
+    await tester.pumpAndSettle();
+
+    final linkFinder = find.text('《隐私声明》');
+    expect(linkFinder, findsOneWidget);
+    await tester.ensureVisible(linkFinder);
+    await tester.tap(linkFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('隐私声明'), findsOneWidget);
+    expect(find.text('一、项目定位与无业务服务器原则'), findsOneWidget);
   });
 }

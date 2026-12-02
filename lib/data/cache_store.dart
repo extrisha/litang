@@ -280,6 +280,7 @@ class CacheStore {
   /// 文件名是 key 的净化版（只保留字母数字和 `_ . -`），所以按前缀比。
   static const List<String> _durablePrefixes = <String>[
     'usst_appearance',
+    'usst_legal_consent',
     'usst_user_profile',
     'usst_rollcall_watch', // 内部模式已处理点名记录（防重复提交）
     'usst_download_prefs', // 课件下载位置偏好

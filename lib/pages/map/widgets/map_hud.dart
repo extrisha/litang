@@ -421,3 +421,51 @@ Marker buildMapUserMarker(
     ),
   );
 }
+
+/// 地图左下角底图来源与侵权联系角标（点击查看完整版权说明）。
+class MapAttributionBadge extends StatelessWidget {
+  const MapAttributionBadge({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AppPressable(
+      tooltip: '查看地图数据与版权说明',
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm,
+          vertical: AppSpace.xs,
+        ),
+        decoration: BoxDecoration(
+          color: p.card.withValues(alpha: 0.90),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(color: p.border, width: 0.6),
+          boxShadow: AppShadow.tile,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.info_outline, size: 13, color: p.textSecondary),
+            const SizedBox(width: AppSpace.xs),
+            Flexible(
+              child: Text(
+                '底图来源：上海理工大学官方资料 · 侵删',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppType.micro,
+                  height: AppType.lineTight,
+                  color: p.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

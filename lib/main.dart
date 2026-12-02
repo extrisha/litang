@@ -16,6 +16,7 @@ import 'widgets/app_navigator_observer.dart';
 import 'widgets/app_pressable.dart';
 import 'widgets/app_routes.dart';
 import 'widgets/desktop_title_bar.dart';
+import 'widgets/legal_documents.dart';
 import 'data/auth/jwgl_auth.dart';
 import 'data/app_appearance.dart';
 import 'data/attachment_cache.dart';
@@ -25,6 +26,7 @@ import 'data/chaoxing/chaoxing_client.dart';
 import 'data/desktop_window_prefs.dart';
 import 'data/ext/ext_models.dart';
 import 'data/internal/internal_settings.dart';
+import 'data/legal_consent.dart';
 import 'data/lms/todo_api.dart';
 import 'data/map_focus.dart';
 import 'data/notice_source.dart';
@@ -73,6 +75,7 @@ Future<void> main() async {
     DesktopFontLoader.loadIfAvailable(),
     CalendarService.instance.load(),
     AppAppearance.instance.ensureLoaded(),
+    LegalConsent.instance.ensureLoaded(),
     JwglAuth.instance.preloadSavedAccount(),
   ]);
   runApp(const CampusApp());
@@ -237,6 +240,7 @@ class _RootScaffoldState extends State<RootScaffold>
   static bool _checkedUpdate = false;
   static const String _todayActionRouteName = '/ext-today-action';
   bool _todayActionRouteOpen = false;
+  bool _consentDialogShowing = false;
   Timer? _updateCheckTimer;
   DateTime? _lastResumeWidgetSync;
 
@@ -268,20 +272,43 @@ class _RootScaffoldState extends State<RootScaffold>
       WidgetsBinding.instance.addPostFrameCallback((_) => _onReminderTap());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_checkedUpdate || !mounted) return;
-      _checkedUpdate = true;
-      if (!UpdateService.isSupported) return;
-      _updateCheckTimer = Timer(const Duration(seconds: 2), () async {
-        final info = await UpdateService.check();
-        if (info != null && mounted) {
-          await showUpdateDialog(
-            context,
-            info,
-            startup: true,
-            mandatory: info.mandatory,
-          );
-        }
-      });
+      if (!mounted) return;
+      if (LegalConsent.instance.shouldPrompt) {
+        unawaited(_promptFirstLaunchConsent());
+        return;
+      }
+      _scheduleUpdateCheck();
+    });
+  }
+
+  Future<void> _promptFirstLaunchConsent() async {
+    if (_consentDialogShowing || !mounted) return;
+    _consentDialogShowing = true;
+    try {
+      final agreed = await showFirstLaunchConsentDialog(context);
+      if (agreed) {
+        await LegalConsent.instance.accept();
+        if (mounted) _scheduleUpdateCheck();
+      }
+    } finally {
+      _consentDialogShowing = false;
+    }
+  }
+
+  void _scheduleUpdateCheck() {
+    if (_checkedUpdate || !mounted) return;
+    _checkedUpdate = true;
+    if (!UpdateService.isSupported) return;
+    _updateCheckTimer = Timer(const Duration(seconds: 2), () async {
+      final info = await UpdateService.check();
+      if (info != null && mounted) {
+        await showUpdateDialog(
+          context,
+          info,
+          startup: true,
+          mandatory: info.mandatory,
+        );
+      }
     });
   }
 

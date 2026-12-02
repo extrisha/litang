@@ -7,6 +7,7 @@ import '../data/auth/jwgl_auth.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/legal_documents.dart';
 
 /// 教务系统登录页（统一身份认证 CAS）。
 class LoginPage extends StatefulWidget {
@@ -34,6 +35,9 @@ class _LoginPageState extends State<LoginPage> {
   String? _error;
   bool _remember = true;
   bool _obscurePassword = true;
+  bool _agreedLegal = false;
+
+  static const String _consentRequiredError = '请先阅读并勾选同意隐私声明与免责声明';
 
   @override
   void dispose() {
@@ -45,6 +49,10 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _submit() async {
     if (_busy) {
+      return;
+    }
+    if (!_agreedLegal) {
+      setState(() => _error = _consentRequiredError);
       return;
     }
     final username = _idController.text.trim();
@@ -228,6 +236,38 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                const Expanded(
+                  child: LegalAgreementLinksText(
+                    prefix: '我已阅读并同意',
+                    fontSize: AppType.footnote,
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Semantics(
+                  label: '同意隐私声明与免责声明',
+                  checked: _agreedLegal,
+                  child: Checkbox(
+                    value: _agreedLegal,
+                    activeColor: p.usstRed,
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() {
+                            _agreedLegal = value ?? false;
+                            if (_agreedLegal &&
+                                _error == _consentRequiredError) {
+                              _error = null;
+                            }
+                          }),
+                  ),
+                ),
+              ],
+            ),
+          ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: AppSpace.md),
             AppNoticeBlock(
@@ -242,16 +282,16 @@ class _LoginPageState extends State<LoginPage> {
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: FilledButton(
-              onPressed: _busy ? null : _submit,
+              onPressed: (_busy || !_agreedLegal) ? null : _submit,
               style: FilledButton.styleFrom(backgroundColor: p.usstRed),
               child: _busy ? const AppSpinner.onBrand() : const Text('登录'),
             ),
           ),
           const SizedBox(height: AppSpace.xl),
           Text(
-            '非官方项目。账号密码只在本机使用：未勾选记住登录时只保存登录状态；'
-            '勾选后密码会加密保存在系统密钥库（Android Keystore / iOS Keychain），'
-            '不会上传到任何服务器，也不会写入日志。登录后仅读取你本人的课表、成绩等信息。',
+            '理堂为非官方个人学习项目。账号密码仅用于直接向学校官方统一身份认证系统发起登录校验，'
+            '绝不上传至开发者或任何第三方服务器，亦不写入日志；勾选「记住登录」后将通过系统密钥库'
+            '（Android Keystore / iOS Keychain / Windows 凭据存储）加密保存于本机。',
             style: TextStyle(
               fontSize: AppType.footnote,
               color: p.textSecondary,

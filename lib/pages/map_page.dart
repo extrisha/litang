@@ -25,6 +25,7 @@ import '../widgets/app_motion.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/campus_tile_layer.dart';
+import '../widgets/legal_documents.dart';
 import 'map/widgets/map_action_buttons.dart';
 import 'map/widgets/map_detail_card.dart';
 import 'map/widgets/map_dialogs.dart';
@@ -856,6 +857,18 @@ class _MapPageState extends State<MapPage>
                 child: MapOriginBanner(
                   originName: origin.name,
                   onClear: _clearOrigin,
+                ),
+              ),
+            if (_query.isEmpty)
+              Positioned(
+                left: 14,
+                right: 76,
+                bottom: selected == null ? 18 : 172,
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: MapAttributionBadge(
+                    onTap: () => showMapAttributionDialog(context),
+                  ),
                 ),
               ),
             Positioned(

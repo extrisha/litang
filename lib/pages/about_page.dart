@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../widgets/app_toast.dart';
-import '../widgets/app_tile.dart';
-import '../widgets/app_surfaces.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../build_info.dart';
 import '../widgets/app_scroll_list.dart';
+import '../widgets/app_surfaces.dart';
+import '../widgets/app_tile.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/legal_documents.dart';
 
-/// 关于：只有作者信息与开源协议，不再兼做设置入口。
+/// 关于：联系方式、隐私声明、免责声明与开源许可。
 class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
 
@@ -20,9 +21,6 @@ class AboutPage extends StatefulWidget {
 
 class _AboutPageState extends State<AboutPage> {
   late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
-
-  static const String _repoGithub = 'https://github.com/extrisha/litang';
-  static const String _repoGitee = 'https://gitee.com/extrisha/litang';
 
   /// 分组头：上方留白由页面里的 `SizedBox` 控（原来是 4/0/4/8）。
   static const EdgeInsets _groupHeaderPadding = EdgeInsets.fromLTRB(
@@ -104,7 +102,7 @@ class _AboutPageState extends State<AboutPage> {
                     ],
                     const SizedBox(height: AppSpace.tight),
                     Text(
-                      '上海理工大学校园助手 · 非官方个人项目',
+                      '上海理工大学校园助手 · 非官方个人学习项目',
                       style: TextStyle(
                         fontSize: AppType.caption1,
                         color: p.textMuted,
@@ -114,44 +112,42 @@ class _AboutPageState extends State<AboutPage> {
                 ),
               ),
               const SizedBox(height: 28),
-              const AppGroupHeader('作者', padding: _groupHeaderPadding),
+              const AppGroupHeader('联系方式', padding: _groupHeaderPadding),
               AppListGroup(
                 children: <Widget>[
                   _row(
-                    icon: Icons.person_outline,
-                    title: 'litang@victoirex.com',
-                    subtitle: '独立开发与维护',
-                  ),
-                  _row(
-                    icon: Icons.code,
-                    title: 'GitHub 仓库',
-                    subtitle: _repoGithub,
-                    onTap: () => _open(_repoGithub),
-                  ),
-                  _row(
-                    icon: Icons.link,
-                    title: 'Gitee 仓库',
-                    subtitle: _repoGitee,
-                    onTap: () => _open(_repoGitee),
+                    icon: Icons.mail_outline,
+                    title: kLegalContactEmail,
+                    subtitle: '意见反馈与侵权联系',
+                    onTap: _openMail,
                   ),
                 ],
               ),
-              const AppGroupHeader('开源协议', padding: _groupHeaderPadding),
+              const AppGroupHeader('声明与协议', padding: _groupHeaderPadding),
               AppListGroup(
                 children: <Widget>[
                   _row(
+                    icon: Icons.privacy_tip_outlined,
+                    title: '隐私声明',
+                    subtitle: '凭据本地加密、权限用途与数据边界',
+                    onTap: () =>
+                        showLegalDocumentSheet(context, kPrivacyPolicyDoc),
+                  ),
+                  _row(
+                    icon: Icons.description_outlined,
+                    title: '免责声明与使用须知',
+                    subtitle: '非官方学习声明、数据来源与侵权联系',
+                    onTap: () =>
+                        showLegalDocumentSheet(context, kDisclaimerDoc),
+                  ),
+                  _row(
                     icon: Icons.gavel_outlined,
-                    title: 'GNU General Public License v3.0',
-                    subtitle: '点击查看第三方开源许可',
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: p.textMuted,
-                    ),
+                    title: '开源协议与第三方许可',
+                    subtitle: 'GNU General Public License v3.0',
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: '理堂',
-                      applicationLegalese: 'GPL-3.0 · 作者 Xtris',
+                      applicationLegalese: 'GNU GPL v3.0 · 个人学习项目，仅供学习交流使用',
                     ),
                   ),
                 ],
@@ -159,7 +155,8 @@ class _AboutPageState extends State<AboutPage> {
               const SizedBox(height: 28),
               Center(
                 child: Text(
-                  '理堂与上海理工大学无隶属关系，\n所有数据来自学校公开系统，仅供个人学习使用。',
+                  '理堂为个人独立开发的非官方学习项目，与上海理工大学无任何隶属关系。\n'
+                  '所有内容仅供个人学习与交流使用，如有侵权请联系 $kLegalContactEmail 删除。',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.caption1,
@@ -175,11 +172,18 @@ class _AboutPageState extends State<AboutPage> {
     );
   }
 
-  Future<void> _open(String url) async {
-    final uri = Uri.parse(url);
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (!mounted) return;
-      AppToast.show(context, '打不开链接');
+  Future<void> _openMail() async {
+    final uri = Uri(scheme: 'mailto', path: kLegalContactEmail);
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        AppToast.show(context, '未找到可用的邮件应用');
+      }
+    } catch (e) {
+      debugPrint('[about] 打开邮件应用失败: $e');
+      if (mounted) {
+        AppToast.show(context, '未找到可用的邮件应用');
+      }
     }
   }
 
