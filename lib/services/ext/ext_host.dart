@@ -20,6 +20,8 @@ class ExtNativeHostDelegate {
     required this.token,
     required this.onToast,
     required this.onOpenBrowser,
+    this.onOpenWebAuth,
+    this.onConfirm,
   });
 
   final Object token;
@@ -30,6 +32,21 @@ class ExtNativeHostDelegate {
     required bool external,
   })
   onOpenBrowser;
+  final Future<String?> Function(
+    Uri uri, {
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    required String title,
+  })?
+  onOpenWebAuth;
+  final Future<bool> Function({
+    required String title,
+    String? message,
+    required String confirmLabel,
+    required String cancelLabel,
+    required ExtNativeTone tone,
+  })?
+  onConfirm;
 }
 
 /// 外置扩展运行时宿主：
@@ -85,9 +102,13 @@ class ExtHost {
     uiOpenSheetOverride: _handleUiOpenSheet,
     uiCloseSheetOverride: _handleUiCloseSheet,
     uiOpenMainOverride: _handleUiOpenMain,
+    uiOpenWebPageOverride: _handleUiOpenWebPage,
+    uiCloseWebPageOverride: _handleUiCloseWebPage,
     isNativeUiActiveOverride: isNativeUiActive,
     toastForPluginOverride: _handleNativeToast,
     openBrowserForPluginOverride: _handleNativeBrowserOpen,
+    webAuthForPluginOverride: _handleNativeWebAuth,
+    uiConfirmOverride: _handleNativeConfirm,
   );
 
   @visibleForTesting
@@ -345,6 +366,48 @@ class ExtHost {
     await delegate.onOpenBrowser(uri, title: title, external: external);
   }
 
+  Future<String?> _handleNativeWebAuth(
+    String pluginId,
+    Uri uri, {
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    required String title,
+  }) async {
+    final delegate = _topNativeDelegate(pluginId);
+    final handler = delegate?.onOpenWebAuth;
+    if (handler == null) {
+      throw const ExtException.unknown('当前无活跃的扩展界面上下文');
+    }
+    return handler(
+      uri,
+      callbackPrefix: callbackPrefix,
+      allowedHosts: allowedHosts,
+      title: title,
+    );
+  }
+
+  Future<bool> _handleNativeConfirm(
+    String pluginId, {
+    required String title,
+    String? message,
+    required String confirmLabel,
+    required String cancelLabel,
+    required ExtNativeTone tone,
+  }) async {
+    final delegate = _topNativeDelegate(pluginId);
+    final handler = delegate?.onConfirm;
+    if (handler == null) {
+      throw const ExtException.unknown('当前无活跃的扩展界面上下文');
+    }
+    return handler(
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      tone: tone,
+    );
+  }
+
   Future<void> _handleUiRender(
     String pluginId,
     String slot,
@@ -395,16 +458,48 @@ class ExtHost {
     );
   }
 
-  void clearNativeDetail(String pluginId) {
+  Future<void> _handleUiOpenWebPage(String pluginId, String title) async {
+    final notifier = nativeUiNotifier(pluginId);
+    notifier.value = notifier.value.copyWith(
+      webPageTitle: title,
+      webPageEpoch: notifier.value.webPageEpoch + 1,
+    );
+  }
+
+  Future<void> _handleUiCloseWebPage(String pluginId) async {
+    clearNativeWebPage(pluginId);
+  }
+
+  void clearNativeWebPage(String pluginId) {
+    final notifier = _nativeUiStates[pluginId];
+    if (notifier == null || notifier.value.webPageTitle == null) return;
+    notifier.value = notifier.value.copyWith(webPageTitle: null);
+  }
+
+  void clearNativeDetail(String pluginId, {bool notifyWorker = false}) {
     final notifier = _nativeUiStates[pluginId];
     if (notifier == null || notifier.value.detail == null) return;
     notifier.value = notifier.value.copyWith(detail: null);
+    if (notifyWorker) {
+      unawaited(
+        _dispatchPluginEvent(pluginId, 'ui.unmount', const <String, dynamic>{
+          'slot': 'detail',
+        }),
+      );
+    }
   }
 
-  void clearNativeSheet(String pluginId) {
+  void clearNativeSheet(String pluginId, {bool notifyWorker = false}) {
     final notifier = _nativeUiStates[pluginId];
     if (notifier == null || notifier.value.sheet == null) return;
     notifier.value = notifier.value.copyWith(sheet: null);
+    if (notifyWorker) {
+      unawaited(
+        _dispatchPluginEvent(pluginId, 'ui.unmount', const <String, dynamic>{
+          'slot': 'sheet',
+        }),
+      );
+    }
   }
 
   Future<void> notifyNativeMount(
@@ -445,6 +540,24 @@ class ExtHost {
     await _dispatchPluginEvent(pluginId, 'ui.unmount', <String, dynamic>{
       'slot': slot,
     });
+  }
+
+  /// 通知当前挂载在指定卡片槽位 [slot] 的所有扩展执行刷新（如宿主页面下拉刷新）。
+  Future<void> notifySlotRefresh(String slot) async {
+    final targetIds = <String>{
+      for (final entry in _mountedNativeSlots.entries)
+        if (entry.value.containsKey(slot)) entry.key,
+      for (final record in records.value)
+        if (record.enabled &&
+            record.package.cardSlots.contains(slot) &&
+            _workerControllers.containsKey(record.id))
+          record.id,
+    };
+    if (targetIds.isEmpty) return;
+    await Future.wait(<Future<void>>[
+      for (final id in targetIds)
+        _dispatchPluginEvent(id, 'ui.refresh', <String, dynamic>{'slot': slot}),
+    ]);
   }
 
   Future<void> dispatchNativeAction(
@@ -779,7 +892,7 @@ class ExtHost {
     }
   }
 
-  /// 调用已启用扩展注册的同步钩子（例如 `rollcall.resolveLocation`）。
+  /// 调用已启用扩展注册的同步钩子。
   ///
   /// 未安装/未启用声明该钩子的扩展时，直接 0ms 返回 `null`。
   Future<Map<String, dynamic>?> invokeHook(

@@ -1,8 +1,5 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
-
-import 'package:crypto/crypto.dart';
 
 /// RSA 公钥（modulus + exponent）。
 class RsaPublicKey {
@@ -15,14 +12,12 @@ class RsaPublicKey {
   int get byteLength => (modulus.bitLength + 7) ~/ 8;
 }
 
-/// 纯 Dart 实现的 RSAES-OAEP-SHA1（RFC 8017 §7.1.1），与 WeLink `wk_login.dll` 一致。
-class RsaOaep {
-  RsaOaep._();
-
-  static const int _hLen = 20;
+/// ASN.1 DER SubjectPublicKeyInfo（SPKI）RSA 公钥解析器。
+class RsaSpki {
+  RsaSpki._();
 
   /// 解析 SubjectPublicKeyInfo（SPKI）Base64 或 PEM 公钥。
-  static RsaPublicKey parseSpki(String base64OrPem) {
+  static RsaPublicKey parse(String base64OrPem) {
     final cleaned = base64OrPem
         .replaceAll('-----BEGIN PUBLIC KEY-----', '')
         .replaceAll('-----END PUBLIC KEY-----', '')
@@ -49,107 +44,12 @@ class RsaOaep {
     return RsaPublicKey(modulus: modulus, exponent: exponent);
   }
 
-  /// 使用 OAEP-SHA1 + MGF1-SHA1（空 label）加密明文字节。
-  static Uint8List encryptBytes(
-    Uint8List plaintext,
-    RsaPublicKey key, {
-    Random? random,
-  }) {
-    final k = key.byteLength;
-    final maxLen = k - 2 * _hLen - 2;
-    if (maxLen <= 0) {
-      throw ArgumentError('RSA 密钥长度过短: $k');
-    }
-    if (plaintext.length > maxLen) {
-      throw ArgumentError('明文长度超出 OAEP 上限: ${plaintext.length} > $maxLen');
-    }
-
-    final lHash = sha1.convert(const <int>[]).bytes;
-    final dbLen = k - _hLen - 1;
-    final db = Uint8List(dbLen);
-    db.setRange(0, _hLen, lHash);
-    final psLen = k - plaintext.length - 2 * _hLen - 2;
-    db[_hLen + psLen] = 0x01;
-    db.setRange(_hLen + psLen + 1, dbLen, plaintext);
-
-    final rng = random ?? Random.secure();
-    final seed = Uint8List(_hLen);
-    for (var i = 0; i < _hLen; i++) {
-      seed[i] = rng.nextInt(256);
-    }
-
-    final dbMask = _mgf1Sha1(seed, dbLen);
-    final maskedDb = Uint8List(dbLen);
-    for (var i = 0; i < dbLen; i++) {
-      maskedDb[i] = db[i] ^ dbMask[i];
-    }
-
-    final seedMask = _mgf1Sha1(maskedDb, _hLen);
-    final maskedSeed = Uint8List(_hLen);
-    for (var i = 0; i < _hLen; i++) {
-      maskedSeed[i] = seed[i] ^ seedMask[i];
-    }
-
-    final em = Uint8List(k);
-    em[0] = 0x00;
-    em.setRange(1, 1 + _hLen, maskedSeed);
-    em.setRange(1 + _hLen, k, maskedDb);
-
-    final m = _bytesToBigInt(em);
-    final c = m.modPow(key.exponent, key.modulus);
-    return _bigIntToBytes(c, k);
-  }
-
-  /// UTF-8 编码 [plaintext] 并加密为 Base64 字符串。
-  static String encryptBase64(
-    String plaintext,
-    String spkiBase64OrPem, {
-    Random? random,
-  }) {
-    final key = parseSpki(spkiBase64OrPem);
-    final bytes = Uint8List.fromList(utf8.encode(plaintext));
-    final encrypted = encryptBytes(bytes, key, random: random);
-    return base64Encode(encrypted);
-  }
-
-  static Uint8List _mgf1Sha1(Uint8List seed, int length) {
-    final out = Uint8List(length);
-    var offset = 0;
-    var counter = 0;
-    final counterBytes = Uint8List(4);
-    while (offset < length) {
-      counterBytes[0] = (counter >> 24) & 0xFF;
-      counterBytes[1] = (counter >> 16) & 0xFF;
-      counterBytes[2] = (counter >> 8) & 0xFF;
-      counterBytes[3] = counter & 0xFF;
-      final input = Uint8List(seed.length + 4)
-        ..setRange(0, seed.length, seed)
-        ..setRange(seed.length, seed.length + 4, counterBytes);
-      final digest = sha1.convert(input).bytes;
-      final take = min(digest.length, length - offset);
-      out.setRange(offset, offset + take, digest);
-      offset += take;
-      counter++;
-    }
-    return out;
-  }
-
   static BigInt _bytesToBigInt(Uint8List bytes) {
     var result = BigInt.zero;
     for (final b in bytes) {
       result = (result << 8) | BigInt.from(b);
     }
     return result;
-  }
-
-  static Uint8List _bigIntToBytes(BigInt value, int length) {
-    final out = Uint8List(length);
-    var v = value;
-    for (var i = length - 1; i >= 0; i--) {
-      out[i] = (v & BigInt.from(0xFF)).toInt();
-      v >>= 8;
-    }
-    return out;
   }
 }
 

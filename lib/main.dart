@@ -23,7 +23,6 @@ import 'data/cache_store.dart';
 import 'data/calendar/calendar_service.dart';
 import 'data/chaoxing/chaoxing_client.dart';
 import 'data/desktop_window_prefs.dart';
-import 'data/ecard/ecard_auth.dart';
 import 'data/ext/ext_models.dart';
 import 'data/internal/internal_settings.dart';
 import 'data/lms/todo_api.dart';
@@ -31,7 +30,6 @@ import 'data/map_focus.dart';
 import 'data/notice_source.dart';
 import 'pages/about_page.dart';
 import 'pages/chaoxing_homework_page.dart';
-import 'pages/ecard/ecard_page.dart';
 import 'pages/ext/ext_native_view.dart';
 import 'pages/ext/ext_view_page.dart';
 import 'pages/home_page.dart';
@@ -78,7 +76,7 @@ Future<void> main() async {
     JwglAuth.instance.preloadSavedAccount(),
   ]);
   runApp(const CampusApp());
-  // 首帧后异步读内部测试开关、加载扩展、预热校园卡会话与刷新小组件
+  // 首帧后异步读内部测试开关、加载扩展与刷新小组件
   unawaited(InternalMode.instance.ensureLoaded());
   unawaited(ExtHost.instance.bootstrap());
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -90,9 +88,8 @@ Future<void> main() async {
       ),
     );
   }
-  unawaited(EcardAuth.instance.warmUp());
   unawaited(WidgetSyncService.instance.syncTodayWidget());
-  // 低优先级后台维护任务错峰 2 秒启动，不与冷启动首屏及秒开消费码争抢 IO / 网络
+  // 低优先级后台维护任务错峰 2 秒启动，不与冷启动首屏争抢 IO / 网络
   Future<void>.delayed(const Duration(seconds: 2), () {
     unawaited(ReminderService.instance.syncInBackground());
     unawaited(CacheStore.enforceRetention());
@@ -196,11 +193,6 @@ Future<void> backgroundWidgetCallback(Uri? uri) async {
       debugPrint('[widget_bg] 小组件后台同步失败: $e');
     }
   }
-  try {
-    await EcardAuth.instance.warmUpIfMealWindow();
-  } catch (e) {
-    debugPrint('[widget_bg] 校园卡后台预热失败: $e');
-  }
 }
 
 class RootScaffold extends StatefulWidget {
@@ -243,8 +235,8 @@ class _RootScaffoldState extends State<RootScaffold>
   bool _normalizingNarrow = false;
 
   static bool _checkedUpdate = false;
-  static const String _ecardRouteName = '/ecard';
-  bool _ecardRouteOpen = false;
+  static const String _todayActionRouteName = '/ext-today-action';
+  bool _todayActionRouteOpen = false;
   Timer? _updateCheckTimer;
   DateTime? _lastResumeWidgetSync;
 
@@ -336,30 +328,30 @@ class _RootScaffoldState extends State<RootScaffold>
       ? (_contentNavigatorKey.currentState ?? Navigator.of(context))
       : Navigator.of(context);
 
-  void _openEcard() {
+  void _openTodayActionPlugin(String pluginId) {
     if (!mounted) return;
-    if (_ecardRouteOpen) {
-      var foundEcard = false;
+    if (_todayActionRouteOpen) {
+      var found = false;
       _contentNavigator.popUntil((route) {
-        if (route.settings.name == _ecardRouteName) {
-          foundEcard = true;
+        if (route.settings.name == _todayActionRouteName) {
+          found = true;
           return true;
         }
         return route.isFirst;
       });
-      if (foundEcard) return;
-      _ecardRouteOpen = false;
+      if (found) return;
+      _todayActionRouteOpen = false;
     }
-    _ecardRouteOpen = true;
+    _todayActionRouteOpen = true;
     unawaited(
       _contentNavigator
           .push(
             appRoute<void>(
-              (_) => const EcardPage(),
-              settings: const RouteSettings(name: _ecardRouteName),
+              (_) => ExtViewPage(pluginId: pluginId),
+              settings: const RouteSettings(name: _todayActionRouteName),
             ),
           )
-          .whenComplete(() => _ecardRouteOpen = false),
+          .whenComplete(() => _todayActionRouteOpen = false),
     );
   }
 
@@ -372,8 +364,13 @@ class _RootScaffoldState extends State<RootScaffold>
           return;
         }
       }
-      _openEcard();
-      return;
+      final todayRecord = ExtHost.instance.activeNavSlotRecord(
+        kExtNavTodayAction,
+      );
+      if (todayRecord != null) {
+        _openTodayActionPlugin(todayRecord.id);
+        return;
+      }
     }
     if (AppMotion.isDesktop) {
       final contentNav = _contentNavigatorKey.currentState;
@@ -482,7 +479,7 @@ class _RootScaffoldState extends State<RootScaffold>
       _contentNavigator.push(appRoute<void>((_) => const MapPage()));
       return;
     }
-    _popEcardOrOverlaysToRoot();
+    _popOverlaysToRoot();
     _selectSection(3);
   }
 
@@ -502,7 +499,7 @@ class _RootScaffoldState extends State<RootScaffold>
     });
   }
 
-  void _popEcardOrOverlaysToRoot() {
+  void _popOverlaysToRoot() {
     if (!mounted) return;
     final contentNav = _contentNavigator;
     if (contentNav.canPop()) {
@@ -516,7 +513,7 @@ class _RootScaffoldState extends State<RootScaffold>
     }
   }
 
-  /// 点击桌面小组件深层链接：跳转到对应作业、课表或消费码
+  /// 点击桌面小组件深层链接：跳转到对应作业或课表
   void _handleWidgetUri(Uri? uri) {
     if (uri == null || !mounted) return;
     if (uri.scheme == 'litang') {
@@ -526,23 +523,16 @@ class _RootScaffoldState extends State<RootScaffold>
           if (!mounted) return;
           final page = _pageForReminder(target);
           if (page != null) {
-            if (_ecardRouteOpen) {
-              _popEcardOrOverlaysToRoot();
-            }
             _contentNavigator.push(appRoute<void>((_) => page));
           }
         });
       } else if (uri.host == 'schedule') {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          _popEcardOrOverlaysToRoot();
+          _popOverlaysToRoot();
           if (_index != 2) {
             _selectSection(2);
           }
-        });
-      } else if (uri.host == 'ecard') {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _openEcard();
         });
       } else if (uri.host == 'refresh') {
         unawaited(
@@ -669,6 +659,10 @@ class _RootScaffoldState extends State<RootScaffold>
       builder: (context, _, _) {
         final slot3Record = ExtHost.instance.activeNavSlotRecord(kExtNavSlot3);
         final slot3 = slot3Record?.package.navSlot;
+        final todayAction = ExtHost.instance
+            .activeNavSlotRecord(kExtNavTodayAction)
+            ?.package
+            .navSlot;
         return LayoutBuilder(
           builder: (context, constraints) {
             final wide = AppDesktopNavRail.isActiveForWidth(
@@ -686,6 +680,7 @@ class _RootScaffoldState extends State<RootScaffold>
                         index: _index,
                         onSelected: _selectSection,
                         slot3: slot3,
+                        todayAction: todayAction,
                       ),
                       Expanded(child: _desktopContentNavigator),
                     ],
@@ -698,6 +693,7 @@ class _RootScaffoldState extends State<RootScaffold>
                   index: _index.clamp(0, 4),
                   onSelected: _selectSection,
                   slot3: slot3,
+                  todayAction: todayAction,
                 ),
               );
             }
@@ -713,6 +709,7 @@ class _RootScaffoldState extends State<RootScaffold>
                       index: _index,
                       onSelected: _selectSection,
                       slot3: slot3,
+                      todayAction: todayAction,
                     ),
                     Expanded(child: stack),
                   ],
@@ -725,6 +722,7 @@ class _RootScaffoldState extends State<RootScaffold>
                 index: _index.clamp(0, 4),
                 onSelected: _selectSection,
                 slot3: slot3,
+                todayAction: todayAction,
               ),
             );
           },
@@ -754,6 +752,8 @@ class _RootScaffoldState extends State<RootScaffold>
       return (Icons.bookmark_border_rounded, Icons.bookmark_rounded);
     case 'star':
       return (Icons.star_border_rounded, Icons.star_rounded);
+    case 'qr_code':
+      return (Icons.qr_code_2_outlined, Icons.qr_code_2);
     case 'extension':
     default:
       return (Icons.extension_outlined, Icons.extension);
@@ -770,11 +770,13 @@ class AppBottomNav extends StatelessWidget {
     required this.index,
     required this.onSelected,
     this.slot3,
+    this.todayAction,
   });
 
   final int index;
   final ValueChanged<int> onSelected;
   final ExtNavSlot? slot3;
+  final ExtNavSlot? todayAction;
 
   @override
   Widget build(BuildContext context) {
@@ -786,6 +788,11 @@ class AppBottomNav extends StatelessWidget {
     final (slot3Icon, slot3SelectedIcon) = slot3 == null
         ? (Icons.map_outlined, Icons.map)
         : _navSlotIconPair(slot3!.icon);
+    final useTodayAction = index == 2 && todayAction != null;
+    final todayLabel = useTodayAction ? todayAction!.label : '今日';
+    final todaySelectedIcon = useTodayAction
+        ? Icon(_navSlotIconPair(todayAction!.icon).$2)
+        : const UsstTodayNavIcon(selected: true);
     return DecoratedBox(
       // 顶部 0.6px 细线：白栏压在浅灰页面上，只靠颜色差会显得"浮着"，
       // iOS 的 tab bar 同样是一条 hairline 收边。
@@ -811,8 +818,8 @@ class AppBottomNav extends StatelessWidget {
           ),
           NavigationDestination(
             icon: const UsstTodayNavIcon(selected: false),
-            selectedIcon: const Icon(Icons.qr_code_2),
-            label: index == 2 ? '二维码' : '今日',
+            selectedIcon: todaySelectedIcon,
+            label: todayLabel,
           ),
           NavigationDestination(
             icon: Icon(slot3Icon),
@@ -837,6 +844,7 @@ class AppDesktopNavRail extends StatelessWidget {
     required this.index,
     required this.onSelected,
     this.slot3,
+    this.todayAction,
   });
 
   static const double wideBreakpoint = 720;
@@ -846,6 +854,7 @@ class AppDesktopNavRail extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelected;
   final ExtNavSlot? slot3;
+  final ExtNavSlot? todayAction;
 
   @override
   Widget build(BuildContext context) {
@@ -854,6 +863,11 @@ class AppDesktopNavRail extends StatelessWidget {
     final (slot3Icon, slot3SelectedIcon) = slot3 == null
         ? (Icons.map_outlined, Icons.map)
         : _navSlotIconPair(slot3!.icon);
+    final useTodayAction = index == 2 && todayAction != null;
+    final todayTooltip = useTodayAction ? todayAction!.label : '今日';
+    final todayActionIcon = useTodayAction
+        ? _navSlotIconPair(todayAction!.icon).$2
+        : null;
     return Container(
       width: 56,
       decoration: BoxDecoration(
@@ -878,13 +892,13 @@ class AppDesktopNavRail extends StatelessWidget {
             onTap: () => onSelected(1),
           ),
           _NavRailItem(
-            tooltip: index == 2 ? '二维码' : '今日',
+            tooltip: todayTooltip,
             selected: index == 2,
-            icon: index == 2 ? Icons.qr_code_2 : null,
-            selectedIcon: index == 2 ? Icons.qr_code_2 : null,
-            customIcon: index == 2
+            icon: todayActionIcon,
+            selectedIcon: todayActionIcon,
+            customIcon: useTodayAction
                 ? null
-                : const UsstTodayNavIcon(selected: false, size: 22),
+                : UsstTodayNavIcon(selected: index == 2, size: 22),
             onTap: () => onSelected(2),
           ),
           _NavRailItem(

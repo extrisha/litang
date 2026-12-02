@@ -234,7 +234,7 @@ class ScheduleGrid extends StatelessWidget {
               ),
               maxWidth: math.max(1, dayWidth - 0.5),
             ).height;
-      height = math.max(height, label.height + dateHeight + 8.5);
+      height = math.max(height, label.height + dateHeight + 9.5);
     }
     return height.ceilToDouble();
   }
@@ -285,8 +285,9 @@ class ScheduleGrid extends StatelessWidget {
                   height: dayHeaderHeight,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: p.surfaceFaint,
+                    color: p.bg,
                     border: Border(
+                      top: BorderSide(color: p.divider, width: 0.6),
                       bottom: BorderSide(color: p.divider),
                       right: BorderSide(color: p.divider, width: 0.6),
                     ),
@@ -515,8 +516,9 @@ class ScheduleGrid extends StatelessWidget {
         height: cellHeight,
         padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
         decoration: BoxDecoration(
-          color: isT ? p.redWash : p.card,
+          color: isT ? p.redWash : p.bg,
           border: Border(
+            top: BorderSide(color: p.divider, width: 0.6),
             bottom: BorderSide(
               color: isT ? p.usstRed : p.divider,
               width: isT ? 2.5 : 1,
@@ -574,7 +576,7 @@ class ScheduleGrid extends StatelessWidget {
     return Container(
       width: columnWidth,
       height: totalHeight,
-      color: p.surfaceFaint,
+      color: p.bg,
       child: Column(
         children: <Widget>[
           for (var period = 1; period <= JwglSchedule.periodCount; period++)
@@ -610,7 +612,7 @@ class ScheduleGrid extends StatelessWidget {
       height: rowHeight,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isActive ? p.redWash : p.surfaceFaint,
+        color: isActive ? p.redWash : p.bg,
         border: Border(
           bottom: BorderSide(color: p.divider, width: 0.5),
           right: BorderSide(color: p.divider, width: 0.6),

@@ -57,7 +57,7 @@ class TodayHeaderBar extends StatelessWidget {
         AppSpace.md,
         AppSpace.sm,
       ),
-      color: p.card,
+      color: p.bg,
       child: Row(
         children: <Widget>[
           Expanded(
@@ -266,7 +266,8 @@ class TodayHeaderAction extends StatelessWidget {
           horizontal: label == null ? AppSpace.tight : AppSpace.snug,
         ),
         decoration: BoxDecoration(
-          color: p.surfaceSubtle,
+          color: p.card,
+          border: Border.all(color: p.border, width: 0.8),
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(

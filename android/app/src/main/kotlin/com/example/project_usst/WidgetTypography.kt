@@ -27,7 +27,6 @@ object WidgetTypography {
 
     fun applyMainWidgetSizes(context: Context, views: RemoteViews) {
         val scale = clampedFontScale(context)
-        applySize(views, R.id.widget_ecard_btn, 10f, scale)
         applySize(views, R.id.widget_week_text, 10f, scale)
         applySize(views, R.id.widget_date_text, 14f, scale)
         applySize(views, R.id.widget_weekday_text, 10f, scale)

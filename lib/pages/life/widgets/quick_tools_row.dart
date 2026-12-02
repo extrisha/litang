@@ -33,7 +33,7 @@ class QuickToolsRow extends StatelessWidget {
             context: context,
             icon: Icons.event_seat_outlined,
             title: '空间预约',
-            tone: AppIconTone.info,
+            tone: AppIconTone.brand,
             onTap: () => _pushIfLoggedIn(context, const SpaceBookingPage()),
           ),
         ),

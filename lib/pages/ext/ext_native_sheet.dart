@@ -7,6 +7,7 @@ import '../../app_theme.dart';
 import '../../app_tokens.dart';
 import '../../data/ext/ext_native_ui_models.dart';
 import '../../services/ext/ext_host.dart';
+import '../../services/screen_control.dart';
 import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/app_segmented_control.dart';
@@ -23,27 +24,88 @@ class ExtNativeSheet extends StatefulWidget {
   State<ExtNativeSheet> createState() => _ExtNativeSheetState();
 }
 
-class _ExtNativeSheetState extends State<ExtNativeSheet> {
+class _ExtNativeSheetState extends State<ExtNativeSheet>
+    with WidgetsBindingObserver {
   static const Duration _debounceDelay = Duration(milliseconds: 150);
 
   late final ValueNotifier<ExtNativeUiState> _notifier;
+  final Object _brightToken = Object();
   final ScrollController _scrollController = ScrollController();
   final Map<String, TextEditingController> _controllers =
       <String, TextEditingController>{};
   final Map<String, FocusNode> _focusNodes = <String, FocusNode>{};
   final Map<String, Timer> _debounceTimers = <String, Timer>{};
   final Map<String, String> _lastSentQuery = <String, String>{};
+  ExtNativeSheetSpec? _lastSheet;
+  Animation<double>? _routeAnimation;
+  bool _dismissing = false;
+  double _lastViewInsets = 0.0;
+  double _frozenViewInsets = 0.0;
   bool _popping = false;
+  bool _isAppResumed = true;
+  bool _brightActive = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isAppResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _notifier = ExtHost.instance.nativeUiNotifier(widget.pluginId);
+    _lastSheet = _notifier.value.sheet;
     _notifier.addListener(_onStateChanged);
+    _syncBrightness();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextAnim = ModalRoute.of(context)?.animation;
+    if (!identical(nextAnim, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
+      _routeAnimation = nextAnim;
+      _routeAnimation?.addStatusListener(_onRouteStatusChanged);
+    }
+  }
+
+  void _onRouteStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.reverse && !_dismissing) {
+      if (mounted) {
+        setState(() {
+          _dismissing = true;
+          _frozenViewInsets = _lastViewInsets;
+        });
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else if (status == AnimationStatus.forward && _dismissing && mounted) {
+      setState(() => _dismissing = false);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) return;
+    _isAppResumed = resumed;
+    _syncBrightness();
+  }
+
+  void _syncBrightness() {
+    final wantBright =
+        _isAppResumed && (_notifier.value.sheet?.keepBright ?? false);
+    if (_brightActive == wantBright) return;
+    _brightActive = wantBright;
+    unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, wantBright));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_brightActive) {
+      _brightActive = false;
+      unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, false));
+    }
+    _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
     _notifier.removeListener(_onStateChanged);
     _scrollController.dispose();
     for (final t in _debounceTimers.values) {
@@ -55,12 +117,20 @@ class _ExtNativeSheetState extends State<ExtNativeSheet> {
     for (final f in _focusNodes.values) {
       f.dispose();
     }
-    ExtHost.instance.clearNativeSheet(widget.pluginId);
+    final closedEpoch = _notifier.value.sheetEpoch;
+    final pluginId = widget.pluginId;
+    final notifier = _notifier;
+    Future<void>.microtask(() {
+      if (notifier.value.sheetEpoch == closedEpoch) {
+        ExtHost.instance.clearNativeSheet(pluginId, notifyWorker: true);
+      }
+    });
     super.dispose();
   }
 
   void _onStateChanged() {
     if (!mounted || _popping) return;
+    _syncBrightness();
     if (_notifier.value.sheet == null) {
       _popping = true;
       Navigator.of(context).maybePop();
@@ -138,14 +208,23 @@ class _ExtNativeSheetState extends State<ExtNativeSheet> {
     return ValueListenableBuilder<ExtNativeUiState>(
       valueListenable: _notifier,
       builder: (context, state, _) {
-        final sheet = state.sheet;
+        if (state.sheet != null) {
+          _lastSheet = state.sheet;
+        }
+        final sheet = state.sheet ?? _lastSheet;
         if (sheet == null) {
           return const SizedBox.shrink();
         }
+        if (!_dismissing) {
+          _lastViewInsets = viewInsets;
+        }
+        final effectiveBottomInset = _dismissing
+            ? _frozenViewInsets
+            : viewInsets;
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
           child: Padding(
-            padding: EdgeInsets.only(bottom: viewInsets),
+            padding: EdgeInsets.only(bottom: effectiveBottomInset),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

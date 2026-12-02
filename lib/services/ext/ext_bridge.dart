@@ -16,18 +16,11 @@ import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/course_repository.dart';
 import '../../data/jwc/grade_repository.dart';
 import '../../data/jwc/school_schedule_store.dart';
-import '../../data/lms/device_id.dart';
-import '../../data/lms/tronclass_auth.dart';
 import 'ext_notifications.dart';
+import 'ext_sso_helper.dart';
 
 /// 调用来源：无头后台 Worker 或可见 UI 界面。
 enum ExtEndpointSource { worker, ui }
-
-typedef ExtTronclassRequestFn = Future<({int status, String body})> Function(
-  String method,
-  Uri uri,
-  Object? body,
-);
 
 typedef ExtLocationFn = Future<RadarLocationResult> Function(bool prompt);
 
@@ -88,17 +81,57 @@ typedef ExtOpenBrowserForPluginFn = Future<void> Function(
   required String title,
   required bool external,
 });
+typedef ExtNetFetchFn =
+    Future<({int status, Map<String, List<String>> headers, String body})>
+    Function(
+      String method,
+      Uri uri,
+      Map<String, String> headers,
+      Object? body,
+      bool followRedirects,
+    );
+typedef ExtSsoExchangeFn = Future<ExtSsoExchangeResult> Function(
+  Uri authorizeUri,
+  String callbackPrefix,
+  Set<String> allowedHosts,
+);
+typedef ExtWebAuthFn = Future<String?> Function(
+  Uri uri, {
+  required String callbackPrefix,
+  required Set<String> allowedHosts,
+  required String title,
+});
+typedef ExtWebAuthForPluginFn = Future<String?> Function(
+  String pluginId,
+  Uri uri, {
+  required String callbackPrefix,
+  required Set<String> allowedHosts,
+  required String title,
+});
+typedef ExtUiOpenWebPageFn = Future<void> Function(
+  String pluginId,
+  String title,
+);
+typedef ExtUiCloseWebPageFn = Future<void> Function(String pluginId);
+typedef ExtUiConfirmFn = Future<bool> Function(
+  String pluginId, {
+  required String title,
+  String? message,
+  required String confirmLabel,
+  required String cancelLabel,
+  required ExtNativeTone tone,
+});
 
 /// `LitangBridge` v1 能力网关与 HTML 沙箱注入器。
 ///
 /// 安全约束：
 /// - 注入严格 CSP，禁止插件内联页面直接发起任何网络请求或外链导航；
 /// - 所有原生能力按 `manifest.permissions` 逐项鉴权；
-/// - `net.request` 仅代理声明域名的 `/api/...` 接口，剥离 Cookie 且绝不透传密码/TGT。
+/// - `net.fetch` / `net.publicGet` 仅代理声明在 `allowedHosts` 白名单内的 HTTPS 域名，且绝不透传密码/TGT。
 class ExtBridge {
   ExtBridge({
     ExtStore? store,
-    this.tronclassRequestOverride,
+    Dio? httpClient,
     this.locationOverride,
     this.notifyOverride,
     this.cancelNotifyOverride,
@@ -121,10 +154,18 @@ class ExtBridge {
     this.isNativeUiActiveOverride,
     this.toastForPluginOverride,
     this.openBrowserForPluginOverride,
-  }) : _store = store ?? ExtStore.instance;
+    this.netFetchOverride,
+    this.ssoExchangeOverride,
+    this.webAuthOverride,
+    this.webAuthForPluginOverride,
+    this.uiOpenWebPageOverride,
+    this.uiCloseWebPageOverride,
+    this.uiConfirmOverride,
+  }) : _store = store ?? ExtStore.instance,
+       _httpClient = httpClient ?? ApiClient.dio;
 
   final ExtStore _store;
-  final ExtTronclassRequestFn? tronclassRequestOverride;
+  final Dio _httpClient;
   final ExtLocationFn? locationOverride;
   final ExtNotifyFn? notifyOverride;
   final ExtCancelNotifyFn? cancelNotifyOverride;
@@ -147,6 +188,37 @@ class ExtBridge {
   final ExtIsNativeUiActiveFn? isNativeUiActiveOverride;
   final ExtToastForPluginFn? toastForPluginOverride;
   final ExtOpenBrowserForPluginFn? openBrowserForPluginOverride;
+  final ExtNetFetchFn? netFetchOverride;
+  final ExtSsoExchangeFn? ssoExchangeOverride;
+  final ExtWebAuthFn? webAuthOverride;
+  final ExtWebAuthForPluginFn? webAuthForPluginOverride;
+  final ExtUiOpenWebPageFn? uiOpenWebPageOverride;
+  final ExtUiCloseWebPageFn? uiCloseWebPageOverride;
+  final ExtUiConfirmFn? uiConfirmOverride;
+
+  static final RegExp _sensitiveStorageKeyPattern = RegExp(
+    r'(cookie|session|token|auth|secret|credential|jwt|password|ticket)',
+    caseSensitive: false,
+  );
+
+  /// 敏感键名一律强制走加密存储，避免明文落盘。
+  static bool isSensitiveStorageKey(String key) =>
+      _sensitiveStorageKeyPattern.hasMatch(key.trim());
+
+  static const int _maxRedirects = 5;
+
+  static const Set<String> _forbiddenFetchHeaders = <String>{
+    'host',
+    'content-length',
+    'transfer-encoding',
+    'connection',
+  };
+
+  static const Set<String> _sensitiveRedirectHeaders = <String>{
+    'authorization',
+    'cookie',
+    'proxy-authorization',
+  };
 
   static const String pluginCsp =
       "default-src 'none'; script-src 'unsafe-inline'; "
@@ -377,13 +449,22 @@ class ExtBridge {
       case 'host.info':
         return _hostInfo();
 
-      case 'net.request':
-        _requirePermission(pkg, ExtPermission.netTronclass);
-        return _handleNetRequest(params);
-
       case 'net.publicGet':
         _requirePermission(pkg, ExtPermission.netPublic);
         return _handlePublicGet(pkg, params);
+
+      case 'net.fetch':
+        _requirePermission(pkg, ExtPermission.netFetch);
+        return _handleNetFetch(pkg, params);
+
+      case 'auth.exchangeSso':
+        _requirePermission(pkg, ExtPermission.authSso);
+        return _handleExchangeSso(pkg, params);
+
+      case 'web.openAuthFlow':
+        _requirePermission(pkg, ExtPermission.webAuth);
+        _requireForegroundUi(pkg, source, '网页授权仅可在扩展可见界面中调用');
+        return _handleWebAuthFlow(pkg, params);
 
       case 'data.courses':
         _requirePermission(pkg, ExtPermission.dataCourses);
@@ -391,20 +472,7 @@ class ExtBridge {
 
       case 'browser.open':
         _requirePermission(pkg, ExtPermission.browserOpen);
-        if (source != ExtEndpointSource.ui) {
-          if (!pkg.isNativeUi) {
-            throw const _BridgeDeniedException(
-              'ui_required',
-              '网页跳转仅可在扩展可见界面中调用',
-            );
-          }
-          if (!(isNativeUiActiveOverride?.call(pkg.id) ?? false)) {
-            throw const _BridgeDeniedException(
-              'ui_inactive',
-              '仅可在扩展界面前台可见时打开网页',
-            );
-          }
-        }
+        _requireForegroundUi(pkg, source, '网页跳转仅可在扩展可见界面中调用');
         return _handleBrowserOpen(pkg, params);
 
       case 'storage.get':
@@ -413,10 +481,13 @@ class ExtBridge {
         if (key.isEmpty) {
           throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
         }
+        final accountScoped = params['accountScoped'] == true;
+        final secure = params['secure'] == true || isSensitiveStorageKey(key);
         return _store.readKv(
           pkg.id,
           key,
-          accountScoped: params['accountScoped'] == true,
+          accountScoped: accountScoped,
+          secure: secure,
         );
 
       case 'storage.set':
@@ -425,12 +496,23 @@ class ExtBridge {
         if (key.isEmpty) {
           throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
         }
+        final accountScoped = params['accountScoped'] == true;
+        final secure = params['secure'] == true || isSensitiveStorageKey(key);
         await _store.writeKv(
           pkg.id,
           key,
           params['value'],
-          accountScoped: params['accountScoped'] == true,
+          accountScoped: accountScoped,
+          secure: secure,
         );
+        if (secure) {
+          await _store.removeKv(
+            pkg.id,
+            key,
+            accountScoped: accountScoped,
+            secure: false,
+          );
+        }
         return true;
 
       case 'storage.remove':
@@ -439,11 +521,22 @@ class ExtBridge {
         if (key.isEmpty) {
           throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
         }
+        final accountScoped = params['accountScoped'] == true;
+        final secure = params['secure'] == true || isSensitiveStorageKey(key);
         await _store.removeKv(
           pkg.id,
           key,
-          accountScoped: params['accountScoped'] == true,
+          accountScoped: accountScoped,
+          secure: secure,
         );
+        if (secure) {
+          await _store.removeKv(
+            pkg.id,
+            key,
+            accountScoped: accountScoped,
+            secure: false,
+          );
+        }
         return true;
 
       case 'storage.clear':
@@ -612,6 +705,53 @@ class ExtBridge {
         }
         return true;
 
+      case 'ui.openWebPage':
+        _requireNativeWorker(pkg, source);
+        if (!pkg.hasWebUi) {
+          throw const _BridgeDeniedException('web_ui_missing', '扩展未包含内嵌网页视图');
+        }
+        final webTitle = '${params['title'] ?? pkg.name}'.trim();
+        if (uiOpenWebPageOverride != null) {
+          await uiOpenWebPageOverride!(
+            pkg.id,
+            webTitle.isEmpty ? pkg.name : webTitle,
+          );
+        }
+        return true;
+
+      case 'ui.closeWebPage':
+        _requireNativeWorker(pkg, source);
+        if (uiCloseWebPageOverride != null) {
+          await uiCloseWebPageOverride!(pkg.id);
+        }
+        return true;
+
+      case 'ui.confirm':
+        _requireForegroundUi(pkg, source, '确认弹窗仅可在扩展界面前台可见时调用');
+        final rawTitle = '${params['title'] ?? ''}'.trim();
+        final rawMsg = '${params['message'] ?? ''}'.trim();
+        if (rawTitle.isEmpty && rawMsg.isEmpty) {
+          throw const _BridgeDeniedException('invalid_args', '缺少确认弹窗标题或内容');
+        }
+        final rawConfirm = '${params['confirmLabel'] ?? ''}'.trim();
+        final rawCancel = '${params['cancelLabel'] ?? ''}'.trim();
+        final handler = uiConfirmOverride;
+        if (handler == null) {
+          throw const _BridgeDeniedException('unavailable', '当前上下文不支持确认弹窗');
+        }
+        final ok = await handler(
+          pkg.id,
+          title: rawTitle.isEmpty ? '确认' : rawTitle,
+          message: rawMsg.isEmpty ? null : rawMsg,
+          confirmLabel: rawConfirm.isEmpty ? '确认' : rawConfirm,
+          cancelLabel: rawCancel.isEmpty ? '取消' : rawCancel,
+          tone: ExtNativeTone.parse(
+            params['tone'],
+            fallback: ExtNativeTone.accent,
+          ),
+        );
+        return <String, dynamic>{'confirmed': ok};
+
       case 'timer.set':
         if (source != ExtEndpointSource.worker) {
           throw const _BridgeDeniedException(
@@ -660,108 +800,13 @@ class ExtBridge {
     } catch (_) {
       appVersion = '';
     }
-    String deviceId = '';
-    try {
-      deviceId = await TronDeviceId.get();
-    } catch (_) {
-      deviceId = '';
-    }
     return <String, dynamic>{
       'apiVersion': kExtHostApiVersion,
       'platform': defaultTargetPlatform.name,
       'appVersion': appVersion,
       'loggedIn': JwglAuth.instance.isLoggedIn,
       'studentId': JwglAuth.instance.activeAccount,
-      'deviceId': deviceId,
     };
-  }
-
-  Future<Map<String, dynamic>> _handleNetRequest(
-    Map<String, dynamic> params,
-  ) async {
-    final scope = '${params['scope'] ?? ''}'.trim();
-    if (scope != 'tronclass') {
-      throw _BridgeDeniedException('invalid_scope', '不允许的网络作用域：$scope');
-    }
-
-    final method = '${params['method'] ?? 'GET'}'.trim().toUpperCase();
-    if (!_allowedHttpMethods.contains(method)) {
-      throw _BridgeDeniedException('invalid_method', '不支持的请求方法：$method');
-    }
-
-    final rawPath = '${params['path'] ?? ''}'.trim();
-    final uri = validateTronclassApiPath(rawPath);
-
-    final override = tronclassRequestOverride;
-    if (override != null) {
-      final res = await override(method, uri, params['body']);
-      return <String, dynamic>{'status': res.status, 'body': res.body};
-    }
-
-    if (!JwglAuth.instance.isLoggedIn) {
-      await JwglAuth.instance.restore().catchError((Object _) => false);
-    }
-
-    if (!JwglAuth.instance.isLoggedIn) {
-      throw const _BridgeDeniedException(
-        'auth_required',
-        '请先登录一网畅学，可回到「我的」登录后重试',
-      );
-    }
-
-    final ok = await TronclassAuth.instance.ensureLoggedIn();
-    final client = TronclassAuth.instance.client;
-    if (!ok || client == null) {
-      throw const _BridgeDeniedException(
-        'auth_required',
-        '一网畅学登录已失效，请回到「我的」重新登录',
-      );
-    }
-
-    final resp = method == 'GET'
-        ? await client.getApi(uri)
-        : await client.sendJson(
-            uri,
-            method: method,
-            data: _normalizeBody(params['body']),
-          );
-    return <String, dynamic>{
-      'status': resp.statusCode ?? 0,
-      'body': resp.data ?? '',
-    };
-  }
-
-  static Map<String, dynamic> _normalizeBody(Object? body) {
-    if (body is Map) {
-      return body.map((k, v) => MapEntry(k.toString(), v));
-    }
-    return const <String, dynamic>{};
-  }
-
-  /// 严格校验一网畅学代理路径，防止 SSRF / 路径穿越 / 注入。
-  static Uri validateTronclassApiPath(String rawPath) {
-    if (rawPath.isEmpty ||
-        !rawPath.startsWith('/api/') ||
-        rawPath.contains('..') ||
-        rawPath.contains('\\') ||
-        RegExp(r'\s').hasMatch(rawPath)) {
-      throw const _BridgeDeniedException(
-        'invalid_path',
-        '仅允许访问 /api/ 下的合法相对路径',
-      );
-    }
-    final Uri uri;
-    try {
-      uri = Uri.parse('https://${TronclassAuth.host}$rawPath');
-    } catch (_) {
-      throw const _BridgeDeniedException('invalid_path', '请求路径解析失败');
-    }
-    if (uri.scheme != 'https' ||
-        uri.host != TronclassAuth.host ||
-        !uri.path.startsWith('/api/')) {
-      throw const _BridgeDeniedException('invalid_path', '目标地址超出允许范围');
-    }
-    return uri;
   }
 
   /// 校验公网只读 GET 地址：仅允许 HTTPS 且域名在 `manifest.allowedHosts` 白名单内。
@@ -787,6 +832,75 @@ class ExtBridge {
     return uri;
   }
 
+  Future<Response<String>> _requestWithWhitelistedRedirects(
+    ExtPackage pkg, {
+    required String method,
+    required Uri initialUri,
+    Map<String, String> headers = const <String, String>{},
+    Object? body,
+    required bool followRedirects,
+  }) async {
+    var currentMethod = method;
+    var currentUri = initialUri;
+    var currentHeaders = Map<String, String>.from(headers);
+    var currentBody = currentMethod == 'GET' ? null : body;
+
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      final resp = await _httpClient.requestUri<String>(
+        currentUri,
+        data: currentMethod == 'GET' ? null : currentBody,
+        options: Options(
+          method: currentMethod,
+          headers: currentHeaders.isEmpty ? null : currentHeaders,
+          followRedirects: false,
+          extra: (!followRedirects || hop > 0)
+              ? const <String, dynamic>{'skipRetry': true}
+              : null,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+        ),
+      );
+
+      final code = resp.statusCode ?? 0;
+      final location = resp.headers.value('location')?.trim();
+      final isRedirect =
+          code == 301 ||
+          code == 302 ||
+          code == 303 ||
+          code == 307 ||
+          code == 308;
+      if (!followRedirects ||
+          !isRedirect ||
+          location == null ||
+          location.isEmpty) {
+        return resp;
+      }
+
+      if (hop == _maxRedirects) {
+        throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
+      }
+
+      final nextUri = currentUri.resolve(location);
+      validatePublicGetUri(nextUri.toString(), pkg.allowedHosts);
+
+      if (nextUri.host.toLowerCase() != currentUri.host.toLowerCase() ||
+          nextUri.port != currentUri.port) {
+        currentHeaders.removeWhere(
+          (k, _) => _sensitiveRedirectHeaders.contains(k.toLowerCase()),
+        );
+      }
+
+      if (code == 303 ||
+          ((code == 301 || code == 302) && currentMethod == 'POST')) {
+        currentMethod = 'GET';
+        currentBody = null;
+      }
+      currentUri = nextUri;
+    }
+
+    throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
+  }
+
   Future<Map<String, dynamic>> _handlePublicGet(
     ExtPackage pkg,
     Map<String, dynamic> params,
@@ -800,17 +914,159 @@ class ExtBridge {
       final res = await override(uri);
       return <String, dynamic>{'status': res.status, 'body': res.body};
     }
-    final resp = await ApiClient.dio.get<String>(
-      uri.toString(),
-      options: Options(
-        responseType: ResponseType.plain,
-        validateStatus: (_) => true,
-      ),
+    final resp = await _requestWithWhitelistedRedirects(
+      pkg,
+      method: 'GET',
+      initialUri: uri,
+      followRedirects: true,
     );
     return <String, dynamic>{
       'status': resp.statusCode ?? 0,
       'body': resp.data ?? '',
     };
+  }
+
+  void _requireForegroundUi(
+    ExtPackage pkg,
+    ExtEndpointSource source,
+    String workerDeniedMsg,
+  ) {
+    if (source != ExtEndpointSource.ui) {
+      if (!pkg.isNativeUi) {
+        throw _BridgeDeniedException('ui_required', workerDeniedMsg);
+      }
+      if (!(isNativeUiActiveOverride?.call(pkg.id) ?? false)) {
+        throw const _BridgeDeniedException('ui_inactive', '仅可在扩展界面前台可见时执行此操作');
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _handleNetFetch(
+    ExtPackage pkg,
+    Map<String, dynamic> params,
+  ) async {
+    final uri = validatePublicGetUri(
+      '${params['url'] ?? ''}',
+      pkg.allowedHosts,
+    );
+    final method = '${params['method'] ?? 'GET'}'.trim().toUpperCase();
+    if (!_allowedHttpMethods.contains(method)) {
+      throw _BridgeDeniedException('invalid_method', '不支持的请求方法：$method');
+    }
+    final headers = <String, String>{};
+    final rawHeaders = params['headers'];
+    if (rawHeaders is Map) {
+      for (final entry in rawHeaders.entries) {
+        final key = entry.key.toString().trim();
+        if (key.isEmpty || _forbiddenFetchHeaders.contains(key.toLowerCase())) {
+          continue;
+        }
+        headers[key] = '${entry.value ?? ''}';
+      }
+    }
+    final followRedirects = params['followRedirects'] != false;
+    final body = params['body'];
+
+    final override = netFetchOverride;
+    if (override != null) {
+      final res = await override(method, uri, headers, body, followRedirects);
+      return <String, dynamic>{
+        'status': res.status,
+        'headers': res.headers,
+        'body': res.body,
+      };
+    }
+
+    final resp = await _requestWithWhitelistedRedirects(
+      pkg,
+      method: method,
+      initialUri: uri,
+      headers: headers,
+      body: body,
+      followRedirects: followRedirects,
+    );
+    final respBody = resp.data ?? '';
+    if (utf8.encode(respBody).length > kExtMaxPackageBytes) {
+      throw const _BridgeDeniedException('response_too_large', '响应内容超出体积上限');
+    }
+    final outHeaders = <String, List<String>>{};
+    resp.headers.forEach((name, values) {
+      outHeaders[name.toLowerCase()] = List<String>.from(values);
+    });
+    return <String, dynamic>{
+      'status': resp.statusCode ?? 0,
+      'headers': outHeaders,
+      'body': respBody,
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleExchangeSso(
+    ExtPackage pkg,
+    Map<String, dynamic> params,
+  ) async {
+    final authorizeUri = validateHttpsUri('${params['authorizeUrl'] ?? ''}');
+    final authHost = authorizeUri.host.toLowerCase();
+    if (!ExtSsoHelper.isUsstHost(authHost) &&
+        !pkg.allowedHosts.contains(authHost)) {
+      throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$authHost');
+    }
+    final callbackPrefix = '${params['callbackPrefix'] ?? ''}'.trim();
+    validatePublicGetUri(callbackPrefix, pkg.allowedHosts);
+
+    final res =
+        await (ssoExchangeOverride?.call(
+              authorizeUri,
+              callbackPrefix,
+              pkg.allowedHosts,
+            ) ??
+            ExtSsoHelper.exchangeSso(
+              authorizeUri: authorizeUri,
+              callbackPrefix: callbackPrefix,
+              allowedHosts: pkg.allowedHosts,
+            ));
+    return <String, dynamic>{
+      'matched': res.matched,
+      'callbackUrl': res.callbackUrl,
+      'needsWebAuth': res.needsWebAuth,
+      'reason': res.reason,
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleWebAuthFlow(
+    ExtPackage pkg,
+    Map<String, dynamic> params,
+  ) async {
+    final uri = validateHttpsUri('${params['url'] ?? ''}');
+    final authHost = uri.host.toLowerCase();
+    if (!ExtSsoHelper.isUsstHost(authHost) &&
+        !pkg.allowedHosts.contains(authHost)) {
+      throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$authHost');
+    }
+    final callbackPrefix = '${params['callbackPrefix'] ?? ''}'.trim();
+    validatePublicGetUri(callbackPrefix, pkg.allowedHosts);
+    final title = '${params['title'] ?? '网页授权'}'.trim();
+    final safeTitle = title.isEmpty ? '网页授权' : title;
+
+    final String? callbackUrl;
+    if (webAuthForPluginOverride != null) {
+      callbackUrl = await webAuthForPluginOverride!(
+        pkg.id,
+        uri,
+        callbackPrefix: callbackPrefix,
+        allowedHosts: pkg.allowedHosts,
+        title: safeTitle,
+      );
+    } else if (webAuthOverride != null) {
+      callbackUrl = await webAuthOverride!(
+        uri,
+        callbackPrefix: callbackPrefix,
+        allowedHosts: pkg.allowedHosts,
+        title: safeTitle,
+      );
+    } else {
+      throw const _BridgeDeniedException('unavailable', '当前上下文不支持打开网页授权');
+    }
+    return <String, dynamic>{'callbackUrl': callbackUrl};
   }
 
   Future<Map<String, dynamic>> _handleDataCourses(

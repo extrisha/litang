@@ -363,6 +363,25 @@ class CasClient {
   static const String indexUrl =
       'https://jwgl.usst.edu.cn/jwglxt/xtgl/index_initMenu.html';
 
+  /// 教务主页用户信息片段接口：不受「教师评价」等登录后首页拦截（`dltz=yes`）影响，
+  /// 当 `index_initMenu.html` 被重定向到评教/提示页时，用于二次确认教务会话有效。
+  static const String sessionProbeUrl =
+      'https://jwgl.usst.edu.cn/jwglxt/xtgl/index_cxYhxxIndex.html'
+      '?xt=jw&localeKey=zh_CN&gnmkdm=index';
+
+  static final RegExp _passwordInputPattern = RegExp(
+    r'''<input\b[^>]*(?:type\s*=\s*["']password["']|name\s*=\s*["'](?:username|password)["'])''',
+    caseSensitive: false,
+  );
+  static final RegExp _blockedPagePattern = RegExp(
+    r'<title[^>]*>[^<]*统一身份认证|校外\s*IP|IP\s*并非校内|仅允许校内|Bad Gateway|Service Unavailable|Gateway Time.?out|Access Denied',
+    caseSensitive: false,
+  );
+  static final RegExp _postLoginBodyPattern = RegExp(
+    r'xspj_cxXspjIndex|xspjgl/|[?&]dltz=yes\b',
+    caseSensitive: false,
+  );
+
   static const String userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -710,27 +729,133 @@ class CasClient {
     }
   }
 
+  static bool _isValidSessionBody(String body) {
+    return body.trim().isNotEmpty &&
+        !body.contains('用户登录') &&
+        !body.contains('login_slogin') &&
+        CasTokens.parse(body) == null &&
+        !_passwordInputPattern.hasMatch(body) &&
+        !_blockedPagePattern.hasMatch(body);
+  }
+
+  static bool _isValidSessionResponse(
+    Response<String> resp, {
+    required Uri expectedUri,
+  }) {
+    final code = resp.statusCode ?? 0;
+    final uri = resp.realUri;
+    return code == 200 &&
+        uri.host.toLowerCase() == expectedUri.host.toLowerCase() &&
+        uri.path == expectedUri.path &&
+        _isValidSessionBody(resp.data ?? '');
+  }
+
+  static bool _isLoginOrErrorPath(String path) {
+    final lower = path.toLowerCase();
+    return lower.contains('login') ||
+        lower.contains('logout') ||
+        lower.contains('authserver') ||
+        lower.contains('/error') ||
+        lower.contains('nopermission') ||
+        lower.contains('unauthorized') ||
+        lower == '/sso' ||
+        lower.startsWith('/sso/');
+  }
+
+  static bool _isPostLoginInterceptUri(Uri uri, {required Uri indexUri}) {
+    final path = uri.path;
+    final lowerPath = path.toLowerCase();
+    if (uri.host.toLowerCase() != indexUri.host.toLowerCase()) {
+      return false;
+    }
+    if (!lowerPath.startsWith('/jwglxt/') || _isLoginOrErrorPath(lowerPath)) {
+      return false;
+    }
+    final dltz = uri.queryParameters['dltz']?.toLowerCase();
+    return dltz == 'yes' || lowerPath.startsWith('/jwglxt/xspjgl/');
+  }
+
+  static bool _isPostLoginInterceptPage(
+    Response<String> resp, {
+    required Uri indexUri,
+  }) {
+    return (resp.statusCode ?? 0) == 200 &&
+        _isPostLoginInterceptUri(resp.realUri, indexUri: indexUri) &&
+        _isValidSessionBody(resp.data ?? '');
+  }
+
+  static bool _shouldProbeFallbackSession(
+    Response<String> resp, {
+    required Uri indexUri,
+  }) {
+    if ((resp.statusCode ?? 0) != 200) return false;
+    final uri = resp.realUri;
+    final lowerPath = uri.path.toLowerCase();
+    if (uri.host.toLowerCase() != indexUri.host.toLowerCase()) return false;
+    if (!lowerPath.startsWith('/jwglxt/') || _isLoginOrErrorPath(lowerPath)) {
+      return false;
+    }
+    final body = resp.data ?? '';
+    if (CasTokens.parse(body) != null ||
+        _passwordInputPattern.hasMatch(body) ||
+        _blockedPagePattern.hasMatch(body)) {
+      return false;
+    }
+    if (uri.path != indexUri.path) {
+      return true;
+    }
+    return _postLoginBodyPattern.hasMatch(body);
+  }
+
+  static bool _isExplicitAuthRejection(
+    Response<String> resp, {
+    required Uri expectedUri,
+  }) {
+    final code = resp.statusCode ?? 0;
+    if (code == 401 || code == 403 || code == 901) {
+      return true;
+    }
+    final uri = resp.realUri;
+    if (uri.host.toLowerCase() != expectedUri.host.toLowerCase() ||
+        _isLoginOrErrorPath(uri.path)) {
+      return true;
+    }
+    final body = resp.data ?? '';
+    return body.contains('用户登录') ||
+        body.contains('login_slogin') ||
+        CasTokens.parse(body) != null ||
+        _passwordInputPattern.hasMatch(body) ||
+        _blockedPagePattern.hasMatch(body);
+  }
+
   Future<bool> _checkSession(CancelToken cancelToken) async {
     try {
-      final resp = await _send(Uri.parse(indexUrl), cancelToken: cancelToken);
-      final code = resp.statusCode ?? 0;
-      final body = resp.data ?? '';
-      final uri = resp.realUri;
-      return code == 200 &&
-          uri.host == Uri.parse(indexUrl).host &&
-          uri.path == Uri.parse(indexUrl).path &&
-          body.trim().isNotEmpty &&
-          !body.contains('用户登录') &&
-          !body.contains('login_slogin') &&
-          CasTokens.parse(body) == null &&
-          !RegExp(
-            r'''<input\b[^>]*(?:type\s*=\s*["']password["']|name\s*=\s*["'](?:username|password)["'])''',
-            caseSensitive: false,
-          ).hasMatch(body) &&
-          !RegExp(
-            r'<title[^>]*>[^<]*统一身份认证|校外\s*IP|IP\s*并非校内|仅允许校内|Bad Gateway|Service Unavailable|Gateway Time.?out|Access Denied',
-            caseSensitive: false,
-          ).hasMatch(body);
+      final indexUri = Uri.parse(indexUrl);
+      final resp = await _send(indexUri, cancelToken: cancelToken);
+      if (_isValidSessionResponse(resp, expectedUri: indexUri)) {
+        return true;
+      }
+      if (!_shouldProbeFallbackSession(resp, indexUri: indexUri)) {
+        return false;
+      }
+      final probeUri = Uri.parse(sessionProbeUrl);
+      final probe = await _send(
+        probeUri,
+        referer: indexUrl,
+        accept:
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        extraHeaders: const <String, String>{
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        cancelToken: cancelToken,
+      );
+      if (_isValidSessionResponse(probe, expectedUri: probeUri)) {
+        return true;
+      }
+      if (_isExplicitAuthRejection(probe, expectedUri: probeUri)) {
+        return false;
+      }
+      return _isPostLoginInterceptPage(resp, indexUri: indexUri);
     } catch (_) {
       _checkCancelled(cancelToken);
       return false;

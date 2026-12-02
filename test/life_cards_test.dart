@@ -48,8 +48,6 @@ void main() {
   );
 
   testWidgets('待办默认只铺 3 条，点右上角箭头往下展开/收起', (tester) async {
-    // 这一条要量「卡片高度」，所以不能用 host()：它把卡片直接挂在 Scaffold 的
-    // body 上，卡片会被拉满整屏（高度恒为 812），量不出展开与否。
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -66,12 +64,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 计数在标题旁边
     expect(find.text('待办事项'), findsOneWidget);
     expect(find.text('8 项'), findsOneWidget);
+    expect(find.text('作业 7'), findsNothing);
 
-    // 收起态：前三条露着，其余被 SizeTransition 收在 0 高度里。
-    // 文字仍在树上，所以「露没露出来」要看卡片高度，不能看文字在不在。
     final collapsed = tester.getSize(find.byType(LifeTodoCard)).height;
     final row0 = tester.getRect(find.byKey(const ValueKey('todo-row-tron_0')));
     expect(row0.height, greaterThan(0), reason: '前三条本来就是露着的');
@@ -83,6 +79,7 @@ void main() {
       greaterThan(collapsed),
       reason: '点右上角箭头应往下展开',
     );
+    expect(find.text('作业 7'), findsOneWidget);
 
     await tester.tap(find.byType(AppChevronButton));
     await tester.pumpAndSettle();
@@ -90,6 +87,7 @@ void main() {
       tester.getSize(find.byType(LifeTodoCard)).height,
       closeTo(collapsed, 0.5),
     );
+    expect(find.text('作业 7'), findsNothing);
   });
 
   testWidgets('收起的箭头会翻转（同一颗 AppChevronFlip）', (tester) async {

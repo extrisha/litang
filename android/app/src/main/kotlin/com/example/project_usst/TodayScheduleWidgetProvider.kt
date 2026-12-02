@@ -416,26 +416,6 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
                 applyModeViews(context, views, prefs, colors, night, mode, daysAhead)
                 WidgetTypography.applyMainWidgetSizes(context, views)
 
-                // 2.1 左上角消费码按钮：与右上角「查待办」同款低调胶囊样式，点击直达消费码页
-                views.setInt(
-                    R.id.widget_ecard_btn,
-                    "setBackgroundResource",
-                    if (night) R.drawable.widget_switch_btn_bg_dark else R.drawable.widget_switch_btn_bg_light
-                )
-                views.setTextColor(R.id.widget_ecard_btn, colors.textSecondary)
-                val ecardIntent = Intent(context, MainActivity::class.java).apply {
-                    action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION
-                    data = Uri.parse("litang://ecard")
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
-                val pendingEcard = PendingIntent.getActivity(
-                    context,
-                    4,
-                    ecardIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                views.setOnClickPendingIntent(R.id.widget_ecard_btn, pendingEcard)
-
                 // 3. 绑定模式切换按钮广播
                 val toggleIntent = Intent(context, TodayScheduleWidgetProvider::class.java).apply {
                     action = ACTION_TOGGLE_VIEW_MODE

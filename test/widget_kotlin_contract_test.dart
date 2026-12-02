@@ -127,23 +127,18 @@ void main() {
     expect(bgText, contains('MAX_BITMAP_PIXELS'));
   });
 
-  test('4×2 小组件左上角包含消费码按钮并绑定 litang://ecard（独立 requestCode）', () {
+  test('4×2 公开版小组件不再保留消费码硬编码入口', () {
     final xml = File(
       'android/app/src/main/res/layout/widget_today_schedule.xml',
     ).readAsStringSync();
     expect(xml, contains('widget_left_panel'));
-    expect(xml, contains('widget_ecard_btn'));
+    expect(xml.contains('widget_ecard_btn'), isFalse);
 
     final providerText = kotlinFiles()
         .firstWhere((f) => f.path.endsWith('TodayScheduleWidgetProvider.kt'))
         .readAsStringSync();
-    expect(providerText, contains('R.id.widget_ecard_btn'));
-    expect(providerText, contains('litang://ecard'));
-    expect(
-      RegExp(r'PendingIntent\.getActivity\(\s*context,\s*4,\s*ecardIntent')
-          .hasMatch(providerText),
-      isTrue,
-    );
+    expect(providerText.contains('widget_ecard_btn'), isFalse);
+    expect(providerText.contains('litang://ecard'), isFalse);
   });
 
   test(

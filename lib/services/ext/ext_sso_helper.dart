@@ -1,0 +1,466 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+
+import '../../data/auth/cas_client.dart';
+import '../../data/auth/jwgl_auth.dart';
+import '../../data/http/api_client.dart';
+
+/// 通用受控单点登录票据交换结果。
+typedef ExtSsoExchangeResult = ({
+  bool matched,
+  String? callbackUrl,
+  bool needsWebAuth,
+  String? reason,
+});
+
+/// 通用受控单点登录（CAS）辅助器：复用本机已保存的统一身份认证会话或凭据，
+/// 为声明白名单域名的插件完成无感重定向换票，绝不向插件暴露密码、TGT 或底层 Cookie。
+class ExtSsoHelper {
+  ExtSsoHelper._();
+
+  static bool isUsstHost(String host) {
+    final lower = host.trim().toLowerCase();
+    return lower == 'usst.edu.cn' || lower.endsWith('.usst.edu.cn');
+  }
+
+  static Uri _normalizePrefixUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    final host = uri.host.toLowerCase();
+    final dropPort =
+        (scheme == 'https' && uri.port == 443) ||
+        (scheme == 'http' && uri.port == 80);
+    return Uri(
+      scheme: scheme,
+      userInfo: uri.userInfo,
+      host: host,
+      port: dropPort ? null : (uri.hasPort ? uri.port : null),
+      path: uri.path,
+      query: uri.hasQuery ? uri.query : null,
+      fragment: uri.hasFragment ? uri.fragment : null,
+    );
+  }
+
+  static bool matchesCallbackPrefix(Uri uri, String callbackPrefix) {
+    final trimmed = callbackPrefix.trim();
+    if (trimmed.isEmpty) return false;
+    final prefixUri = Uri.tryParse(trimmed);
+    if (prefixUri == null || !prefixUri.hasScheme || prefixUri.host.isEmpty) {
+      return uri.toString().startsWith(trimmed);
+    }
+    final normUri = _normalizePrefixUri(uri);
+    final normPrefix = _normalizePrefixUri(prefixUri);
+    return normUri.toString().startsWith(normPrefix.toString());
+  }
+
+  static bool isAllowedNavigationUri(Uri uri, Set<String> allowedHosts) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'about' && uri.path.toLowerCase() == 'blank') return true;
+    if (scheme != 'https' && scheme != 'http') return false;
+    if (uri.userInfo.isNotEmpty) return false;
+    final host = uri.host.toLowerCase();
+    if (scheme == 'http' && !isUsstHost(host)) return false;
+    return isUsstHost(host) || allowedHosts.contains(host);
+  }
+
+  static bool _isTrustedCasLoginUri(Uri uri) {
+    if (uri.scheme.toLowerCase() != 'https') return false;
+    return isUsstHost(uri.host) &&
+        uri.path.toLowerCase().contains('authserver');
+  }
+
+  static Future<ExtSsoExchangeResult> exchangeSso({
+    required Uri authorizeUri,
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    Dio? dio,
+    JwglAuth? jwgl,
+  }) async {
+    final clientDio = dio ?? ApiClient.dio;
+    final auth = jwgl ?? JwglAuth.instance;
+
+    try {
+      final local = await auth.loadLocalSession();
+      if (!auth.isLoggedIn && local == null && auth.activeAccount.isNotEmpty) {
+        await auth.restore();
+      }
+
+      final existingClient = auth.client;
+      final localUser = local?.username.trim() ?? '';
+      final username = auth.savedUsername.isNotEmpty
+          ? auth.savedUsername
+          : (localUser.isNotEmpty ? localUser : auth.activeAccount);
+      final password = (auth.savedPassword?.isNotEmpty ?? false)
+          ? auth.savedPassword
+          : local?.password;
+
+      final workingJar = CasCookieJar();
+      _seedWorkingJar(
+        workingJar,
+        localCookies: local?.cookies,
+        liveCookies: existingClient?.jar.cookies,
+      );
+
+      final hasPassword =
+          username.isNotEmpty && password != null && password.isNotEmpty;
+      if (existingClient == null &&
+          workingJar.cookies.isEmpty &&
+          !hasPassword) {
+        debugPrint('[ext_sso] fallback_web_auth: no_credentials');
+        return (
+          matched: false,
+          callbackUrl: null,
+          needsWebAuth: true,
+          reason: 'no_credentials',
+        );
+      }
+
+      final firstHop = await _followRedirects(
+        clientDio,
+        workingJar,
+        startUri: authorizeUri,
+        callbackPrefix: callbackPrefix,
+        allowedHosts: allowedHosts,
+      );
+      if (firstHop.callbackUrl != null) {
+        _syncAuthserverCookies(auth, existingClient, username, workingJar);
+        return (
+          matched: true,
+          callbackUrl: firstHop.callbackUrl,
+          needsWebAuth: false,
+          reason: null,
+        );
+      }
+
+      if (!hasPassword || !firstHop.canSubmitCasForm) {
+        final reason = !hasPassword ? 'no_password' : 'cannot_submit_cas_form';
+        debugPrint('[ext_sso] fallback_web_auth: $reason');
+        return (
+          matched: false,
+          callbackUrl: null,
+          needsWebAuth: true,
+          reason: reason,
+        );
+      }
+
+      final loginUri = firstHop.landingUri!;
+      final loginHtml = firstHop.body ?? '';
+      final tokens = CasTokens.parse(loginHtml);
+      if (tokens == null) {
+        debugPrint('[ext_sso] fallback_web_auth: cas_tokens_missing');
+        return (
+          matched: false,
+          callbackUrl: null,
+          needsWebAuth: true,
+          reason: 'cas_tokens_missing',
+        );
+      }
+
+      if (await _needCasCaptcha(clientDio, workingJar, loginUri, username)) {
+        debugPrint('[ext_sso] fallback_web_auth: captcha_required');
+        return (
+          matched: false,
+          callbackUrl: null,
+          needsWebAuth: true,
+          reason: 'captcha_required',
+        );
+      }
+
+      // 旧 CASTGC 已失效才落到登录表单页，提交前清掉旧 CASTGC 但保留本次新会话 JSESSIONID
+      workingJar.cookies.removeWhere(
+        (c) => c.name.toUpperCase() == 'CASTGC' && c.matchesHost(loginUri.host),
+      );
+
+      final postUri = _resolveCasFormAction(loginUri, loginHtml);
+      final form = <String, String>{
+        ...CasClient.parseHiddenFields(loginHtml),
+        'username': username.trim(),
+        'password': password,
+        'lt': tokens.lt,
+        'dllt': 'userNamePasswordLogin',
+        'execution': tokens.execution,
+        '_eventId': tokens.eventId,
+        'rmShown': '1',
+      };
+
+      final postCookie = workingJar.headerFor(postUri);
+      final postResp = await clientDio.postUri<String>(
+        postUri,
+        data: form,
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.plain,
+          contentType: Headers.formUrlEncodedContentType,
+          extra: const <String, dynamic>{'skipRetry': true},
+          headers: <String, String>{
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Referer': loginUri.toString(),
+            'User-Agent': CasClient.userAgent,
+            'Cookie': ?postCookie,
+          },
+        ),
+      );
+      _absorbJarCookies(workingJar, postUri, postResp);
+
+      final postCode = postResp.statusCode ?? 0;
+      final postLoc = postResp.headers.value('location');
+      if (postCode < 300 ||
+          postCode >= 400 ||
+          postLoc == null ||
+          postLoc.isEmpty) {
+        debugPrint(
+          '[ext_sso] fallback_web_auth: cas_post_non_redirect($postCode)',
+        );
+        return (
+          matched: false,
+          callbackUrl: null,
+          needsWebAuth: true,
+          reason: 'cas_post_non_redirect',
+        );
+      }
+
+      final next = postUri.resolve(postLoc);
+      if (matchesCallbackPrefix(next, callbackPrefix) ||
+          (isUsstHost(next.host) &&
+              matchesCallbackPrefix(upgradeCasUrl(next), callbackPrefix))) {
+        _syncAuthserverCookies(auth, existingClient, username, workingJar);
+        return (
+          matched: true,
+          callbackUrl: next.toString(),
+          needsWebAuth: false,
+          reason: null,
+        );
+      }
+      if (!isAllowedNavigationUri(next, allowedHosts)) {
+        debugPrint('[ext_sso] fallback_web_auth: redirect_disallowed');
+        return (
+          matched: false,
+          callbackUrl: null,
+          needsWebAuth: true,
+          reason: 'redirect_disallowed',
+        );
+      }
+
+      final secondHop = await _followRedirects(
+        clientDio,
+        workingJar,
+        startUri: upgradeCasUrl(next),
+        callbackPrefix: callbackPrefix,
+        allowedHosts: allowedHosts,
+      );
+      if (secondHop.callbackUrl != null) {
+        _syncAuthserverCookies(auth, existingClient, username, workingJar);
+        return (
+          matched: true,
+          callbackUrl: secondHop.callbackUrl,
+          needsWebAuth: false,
+          reason: null,
+        );
+      }
+      debugPrint('[ext_sso] fallback_web_auth: callback_unmatched');
+      return (
+        matched: false,
+        callbackUrl: null,
+        needsWebAuth: true,
+        reason: 'callback_unmatched',
+      );
+    } catch (e) {
+      // 静默回退到交互式网页授权
+      debugPrint('[ext_sso] 静默换票回退网页授权: ${e.runtimeType}');
+      return (
+        matched: false,
+        callbackUrl: null,
+        needsWebAuth: true,
+        reason: 'network_error',
+      );
+    }
+  }
+
+  static Future<
+    ({
+      String? callbackUrl,
+      Uri? landingUri,
+      String? body,
+      bool canSubmitCasForm,
+    })
+  >
+  _followRedirects(
+    Dio dio,
+    CasCookieJar jar, {
+    required Uri startUri,
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+  }) async {
+    var current = startUri;
+    for (var hop = 0; hop < 12; hop++) {
+      final cookie = jar.headerFor(current);
+      final resp = await dio.getUri<String>(
+        current,
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.plain,
+          extra: const <String, dynamic>{'skipRetry': true},
+          headers: <String, String>{
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'User-Agent': CasClient.userAgent,
+            'Cookie': ?cookie,
+          },
+        ),
+      );
+      _absorbJarCookies(jar, current, resp);
+      final code = resp.statusCode ?? 0;
+      final location = resp.headers.value('location');
+      if (code >= 300 &&
+          code < 400 &&
+          location != null &&
+          location.isNotEmpty) {
+        final next = current.resolve(location);
+        if (matchesCallbackPrefix(next, callbackPrefix) ||
+            (isUsstHost(next.host) &&
+                matchesCallbackPrefix(upgradeCasUrl(next), callbackPrefix))) {
+          return (
+            callbackUrl: next.toString(),
+            landingUri: next,
+            body: null,
+            canSubmitCasForm: false,
+          );
+        }
+        if (!isAllowedNavigationUri(next, allowedHosts)) {
+          return (
+            callbackUrl: null,
+            landingUri: next,
+            body: null,
+            canSubmitCasForm: false,
+          );
+        }
+        current = upgradeCasUrl(next);
+        continue;
+      }
+      if (code == 200 && _isTrustedCasLoginUri(current)) {
+        return (
+          callbackUrl: null,
+          landingUri: current,
+          body: resp.data,
+          canSubmitCasForm: true,
+        );
+      }
+      break;
+    }
+    return (
+      callbackUrl: null,
+      landingUri: current,
+      body: null,
+      canSubmitCasForm: false,
+    );
+  }
+
+  static Uri _resolveCasFormAction(Uri loginUri, String html) {
+    final match = RegExp(
+      r'''<form\b[^>]*\baction\s*=\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (match == null) return loginUri;
+    final raw = match.group(1)?.replaceAll('&amp;', '&').trim() ?? '';
+    if (raw.isEmpty) return loginUri;
+    try {
+      final candidate = upgradeCasUrl(loginUri.resolve(raw));
+      return _isTrustedCasLoginUri(candidate) ? candidate : loginUri;
+    } catch (_) {
+      return loginUri;
+    }
+  }
+
+  static Future<bool> _needCasCaptcha(
+    Dio dio,
+    CasCookieJar jar,
+    Uri loginUri,
+    String username,
+  ) async {
+    try {
+      final uri = Uri(
+        scheme: 'https',
+        host: loginUri.host,
+        path: '/authserver/needCaptcha.html',
+        queryParameters: <String, String>{'username': username.trim()},
+      );
+      final cookie = jar.headerFor(uri);
+      final resp = await dio.getUri<String>(
+        uri,
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.plain,
+          extra: const <String, dynamic>{'skipRetry': true},
+          headers: <String, String>{
+            'Accept': 'text/plain, */*; q=0.01',
+            'User-Agent': CasClient.userAgent,
+            'Cookie': ?cookie,
+          },
+        ),
+      );
+      _absorbJarCookies(jar, uri, resp);
+      if ((resp.statusCode ?? 0) != 200) return false;
+      return (resp.data ?? '').toLowerCase().contains('true');
+    } catch (e) {
+      debugPrint('[ext_sso] 检查验证码状态失败: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  static void _absorbJarCookies(
+    CasCookieJar jar,
+    Uri from,
+    Response<dynamic> resp,
+  ) {
+    final setCookies = resp.headers['set-cookie'];
+    if (setCookies == null) return;
+    for (final line in setCookies) {
+      jar.absorbSetCookie(from, line);
+    }
+  }
+
+  static bool _isSessionIdCookie(String name) =>
+      name.trim().toLowerCase() == 'jsessionid';
+
+  static void _seedWorkingJar(
+    CasCookieJar workingJar, {
+    List<CasCookie>? localCookies,
+    List<CasCookie>? liveCookies,
+  }) {
+    void mergeAll(List<CasCookie>? list) {
+      if (list == null || list.isEmpty) return;
+      for (final c in list) {
+        if (_isSessionIdCookie(c.name)) continue;
+        workingJar.cookies.removeWhere(
+          (old) =>
+              old.name == c.name &&
+              old.domain == c.domain &&
+              old.path == c.path,
+        );
+        workingJar.cookies.add(c);
+      }
+    }
+
+    mergeAll(localCookies);
+    mergeAll(liveCookies);
+  }
+
+  static void _syncAuthserverCookies(
+    JwglAuth auth,
+    CasClient? client,
+    String username,
+    CasCookieJar workingJar,
+  ) {
+    if (client == null ||
+        username.trim().isEmpty ||
+        auth.activeAccount != username.trim()) {
+      return;
+    }
+    for (final c in workingJar.cookies) {
+      if (!isUsstHost(c.domain) || _isSessionIdCookie(c.name)) continue;
+      client.jar.cookies.removeWhere(
+        (old) =>
+            old.name == c.name && old.domain == c.domain && old.path == c.path,
+      );
+      client.jar.cookies.add(c);
+    }
+  }
+}

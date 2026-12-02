@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import '../ecard/rsa_oaep.dart';
 import 'ext_models.dart';
+import 'rsa_spki.dart';
 
 /// `.ltplug` 签名校验与解析器（纯 Dart RSASSA-PKCS1-v1_5 SHA-256）。
 ///
@@ -115,7 +115,7 @@ fVZtYtUf4iHp0hxepufIOgu4DyzV62O22spgZD6w+xUpAgMBAAE=
 
     final RsaPublicKey rsaKey;
     try {
-      rsaKey = RsaOaep.parseSpki(publicKeyPem);
+      rsaKey = RsaSpki.parse(publicKeyPem);
     } catch (e) {
       throw ExtException.auth('受信任公钥格式无效', e);
     }

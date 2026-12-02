@@ -1,26 +1,22 @@
-import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart'
-    show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_auth.dart';
 import '../../../data/lms/todo_api.dart';
+import '../../../widgets/app_chevron.dart';
+import '../../../widgets/app_expandable_list.dart';
 import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_notice.dart';
 import '../../../widgets/app_pressable.dart';
-import '../../../widgets/app_scroll_list.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
 import '../../../widgets/auth_gate.dart';
 
-/// 课程信息横向滑动卡片（支持一网畅学 / 学习通切换）
-class LifeCourseCard extends StatelessWidget {
+/// 课程信息纵向折叠卡片（支持一网畅学 / 学习通切换）。
+class LifeCourseCard extends StatefulWidget {
   const LifeCourseCard({
     super.key,
     required this.courseInfos,
@@ -43,94 +39,109 @@ class LifeCourseCard extends StatelessWidget {
   final VoidCallback onLoginChaoxing;
 
   @override
+  State<LifeCourseCard> createState() => _LifeCourseCardState();
+}
+
+class _LifeCourseCardState extends State<LifeCourseCard> {
+  static const int _collapsedCount = 3;
+
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final collapsible =
+        !widget.coursesLoading &&
+        widget.coursesError == null &&
+        widget.courseInfos.length > _collapsedCount;
+    if (!collapsible && _expanded) {
+      _expanded = false;
+    }
+
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.snug,
-      ),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          // 标题在左、切源胶囊钉在**右上角**（计数跟着标题走）。
           AppCardTitle(
             '课程信息',
             icon: Icons.menu_book_outlined,
-            count: '${courseInfos.length} 门',
-            trailing: _buildCourseSourceSwitch(context),
+            count: '${widget.courseInfos.length} 门',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _CourseSourceSwitch(
+                  showChaoxing: widget.showChaoxingCourses,
+                  onToggle: widget.onToggleSource,
+                ),
+                if (collapsible)
+                  AppChevronButton(
+                    open: _expanded,
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    tooltip: _expanded
+                        ? '收起课程'
+                        : '展开全部 ${widget.courseInfos.length} 门课程',
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpace.md),
-          if (coursesLoading)
-            const Center(child: AsyncStateView(compact: true, loading: true))
-          else if (coursesError != null)
-            // 学习通没登录时，「重试」点了也没用，直接给登录入口
-            showChaoxingCourses && !ChaoxingAuth.instance.isLoggedIn
-                ? _buildChaoxingLoginHint(context, coursesError!)
-                : Center(
-                    child: AuthAwareErrorState(
-                      compact: true,
-                      message: coursesError!,
-                      onRetry: onRetry,
-                    ),
-                  )
-          else if (courseInfos.isEmpty)
-            const Center(
-              child: AsyncStateView(compact: true, emptyText: '本学期暂无课程'),
-            )
-          else if (AppMotion.isDesktop)
-            _DesktopCourseStrip(
-              height: _courseStripHeight(context),
-              itemCount: courseInfos.length,
-              itemBuilder: (context, i) =>
-                  _buildCourseTile(context, courseInfos[i]),
-            )
-          else
-            SizedBox(
-              height: _courseStripHeight(context),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: courseInfos.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: AppSpace.snug),
-                itemBuilder: (context, i) =>
-                    _buildCourseTile(context, courseInfos[i]),
-              ),
-            ),
+          _buildBody(context),
         ],
       ),
     );
   }
 
-  double _courseStripHeight(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final titleHeight = scaler.scale(AppType.footnote) * AppType.lineSnug * 2;
-    final teacherHeight = scaler.scale(AppType.caption2) * AppType.lineNormal;
-    final minNeeded =
-        AppSpace.md * 2 + AppSpace.sm + titleHeight + teacherHeight;
-    return math.max(92.0, minNeeded.ceilToDouble());
+  Widget _buildBody(BuildContext context) {
+    if (widget.coursesLoading) {
+      return const Center(child: AsyncStateView(compact: true, loading: true));
+    }
+    if (widget.coursesError != null) {
+      if (widget.showChaoxingCourses && !ChaoxingAuth.instance.isLoggedIn) {
+        return _ChaoxingLoginHint(
+          message: widget.coursesError!,
+          onLogin: widget.onLoginChaoxing,
+        );
+      }
+      return Center(
+        child: AuthAwareErrorState(
+          compact: true,
+          message: widget.coursesError!,
+          onRetry: widget.onRetry,
+        ),
+      );
+    }
+    if (widget.courseInfos.isEmpty) {
+      return const Center(
+        child: AsyncStateView(compact: true, emptyText: '本学期暂无课程'),
+      );
+    }
+    return AppExpandableList(
+      itemCount: widget.courseInfos.length,
+      expanded: _expanded,
+      collapsedCount: _collapsedCount,
+      itemBuilder: (context, i) => _CourseRow(
+        course: widget.courseInfos[i],
+        isChaoxing: widget.showChaoxingCourses,
+        onTap: () => widget.onOpenCourse(widget.courseInfos[i]),
+      ),
+    );
   }
+}
 
-  /// 一网畅学 / 学习通切换按钮。
-  ///
-  /// 形状和可点区必须对齐，否则按下去会"漏馅"：
-  ///   * 形状是卡内迷你圆角矩形（`AppRadius.sm`），和全站圆角矩形体系一致；
-  ///   * `AppPressable` 的 `borderRadius` 必须传同一个值：柔光层是按它裁的，
-  ///     不传就是**直角矩形**，压在上面会露出四个角（"点一下出现方框"）。
-  ///
-  /// 切换动画只做两件事：**底色渐变 + 内容交叉淡化**。
-  /// 之前还叠了 `AnimatedSize` 和 4px 上浮位移，两个问题：
-  ///   1. 两态文案长度不同（4 字 / 3 字），`AnimatedSwitcher` 的 Stack 会先取
-  ///      两者最大宽，`AnimatedSize` 再把它收回去——胶囊等于"撑开一下再缩回"；
-  ///   2. 26px 高的胶囊里再让文字上浮 16%，看起来像整块文字"抖一下"。
-  ///
-  /// 现在：图标放进固定的 13×13 坑位、文字槽按**较长的那个文案**隐形占位，
-  /// 所以胶囊宽度从头到尾不变，只剩颜色与内容的淡入淡出。
-  Widget _buildCourseSourceSwitch(BuildContext context) {
+/// 一网畅学 / 学习通切换胶囊（定宽 + 交叉淡化，按下柔光与 `AppRadius.sm` 对齐）。
+class _CourseSourceSwitch extends StatelessWidget {
+  const _CourseSourceSwitch({
+    required this.showChaoxing,
+    required this.onToggle,
+  });
+
+  final bool showChaoxing;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
     final p = context.palette;
-    final isCx = showChaoxingCourses;
-    final color = isCx ? p.usstRedText : p.info;
+    final color = showChaoxing ? p.usstRedText : p.info;
     final radius = BorderRadius.circular(AppRadius.sm);
     final duration = AppMotion.of(context, AppMotion.quick);
     final textStyle = TextStyle(
@@ -139,18 +150,15 @@ class LifeCourseCard extends StatelessWidget {
       fontWeight: FontWeight.w600,
     );
 
-    /// 交叉淡化（不位移）：同一位置上新旧两份重叠 200ms
-    Widget crossFade(Widget child, bool state) => AnimatedSwitcher(
+    Widget crossFade(Widget child) => AnimatedSwitcher(
       duration: duration,
       switchInCurve: AppMotion.standard,
       switchOutCurve: AppMotion.exit,
       transitionBuilder: (child, animation) =>
           FadeTransition(opacity: animation, child: child),
-      child: KeyedSubtree(key: ValueKey<bool>(state), child: child),
+      child: KeyedSubtree(key: ValueKey<bool>(showChaoxing), child: child),
     );
 
-    // 两态文案长度不同（4 字 / 3 字）：槽宽取较长的那个，胶囊因此**定宽**，
-    // 切换时没有任何宽度动画，不会出现"撑开再缩回"。
     final resolvedStyle = DefaultTextStyle.of(context).style.merge(textStyle);
     final textDirection = Directionality.of(context);
     double measureText(String text) {
@@ -169,8 +177,8 @@ class LifeCourseCard extends StatelessWidget {
 
     return AppPressable(
       borderRadius: radius,
-      tooltip: isCx ? '切到一网畅学课程' : '切到学习通课程',
-      onTap: onToggleSource,
+      tooltip: showChaoxing ? '切到一网畅学课程' : '切到学习通课程',
+      onTap: onToggle,
       child: AnimatedContainer(
         duration: duration,
         curve: AppMotion.standard,
@@ -180,38 +188,34 @@ class LifeCourseCard extends StatelessWidget {
           vertical: AppSpace.xs,
         ),
         decoration: BoxDecoration(
-          // 换源时底色在红/蓝之间过渡，不是"啪"地跳一下
-          color: isCx ? p.redTintBg : p.infoBg,
+          color: showChaoxing ? p.redTintBg : p.infoBg,
           borderRadius: radius,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            // 图标坑位固定 13×13：两态用不同图片，但坑位不变胶囊就不会跳宽
             SizedBox(
               width: 13,
               height: 13,
               child: crossFade(
                 Image.asset(
-                  isCx
+                  showChaoxing
                       ? 'assets/sources/chaoxing_tab.png'
                       : 'assets/sources/tronclass_tab.png',
                   filterQuality: FilterQuality.high,
                 ),
-                isCx,
               ),
             ),
             const SizedBox(width: AppSpace.xs),
-            // 文字槽按**较长的那个文案**占位：宽度用 TextPainter 量出来，
-            // 切到「学习通」时胶囊宽度不变，只剩内容淡换。
-            // （不塞透明 Text 占位——那会让 `find.text('一网畅学')` 同时命中
-            // 两个，测试与读屏都会被它干扰。）
             SizedBox(
               width: textSlotWidth,
               child: Center(
                 child: crossFade(
-                  Text(isCx ? '学习通' : '一网畅学', style: textStyle, maxLines: 1),
-                  isCx,
+                  Text(
+                    showChaoxing ? '学习通' : '一网畅学',
+                    style: textStyle,
+                    maxLines: 1,
+                  ),
                 ),
               ),
             ),
@@ -222,17 +226,24 @@ class LifeCourseCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildChaoxingLoginHint(BuildContext context, String text) {
-    // 学习通没登录：错误是"需要登录"，所以给的是登录按钮而不是重试
+class _ChaoxingLoginHint extends StatelessWidget {
+  const _ChaoxingLoginHint({required this.message, required this.onLogin});
+
+  final String message;
+  final VoidCallback onLogin;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
       child: AppNoticeBlock(
         tone: AppNoticeTone.info,
         dense: true,
-        message: text,
+        message: message,
         action: FilledButton(
-          onPressed: onLoginChaoxing,
+          onPressed: onLogin,
           style: FilledButton.styleFrom(
             backgroundColor: context.palette.usstRed,
             minimumSize: const Size(0, 30),
@@ -243,263 +254,84 @@ class LifeCourseCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildCourseTile(BuildContext context, LmsCourseInfo course) {
-    final p = context.palette;
-    final color = showChaoxingCourses ? p.redTintBg : p.infoBg;
-    // 底色固定、只缩内容：整块缩下去会在横向列表里露出页面底色
-    return PressableCard(
-      borderRadius: AppRadius.md,
-      color: color,
-      width: 148,
-      padding: const EdgeInsets.all(AppSpace.md),
-      onTap: () => onOpenCourse(course),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            course.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: AppType.footnote,
-              fontWeight: FontWeight.w600,
-              height: AppType.lineSnug,
-            ),
-          ),
-          const Spacer(),
-          Text(
-            course.teacher.isEmpty ? '教师待补充' : course.teacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppType.caption2,
-              color: p.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _DesktopCourseStrip extends StatefulWidget {
-  const _DesktopCourseStrip({
-    required this.height,
-    required this.itemCount,
-    required this.itemBuilder,
-  });
-
-  final double height;
-  final int itemCount;
-  final IndexedWidgetBuilder itemBuilder;
-
-  @override
-  State<_DesktopCourseStrip> createState() => _DesktopCourseStripState();
-}
-
-class _DesktopCourseStripState extends State<_DesktopCourseStrip> {
-  final ScrollController _controller = ScrollController();
-  bool _canLeft = false;
-  bool _canRight = false;
-  bool _postFramePending = false;
-  ScrollBehavior? _behavior;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.addListener(_syncButtons);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncButtons());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _behavior = ScrollConfiguration.of(context).copyWith(scrollbars: false);
-  }
-
-  @override
-  void didUpdateWidget(covariant _DesktopCourseStrip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.itemCount != widget.itemCount) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _syncButtons());
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_syncButtons);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _scheduleSyncButtons() {
-    if (!mounted) return;
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      if (_postFramePending) return;
-      _postFramePending = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _postFramePending = false;
-        _syncButtons();
-      });
-      return;
-    }
-    _syncButtons();
-  }
-
-  void _syncButtons() {
-    if (!mounted || !_controller.hasClients) return;
-    final pos = _controller.position;
-    if (!pos.hasContentDimensions) return;
-    final left = pos.pixels > 1.0;
-    final right = pos.pixels < pos.maxScrollExtent - 1.0;
-    if (left != _canLeft || right != _canRight) {
-      setState(() {
-        _canLeft = left;
-        _canRight = right;
-      });
-    }
-  }
-
-  void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || !_controller.hasClients) return;
-    final pos = _controller.position;
-    if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
-    final dx = event.scrollDelta.dx;
-    final dy = event.scrollDelta.dy;
-    final shift = HardwareKeyboard.instance.isShiftPressed;
-    final double delta;
-    if (dx.abs() >= dy.abs() && dx != 0) {
-      delta = dx;
-    } else if (shift && dy != 0) {
-      delta = dy;
-    } else {
-      return;
-    }
-    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
-    if ((target - pos.pixels).abs() < 0.5) return;
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      if (_controller.hasClients) {
-        _controller.jumpTo(target);
-      }
-    });
-  }
-
-  void _scrollBy(double delta) {
-    if (!_controller.hasClients) return;
-    final pos = _controller.position;
-    if (!pos.hasContentDimensions) return;
-    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
-    if (AppMotion.reduce(context)) {
-      _controller.jumpTo(target);
-      return;
-    }
-    unawaited(
-      _controller.animateTo(
-        target,
-        duration: AppMotion.quick,
-        curve: AppMotion.standard,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = appScrollbarTheme(context);
-    final thumbColor = skin.thumbColor?.resolve(const <WidgetState>{});
-    const step = 2 * (148.0 + AppSpace.snug);
-    return SizedBox(
-      height: widget.height + AppSpace.sm,
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          NotificationListener<ScrollMetricsNotification>(
-            onNotification: (notification) {
-              if (notification.depth == 0 &&
-                  notification.metrics.axis == Axis.horizontal) {
-                _scheduleSyncButtons();
-              }
-              return false;
-            },
-            child: Listener(
-              onPointerSignal: _onPointerSignal,
-              child: ScrollConfiguration(
-                behavior: _behavior ?? const ScrollBehavior(),
-                child: RawScrollbar(
-                  controller: _controller,
-                  thumbVisibility: _canLeft || _canRight,
-                  interactive: true,
-                  thickness: AppScrollbar.thickness,
-                  radius: skin.radius,
-                  padding: EdgeInsets.zero,
-                  thumbColor: thumbColor,
-                  child: ListView.separated(
-                    controller: _controller,
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                    itemCount: widget.itemCount,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(width: AppSpace.snug),
-                    itemBuilder: widget.itemBuilder,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (_canLeft)
-            Positioned(
-              left: 0,
-              child: _StripArrowButton(
-                icon: Icons.chevron_left_rounded,
-                tooltip: '向左滚动',
-                onTap: () => _scrollBy(-step),
-              ),
-            ),
-          if (_canRight)
-            Positioned(
-              right: 0,
-              child: _StripArrowButton(
-                icon: Icons.chevron_right_rounded,
-                tooltip: '向右滚动',
-                onTap: () => _scrollBy(step),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StripArrowButton extends StatelessWidget {
-  const _StripArrowButton({
-    required this.icon,
-    required this.tooltip,
+class _CourseRow extends StatelessWidget {
+  const _CourseRow({
+    required this.course,
+    required this.isChaoxing,
     required this.onTap,
   });
 
-  final IconData icon;
-  final String tooltip;
+  final LmsCourseInfo course;
+  final bool isChaoxing;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return DecoratedBox(
+    final accentColor = isChaoxing ? p.usstRedText : p.info;
+    return Container(
+      key: ValueKey<String>('course-row-${course.id}'),
       decoration: BoxDecoration(
-        color: p.card,
-        shape: BoxShape.circle,
-        border: Border.all(color: p.border, width: 0.8),
-        boxShadow: AppShadow.tile,
+        color: p.surfaceSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: AppPressable(
-        tooltip: tooltip,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        tooltip: '打开课程：${course.name}',
         onTap: onTap,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Center(child: Icon(icon, size: 18, color: p.textPrimary)),
+        builder: (context, pressed) => PressScaleContent(
+          pressed: pressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.md,
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 3,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.snug),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        course.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppType.body,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        course.teacher.isEmpty ? '教师待补充' : course.teacher,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppType.caption1,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Icon(Icons.chevron_right_rounded, size: 18, color: p.textMuted),
+              ],
+            ),
+          ),
         ),
       ),
     );

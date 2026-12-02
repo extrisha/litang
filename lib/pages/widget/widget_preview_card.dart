@@ -152,10 +152,9 @@ class WidgetPreviewCard extends StatelessWidget {
                         Expanded(
                           flex: 36,
                           child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              _switchPill(wp, '消费码'),
-                              const Spacer(),
                               _weekPill(wp),
                               const SizedBox(height: AppSpace.xs),
                               Row(
@@ -205,7 +204,6 @@ class WidgetPreviewCard extends StatelessWidget {
                                   ),
                                 ),
                               ],
-                              const Spacer(),
                             ],
                           ),
                         ),

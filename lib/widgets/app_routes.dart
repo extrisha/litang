@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'app_motion.dart';
 
-/// 全局页面路由观察者：供需要在被覆盖/恢复时感知可见性的页面（如消费码拉亮）订阅。
+/// 全局页面路由观察者：供需要在被覆盖/恢复时感知可见性的页面（如屏幕常亮/亮度控制）订阅。
 final RouteObserver<PageRoute<dynamic>> appRouteObserver =
     RouteObserver<PageRoute<dynamic>>();
 

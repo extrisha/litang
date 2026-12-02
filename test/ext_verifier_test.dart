@@ -1,30 +1,29 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_usst/data/ecard/rsa_oaep.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_verifier.dart';
+import 'package:project_usst/data/ext/rsa_spki.dart';
 
 const String _testKeyId = 'test-2026';
 
 const String _testPublicKeyPem = '''
 -----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxjt0C9W6NryeGP9bztLN
-j2AscN1e66NGCc8+QKkvmXTJbNsgfqSiabyLkOJp58kURLpfBuXY/Yz2u71s5SIT
-nXKVfk70/5t2SFLr3GZBiex2VZjLIq7WlOhJO8t3U5hTmh76YRV14fFNiAw56Xuh
-Qrs39TFkKcxvU9UMABNAPS+148YgT/ZLwWxiWLdlNOUxx47UMtMZ/A+8Q+Ekp16B
-mVRksODeTifoU09svmMMkNNx393w5ugJOAwPl27NGmBGOfBKXpFY23Efdxe/WY3q
-Le1IiN9Txs9CjRn0lQvvr6tgYmopslWYmFJndmsFYZooC98vY1Oysvh0pmE/IJHa
-V2zPbzOh6rCVyixz96aDrj3MQ/7rZD1P1KlCxeAEebdZ3Jh4r5PRIh046Er79Osy
-DRpDahZzKFVXiRub4JIB2mMSvhkgIHvh/CFI7RDtSSjPaJ5EF17aa/gTHrVbsIEc
-WpMdj0lVNOBBc7B7dZLmBFhGU8EuYy2b16Pl9hdF9BylAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAicM2IdjZO7INJgprtuCL
+9CsaZ+PlGcLj5N96rvjpd1YjCkWOcQ7DspIvUHNsQMgvGTguEzLMFSZ466FokTOQ
+YG127iVcqy6ReAT+fFbMvlWiVHljDZsW2TAvVZiTxPnytAMHD2r7Ihu1Ekg7qfAo
+8gDk6wkbUKb9cdOvce6jsGjjFnSzv68JOSSXYfW+CVdSJikAzebF3E1ysjRZM65i
+euwWD+2wOBq4L0kQAuW6O6kTu5V3ziB3IWasQQ0Y3d3f1ethBv06scyxNsXWAWP7
+VtyQRGrncTi9qpae/vm1QpC+WXGUjN5KXSEi+6YEgYOgj2ak9EMiHqLryKE5Z2WY
+KtYspwZZUjfZ5xBS5ycTLm2nK8Gu6uHONaG2NqDcfXXAvGHaVDmZZzJi8zZWK7yj
+0E1MSTXUJQpnIXDfRjvrHp+kKAe9+t+8xsCOWQDt8JTM08XDWQKt/wXVVRvAq7me
+ohhylUWGxQnCw7iuS7viUW3E/V0HKAd0ekQI34eeFAK1AgMBAAE=
 -----END PUBLIC KEY-----
 ''';
 
 /// 由 `tools/plugin/pack.mjs` 使用对应 RSA-3072 私钥真实签发的测试信封。
 const String _validEnvelopeJson =
-    r'{"format":"ltplug","keyId":"test-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.test\",\"name\":\"测试扩展\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"用于单测与验签验证\",\"permissions\":[\"net:tronclass\",\"storage\",\"notify\",\"location\"],\"hooks\":[\"rollcall.resolveLocation\"],\"workerHtml\":\"<html><body><script>console.log(1)</script></body></html>\",\"uiHtml\":\"<html><body><h1>Hello</h1></body></html>\"}","signature":"hOwSKfCokTDDSZujvxfiNQA6PCd9WLQN4OJTnPfx7S6SiH3WNE4E9/semt4G4YxKH30FJNTnQlI7Ky6DJm/b08e58FWUIzNlb8/7FNvVTKfWCzGWJcmmTfH5hXMAxeGvjW8kkYuHUpZpUvY2yI1kVS6pwHZQU4Ze4qJi0NB4wo7qbBD3PFjrVrv6v8gbG++6KQmgbPK2YyAsUPdenb0rHZ8jznFsUEq/U9tb9Pv/s9OBlIoTnLfqqLJsxA747Slz1QZPZYRF11E/ms4C367/I7K11o9Peu8tMZjOLy4Q235ETSxP90zv4yj4EGZX41n9zqfCD5Mv2Y0i2NCX7a1LzqhLsiOloGIEpsUMAmF/bed52q+R/4hVBOX1AafBR1wa6mFooLUGDKleBcuIyn2CeoFbK+MUg6fUZUYZa3h0GZhMM5+I2fPyno1Sasy6hz8HsZcGzikngbFVwMtU8j7LVgOqLvIziBJRBEjbes6+a/o8zOiEhZ1eCFBg4cgGy3ye"}';
+    r'{"format":"ltplug","keyId":"test-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.test\",\"name\":\"测试扩展\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"用于单测与验签验证\",\"permissions\":[\"net:public\",\"storage\",\"notify\",\"location\"],\"hooks\":[\"demo.hook\"],\"workerHtml\":\"<html><body><script>console.log(1)</script></body></html>\",\"uiHtml\":\"<html><body><h1>Hello</h1></body></html>\"}","signature":"LORwuYaCXjjxZhjNzSAXSBgcnNGX6rCd1dYtTNIhPh47NxrwYBVlYyUR/iQc7y9eViJ5yEFqhnptsXPOH/uxPhne7/75ZQQld47B/Z11yEoih/eANAIjmZ2QgTX3jSQeevN6AKLFXOdqkSy+ywLKcXBaYNSxLf5rPKAoLKDHpKM9+mKwScSDsTXuQ2M0gBjfi68/57smv/aDW0oJ/nmXE2X4WlGC+4XK13m9pASYYa6/eYBn8mjJNM/gFkUqZw6B1SLeLeQwrw06zuPGI+QLG3hLQi+LWRESoscFdbTjeRHb1XGlWUTtPjed99Ag/j/e71Pw/3VFHMfBaWTGQywNXlqzOFHGTv/5O4iDuFkr7OwTHZCpAVPvKidG9FmmHSrXWqTWk2LuoFxHJksSVy8+zyl5WKOYfA3qC99V0tibmAYZrG9cW7tq+YBbS/wXavQG9l3FCWWfP+LfhhFq36a/MwOOdnGHuwqyfC4E2ewP0s/Sj1xiGm0RqB343vnqxsDR"}';
 
 const Map<String, String> _trustedKeys = <String, String>{
   _testKeyId: _testPublicKeyPem,
@@ -47,13 +46,13 @@ void main() {
     expect(
       pkg.permissions,
       containsAll(<ExtPermission>[
-        ExtPermission.netTronclass,
+        ExtPermission.netPublic,
         ExtPermission.storage,
         ExtPermission.notify,
         ExtPermission.location,
       ]),
     );
-    expect(pkg.hooks, contains('rollcall.resolveLocation'));
+    expect(pkg.hooks, contains('demo.hook'));
     expect(pkg.sha256Fingerprint.length, 64);
   });
 
@@ -131,7 +130,7 @@ void main() {
       'version': '1.0.0',
       'minHostApi': 1,
       'permissions': <String>['storage'],
-      'hooks': <String>['rollcall.resolveLocation'],
+      'hooks': <String>['demo.hook'],
       'uiHtml': '<html></html>',
     };
 
@@ -154,6 +153,9 @@ void main() {
     test('未知权限拒绝', () {
       final p = validPayload()..['permissions'] = <String>['read_passwords'];
       expect(() => parsePayload(p), throwsA(isA<ExtException>()));
+      final legacy = validPayload()
+        ..['permissions'] = <String>['net:legacy_scope'];
+      expect(() => parsePayload(legacy), throwsA(isA<ExtException>()));
     });
 
     test('workerHtml 与 uiHtml 同为空时拒绝', () {
@@ -162,36 +164,11 @@ void main() {
     });
   });
 
-  test('内置受信任公钥格式合法，且本地打包的扩展包可通过真实验签', () {
+  test('内置受信任公钥格式合法', () {
     expect(ExtVerifier.trustedPublicKeys, isNotEmpty);
     for (final pem in ExtVerifier.trustedPublicKeys.values) {
-      final key = RsaOaep.parseSpki(pem);
+      final key = RsaSpki.parse(pem);
       expect(key.byteLength, greaterThanOrEqualTo(256));
-    }
-
-    final localPkg = File('scratch/rollcall_plugin/litang-rollcall.ltplug');
-    if (localPkg.existsSync()) {
-      final pkg = ExtVerifier.verifyAndParse(localPkg.readAsStringSync());
-      expect(pkg.id, 'com.litang.ext.rollcall');
-      expect(pkg.isNativeUi, isTrue);
-      expect(pkg.hasWorker, isTrue);
-      expect(pkg.hasUi, isTrue);
-      expect(pkg.hasWebUi, isFalse);
-      expect(pkg.cardSlots, contains(kExtCardSlotProfile));
-      expect(pkg.hooks, contains('rollcall.resolveLocation'));
-    }
-
-    final forumPkgFile = File('scratch/forum_plugin/litang-forum.ltplug');
-    if (forumPkgFile.existsSync()) {
-      final forumPkg = ExtVerifier.verifyAndParse(
-        forumPkgFile.readAsStringSync(),
-      );
-      expect(forumPkg.id, 'com.litang.ext.forum');
-      expect(forumPkg.isNativeUi, isTrue);
-      expect(forumPkg.hasWorker, isTrue);
-      expect(forumPkg.hasUi, isTrue);
-      expect(forumPkg.hasWebUi, isFalse);
-      expect(forumPkg.navSlot?.slot, kExtNavSlot3);
     }
   });
 
@@ -215,7 +192,7 @@ void main() {
         'cardSlots': <String>[kExtCardSlotLife, kExtCardSlotProfile],
         'navSlot': <String, dynamic>{
           'slot': kExtNavSlot3,
-          'label': '理评',
+          'label': '示例扩展',
           'icon': 'rate_review',
         },
         'workerHtml': '<html><body>worker</body></html>',
@@ -264,6 +241,26 @@ void main() {
         }),
         throwsA(isA<ExtException>()),
       );
+    });
+
+    test('Host API v4 支持 net:fetch / auth:sso / web:auth 与 life.topCards', () {
+      final pkg = parsePayload(<String, dynamic>{
+        'schemaVersion': 1,
+        'id': 'com.litang.ext.v4',
+        'name': 'v4扩展',
+        'version': '1.0.0',
+        'minHostApi': 4,
+        'uiMode': 'native',
+        'permissions': <String>['net:fetch', 'auth:sso', 'web:auth', 'storage'],
+        'allowedHosts': <String>['example.usst.edu.cn'],
+        'cardSlots': <String>[kExtCardSlotLifeTop],
+        'workerHtml': '<html><body>worker</body></html>',
+      });
+      expect(pkg.minHostApi, 4);
+      expect(pkg.hasPermission(ExtPermission.netFetch), isTrue);
+      expect(pkg.hasPermission(ExtPermission.authSso), isTrue);
+      expect(pkg.hasPermission(ExtPermission.webAuth), isTrue);
+      expect(pkg.cardSlots, contains(kExtCardSlotLifeTop));
     });
   });
 }

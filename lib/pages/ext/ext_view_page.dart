@@ -20,6 +20,7 @@ import '../qr_scan_page.dart';
 import '../simple_web_page.dart';
 import 'ext_native_blocks.dart';
 import 'ext_native_view.dart';
+import 'ext_web_auth_page.dart';
 
 /// 嵌入式扩展沙箱视图：可直接用于独立详情页 [ExtViewPage]，也可嵌入主导航槽位。
 class ExtEmbeddedView extends StatefulWidget {
@@ -45,6 +46,7 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   late final ExtBridge _bridge = ExtBridge(
     scanQrOverride: _scanQr,
     openBrowserOverride: _openBrowser,
+    webAuthOverride: _openWebAuth,
     toastOverride: (msg) {
       if (mounted) AppToast.show(context, msg);
     },
@@ -136,6 +138,25 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     if (!mounted) return;
     await Navigator.of(context).push<void>(
       appRoute<void>((_) => SimpleWebPage(title: title, url: uri.toString())),
+    );
+  }
+
+  Future<String?> _openWebAuth(
+    Uri uri, {
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    required String title,
+  }) async {
+    if (!mounted) return null;
+    return Navigator.of(context).push<String>(
+      appRoute<String>(
+        (_) => ExtWebAuthPage(
+          initialUri: uri,
+          callbackPrefix: callbackPrefix,
+          allowedHosts: allowedHosts,
+          title: title,
+        ),
+      ),
     );
   }
 
@@ -429,6 +450,75 @@ class _ExtViewPageState extends State<ExtViewPage> {
         ],
       ),
       body: ExtEmbeddedView(key: _viewKey, pluginId: widget.pluginId),
+    );
+  }
+}
+
+/// 由原生界面通过 `ui.openWebPage` 推入的沙箱网页二级页（承载 `uiHtml`）。
+class ExtWebSubPage extends StatefulWidget {
+  const ExtWebSubPage({super.key, required this.pluginId});
+
+  final String pluginId;
+
+  @override
+  State<ExtWebSubPage> createState() => _ExtWebSubPageState();
+}
+
+class _ExtWebSubPageState extends State<ExtWebSubPage> {
+  final GlobalKey<ExtEmbeddedViewState> _viewKey =
+      GlobalKey<ExtEmbeddedViewState>();
+  late final ValueNotifier<ExtNativeUiState> _notifier;
+  bool _popping = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifier = ExtHost.instance.nativeUiNotifier(widget.pluginId);
+    _notifier.addListener(_onStateChanged);
+  }
+
+  @override
+  void dispose() {
+    _notifier.removeListener(_onStateChanged);
+    ExtHost.instance.clearNativeWebPage(widget.pluginId);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (!mounted || _popping) return;
+    if (_notifier.value.webPageTitle == null) {
+      _popping = true;
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final record = ExtHost.instance.findRecord(widget.pluginId);
+    return ValueListenableBuilder<ExtNativeUiState>(
+      valueListenable: _notifier,
+      builder: (context, state, _) {
+        final title = state.webPageTitle ?? record?.package.name ?? '扩展';
+        return Scaffold(
+          backgroundColor: p.bg,
+          appBar: AppBar(
+            title: Text(title),
+            actions: <Widget>[
+              if (record != null && record.enabled && record.package.hasWebUi)
+                IconButton(
+                  icon: const Icon(Icons.refresh_rounded),
+                  iconSize: 20,
+                  tooltip: '重新加载',
+                  onPressed: () => unawaited(
+                    _viewKey.currentState?.reload() ?? Future<void>.value(),
+                  ),
+                ),
+            ],
+          ),
+          body: ExtEmbeddedView(key: _viewKey, pluginId: widget.pluginId),
+        );
+      },
     );
   }
 }

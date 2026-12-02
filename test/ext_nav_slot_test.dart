@@ -33,7 +33,7 @@ void main() {
       package: const ExtPackage(
         schemaVersion: 1,
         id: 'com.litang.ext.forum',
-        name: '理评',
+        name: '示例扩展',
         version: '1.0.0',
         minHostApi: 2,
         keyId: 'test',
@@ -42,7 +42,7 @@ void main() {
         hooks: <String>{},
         navSlot: ExtNavSlot(
           slot: kExtNavSlot3,
-          label: '理评',
+          label: '示例扩展',
           icon: 'rate_review',
         ),
         workerHtml: null,
@@ -66,7 +66,7 @@ void main() {
       ),
     );
     expect(find.text('地图'), findsOneWidget);
-    expect(find.text('理评'), findsNothing);
+    expect(find.text('示例扩展'), findsNothing);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -76,14 +76,14 @@ void main() {
             onSelected: (_) {},
             slot3: const ExtNavSlot(
               slot: kExtNavSlot3,
-              label: '理评',
+              label: '示例扩展',
               icon: 'rate_review',
             ),
           ),
         ),
       ),
     );
-    expect(find.text('理评'), findsOneWidget);
+    expect(find.text('示例扩展'), findsOneWidget);
     expect(find.text('地图'), findsNothing);
 
     await tester.pumpWidget(
@@ -94,14 +94,14 @@ void main() {
             onSelected: (_) {},
             slot3: const ExtNavSlot(
               slot: kExtNavSlot3,
-              label: '理评',
+              label: '示例扩展',
               icon: 'rate_review',
             ),
           ),
         ),
       ),
     );
-    expect(find.byTooltip('理评'), findsOneWidget);
+    expect(find.byTooltip('示例扩展'), findsOneWidget);
     expect(find.byTooltip('地图'), findsNothing);
   });
 
@@ -164,7 +164,7 @@ void main() {
         package: const ExtPackage(
           schemaVersion: 1,
           id: 'com.litang.ext.forum.native',
-          name: '理评',
+          name: '示例扩展',
           version: '2.0.0',
           minHostApi: 3,
           keyId: 'test',
@@ -173,7 +173,7 @@ void main() {
           hooks: <String>{},
           navSlot: ExtNavSlot(
             slot: kExtNavSlot3,
-            label: '理评',
+            label: '示例扩展',
             icon: 'rate_review',
           ),
           uiMode: ExtUiMode.native,
@@ -191,5 +191,58 @@ void main() {
       ExtHost.instance.activeNavSlotRecord(kExtNavSlot3)?.id,
       'com.litang.ext.forum.native',
     );
+  });
+
+  testWidgets('nav.todayAction 与 qr_code 图标在今日页激活切换，其余页签保持今日', (tester) async {
+    final parsed = ExtNavSlot.fromJson(<String, dynamic>{
+      'slot': kExtNavTodayAction,
+      'label': '二维码',
+      'icon': 'qr_code',
+    });
+    expect(parsed.slot, kExtNavTodayAction);
+    expect(parsed.label, '二维码');
+    expect(parsed.icon, 'qr_code');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: AppBottomNav(
+            index: 0,
+            onSelected: (_) {},
+            todayAction: parsed,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('今日'), findsOneWidget);
+    expect(find.text('二维码'), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: AppBottomNav(
+            index: 2,
+            onSelected: (_) {},
+            todayAction: parsed,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('二维码'), findsOneWidget);
+    expect(find.byIcon(Icons.qr_code_2), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppDesktopNavRail(
+            index: 2,
+            onSelected: (_) {},
+            todayAction: parsed,
+          ),
+        ),
+      ),
+    );
+    expect(find.byTooltip('二维码'), findsOneWidget);
+    expect(find.byIcon(Icons.qr_code_2), findsOneWidget);
   });
 }

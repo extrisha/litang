@@ -6,17 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
-import 'package:project_usst/data/auth/jwgl_auth.dart';
-import 'package:project_usst/data/auth/session_store.dart';
 import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/calendar/academic_calendar.dart';
 import 'package:project_usst/data/calendar/calendar_service.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
-import 'package:project_usst/data/ecard/ecard_api.dart';
-import 'package:project_usst/data/ecard/ecard_auth.dart';
-import 'package:project_usst/data/ecard/ecard_config.dart';
-import 'package:project_usst/data/ecard/ecard_models.dart';
-import 'package:project_usst/data/ecard/ecard_session_store.dart';
 import 'package:project_usst/data/jwc/academic_api.dart';
 import 'package:project_usst/data/jwc/classroom_api.dart';
 import 'package:project_usst/data/jwc/course_api.dart';
@@ -29,54 +22,6 @@ import 'package:project_usst/data/lms/homework_api.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
 import 'package:project_usst/data/map_trace.dart';
 import 'package:project_usst/data/notice_source.dart';
-
-class _StubEcardStore extends EcardSessionStore {
-  @override
-  Future<EcardStoredSession?> load() async => null;
-  @override
-  Future<void> save(EcardStoredSession session) async {}
-  @override
-  Future<void> clear() async {}
-}
-
-class _StubSessionStore extends SessionStore {
-  @override
-  Future<StoredSession?> load() async => null;
-  @override
-  Future<void> save(
-    CasClient c, {
-    required String username,
-    String? password,
-  }) async {}
-  @override
-  Future<String> loadUsername() async => '';
-  @override
-  Future<void> clear() async {}
-}
-
-class _StubJwgl extends JwglAuth {
-  _StubJwgl() : super.forTesting(_StubSessionStore());
-  @override
-  bool get isLoggedIn => false;
-  @override
-  String get activeAccount => '';
-}
-
-class _StubEcardAuth extends EcardAuth {
-  _StubEcardAuth()
-    : super.forTesting(
-        store: _StubEcardStore(),
-        configService: EcardConfigService.forTesting(dio: Dio()),
-        jwgl: _StubJwgl(),
-        dio: Dio(),
-      );
-
-  @override
-  Future<String> ensureSwToken({bool forceRefresh = false}) async => 'Bearer t';
-
-  @override
-  Future<void> invalidateSwToken() async {}
-}
 
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.handler);
@@ -169,50 +114,6 @@ void main() {
   });
 
   group('Layer 09 失败契约与纯解析器边界', () {
-    test('EcardApi 5xx 映射为 AppFailure.server，畸形字段不抛 TypeError', () async {
-      final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
-        ..httpClientAdapter = _Adapter(
-          (_) async => ResponseBody.fromString('server error', 502),
-        );
-      final api = EcardApi(
-        auth: _StubEcardAuth(),
-        configService: EcardConfigService.forTesting(
-          dio: dio,
-          remoteUrls: const <String>[],
-        ),
-        dio: dio,
-      );
-      await expectLater(
-        api.fetchQrCode(),
-        throwsA(
-          isA<EcardException>().having(
-            (e) => e.failure,
-            'failure',
-            AppFailure.server,
-          ),
-        ),
-      );
-
-      expect(parseEcardQrText('{"code":"0","data":{"qrcode":123}}'), '');
-      final parsed = parseEcardMonthlyTransactions('2026-11', {
-        'code': 0,
-        'data': {
-          'cnt': 'bad',
-          'dtls': [
-            {
-              'transname': 123,
-              'tradetype': '2',
-              'amount': '12.5',
-              'termname': null,
-              'transtime': 456,
-            },
-          ],
-        },
-      });
-      expect(parsed, isNotNull);
-      expect(parsed!.items.single.formattedAmount, '-12.50');
-    });
-
     test('CacheStore.clearCache 保留 map.* 数据并清理临时缓存', () async {
       final tempDir = await Directory.systemTemp.createTemp('litang_l09_cache');
       CacheStore.directoryOverride = () async => tempDir;

@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../cache_store.dart';
 import 'ext_models.dart';
 import 'ext_verifier.dart';
 
@@ -18,8 +20,15 @@ class ExtStore {
 
   static final ExtStore instance = ExtStore._();
 
+  static const String _secureKeyPrefix = 'ext_secure_kv_v1_';
+
   @visibleForTesting
   static Future<Directory> Function()? directoryOverride;
+
+  @visibleForTesting
+  static Map<String, String>? secureStorageOverride;
+
+  static const FlutterSecureStorage _secureStorage = kDefaultSecureStorage;
 
   final Map<String, Future<void>> _kvQueues = <String, Future<void>>{};
   Future<void> _stateQueue = Future<void>.value();
@@ -291,7 +300,8 @@ class ExtStore {
         'global': pick('global'),
         'account': pick('account'),
       };
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[ext] 解析加密存储失败 ($id): ${e.runtimeType}');
       return <String, Map<String, dynamic>>{
         'global': <String, dynamic>{},
         'account': <String, dynamic>{},
@@ -312,9 +322,87 @@ class ExtStore {
     await tmp.rename(file.path);
   }
 
-  Future<Object?> readKv(String id, String key, {bool accountScoped = false}) {
+  String _secureKey(String id) => '$_secureKeyPrefix$id';
+
+  Future<Map<String, Map<String, dynamic>>> _readSecureKvMap(String id) async {
+    final key = _secureKey(id);
+    String? raw;
+    try {
+      final override = secureStorageOverride;
+      raw = override != null
+          ? override[key]
+          : await _secureStorage.read(key: key);
+    } catch (e) {
+      debugPrint('[ext] 读取加密存储失败 ($id): ${e.runtimeType}');
+      raw = null;
+    }
+    if (raw == null || raw.isEmpty) {
+      return <String, Map<String, dynamic>>{
+        'global': <String, dynamic>{},
+        'account': <String, dynamic>{},
+      };
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) {
+        return <String, Map<String, dynamic>>{
+          'global': <String, dynamic>{},
+          'account': <String, dynamic>{},
+        };
+      }
+      Map<String, dynamic> pick(String bucket) {
+        final item = decoded[bucket];
+        if (item is Map) {
+          return item.map((k, v) => MapEntry(k.toString(), v));
+        }
+        return <String, dynamic>{};
+      }
+
+      return <String, Map<String, dynamic>>{
+        'global': pick('global'),
+        'account': pick('account'),
+      };
+    } catch (e) {
+      debugPrint('[ext] 解析加密存储失败 ($id): ${e.runtimeType}');
+      return <String, Map<String, dynamic>>{
+        'global': <String, dynamic>{},
+        'account': <String, dynamic>{},
+      };
+    }
+  }
+
+  Future<void> _writeSecureKvMap(
+    String id,
+    Map<String, Map<String, dynamic>> map,
+  ) async {
+    final key = _secureKey(id);
+    final encoded = jsonEncode(map);
+    final override = secureStorageOverride;
+    if (override != null) {
+      override[key] = encoded;
+      return;
+    }
+    await _secureStorage.write(key: key, value: encoded);
+  }
+
+  Future<void> _deleteSecureKv(String id) async {
+    final key = _secureKey(id);
+    final override = secureStorageOverride;
+    if (override != null) {
+      override.remove(key);
+      return;
+    }
+    await _secureStorage.delete(key: key);
+  }
+
+  Future<Object?> readKv(
+    String id,
+    String key, {
+    bool accountScoped = false,
+    bool secure = false,
+  }) {
     return _serializeKv(id, () async {
-      final map = await _readKvMap(id);
+      final map = secure ? await _readSecureKvMap(id) : await _readKvMap(id);
       final bucket = accountScoped ? 'account' : 'global';
       return map[bucket]![key];
     });
@@ -325,22 +413,36 @@ class ExtStore {
     String key,
     Object? value, {
     bool accountScoped = false,
+    bool secure = false,
   }) {
     return _serializeKv(id, () async {
-      final map = await _readKvMap(id);
+      final map = secure ? await _readSecureKvMap(id) : await _readKvMap(id);
       final bucket = accountScoped ? 'account' : 'global';
       map[bucket]![key] = value;
-      await _writeKvMap(id, map);
+      if (secure) {
+        await _writeSecureKvMap(id, map);
+      } else {
+        await _writeKvMap(id, map);
+      }
     });
   }
 
-  Future<void> removeKv(String id, String key, {bool accountScoped = false}) {
+  Future<void> removeKv(
+    String id,
+    String key, {
+    bool accountScoped = false,
+    bool secure = false,
+  }) {
     return _serializeKv(id, () async {
-      final map = await _readKvMap(id);
+      final map = secure ? await _readSecureKvMap(id) : await _readKvMap(id);
       final bucket = accountScoped ? 'account' : 'global';
       if (map[bucket]!.containsKey(key)) {
         map[bucket]!.remove(key);
-        await _writeKvMap(id, map);
+        if (secure) {
+          await _writeSecureKvMap(id, map);
+        } else {
+          await _writeKvMap(id, map);
+        }
       }
     });
   }
@@ -352,26 +454,52 @@ class ExtStore {
         if (await file.exists()) {
           await file.delete();
         }
+        await _deleteSecureKv(id);
         return;
       }
-      if (!await file.exists()) return;
-      final map = await _readKvMap(id);
-      if (map['account']!.isNotEmpty) {
-        map['account']!.clear();
-        await _writeKvMap(id, map);
+      if (await file.exists()) {
+        final map = await _readKvMap(id);
+        if (map['account']!.isNotEmpty) {
+          map['account']!.clear();
+          await _writeKvMap(id, map);
+        }
+      }
+      final secureMap = await _readSecureKvMap(id);
+      if (secureMap['account']!.isNotEmpty) {
+        secureMap['account']!.clear();
+        await _writeSecureKvMap(id, secureMap);
       }
     });
   }
 
   /// 退出登录或切换教务账号时清理所有扩展的账号隔离存储。
   Future<void> clearAllAccountScopedKv() async {
-    final dir = await _kvDir();
-    final entities = await dir.list().toList();
-    for (final entity in entities) {
+    final ids = <String>{};
+    final kvDir = await _kvDir();
+    await for (final entity in kvDir.list()) {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.last;
-      if (!name.endsWith('.json')) continue;
-      final id = name.substring(0, name.length - '.json'.length);
+      if (name.endsWith('.json')) {
+        ids.add(name.substring(0, name.length - '.json'.length));
+      }
+    }
+    final base = await _baseDir();
+    await for (final entity in base.list()) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      if (name.endsWith('.ltplug')) {
+        ids.add(name.substring(0, name.length - '.ltplug'.length));
+      }
+    }
+    final override = secureStorageOverride;
+    if (override != null) {
+      for (final k in override.keys) {
+        if (k.startsWith(_secureKeyPrefix)) {
+          ids.add(k.substring(_secureKeyPrefix.length));
+        }
+      }
+    }
+    for (final id in ids) {
       await clearKv(id, accountScopedOnly: true);
     }
   }

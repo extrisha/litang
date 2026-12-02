@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../app_exception.dart';
 
 /// 宿主当前支持的扩展协议版本。
-const int kExtHostApiVersion = 3;
+const int kExtHostApiVersion = 4;
 
 /// 单个 `.ltplug` 文件的最大字节数（2 MB）。
 const int kExtMaxPackageBytes = 2 * 1024 * 1024;
@@ -11,8 +11,20 @@ const int kExtMaxPackageBytes = 2 * 1024 * 1024;
 /// 主导航第 4 格（默认地图，可由扩展接管）的槽位标识。
 const String kExtNavSlot3 = 'nav.slot3';
 
+/// 主导航第 3 格（「今日」页再次点击时的动作替换，如二维码）的槽位标识。
+const String kExtNavTodayAction = 'nav.todayAction';
+
 /// 允许扩展声明的主导航槽位白名单。
-const Set<String> kExtAllowedNavSlots = <String>{kExtNavSlot3};
+const Set<String> kExtAllowedNavSlots = <String>{
+  kExtNavSlot3,
+  kExtNavTodayAction,
+};
+
+/// 校园服务页顶部嵌入式卡片槽位标识。
+const String kExtCardSlotLifeTop = 'life.topCards';
+
+/// 校园服务页中部嵌入式卡片槽位标识（课程之后、电费之前）。
+const String kExtCardSlotLifeMiddle = 'life.middleCards';
 
 /// 校园服务页嵌入式卡片槽位标识。
 const String kExtCardSlotLife = 'life.cards';
@@ -22,6 +34,8 @@ const String kExtCardSlotProfile = 'profile.cards';
 
 /// 允许扩展声明的嵌入式卡片槽位白名单。
 const Set<String> kExtAllowedCardSlots = <String>{
+  kExtCardSlotLifeTop,
+  kExtCardSlotLifeMiddle,
   kExtCardSlotLife,
   kExtCardSlotProfile,
 };
@@ -48,6 +62,7 @@ const Set<String> kExtAllowedSlotIcons = <String>{
   'explore',
   'bookmark',
   'star',
+  'qr_code',
 };
 
 /// 扩展包加载、验签或运行时异常。
@@ -69,11 +84,6 @@ class ExtException extends AppException {
 
 /// 扩展可声明的受控权限。
 enum ExtPermission {
-  netTronclass(
-    code: 'net:tronclass',
-    label: '一网畅学接口',
-    description: '经由宿主会话代理访问一网畅学 API（不可读取密码或 Cookie）',
-  ),
   netPublic(
     code: 'net:public',
     label: '公开网络数据',
@@ -92,6 +102,21 @@ enum ExtPermission {
     code: 'browser:open',
     label: '打开外部网页',
     description: '在内置网页或系统浏览器中打开 HTTPS 链接',
+  ),
+  netFetch(
+    code: 'net:fetch',
+    label: '受控网络请求',
+    description: '向声明白名单域名发起受控 HTTPS 请求（与宿主会话隔离）',
+  ),
+  authSso(
+    code: 'auth:sso',
+    label: '统一认证票据',
+    description: '复用本机统一身份认证状态换取声明域名的单点登录回调（不暴露密码或 TGT）',
+  ),
+  webAuth(
+    code: 'web:auth',
+    label: '内置网页授权',
+    description: '打开隔离的内置网页完成授权并返回回调链接',
   );
 
   const ExtPermission({

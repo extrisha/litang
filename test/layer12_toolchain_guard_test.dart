@@ -146,8 +146,8 @@ void main() {
     );
   });
 
-  group('4. 通知同步与理评脚本契约', () {
-    test('fetch / check-stats / workflow / build_forum_json 契约完整', () {
+  group('4. 通知同步脚本契约', () {
+    test('fetch / check-stats / workflow 契约完整', () {
       final fetchJs = readText('tools/notice-sync/fetch.mjs');
       expect(fetchJs, contains('todayBeijing'));
       expect(fetchJs, contains('8 * 3600 * 1000'));
@@ -162,10 +162,6 @@ void main() {
         contains('node --test tools/notice-sync/fetch.test.mjs'),
       );
       expect(workflow, contains('MAX_FAILURE_RATIO'));
-
-      final forumPy = readText('tools/build_forum_json.py');
-      expect(forumPy, contains('usst_forum_sig_v2'));
-      expect(forumPy, contains('math.isfinite'));
     });
   });
 

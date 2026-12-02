@@ -192,7 +192,7 @@ void main() {
         codes.length,
         reason: '存在重复 requestCode: $codes',
       );
-      expect(codes.toSet(), containsAll(<String>['1', '2', '3', '4']));
+      expect(codes.toSet(), containsAll(<String>['1', '2', '3']));
 
       final mainActivity = readText(
         'android/app/src/main/kotlin/com/example/project_usst/MainActivity.kt',

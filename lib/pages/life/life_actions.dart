@@ -8,7 +8,6 @@ import '../../data/chaoxing/chaoxing_auth.dart';
 import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/geo/radar_location.dart';
 import '../../data/lms/radar_target.dart';
-import '../../services/ext/ext_host.dart';
 import '../../data/lms/rollcall_api.dart';
 import '../../data/lms/todo_api.dart';
 import '../../data/lms/tronclass_auth.dart';
@@ -227,10 +226,7 @@ class LifeActions {
     if (success && context.mounted) await refresh();
   }
 
-  /// 雷达签到。
-  ///
-  /// 默认使用本机室内 GPS（WGS-84 转 GCJ-02）上报；若已启用声明
-  /// `rollcall.resolveLocation` 钩子的扩展，则优先询问扩展。
+  /// 雷达签到：使用本机室内 GPS（WGS-84 转 GCJ-02）上报。
   Future<void> signByRadar(Rollcall rollcall) async {
     final client = JwglAuth.instance.client;
     if (client == null) {
@@ -240,47 +236,12 @@ class LifeActions {
     setBusy(true);
     var success = false;
     try {
-      RadarTarget? target;
-      final hooked = await ExtHost.instance.invokeHook(
-        'rollcall.resolveLocation',
-        <String, dynamic>{
-          'rollcallId': rollcall.id,
-          'courseName': rollcall.courseName,
-          'classroom': rollcall.classroom,
-          'latitude': rollcall.latitude,
-          'longitude': rollcall.longitude,
-          'scope': rollcall.scope,
-        },
-      );
-      final hookLat = (hooked?['latitude'] as num?)?.toDouble();
-      final hookLng = (hooked?['longitude'] as num?)?.toDouble();
-      if (hookLat != null &&
-          hookLng != null &&
-          hookLat.isFinite &&
-          hookLng.isFinite &&
-          hookLat >= -90 &&
-          hookLat <= 90 &&
-          hookLng >= -180 &&
-          hookLng <= 180) {
-        final hookAcc = (hooked?['accuracy'] as num?)?.toDouble();
-        target = RadarTarget(
-          latitude: hookLat,
-          longitude: hookLng,
-          accuracy: (hookAcc != null && hookAcc.isFinite && hookAcc > 0)
-              ? hookAcc
-              : kRadarDefaultAccuracy,
-          label: '${hooked?['label'] ?? ''}'.trim(),
-        );
+      final device = await _deviceRadarLocation();
+      if (device == null) {
+        // 定位失败已经提示过；这里把忙状态交回给 finally
+        return;
       }
-
-      if (target == null) {
-        final device = await _deviceRadarLocation();
-        if (device == null) {
-          // 定位失败已经提示过；这里把忙状态交回给 finally
-          return;
-        }
-        target = resolveDeviceRadarTarget(device);
-      }
+      final target = resolveDeviceRadarTarget(device);
       if (target == null) {
         _toast('定位失败：没能确定签到位置，请到教室后重试');
         return;

@@ -17,6 +17,7 @@ import 'package:project_usst/services/ext/ext_host.dart';
 
 ExtPackage _makePkg({
   Set<ExtPermission> permissions = const <ExtPermission>{},
+  Set<String> allowedHosts = const <String>{},
 }) {
   return ExtPackage(
     schemaVersion: 1,
@@ -27,7 +28,8 @@ ExtPackage _makePkg({
     keyId: 'test',
     description: '',
     permissions: permissions,
-    hooks: const <String>{'rollcall.resolveLocation'},
+    hooks: const <String>{'demo.hook'},
+    allowedHosts: allowedHosts,
     workerHtml: '<html></html>',
     uiHtml: '<html></html>',
     rawEnvelopeJson: '{}',
@@ -56,10 +58,7 @@ void main() {
     final pkg = _makePkg(permissions: const <ExtPermission>{});
 
     for (final call in <(String, Map<String, dynamic>)>[
-      (
-        'net.request',
-        <String, dynamic>{'scope': 'tronclass', 'path': '/api/x'},
-      ),
+      ('net.fetch', <String, dynamic>{'url': 'https://api.example.com/a'}),
       ('storage.get', <String, dynamic>{'key': 'k'}),
       ('notify.show', <String, dynamic>{'title': 't', 'body': 'b'}),
       ('location.getCurrent', const <String, dynamic>{}),
@@ -76,56 +75,27 @@ void main() {
     }
   });
 
-  test('net.request 严格校验作用域、方法与 /api/ 路径白名单', () async {
-    Uri? capturedUri;
-    String? capturedMethod;
-    final bridge = ExtBridge(
-      tronclassRequestOverride: (method, uri, body) async {
-        capturedMethod = method;
-        capturedUri = uri;
-        return (status: 200, body: '{"ok":true}');
-      },
-    );
-    final pkg = _makePkg(
-      permissions: const <ExtPermission>{ExtPermission.netTronclass},
-    );
-
-    final ok = await bridge.handleCall(
+  test('已移除 net.request 专用代理与 host.info.deviceId', () async {
+    final bridge = ExtBridge();
+    final pkg = _makePkg();
+    final netRes = await bridge.handleCall(
       pkg,
       ExtEndpointSource.worker,
       'net.request',
-      <String, dynamic>{
-        'scope': 'tronclass',
-        'method': 'get',
-        'path': '/api/radar/rollcalls?api_version=1.1.0',
-      },
+      const <String, dynamic>{'scope': 'tronclass', 'path': '/api/x'},
     );
-    expect(ok['ok'], isTrue);
-    expect(capturedMethod, 'GET');
-    expect(
-      capturedUri.toString(),
-      'https://1906.usst.edu.cn/api/radar/rollcalls?api_version=1.1.0',
-    );
+    expect(netRes['ok'], isFalse);
+    expect(netRes['code'], 'unknown_method');
 
-    for (final bad in <Map<String, dynamic>>[
-      <String, dynamic>{'scope': 'jwgl', 'path': '/api/x'},
-      <String, dynamic>{'scope': 'tronclass', 'path': '/user/index'},
-      <String, dynamic>{'scope': 'tronclass', 'path': '/api/../login'},
-      <String, dynamic>{'scope': 'tronclass', 'path': 'https://evil.com/api/x'},
-      <String, dynamic>{
-        'scope': 'tronclass',
-        'method': 'TRACE',
-        'path': '/api/x',
-      },
-    ]) {
-      final res = await bridge.handleCall(
-        pkg,
-        ExtEndpointSource.worker,
-        'net.request',
-        bad,
-      );
-      expect(res['ok'], isFalse, reason: '非法请求 $bad 应该被拦截');
-    }
+    final infoRes = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'host.info',
+      const <String, dynamic>{},
+    );
+    expect(infoRes['ok'], isTrue);
+    final data = infoRes['data'] as Map<String, dynamic>;
+    expect(data.containsKey('deviceId'), isFalse);
   });
 
   test('scanner.scanQr 仅限 UI 端调用，worker 端拒绝', () async {
@@ -174,7 +144,7 @@ void main() {
 
   test('ExtHost.invokeHook 未装匹配扩展时 0ms 直接返回 null', () async {
     final result = await ExtHost.instance.invokeHook(
-      'rollcall.resolveLocation',
+      'demo.hook',
       const <String, dynamic>{'rollcallId': '1'},
     );
     expect(result, isNull);
@@ -285,15 +255,15 @@ void main() {
     final pkg = ExtPackage.fromPayloadMap(
       <String, dynamic>{
         'schemaVersion': 1,
-        'id': 'com.litang.ext.forum',
-        'name': '理评',
+        'id': 'com.litang.ext.sample',
+        'name': '示例扩展',
         'version': '1.0.0',
         'minHostApi': 2,
         'permissions': <String>['net:public', 'data:courses', 'browser:open'],
-        'allowedHosts': <String>['Forum.Sawayaka516.Top'],
+        'allowedHosts': <String>['Api.Example.Com'],
         'navSlot': <String, dynamic>{
           'slot': 'nav.slot3',
-          'label': '理评',
+          'label': '示例扩展',
           'icon': 'rate_review',
         },
         'uiHtml': '<html><body>ok</body></html>',
@@ -302,9 +272,9 @@ void main() {
       rawEnvelopeJson: '{}',
       sha256Fingerprint: 'a' * 64,
     );
-    expect(pkg.allowedHosts, contains('forum.sawayaka516.top'));
+    expect(pkg.allowedHosts, contains('api.example.com'));
     expect(pkg.navSlot?.slot, kExtNavSlot3);
-    expect(pkg.navSlot?.label, '理评');
+    expect(pkg.navSlot?.label, '示例扩展');
     expect(pkg.navSlot?.icon, 'rate_review');
 
     expect(
@@ -368,10 +338,10 @@ void main() {
     for (final call in <(String, Map<String, dynamic>)>[
       (
         'net.publicGet',
-        <String, dynamic>{'url': 'https://forum.sawayaka516.top/forum.json'},
+        <String, dynamic>{'url': 'https://api.example.com/feed.json'},
       ),
       ('data.courses', const <String, dynamic>{}),
-      ('browser.open', <String, dynamic>{'url': 'https://my.feishu.cn/form'}),
+      ('browser.open', <String, dynamic>{'url': 'https://example.com/form'}),
     ]) {
       final res = await bridge.handleCall(
         deniedPkg,
@@ -385,8 +355,8 @@ void main() {
 
     final allowedPkg = ExtPackage(
       schemaVersion: 1,
-      id: 'com.litang.ext.forum',
-      name: '理评',
+      id: 'com.litang.ext.sample',
+      name: '示例扩展',
       version: '1.0.0',
       minHostApi: 2,
       keyId: 'test',
@@ -397,7 +367,7 @@ void main() {
         ExtPermission.browserOpen,
       },
       hooks: const <String>{},
-      allowedHosts: const <String>{'forum.sawayaka516.top'},
+      allowedHosts: const <String>{'api.example.com'},
       uiHtml: '<html></html>',
       workerHtml: null,
       rawEnvelopeJson: '{}',
@@ -408,9 +378,7 @@ void main() {
       allowedPkg,
       ExtEndpointSource.ui,
       'net.publicGet',
-      const <String, dynamic>{
-        'url': 'https://forum.sawayaka516.top/forum.json',
-      },
+      const <String, dynamic>{'url': 'https://api.example.com/feed.json'},
     );
     expect(okGet['ok'], isTrue);
 
@@ -418,7 +386,7 @@ void main() {
       allowedPkg,
       ExtEndpointSource.ui,
       'net.publicGet',
-      const <String, dynamic>{'url': 'https://evil.example.com/forum.json'},
+      const <String, dynamic>{'url': 'https://evil.example.com/feed.json'},
     );
     expect(badHost['ok'], isFalse);
     expect(badHost['code'], 'host_denied');
@@ -718,25 +686,26 @@ void main() {
   test('ExtBridge.handleCall 清洗底层异常并对齐错误码与中文文案', () async {
     final pkg = _makePkg(
       permissions: const <ExtPermission>{
-        ExtPermission.netTronclass,
+        ExtPermission.netFetch,
         ExtPermission.netPublic,
       },
+      allowedHosts: const <String>{'example.com'},
     );
 
     final authBridge = ExtBridge(
-      tronclassRequestOverride: (method, uri, body) async {
-        throw const AppException(AppFailure.auth, '一网畅学登录已失效，请回到「我的」重新登录');
+      netFetchOverride: (method, uri, headers, body, followRedirects) async {
+        throw const AppException(AppFailure.auth, '登录已失效，请重新登录后重试');
       },
     );
     final authRes = await authBridge.handleCall(
       pkg,
       ExtEndpointSource.worker,
-      'net.request',
-      const <String, dynamic>{'scope': 'tronclass', 'path': '/api/x'},
+      'net.fetch',
+      const <String, dynamic>{'url': 'https://example.com/api/x'},
     );
     expect(authRes['ok'], isFalse);
     expect(authRes['code'], 'auth_required');
-    expect(authRes['error'], '一网畅学登录已失效，请回到「我的」重新登录');
+    expect(authRes['error'], '登录已失效，请重新登录后重试');
 
     final timeoutBridge = ExtBridge(
       publicGetOverride: (uri) async {
@@ -772,30 +741,30 @@ void main() {
     expect(timeoutRes['error'], '请求超时，请检查网络后重试');
 
     final parseBridge = ExtBridge(
-      tronclassRequestOverride: (method, uri, body) async {
+      netFetchOverride: (method, uri, headers, body, followRedirects) async {
         throw const FormatException('Unexpected character');
       },
     );
     final parseRes = await parseBridge.handleCall(
       pkg,
       ExtEndpointSource.worker,
-      'net.request',
-      const <String, dynamic>{'scope': 'tronclass', 'path': '/api/x'},
+      'net.fetch',
+      const <String, dynamic>{'url': 'https://example.com/api/x'},
     );
     expect(parseRes['ok'], isFalse);
     expect(parseRes['code'], 'parse_error');
     expect(parseRes['error'], '返回数据格式异常，请稍后重试');
 
     final unknownBridge = ExtBridge(
-      tronclassRequestOverride: (method, uri, body) async {
+      netFetchOverride: (method, uri, headers, body, followRedirects) async {
         throw StateError('secret_stack_hint');
       },
     );
     final unknownRes = await unknownBridge.handleCall(
       pkg,
       ExtEndpointSource.worker,
-      'net.request',
-      const <String, dynamic>{'scope': 'tronclass', 'path': '/api/x'},
+      'net.fetch',
+      const <String, dynamic>{'url': 'https://example.com/api/x'},
     );
     expect(unknownRes['ok'], isFalse);
     expect(unknownRes['code'], 'internal_error');
@@ -806,4 +775,422 @@ void main() {
       isNot(contains('secret_stack_hint')),
     );
   });
+
+  test('Host API v4 net.fetch / auth.exchangeSso / web.openAuthFlow / ui.openWebPage 校验与分发', () async {
+    final pkg = ExtPackage.fromPayloadMap(
+      <String, dynamic>{
+        'schemaVersion': 1,
+        'id': 'com.litang.ext.v4bridge',
+        'name': 'v4桥接测试',
+        'version': '1.0.0',
+        'minHostApi': 4,
+        'uiMode': 'native',
+        'permissions': <String>['net:fetch', 'auth:sso', 'web:auth', 'storage'],
+        'allowedHosts': <String>['api.example.com'],
+        'workerHtml': '<html><body>worker</body></html>',
+        'uiHtml': '<html><body>ui</body></html>',
+      },
+      keyId: 'primary-2026',
+      rawEnvelopeJson: '{}',
+      sha256Fingerprint: 'c' * 64,
+    );
+
+    var nativeActive = false;
+    String? openedWebTitle;
+    final bridge = ExtBridge(
+      isNativeUiActiveOverride: (_) => nativeActive,
+      netFetchOverride: (method, uri, headers, body, followRedirects) async {
+        expect(method, 'POST');
+        expect(uri.toString(), 'https://api.example.com/v1/test');
+        expect(headers.containsKey('host'), isFalse);
+        expect(headers['X-Custom'], '1');
+        expect(followRedirects, isFalse);
+        return (
+          status: 302,
+          headers: <String, List<String>>{
+            'location': <String>['https://api.example.com/next'],
+          },
+          body: '{"ok":true}',
+        );
+      },
+      ssoExchangeOverride: (authorizeUri, callbackPrefix, allowedHosts) async {
+        expect(authorizeUri.host, 'ids6.usst.edu.cn');
+        expect(callbackPrefix, 'https://api.example.com/cb');
+        return (
+          matched: true,
+          callbackUrl: 'https://api.example.com/cb?code=xyz',
+          needsWebAuth: false,
+          reason: null,
+        );
+      },
+      webAuthForPluginOverride:
+          (
+            id,
+            uri, {
+            required callbackPrefix,
+            required allowedHosts,
+            required title,
+          }) async {
+            expect(id, pkg.id);
+            expect(title, '授权登录');
+            return 'https://api.example.com/cb?code=web123';
+          },
+      uiOpenWebPageOverride: (id, title) async {
+        openedWebTitle = '$id:$title';
+      },
+    );
+
+    // 1. net.fetch 拦截未声明域名
+    final deniedFetch = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{'url': 'https://evil.example.com/a'},
+    );
+    expect(deniedFetch['ok'], isFalse);
+    expect(deniedFetch['code'], 'host_denied');
+
+    // 2. net.fetch 放行声明域名并透传 header / followRedirects
+    final okFetch = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{
+        'url': 'https://api.example.com/v1/test',
+        'method': 'POST',
+        'headers': <String, String>{'Host': 'spoof', 'X-Custom': '1'},
+        'followRedirects': false,
+        'body': <String, String>{'a': 'b'},
+      },
+    );
+    expect(okFetch['ok'], isTrue);
+    expect(okFetch['data']['status'], 302);
+    expect(okFetch['data']['headers']['location'], <String>[
+      'https://api.example.com/next',
+    ]);
+
+    // 3. auth.exchangeSso 放行 usst.edu.cn + allowedHosts 回调
+    final ssoRes = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'auth.exchangeSso',
+      const <String, dynamic>{
+        'authorizeUrl':
+            'https://ids6.usst.edu.cn/authserver/oauth2.0/authorize',
+        'callbackPrefix': 'https://api.example.com/cb',
+      },
+    );
+    expect(ssoRes['ok'], isTrue);
+    expect(ssoRes['data']['matched'], isTrue);
+    expect(
+      ssoRes['data']['callbackUrl'],
+      'https://api.example.com/cb?code=xyz',
+    );
+
+    // 4. web.openAuthFlow 仅在可见时放行
+    final inactiveAuth = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'web.openAuthFlow',
+      const <String, dynamic>{
+        'url': 'https://ids6.usst.edu.cn/authserver/login',
+        'callbackPrefix': 'https://api.example.com/cb',
+      },
+    );
+    expect(inactiveAuth['ok'], isFalse);
+    expect(inactiveAuth['code'], 'ui_inactive');
+
+    nativeActive = true;
+    final activeAuth = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'web.openAuthFlow',
+      const <String, dynamic>{
+        'url': 'https://ids6.usst.edu.cn/authserver/login',
+        'callbackPrefix': 'https://api.example.com/cb',
+        'title': '授权登录',
+      },
+    );
+    expect(activeAuth['ok'], isTrue);
+    expect(
+      activeAuth['data']['callbackUrl'],
+      'https://api.example.com/cb?code=web123',
+    );
+
+    // 5. ui.openWebPage 打开内嵌网页二级页
+    final webOpen = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'ui.openWebPage',
+      const <String, dynamic>{'title': '选座图'},
+    );
+    expect(webOpen['ok'], isTrue);
+    expect(openedWebTitle, '${pkg.id}:选座图');
+  });
+
+  test('clearNativeSheet / clearNativeDetail 仅在用户关闭时派发 ui.unmount', () async {
+    final events = <(String, String, Map<String, dynamic>)>[];
+    ExtHost.instance.debugEventObserver = (pluginId, event, data) {
+      events.add((pluginId, event, data));
+    };
+
+    const pluginId = 'com.litang.ext.unmount';
+    final pkg = ExtPackage.fromPayloadMap(
+      <String, dynamic>{
+        'schemaVersion': 1,
+        'id': pluginId,
+        'name': '关闭事件测试',
+        'version': '1.0.0',
+        'minHostApi': 3,
+        'uiMode': 'native',
+        'workerHtml': '<html></html>',
+      },
+      keyId: 'test',
+      rawEnvelopeJson: '{}',
+      sha256Fingerprint: '0' * 64,
+    );
+
+    await ExtHost.instance.bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'ui.openSheet',
+      const <String, dynamic>{
+        'sheet': <String, dynamic>{
+          'id': 's1',
+          'title': '浮层',
+          'blocks': <Object>[],
+        },
+      },
+    );
+    ExtHost.instance.clearNativeSheet(pluginId, notifyWorker: true);
+
+    await ExtHost.instance.bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'ui.openDetail',
+      const <String, dynamic>{
+        'detail': <String, dynamic>{
+          'id': 'd1',
+          'title': '详情',
+          'blocks': <Object>[],
+        },
+      },
+    );
+    ExtHost.instance.clearNativeDetail(pluginId, notifyWorker: true);
+
+    expect(
+      events.where((e) => e.$2 == 'ui.unmount').map((e) => e.$3['slot']),
+      equals(<Object?>['sheet', 'detail']),
+    );
+
+    // Worker 主动 ui.closeSheet 后，组件 dispose 再调 clearNativeSheet(notifyWorker: true) 不重复通知
+    events.clear();
+    await ExtHost.instance.bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'ui.openSheet',
+      const <String, dynamic>{
+        'sheet': <String, dynamic>{
+          'id': 's2',
+          'title': '浮层2',
+          'blocks': <Object>[],
+        },
+      },
+    );
+    await ExtHost.instance.bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'ui.closeSheet',
+      const <String, dynamic>{},
+    );
+    ExtHost.instance.clearNativeSheet(pluginId, notifyWorker: true);
+    expect(events.where((e) => e.$2 == 'ui.unmount'), isEmpty);
+  });
+
+  test('net.fetch 与 net.publicGet 逐跳校验重定向白名单并剥离跨域敏感头', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((req) async {
+        requests.add(req);
+        final path = req.uri.path;
+        if (path == '/hop-to-allowed') {
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: const <String, List<String>>{
+              'location': <String>['https://cdn.example.com/final'],
+            },
+          );
+        }
+        if (path == '/hop-to-evil') {
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: const <String, List<String>>{
+              'location': <String>['https://evil.example.com/steal'],
+            },
+          );
+        }
+        if (path == '/hop-to-http') {
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: const <String, List<String>>{
+              'location': <String>['http://cdn.example.com/downgrade'],
+            },
+          );
+        }
+        if (path.startsWith('/loop/')) {
+          final step = int.parse(path.split('/').last);
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: <String, List<String>>{
+              'location': <String>['/loop/${step + 1}'],
+            },
+          );
+        }
+        return ResponseBody.fromString('ok:$path', 200);
+      });
+
+    final bridge = ExtBridge(httpClient: dio);
+    final pkg = _makePkg(
+      permissions: const <ExtPermission>{
+        ExtPermission.netFetch,
+        ExtPermission.netPublic,
+      },
+      allowedHosts: const <String>{'api.example.com', 'cdn.example.com'},
+    );
+
+    // 1. 跨白名单域重定向放行，并剥离 Authorization / Cookie
+    final crossOk = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{
+        'url': 'https://api.example.com/hop-to-allowed',
+        'method': 'POST',
+        'headers': <String, String>{
+          'Authorization': 'Bearer secret',
+          'Cookie': 'sid=1',
+          'X-Trace': 'keep',
+        },
+        'body': <String, String>{'a': '1'},
+      },
+    );
+    expect(crossOk['ok'], isTrue);
+    expect(crossOk['data']['status'], 200);
+    expect(crossOk['data']['body'], 'ok:/final');
+    expect(requests.length, 2);
+    expect(requests[1].method, 'GET');
+    expect(requests[1].headers.containsKey('Authorization'), isFalse);
+    expect(requests[1].headers.containsKey('Cookie'), isFalse);
+    expect(requests[1].headers['X-Trace'], 'keep');
+
+    // 2. 重定向到未声明域名拦截
+    final evilRes = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{'url': 'https://api.example.com/hop-to-evil'},
+    );
+    expect(evilRes['ok'], isFalse);
+    expect(evilRes['code'], 'host_denied');
+
+    // 3. net.publicGet 重定向降级到 http:// 拦截
+    final httpRes = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.publicGet',
+      const <String, dynamic>{'url': 'https://api.example.com/hop-to-http'},
+    );
+    expect(httpRes['ok'], isFalse);
+    expect(httpRes['code'], 'invalid_url');
+
+    // 4. 超过 5 次重定向拦截
+    final loopRes = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{'url': 'https://api.example.com/loop/0'},
+    );
+    expect(loopRes['ok'], isFalse);
+    expect(loopRes['code'], 'too_many_redirects');
+  });
+
+  test('storage 对敏感键强制加密落盘（绝不写入明文 kv.json）且 exchangeSso 返回 reason', () async {
+    final storeDir = Directory.systemTemp.createTempSync('ext_bridge_sec_');
+    addTearDown(() async {
+      ExtStore.directoryOverride = null;
+      ExtStore.secureStorageOverride = null;
+      if (storeDir.existsSync()) storeDir.deleteSync(recursive: true);
+    });
+    final secureMem = <String, String>{};
+    ExtStore.directoryOverride = () async => storeDir;
+    ExtStore.secureStorageOverride = secureMem;
+
+    final bridge = ExtBridge(
+      ssoExchangeOverride: (authUri, prefix, hosts) async => (
+        matched: false,
+        callbackUrl: null,
+        needsWebAuth: true,
+        reason: 'captcha_required',
+      ),
+    );
+    final pkg = _makePkg(
+      permissions: const <ExtPermission>{
+        ExtPermission.storage,
+        ExtPermission.authSso,
+      },
+      allowedHosts: const <String>{'api.example.com'},
+    );
+
+    for (final k in <String>['tc_session_v1', 'user_cookie', 'access_token']) {
+      final setRes = await bridge.handleCall(
+        pkg,
+        ExtEndpointSource.worker,
+        'storage.set',
+        <String, dynamic>{
+          'key': k,
+          'value': <String, String>{'secret': 'abc'},
+          'accountScoped': true,
+        },
+      );
+      expect(setRes['ok'], isTrue);
+    }
+
+    final plainFile = File('${storeDir.path}/kv/${pkg.id}.json');
+    expect(plainFile.existsSync(), isFalse);
+    expect(secureMem.values.join(), contains('tc_session_v1'));
+    expect(secureMem.values.join(), contains('user_cookie'));
+    expect(secureMem.values.join(), contains('access_token'));
+
+    final ssoRes = await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'auth.exchangeSso',
+      const <String, dynamic>{
+        'authorizeUrl': 'https://ids6.usst.edu.cn/authserver/login',
+        'callbackPrefix': 'https://api.example.com/cb',
+      },
+    );
+    expect(ssoRes['ok'], isTrue);
+    expect((ssoRes['data'] as Map)['reason'], 'captcha_required');
+  });
+}
+
+class _RedirectAdapter implements HttpClientAdapter {
+  _RedirectAdapter(this.handler);
+
+  final Future<ResponseBody> Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) => handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }

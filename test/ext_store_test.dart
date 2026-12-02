@@ -9,20 +9,20 @@ const String _testKeyId = 'test-2026';
 
 const String _testPublicKeyPem = '''
 -----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxjt0C9W6NryeGP9bztLN
-j2AscN1e66NGCc8+QKkvmXTJbNsgfqSiabyLkOJp58kURLpfBuXY/Yz2u71s5SIT
-nXKVfk70/5t2SFLr3GZBiex2VZjLIq7WlOhJO8t3U5hTmh76YRV14fFNiAw56Xuh
-Qrs39TFkKcxvU9UMABNAPS+148YgT/ZLwWxiWLdlNOUxx47UMtMZ/A+8Q+Ekp16B
-mVRksODeTifoU09svmMMkNNx393w5ugJOAwPl27NGmBGOfBKXpFY23Efdxe/WY3q
-Le1IiN9Txs9CjRn0lQvvr6tgYmopslWYmFJndmsFYZooC98vY1Oysvh0pmE/IJHa
-V2zPbzOh6rCVyixz96aDrj3MQ/7rZD1P1KlCxeAEebdZ3Jh4r5PRIh046Er79Osy
-DRpDahZzKFVXiRub4JIB2mMSvhkgIHvh/CFI7RDtSSjPaJ5EF17aa/gTHrVbsIEc
-WpMdj0lVNOBBc7B7dZLmBFhGU8EuYy2b16Pl9hdF9BylAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAicM2IdjZO7INJgprtuCL
+9CsaZ+PlGcLj5N96rvjpd1YjCkWOcQ7DspIvUHNsQMgvGTguEzLMFSZ466FokTOQ
+YG127iVcqy6ReAT+fFbMvlWiVHljDZsW2TAvVZiTxPnytAMHD2r7Ihu1Ekg7qfAo
+8gDk6wkbUKb9cdOvce6jsGjjFnSzv68JOSSXYfW+CVdSJikAzebF3E1ysjRZM65i
+euwWD+2wOBq4L0kQAuW6O6kTu5V3ziB3IWasQQ0Y3d3f1ethBv06scyxNsXWAWP7
+VtyQRGrncTi9qpae/vm1QpC+WXGUjN5KXSEi+6YEgYOgj2ak9EMiHqLryKE5Z2WY
+KtYspwZZUjfZ5xBS5ycTLm2nK8Gu6uHONaG2NqDcfXXAvGHaVDmZZzJi8zZWK7yj
+0E1MSTXUJQpnIXDfRjvrHp+kKAe9+t+8xsCOWQDt8JTM08XDWQKt/wXVVRvAq7me
+ohhylUWGxQnCw7iuS7viUW3E/V0HKAd0ekQI34eeFAK1AgMBAAE=
 -----END PUBLIC KEY-----
 ''';
 
 const String _validEnvelopeJson =
-    r'{"format":"ltplug","keyId":"test-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.test\",\"name\":\"测试扩展\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"用于单测与验签验证\",\"permissions\":[\"net:tronclass\",\"storage\",\"notify\",\"location\"],\"hooks\":[\"rollcall.resolveLocation\"],\"workerHtml\":\"<html><body><script>console.log(1)</script></body></html>\",\"uiHtml\":\"<html><body><h1>Hello</h1></body></html>\"}","signature":"hOwSKfCokTDDSZujvxfiNQA6PCd9WLQN4OJTnPfx7S6SiH3WNE4E9/semt4G4YxKH30FJNTnQlI7Ky6DJm/b08e58FWUIzNlb8/7FNvVTKfWCzGWJcmmTfH5hXMAxeGvjW8kkYuHUpZpUvY2yI1kVS6pwHZQU4Ze4qJi0NB4wo7qbBD3PFjrVrv6v8gbG++6KQmgbPK2YyAsUPdenb0rHZ8jznFsUEq/U9tb9Pv/s9OBlIoTnLfqqLJsxA747Slz1QZPZYRF11E/ms4C367/I7K11o9Peu8tMZjOLy4Q235ETSxP90zv4yj4EGZX41n9zqfCD5Mv2Y0i2NCX7a1LzqhLsiOloGIEpsUMAmF/bed52q+R/4hVBOX1AafBR1wa6mFooLUGDKleBcuIyn2CeoFbK+MUg6fUZUYZa3h0GZhMM5+I2fPyno1Sasy6hz8HsZcGzikngbFVwMtU8j7LVgOqLvIziBJRBEjbes6+a/o8zOiEhZ1eCFBg4cgGy3ye"}';
+    r'{"format":"ltplug","keyId":"test-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.test\",\"name\":\"测试扩展\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"用于单测与验签验证\",\"permissions\":[\"net:public\",\"storage\",\"notify\",\"location\"],\"hooks\":[\"demo.hook\"],\"workerHtml\":\"<html><body><script>console.log(1)</script></body></html>\",\"uiHtml\":\"<html><body><h1>Hello</h1></body></html>\"}","signature":"LORwuYaCXjjxZhjNzSAXSBgcnNGX6rCd1dYtTNIhPh47NxrwYBVlYyUR/iQc7y9eViJ5yEFqhnptsXPOH/uxPhne7/75ZQQld47B/Z11yEoih/eANAIjmZ2QgTX3jSQeevN6AKLFXOdqkSy+ywLKcXBaYNSxLf5rPKAoLKDHpKM9+mKwScSDsTXuQ2M0gBjfi68/57smv/aDW0oJ/nmXE2X4WlGC+4XK13m9pASYYa6/eYBn8mjJNM/gFkUqZw6B1SLeLeQwrw06zuPGI+QLG3hLQi+LWRESoscFdbTjeRHb1XGlWUTtPjed99Ag/j/e71Pw/3VFHMfBaWTGQywNXlqzOFHGTv/5O4iDuFkr7OwTHZCpAVPvKidG9FmmHSrXWqTWk2LuoFxHJksSVy8+zyl5WKOYfA3qC99V0tibmAYZrG9cW7tq+YBbS/wXavQG9l3FCWWfP+LfhhFq36a/MwOOdnGHuwqyfC4E2ewP0s/Sj1xiGm0RqB343vnqxsDR"}';
 
 const Map<String, String> _trustedKeys = <String, String>{
   _testKeyId: _testPublicKeyPem,
@@ -44,10 +44,12 @@ void main() {
   setUp(() {
     tempDir = Directory.systemTemp.createTempSync('ext_store_test_');
     ExtStore.directoryOverride = () async => tempDir;
+    ExtStore.secureStorageOverride = <String, String>{};
   });
 
   tearDown(() {
     ExtStore.directoryOverride = null;
+    ExtStore.secureStorageOverride = null;
     if (tempDir.existsSync()) {
       tempDir.deleteSync(recursive: true);
     }
@@ -179,5 +181,55 @@ void main() {
     expect(rebuilt.outcome, ExtInstallOutcome.reinstalled);
     expect(rebuilt.changed, isTrue);
     expect(rebuilt.record.package.uiHtml, '<html>v1b</html>');
+  });
+
+  test('secure KV 隔离存储与账号级清理保留全局加密数据', () async {
+    final fakeSecure = <String, String>{};
+    ExtStore.secureStorageOverride = fakeSecure;
+    addTearDown(() => ExtStore.secureStorageOverride = null);
+
+    final store = ExtStore.instance;
+    const id = 'com.litang.ext.secure';
+
+    await store.writeKv(
+      id,
+      'deviceId',
+      'dev-1',
+      accountScoped: false,
+      secure: true,
+    );
+    await store.writeKv(
+      id,
+      'token',
+      'secret-tok',
+      accountScoped: true,
+      secure: true,
+    );
+
+    expect(
+      await store.readKv(id, 'deviceId', accountScoped: false, secure: true),
+      'dev-1',
+    );
+    expect(
+      await store.readKv(id, 'token', accountScoped: true, secure: true),
+      'secret-tok',
+    );
+    expect(fakeSecure.keys, contains('ext_secure_kv_v1_$id'));
+
+    await store.clearAllAccountScopedKv();
+    expect(
+      await store.readKv(id, 'deviceId', accountScoped: false, secure: true),
+      'dev-1',
+    );
+    expect(
+      await store.readKv(id, 'token', accountScoped: true, secure: true),
+      isNull,
+    );
+
+    await store.removeKv(id, 'deviceId', accountScoped: false, secure: true);
+    expect(
+      await store.readKv(id, 'deviceId', accountScoped: false, secure: true),
+      isNull,
+    );
   });
 }

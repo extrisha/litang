@@ -5,60 +5,44 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
-import '../../data/app_exception.dart';
 import '../../data/auth/cas_client.dart';
-import '../../data/ecard/ecard_auth.dart';
-import '../../data/ecard/ecard_config.dart';
-import '../../data/ecard/ecard_session_store.dart';
+import '../../services/ext/ext_sso_helper.dart';
 import '../../services/webview_env.dart';
 import '../../widgets/app_progress.dart';
 import '../../widgets/app_spinner.dart';
-import '../../widgets/app_toast.dart';
 import '../../widgets/async_state.dart';
 
-/// 校园卡统一身份认证兜底页：仅在 CAS 静默授权不可用时打开，
-/// 拦截 `sso/oauth2/magcallback` 提取一次性 `code` 后立即关闭。
-class EcardOAuthWebPage extends StatefulWidget {
-  const EcardOAuthWebPage({super.key, required this.config});
+/// 通用隔离网页授权页面：拦截命中 [callbackPrefix] 的跳转并返回完整回调 URL。
+class ExtWebAuthPage extends StatefulWidget {
+  const ExtWebAuthPage({
+    super.key,
+    required this.initialUri,
+    required this.callbackPrefix,
+    required this.allowedHosts,
+    this.title = '网页授权',
+  });
 
-  final EcardConfig config;
+  final Uri initialUri;
+  final String callbackPrefix;
+  final Set<String> allowedHosts;
+  final String title;
 
   @override
-  State<EcardOAuthWebPage> createState() => _EcardOAuthWebPageState();
+  State<ExtWebAuthPage> createState() => _ExtWebAuthPageState();
 }
 
-class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
+class _ExtWebAuthPageState extends State<ExtWebAuthPage> {
   InAppWebViewController? _controller;
-  late String _oauthState;
-  late Uri _authorizeUri;
   bool _ready = false;
   bool _supported = false;
   bool _loading = true;
-  bool _finishing = false;
+  bool _done = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _resetAuthorizeUri();
     unawaited(_prepare());
-  }
-
-  void _resetAuthorizeUri() {
-    _oauthState = EcardSessionStore.generateUuidV4();
-    _authorizeUri = widget.config.buildAuthorizeUri(_oauthState);
-  }
-
-  void _reload() {
-    if (_finishing) return;
-    _resetAuthorizeUri();
-    setState(() {
-      _error = null;
-      _loading = true;
-    });
-    _controller?.loadUrl(
-      urlRequest: URLRequest(url: WebUri.uri(_authorizeUri)),
-    );
   }
 
   Future<void> _prepare() async {
@@ -71,38 +55,27 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
     });
   }
 
-  Future<void> _handleCallbackIfMatched(Uri uri) async {
-    if (_finishing) return;
-    final code = widget.config.extractOAuthCode(
-      uri,
-      expectedState: _oauthState,
+  void _reload() {
+    if (_done) return;
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    _controller?.loadUrl(
+      urlRequest: URLRequest(url: WebUri.uri(widget.initialUri)),
     );
-    if (code == null) return;
-    _finishing = true;
-    if (mounted) setState(() => _loading = true);
-    try {
-      await EcardAuth.instance.completeWebOAuth(code);
-      if (mounted) {
-        if (ModalRoute.of(context)?.isCurrent ?? true) {
-          Navigator.of(context).pop(true);
-        } else {
-          _finishing = false;
-          setState(() => _loading = false);
-        }
-      }
-    } on AppException catch (e) {
-      _finishing = false;
-      if (mounted) {
-        setState(() => _loading = false);
-        AppToast.show(context, e.message);
-      }
-    } catch (_) {
-      _finishing = false;
-      if (mounted) {
-        setState(() => _loading = false);
-        AppToast.show(context, '校园卡授权失败，请重试');
-      }
+  }
+
+  bool _handleCallbackIfMatched(Uri uri) {
+    if (_done) return true;
+    if (!ExtSsoHelper.matchesCallbackPrefix(uri, widget.callbackPrefix)) {
+      return false;
     }
+    _done = true;
+    if (mounted) {
+      Navigator.of(context).pop(uri.toString());
+    }
+    return true;
   }
 
   @override
@@ -111,11 +84,11 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(
-        title: const Text('统一身份认证'),
+        title: Text(widget.title),
         actions: <Widget>[
           if (_supported)
             IconButton(
-              icon: const Icon(Icons.refresh, size: 20),
+              icon: const Icon(Icons.refresh_rounded, size: 20),
               tooltip: '重新加载',
               onPressed: _reload,
             ),
@@ -129,8 +102,8 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
                 padding: const EdgeInsets.all(AppSpace.xl),
                 child: Text(
                   AppWebViewEnv.runtimeMissing
-                      ? '系统缺少 Microsoft Edge WebView2 运行时，无法在应用内打开统一身份认证；请先在「我的」登录教务账号后重试。'
-                      : '当前设备暂不支持内置网页认证，请先在「我的」登录教务账号后重试。',
+                      ? '系统缺少 Microsoft Edge WebView2 运行时，无法打开内置网页授权。'
+                      : '当前设备暂不支持内置网页授权。',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.body,
@@ -142,7 +115,9 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
           : Stack(
               children: <Widget>[
                 InAppWebView(
-                  initialUrlRequest: URLRequest(url: WebUri.uri(_authorizeUri)),
+                  initialUrlRequest: URLRequest(
+                    url: WebUri.uri(widget.initialUri),
+                  ),
                   initialSettings: InAppWebViewSettings(
                     javaScriptEnabled: true,
                     domStorageEnabled: true,
@@ -155,21 +130,13 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
                     final raw = action.request.url;
                     if (raw == null) return NavigationActionPolicy.CANCEL;
                     final uri = raw.uriValue;
-                    if (widget.config.extractOAuthCode(
-                          uri,
-                          expectedState: _oauthState,
-                        ) !=
-                        null) {
-                      unawaited(_handleCallbackIfMatched(uri));
+                    if (_handleCallbackIfMatched(uri)) {
                       return NavigationActionPolicy.CANCEL;
                     }
-                    if (widget.config.isOAuthCallbackUri(uri)) {
-                      if (mounted && !_finishing) {
-                        AppToast.show(context, '授权校验失败，请重新加载重试');
-                      }
-                      return NavigationActionPolicy.CANCEL;
-                    }
-                    if (!widget.config.isAllowedOAuthUri(uri)) {
+                    if (!ExtSsoHelper.isAllowedNavigationUri(
+                      uri,
+                      widget.allowedHosts,
+                    )) {
                       return NavigationActionPolicy.CANCEL;
                     }
                     final upgraded = upgradeCasUrl(uri);
@@ -189,21 +156,28 @@ class _EcardOAuthWebPageState extends State<EcardOAuthWebPage> {
                       });
                     }
                     if (url != null) {
-                      unawaited(_handleCallbackIfMatched(url.uriValue));
+                      _handleCallbackIfMatched(url.uriValue);
                     }
                   },
                   onLoadStop: (controller, url) {
-                    if (mounted && !_finishing) {
+                    if (url != null && _handleCallbackIfMatched(url.uriValue)) {
+                      return;
+                    }
+                    if (mounted && !_done) {
                       setState(() => _loading = false);
                     }
                   },
+                  onUpdateVisitedHistory: (controller, url, _) {
+                    if (url != null) {
+                      _handleCallbackIfMatched(url.uriValue);
+                    }
+                  },
                   onReceivedError: (controller, request, error) {
-                    if (request.isForMainFrame != true || _finishing) return;
-                    debugPrint('[ecard] 认证页面加载失败: ${error.description}');
+                    if (request.isForMainFrame != true || _done) return;
                     if (mounted) {
                       setState(() {
                         _loading = false;
-                        _error = '认证页面加载失败，请检查网络后重试';
+                        _error = '授权页面加载失败，请检查网络后重试';
                       });
                     }
                   },

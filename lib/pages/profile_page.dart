@@ -16,7 +16,6 @@ import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
 import '../data/auth/xuegong_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
-import '../data/ecard/ecard_auth.dart';
 import '../data/ext/ext_models.dart';
 import '../data/jwc/course_api.dart';
 import '../data/jwc/course_repository.dart';
@@ -301,7 +300,6 @@ class _ProfilePageState extends State<ProfilePage> {
         await XuegongAuth.instance.clear();
         await TronclassAuth.instance.clear();
         await DormElectricityCache.clear(username: username);
-        await EcardAuth.instance.clear();
         await ReminderService.instance.clearAll();
         // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
         await ChaoxingAuth.instance.logout();
@@ -338,7 +336,6 @@ class _ProfilePageState extends State<ProfilePage> {
           await XuegongAuth.instance.clear();
           await TronclassAuth.instance.clear();
           await DormElectricityCache.clear(username: previousAccount);
-          await EcardAuth.instance.clear();
           await ReminderService.instance.clearAll();
           await ChaoxingAuth.instance.logout();
         }

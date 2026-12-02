@@ -40,6 +40,16 @@ void main() {
       find.descendant(of: mapAction, matching: find.byType(IconButton)),
       findsNothing,
     );
+
+    final headerContainer = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(TodayHeaderBar),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(headerContainer.color, AppColors.bg);
   });
 
   testWidgets('桌面端展示上一周 / 下一周按钮并触发回调', (tester) async {

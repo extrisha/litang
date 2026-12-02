@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
@@ -164,5 +165,26 @@ void main() {
     await host(tester);
     final listView = tester.widget<ListView>(find.byType(ListView));
     expect(listView.dragStartBehavior, DragStartBehavior.start);
+  });
+
+  testWidgets('AppScrollList.children 启用充足的有限 scrollCacheExtent 防止异构卡片导致滑条跳动', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: AppScrollList.children(
+            children: <Widget>[Text('A'), Text('B')],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    expect(
+      listView.scrollCacheExtent,
+      const ScrollCacheExtent.pixels(5000),
+    );
   });
 }

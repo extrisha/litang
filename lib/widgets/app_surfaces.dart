@@ -233,6 +233,8 @@ class AppCardTitle extends StatelessWidget {
     super.key,
     this.icon,
     this.iconColor,
+    this.iconTone = AppIconTone.brand,
+    this.subtitle,
     this.trailing,
     this.count,
     this.padding = EdgeInsets.zero,
@@ -241,6 +243,8 @@ class AppCardTitle extends StatelessWidget {
   final String text;
   final IconData? icon;
   final Color? iconColor;
+  final AppIconTone iconTone;
+  final String? subtitle;
   final Widget? trailing;
 
   /// 标题右侧的计数（「12 项」「5 门」）。
@@ -254,34 +258,62 @@ class AppCardTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
     return Padding(
       padding: padding,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: 18, color: iconColor ?? p.usstRedText),
-            const SizedBox(width: AppSpace.sm),
+            AppIconBadge(icon: icon, tone: iconTone, size: 36),
+            const SizedBox(width: AppSpace.md),
           ],
           Expanded(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Flexible(
-                  child: Text(
-                    text,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Expanded(
+                      child: Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.callout,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                                height: AppType.lineSnug,
+                              ),
+                            ),
+                          ),
+                          if (count != null) ...<Widget>[
+                            const SizedBox(width: AppSpace.sm),
+                            Text(
+                              count!,
+                              style: TextStyle(
+                                fontSize: AppType.caption1,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    ?trailing,
+                  ],
+                ),
+                if (hasSubtitle) ...<Widget>[
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(
+                    subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.callout,
-                      fontWeight: FontWeight.w700,
-                      color: p.textPrimary,
-                      height: AppType.lineSnug,
-                    ),
-                  ),
-                ),
-                if (count != null) ...<Widget>[
-                  const SizedBox(width: AppSpace.sm),
-                  Text(
-                    count!,
                     style: TextStyle(
                       fontSize: AppType.caption1,
                       color: p.textSecondary,
@@ -291,7 +323,6 @@ class AppCardTitle extends StatelessWidget {
               ],
             ),
           ),
-          ?trailing,
         ],
       ),
     );

@@ -26,7 +26,7 @@
         android:orientation="horizontal"
         android:padding="10dp">
 
-        <!-- 左栏：左上角消费码胶囊 + 居中日期天气信息 -->
+        <!-- 左栏：居中日期天气信息 -->
         <LinearLayout
             android:id="@+id/widget_left_panel"
             android:layout_width="0dp"
@@ -34,24 +34,6 @@
             android:layout_weight="0.36"
             android:orientation="vertical"
             android:paddingEnd="2dp">
-
-            <!-- 左上角消费码快捷入口（与右上角「查待办」左右对称） -->
-            <TextView
-                android:id="@+id/widget_ecard_btn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/widget_switch_btn_bg"
-                android:gravity="center"
-                android:minHeight="24dp"
-                android:minWidth="52dp"
-                android:paddingStart="8dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="2dp"
-                android:text="消费码"
-                android:textColor="@color/widget_text_secondary"
-                android:textSize="10sp"
-                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"

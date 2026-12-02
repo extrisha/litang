@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
-import 'package:project_usst/data/ecard/ecard_models.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/jwc/rank_api.dart';
 import 'package:project_usst/data/jwc/space_booking_api.dart';
@@ -41,17 +40,6 @@ void main() {
     const e = DormElectricityException('查询失败');
     expect(e, isA<AppException>());
     expect(e.message, '查询失败');
-  });
-
-  test('校园卡异常继承 AppException 并透传 needsWebAuth', () {
-    const authErr = EcardException(AppFailure.auth, '请先认证', needsWebAuth: true);
-    expect(authErr, isA<AppException>());
-    expect(authErr.needsRelogin, isTrue);
-    expect(authErr.needsWebAuth, isTrue);
-
-    const serverErr = EcardException(AppFailure.server, '服务繁忙');
-    expect(serverErr.needsRelogin, isFalse);
-    expect(serverErr.needsWebAuth, isFalse);
   });
 
   test('扩展异常继承 AppException', () {

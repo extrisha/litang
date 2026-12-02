@@ -10,7 +10,6 @@ import '../../data/calendar/calendar_service.dart';
 import '../../data/chaoxing/chaoxing_auth.dart';
 import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/course_name.dart';
-import '../../data/ecard/ecard_auth.dart';
 import '../../data/jwc/course_api.dart';
 import '../../data/jwc/course_repository.dart';
 import '../../data/life_cache.dart';
@@ -206,7 +205,6 @@ class LifeController extends ChangeNotifier {
         identical(_auth, JwglAuth.instance)) {
       unawaited(XuegongAuth.instance.clear());
       unawaited(TronclassAuth.instance.clear());
-      unawaited(EcardAuth.instance.clear());
       unawaited(ChaoxingAuth.instance.logout());
     }
     _lifeGuard.invalidate();
@@ -302,7 +300,7 @@ class LifeController extends ChangeNotifier {
       _notify();
     }
 
-    // 签到 / 学习通 / 课程三个数据源互不依赖，并发拉取
+    // 签到 / 学习通 / 课程互不依赖，并发静默拉取
     await Future.wait<void>(<Future<void>>[
       _guardTask(refresh),
       _guardTask(() => chaoxing.refresh()),

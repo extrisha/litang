@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ALLOWED_PERMISSIONS = new Set([
-  'net:tronclass',
   'net:public',
+  'net:fetch',
+  'auth:sso',
+  'web:auth',
   'storage',
   'notify',
   'location',

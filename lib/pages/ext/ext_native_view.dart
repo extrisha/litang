@@ -9,6 +9,7 @@ import '../../app_tokens.dart';
 import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_native_ui_models.dart';
 import '../../services/ext/ext_host.dart';
+import '../../services/screen_control.dart';
 import '../../services/webview_env.dart';
 import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_motion.dart';
@@ -29,6 +30,7 @@ import 'ext_native_blocks.dart';
 import 'ext_native_detail_page.dart';
 import 'ext_native_sheet.dart';
 import 'ext_view_page.dart';
+import 'ext_web_auth_page.dart';
 
 /// 通用原生声明式扩展主视图（Host API v3）。
 class ExtNativeView extends StatefulWidget {
@@ -47,10 +49,12 @@ class ExtNativeView extends StatefulWidget {
   State<ExtNativeView> createState() => _ExtNativeViewState();
 }
 
-class _ExtNativeViewState extends State<ExtNativeView> {
+class _ExtNativeViewState extends State<ExtNativeView>
+    with WidgetsBindingObserver {
   static const Duration _debounceDelay = Duration(milliseconds: 150);
 
   final Object _delegateToken = Object();
+  final Object _brightToken = Object();
   final ScrollController _scrollController = ScrollController();
   final Map<String, TextEditingController> _searchControllers =
       <String, TextEditingController>{};
@@ -64,11 +68,15 @@ class _ExtNativeViewState extends State<ExtNativeView> {
   bool _envSupported = true;
   bool _mountedDispatched = false;
   bool _wasTickerEnabled = false;
+  bool _isAppResumed = true;
+  bool _brightActive = false;
   String? _lastWidthClass;
   int _seenDetailEpoch = 0;
   int _seenSheetEpoch = 0;
+  int _seenWebPageEpoch = 0;
   bool _detailOpen = false;
   bool _sheetOpen = false;
+  bool _webPageOpen = false;
   String? _openFilterId;
   Completer<void>? _refreshCompleter;
 
@@ -77,11 +85,33 @@ class _ExtNativeViewState extends State<ExtNativeView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isAppResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _notifier = ExtHost.instance.nativeUiNotifier(widget.pluginId);
     _notifier.addListener(_onUiStateChanged);
     _seenDetailEpoch = _notifier.value.detailEpoch;
     _seenSheetEpoch = _notifier.value.sheetEpoch;
+    _seenWebPageEpoch = _notifier.value.webPageEpoch;
+    _syncBrightness();
     unawaited(_prepare());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) return;
+    _isAppResumed = resumed;
+    _syncBrightness();
+  }
+
+  void _syncBrightness() {
+    final page = _notifier.value.pageForSlot(widget.slot);
+    final wantBright =
+        _wasTickerEnabled && _isAppResumed && (page?.keepBright ?? false);
+    if (_brightActive == wantBright) return;
+    _brightActive = wantBright;
+    unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, wantBright));
   }
 
   @override
@@ -107,7 +137,9 @@ class _ExtNativeViewState extends State<ExtNativeView> {
       _notifier.addListener(_onUiStateChanged);
       _seenDetailEpoch = _notifier.value.detailEpoch;
       _seenSheetEpoch = _notifier.value.sheetEpoch;
+      _seenWebPageEpoch = _notifier.value.webPageEpoch;
       _syncMountAndDelegate();
+      _syncBrightness();
     }
   }
 
@@ -119,6 +151,11 @@ class _ExtNativeViewState extends State<ExtNativeView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_brightActive) {
+      _brightActive = false;
+      unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, false));
+    }
     _notifier.removeListener(_onUiStateChanged);
     ExtHost.instance.unregisterNativeDelegate(widget.pluginId, _delegateToken);
     if (_mountedDispatched) {
@@ -169,6 +206,8 @@ class _ExtNativeViewState extends State<ExtNativeView> {
           token: _delegateToken,
           onToast: _showToast,
           onOpenBrowser: _openBrowser,
+          onOpenWebAuth: _openWebAuth,
+          onConfirm: _confirmDialog,
         ),
       );
       if (!_mountedDispatched ||
@@ -189,12 +228,23 @@ class _ExtNativeViewState extends State<ExtNativeView> {
         widget.pluginId,
         _delegateToken,
       );
+      if (_mountedDispatched) {
+        _mountedDispatched = false;
+        unawaited(
+          ExtHost.instance.notifyNativeUnmount(
+            widget.pluginId,
+            slot: widget.slot,
+          ),
+        );
+      }
     }
     _wasTickerEnabled = tickerEnabled;
+    _syncBrightness();
   }
 
   void _onUiStateChanged() {
     if (!mounted) return;
+    _syncBrightness();
     final state = _notifier.value;
     final page = state.pageForSlot(widget.slot);
     if (page != null && !page.loading) {
@@ -207,17 +257,21 @@ class _ExtNativeViewState extends State<ExtNativeView> {
     if (widget.slot == kExtNativeMainSlot &&
         state.detailEpoch > _seenDetailEpoch &&
         state.detail != null) {
-      _seenDetailEpoch = state.detailEpoch;
       if (!_detailOpen) {
+        _seenDetailEpoch = state.detailEpoch;
         _detailOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
-          if (!mounted) return;
+          if (!mounted) {
+            _detailOpen = false;
+            return;
+          }
           await Navigator.of(context).push<void>(
             appRoute<void>(
               (_) => ExtNativeDetailPage(pluginId: widget.pluginId),
             ),
           );
           _detailOpen = false;
+          if (mounted) _onUiStateChanged();
         });
       }
     }
@@ -225,16 +279,42 @@ class _ExtNativeViewState extends State<ExtNativeView> {
     if (widget.slot == kExtNativeMainSlot &&
         state.sheetEpoch > _seenSheetEpoch &&
         state.sheet != null) {
-      _seenSheetEpoch = state.sheetEpoch;
-      if (!_sheetOpen) {
+      if (_detailOpen) {
+        _seenSheetEpoch = state.sheetEpoch;
+      } else if (!_sheetOpen) {
+        _seenSheetEpoch = state.sheetEpoch;
         _sheetOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
-          if (!mounted) return;
+          if (!mounted) {
+            _sheetOpen = false;
+            return;
+          }
           await showAppSheet<void>(
             context: context,
             builder: (_) => ExtNativeSheet(pluginId: widget.pluginId),
           );
           _sheetOpen = false;
+          if (mounted) _onUiStateChanged();
+        });
+      }
+    }
+
+    if (widget.slot == kExtNativeMainSlot &&
+        state.webPageEpoch > _seenWebPageEpoch &&
+        state.webPageTitle != null) {
+      if (!_webPageOpen) {
+        _seenWebPageEpoch = state.webPageEpoch;
+        _webPageOpen = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) {
+            _webPageOpen = false;
+            return;
+          }
+          await Navigator.of(context).push<void>(
+            appRoute<void>((_) => ExtWebSubPage(pluginId: widget.pluginId)),
+          );
+          _webPageOpen = false;
+          if (mounted) _onUiStateChanged();
         });
       }
     }
@@ -242,6 +322,43 @@ class _ExtNativeViewState extends State<ExtNativeView> {
 
   void _showToast(String message) {
     if (mounted) AppToast.show(context, message);
+  }
+
+  Future<String?> _openWebAuth(
+    Uri uri, {
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    required String title,
+  }) async {
+    if (!mounted) return null;
+    return Navigator.of(context).push<String>(
+      appRoute<String>(
+        (_) => ExtWebAuthPage(
+          initialUri: uri,
+          callbackPrefix: callbackPrefix,
+          allowedHosts: allowedHosts,
+          title: title,
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _confirmDialog({
+    required String title,
+    String? message,
+    required String confirmLabel,
+    required String cancelLabel,
+    required ExtNativeTone tone,
+  }) {
+    if (!mounted) return Future<bool>.value(false);
+    return showExtNativeConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      tone: tone,
+    );
   }
 
   Future<void> _openBrowser(
@@ -911,15 +1028,25 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
   bool _mountedDispatched = false;
   bool _wasTickerEnabled = false;
   String? _lastWidthClass;
+  int _seenDetailEpoch = 0;
+  int _seenSheetEpoch = 0;
   int _seenOpenMainEpoch = 0;
+  int _seenWebPageEpoch = 0;
+  bool _detailOpen = false;
+  bool _sheetOpen = false;
   bool _mainPageOpen = false;
+  bool _webPageOpen = false;
+  final Map<String, Timer> _queryDebounceTimers = <String, Timer>{};
 
   @override
   void initState() {
     super.initState();
     _notifier = ExtHost.instance.nativeUiNotifier(widget.pluginId);
     _notifier.addListener(_onUiStateChanged);
+    _seenDetailEpoch = _notifier.value.detailEpoch;
+    _seenSheetEpoch = _notifier.value.sheetEpoch;
     _seenOpenMainEpoch = _notifier.value.openMainEpoch;
+    _seenWebPageEpoch = _notifier.value.webPageEpoch;
   }
 
   @override
@@ -943,7 +1070,10 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
       }
       _notifier = ExtHost.instance.nativeUiNotifier(widget.pluginId);
       _notifier.addListener(_onUiStateChanged);
+      _seenDetailEpoch = _notifier.value.detailEpoch;
+      _seenSheetEpoch = _notifier.value.sheetEpoch;
       _seenOpenMainEpoch = _notifier.value.openMainEpoch;
+      _seenWebPageEpoch = _notifier.value.webPageEpoch;
       _syncMountAndDelegate();
     }
   }
@@ -958,6 +1088,10 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
   void dispose() {
     _notifier.removeListener(_onUiStateChanged);
     ExtHost.instance.unregisterNativeDelegate(widget.pluginId, _delegateToken);
+    for (final t in _queryDebounceTimers.values) {
+      t.cancel();
+    }
+    _queryDebounceTimers.clear();
     if (_mountedDispatched) {
       unawaited(
         ExtHost.instance.notifyNativeUnmount(
@@ -983,6 +1117,8 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
           token: _delegateToken,
           onToast: _showToast,
           onOpenBrowser: _openBrowser,
+          onOpenWebAuth: _openWebAuth,
+          onConfirm: _confirmDialog,
         ),
       );
       if (!_mountedDispatched ||
@@ -1003,6 +1139,15 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
         widget.pluginId,
         _delegateToken,
       );
+      if (_mountedDispatched) {
+        _mountedDispatched = false;
+        unawaited(
+          ExtHost.instance.notifyNativeUnmount(
+            widget.pluginId,
+            slot: widget.slot,
+          ),
+        );
+      }
     }
     _wasTickerEnabled = tickerEnabled;
   }
@@ -1010,9 +1155,21 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
   void _onUiStateChanged() {
     if (!mounted) return;
     final state = _notifier.value;
-    if (state.openMainEpoch > _seenOpenMainEpoch) {
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final coveredOnlyByOwnSheet =
+        _sheetOpen && !_mainPageOpen && !_detailOpen && !_webPageOpen;
+    if (!tickerEnabled || (!isCurrent && !coveredOnlyByOwnSheet)) {
+      _seenDetailEpoch = state.detailEpoch;
+      _seenSheetEpoch = state.sheetEpoch;
       _seenOpenMainEpoch = state.openMainEpoch;
-      if (!_mainPageOpen && TickerMode.valuesOf(context).enabled) {
+      _seenWebPageEpoch = state.webPageEpoch;
+      return;
+    }
+
+    if (state.openMainEpoch > _seenOpenMainEpoch) {
+      if (!_mainPageOpen) {
+        _seenOpenMainEpoch = state.openMainEpoch;
         _mainPageOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           if (!mounted) {
@@ -1023,6 +1180,66 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
             appRoute<void>((_) => ExtViewPage(pluginId: widget.pluginId)),
           );
           _mainPageOpen = false;
+          if (mounted) _onUiStateChanged();
+        });
+      }
+    }
+
+    if (state.detailEpoch > _seenDetailEpoch && state.detail != null) {
+      final waitingSheetClose = _sheetOpen && state.sheet == null;
+      if (!waitingSheetClose && !_detailOpen) {
+        _seenDetailEpoch = state.detailEpoch;
+        _detailOpen = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) {
+            _detailOpen = false;
+            return;
+          }
+          await Navigator.of(context).push<void>(
+            appRoute<void>(
+              (_) => ExtNativeDetailPage(pluginId: widget.pluginId),
+            ),
+          );
+          _detailOpen = false;
+          if (mounted) _onUiStateChanged();
+        });
+      }
+    }
+
+    if (state.sheetEpoch > _seenSheetEpoch && state.sheet != null) {
+      if (!_sheetOpen) {
+        _seenSheetEpoch = state.sheetEpoch;
+        _sheetOpen = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) {
+            _sheetOpen = false;
+            return;
+          }
+          await showAppSheet<void>(
+            context: context,
+            builder: (_) => ExtNativeSheet(pluginId: widget.pluginId),
+          );
+          _sheetOpen = false;
+          if (mounted) _onUiStateChanged();
+        });
+      }
+    }
+
+    if (state.webPageEpoch > _seenWebPageEpoch && state.webPageTitle != null) {
+      final waitingSheetClose = _sheetOpen && state.sheet == null;
+      if (!waitingSheetClose && !_webPageOpen) {
+        _seenWebPageEpoch = state.webPageEpoch;
+        _webPageOpen = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) {
+            _webPageOpen = false;
+            return;
+          }
+          await Navigator.of(context).push<void>(
+            appRoute<void>((_) => ExtWebSubPage(pluginId: widget.pluginId)),
+          );
+          _webPageOpen = false;
+          if (mounted) _onUiStateChanged();
         });
       }
     }
@@ -1030,6 +1247,43 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
 
   void _showToast(String message) {
     if (mounted) AppToast.show(context, message);
+  }
+
+  Future<String?> _openWebAuth(
+    Uri uri, {
+    required String callbackPrefix,
+    required Set<String> allowedHosts,
+    required String title,
+  }) async {
+    if (!mounted) return null;
+    return Navigator.of(context).push<String>(
+      appRoute<String>(
+        (_) => ExtWebAuthPage(
+          initialUri: uri,
+          callbackPrefix: callbackPrefix,
+          allowedHosts: allowedHosts,
+          title: title,
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _confirmDialog({
+    required String title,
+    String? message,
+    required String confirmLabel,
+    required String cancelLabel,
+    required ExtNativeTone tone,
+  }) {
+    if (!mounted) return Future<bool>.value(false);
+    return showExtNativeConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      tone: tone,
+    );
   }
 
   Future<void> _openBrowser(
@@ -1045,6 +1299,32 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
     await Navigator.of(context).push<void>(
       appRoute<void>((_) => SimpleWebPage(title: title, url: uri.toString())),
     );
+  }
+
+  void _handleSlotTextFieldChanged(String fieldId, String query) {
+    _queryDebounceTimers[fieldId]?.cancel();
+    if (query.isEmpty) {
+      _queryDebounceTimers.remove(fieldId);
+      unawaited(
+        ExtHost.instance.dispatchNativeQueryChanged(
+          widget.pluginId,
+          fieldId: fieldId,
+          query: query,
+        ),
+      );
+      return;
+    }
+    _queryDebounceTimers[fieldId] = Timer(const Duration(milliseconds: 120), () {
+      _queryDebounceTimers.remove(fieldId);
+      if (!mounted) return;
+      unawaited(
+        ExtHost.instance.dispatchNativeQueryChanged(
+          widget.pluginId,
+          fieldId: fieldId,
+          query: query,
+        ),
+      );
+    });
   }
 
   @override
@@ -1065,6 +1345,7 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
                 if (i > 0) const SizedBox(height: AppSpace.snug),
                 ExtNativeBlockWidget(
                   block: page.blocks[i],
+                  onTextFieldChanged: _handleSlotTextFieldChanged,
                   onAction: (actionId, {value, payload}) => unawaited(
                     ExtHost.instance.dispatchNativeAction(
                       widget.pluginId,

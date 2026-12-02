@@ -21,7 +21,6 @@ import '../app_tokens.dart';
 import '../data/app_appearance.dart';
 import '../data/cache_store.dart';
 import '../data/desktop_window_prefs.dart';
-import '../data/ecard/ecard_config.dart';
 import '../data/download_prefs.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
@@ -670,7 +669,6 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _clearingCache = true);
     var remaining = 0;
     try {
-      EcardConfigService.instance.resetMemory();
       SchoolScheduleRepository.instance.clearMemory();
       NoticeSearchIndex.clearCache();
       await Future.wait<Object>(<Future<Object>>[

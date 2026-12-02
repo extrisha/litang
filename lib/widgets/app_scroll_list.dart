@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../app_tokens.dart';
 import 'app_motion.dart';
@@ -532,6 +533,7 @@ class _AppScrollListState extends State<AppScrollList>
               dragStartBehavior: widget.dragStartBehavior,
               padding: widget.padding,
               shrinkWrap: widget.shrinkWrap,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
               children: children,
             )
           : ListView.separated(

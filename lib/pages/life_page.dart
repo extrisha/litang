@@ -10,6 +10,7 @@ import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
 import '../data/ext/ext_models.dart';
 import '../data/lms/todo_api.dart';
+import '../services/ext/ext_host.dart';
 import 'ext/ext_native_view.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
@@ -134,13 +135,18 @@ class _LifePageState extends State<LifePage> {
         final courses = _controller.courses;
         final dorm = _controller.dorm;
 
-        final rollcallCard = RollcallCard(
-          targets: _controller.signTargets,
-          error: _controller.rollcallDisplayError,
-          refreshing: _controller.loading,
-          onRetry: _controller.retryTronclass,
-          onSign: _actions.dispatchSign,
-        );
+        final showRollcall =
+            _controller.signTargets.isNotEmpty ||
+            _controller.rollcallDisplayError != null;
+        final rollcallCard = showRollcall
+            ? RollcallCard(
+                targets: _controller.signTargets,
+                error: _controller.rollcallDisplayError,
+                refreshing: _controller.loading,
+                onRetry: _controller.retryTronclass,
+                onSign: _actions.dispatchSign,
+              )
+            : null;
         final hasExam =
             _controller.exams.isNotEmpty || _controller.examsError != null;
         final examCard = hasExam
@@ -185,7 +191,12 @@ class _LifePageState extends State<LifePage> {
           backgroundColor: p.bg,
           body: SafeArea(
             child: AppRefreshView(
-              onRefresh: _controller.refreshAllServices,
+              onRefresh: () => Future.wait(<Future<void>>[
+                _controller.refreshAllServices(),
+                ExtHost.instance.notifySlotRefresh(kExtCardSlotLifeTop),
+                ExtHost.instance.notifySlotRefresh(kExtCardSlotLifeMiddle),
+                ExtHost.instance.notifySlotRefresh(kExtCardSlotLife),
+              ]),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final twoColumns = constraints.maxWidth >= 920;
@@ -227,12 +238,14 @@ class _LifePageState extends State<LifePage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
-                                  rollcallCard,
-                                  if (examCard != null) ...<Widget>[
+                                  if (rollcallCard != null) ...<Widget>[
+                                    rollcallCard,
                                     const SizedBox(height: AppSpace.md),
-                                    examCard,
                                   ],
-                                  const SizedBox(height: AppSpace.md),
+                                  if (examCard != null) ...<Widget>[
+                                    examCard,
+                                    const SizedBox(height: AppSpace.md),
+                                  ],
                                   todoCard,
                                 ],
                               ),
@@ -244,8 +257,12 @@ class _LifePageState extends State<LifePage> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
                                   const QuickToolsRow(),
+                                  const ExtSlotCards(slot: kExtCardSlotLifeTop),
                                   const SizedBox(height: AppSpace.md),
                                   courseCard,
+                                  const ExtSlotCards(
+                                    slot: kExtCardSlotLifeMiddle,
+                                  ),
                                   const SizedBox(height: AppSpace.md),
                                   dormCard,
                                   const ExtSlotCards(slot: kExtCardSlotLife),
@@ -257,8 +274,11 @@ class _LifePageState extends State<LifePage> {
                       else ...<Widget>[
                         // 快捷工具放最上面：它是这一页唯一"自己主动发起"的入口，其余卡片看状态
                         const QuickToolsRow(),
-                        const SizedBox(height: AppSpace.md),
-                        rollcallCard,
+                        const ExtSlotCards(slot: kExtCardSlotLifeTop),
+                        if (rollcallCard != null) ...<Widget>[
+                          const SizedBox(height: AppSpace.md),
+                          rollcallCard,
+                        ],
                         if (examCard != null) ...<Widget>[
                           const SizedBox(height: AppSpace.md),
                           examCard,
@@ -267,6 +287,7 @@ class _LifePageState extends State<LifePage> {
                         todoCard,
                         const SizedBox(height: AppSpace.md),
                         courseCard,
+                        const ExtSlotCards(slot: kExtCardSlotLifeMiddle),
                         const SizedBox(height: AppSpace.md),
                         dormCard,
                         const ExtSlotCards(slot: kExtCardSlotLife),

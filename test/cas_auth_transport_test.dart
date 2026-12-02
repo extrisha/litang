@@ -330,4 +330,187 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(client.jar.cookies, isEmpty);
   });
+
+  group('教师评价等登录后首页拦截', () {
+    const evalUrl =
+        'https://jwgl.usst.edu.cn/jwglxt/xspjgl/xspj_cxXspjIndex.html'
+        '?gnmkdm=N401605&layout=default&dltz=yes';
+    const userInfoHtml = '<p>健康科学与工程学院 康复25291002班</p>';
+
+    test('教师评价302拦截时完整login成功（即使评教页含login_slogin脚本）', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.toString() == CasClient.entryUrl) {
+          return _redirect(_authUrl);
+        }
+        if (request.uri.path.endsWith('needCaptcha.html')) {
+          return _html('false');
+        }
+        if (request.uri.toString() == _authUrl) {
+          if (request.method == 'GET') {
+            return _html(
+              _form,
+              headers: {
+                'set-cookie': ['CASID=session; Path=/authserver'],
+              },
+            );
+          }
+          return _redirect(CasClient.indexUrl, cookie: 'CASTGC=TGT; Path=/');
+        }
+        if (request.uri.toString() == CasClient.indexUrl) {
+          return _redirect(evalUrl, cookie: 'JSESSIONID=school; Path=/jwglxt');
+        }
+        if (request.uri.toString() == evalUrl) {
+          return _html(
+            '<html><body>学生评价<script>if(0)location="login_slogin.html";</script></body></html>',
+          );
+        }
+        if (request.uri.toString() == CasClient.sessionProbeUrl) {
+          expect(request.headers['Cookie'], contains('JSESSIONID=school'));
+          return _html(userInfoHtml);
+        }
+        fail('Unexpected request: ${request.uri}');
+      });
+      final client = _client(transport);
+      await client.login('20250001', 'password');
+      expect(client.studentId, '20250001');
+      expect(
+        client.jar.headerFor(Uri.parse(CasClient.indexUrl)),
+        contains('JSESSIONID=school'),
+      );
+    });
+
+    test('教师评价302拦截时silentLogin与checkSession均返回true', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.toString() == CasClient.entryUrl) {
+          return _redirect(
+            CasClient.indexUrl,
+            cookie: 'JSESSIONID=silent; Path=/jwglxt',
+          );
+        }
+        if (request.uri.toString() == CasClient.indexUrl) {
+          return _redirect(evalUrl);
+        }
+        if (request.uri.toString() == evalUrl) {
+          return _html('<html><body>学生评价</body></html>');
+        }
+        if (request.uri.toString() == CasClient.sessionProbeUrl) {
+          return _html(userInfoHtml);
+        }
+        fail('Unexpected request: ${request.uri}');
+      });
+      final client = _client(transport);
+      expect(await client.silentLogin(), isTrue);
+      expect(await client.checkSession(), isTrue);
+    });
+
+    test('双端均被教师评价302拦截时兜底返回true', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.toString() == CasClient.indexUrl ||
+            request.uri.toString() == CasClient.sessionProbeUrl) {
+          return _redirect(evalUrl);
+        }
+        if (request.uri.toString() == evalUrl) {
+          return _html('<html><body>请完成教师评价</body></html>');
+        }
+        fail('Unexpected request: ${request.uri}');
+      });
+      final client = _client(transport);
+      expect(await client.checkSession(), isTrue);
+    });
+
+    test('首页返回200但前端JS跳转到评教页时通过探针返回true', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.toString() == CasClient.indexUrl) {
+          return _html(
+            '<script>location="xspjgl/xspj_cxXspjIndex.html?dltz=yes";'
+            '/* login_slogin.html */</script>',
+          );
+        }
+        if (request.uri.toString() == CasClient.sessionProbeUrl) {
+          return _html(userInfoHtml);
+        }
+        fail('Unexpected request: ${request.uri}');
+      });
+      final client = _client(transport);
+      expect(await client.checkSession(), isTrue);
+    });
+
+    test('首页跳评教页但探针被CAS或901/401拒绝时必须返回false', () async {
+      for (final probeResponse in <ResponseBody>[
+        _redirect(_authUrl),
+        _redirect('https://jwgl.usst.edu.cn/jwglxt/xtgl/login_slogin.html'),
+        ResponseBody.fromString('session timeout', 901),
+        ResponseBody.fromString('unauthorized', 401),
+      ]) {
+        final transport = _Transport((request, body, cancelled) {
+          if (request.uri.toString() == CasClient.indexUrl) {
+            return _redirect(evalUrl);
+          }
+          if (request.uri.toString() == evalUrl) {
+            return _html('<html><body>学生评价</body></html>');
+          }
+          if (request.uri.toString() == CasClient.sessionProbeUrl) {
+            return probeResponse;
+          }
+          return _html(_form);
+        });
+        final client = _client(transport);
+        expect(await client.checkSession(), isFalse);
+      }
+    });
+
+    test('首页跳转到login_slogin.html时直接返回false且不发探针请求', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.toString() == CasClient.indexUrl) {
+          return _redirect(
+            'https://jwgl.usst.edu.cn/jwglxt/xtgl/login_slogin.html',
+          );
+        }
+        if (request.uri.path.endsWith('login_slogin.html')) {
+          return _html('<title>用户登录</title>');
+        }
+        fail('Should not probe when redirected to login_slogin.html');
+      });
+      final client = _client(transport);
+      expect(await client.checkSession(), isFalse);
+      expect(
+        transport.requests.any(
+          (r) => r.uri.toString() == CasClient.sessionProbeUrl,
+        ),
+        isFalse,
+      );
+    });
+
+    test('密码错误时login仍抛出带服务端提示的CasLoginException', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.toString() == CasClient.entryUrl) {
+          return _redirect(_authUrl);
+        }
+        if (request.uri.path.endsWith('needCaptcha.html')) {
+          return _html('false');
+        }
+        if (request.uri.toString() == _authUrl) {
+          if (request.method == 'GET') {
+            return _html(_form);
+          }
+          return _html('<span id="msg">您提供的用户名或者密码有误</span>$_form');
+        }
+        if (request.uri.toString() == CasClient.indexUrl) {
+          return _redirect(_authUrl);
+        }
+        return _html(_form);
+      });
+      final client = _client(transport);
+      await expectLater(
+        client.login('20250001', 'wrong'),
+        throwsA(
+          isA<CasLoginException>().having(
+            (e) => e.message,
+            'message',
+            '您提供的用户名或者密码有误',
+          ),
+        ),
+      );
+    });
+  });
 }

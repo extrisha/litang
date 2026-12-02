@@ -19,6 +19,9 @@ const int kExtNativeMaxOptions = 200;
 /// 日志积木最大行数。
 const int kExtNativeMaxLogLines = 200;
 
+/// 二维网格图积木最大格点数。
+const int kExtNativeMaxGridCells = 2500;
+
 /// 默认主视图槽位名称。
 const String kExtNativeMainSlot = 'main';
 
@@ -442,6 +445,22 @@ sealed class ExtNativeBlock {
           tags: _parseTags(m['tags']),
           metrics: ExtNativeMetric.parseList(m['metrics']),
           primaryAction: ExtNativeAction.tryFromJson(m['primaryAction']),
+          cardActionId: _optStr(m['cardActionId']),
+          cardActionPayload: m['cardActionPayload'],
+          cardActionMode: _str(m['cardActionMode']).toLowerCase() == 'chevron'
+              ? 'chevron'
+              : 'card',
+          cardActionTooltip: _optStr(m['cardActionTooltip']),
+          highlight: ExtNativeCardHighlight.tryFromJson(m['highlight']),
+          media: _parseStatusMedia(m['media']),
+          actions: ExtNativeAction.parseList(m['actions'], max: 4),
+          footerSearch: ExtNativeCardSearchBar.tryFromJson(m['footerSearch']),
+          footerItems: ExtNativeCardListItem.parseList(
+            m['footerItems'],
+            max: 10,
+          ),
+          footerEmptyText: _optStr(m['footerEmptyText']),
+          footerNote: _optStr(m['footerNote']),
         );
 
       case 'section_header':
@@ -572,9 +591,57 @@ sealed class ExtNativeBlock {
           autofocus: m['autofocus'] == true,
         );
 
+      case 'image':
+        final dataUri = _str(m['dataUri']);
+        if (!dataUri.startsWith('data:image/') ||
+            !dataUri.contains(';base64,')) {
+          return null;
+        }
+        final rawSize = (m['size'] as num?)?.toDouble() ?? 220.0;
+        return ExtNativeImageBlock(
+          dataUri: dataUri,
+          caption: _optStr(m['caption']),
+          size: rawSize.clamp(64.0, 320.0),
+          lightCanvas: m['lightCanvas'] == true,
+          actionId: _optStr(m['actionId']),
+          tooltip: _optStr(m['tooltip']),
+          payload: m['payload'],
+        );
+
+      case 'grid_map':
+        return ExtNativeGridMapBlock(
+          cells: ExtNativeGridMapCell.parseList(m['cells']),
+          selectedKey: _optStr(m['selectedKey']),
+          focusKey: _optStr(m['focusKey']),
+          onlyAvailable: m['onlyAvailable'] == true,
+          statsText: _optStr(m['statsText']),
+          selectActionId: _optStr(m['selectActionId']),
+          emptyText: _optStr(m['emptyText']),
+          loading: m['loading'] == true,
+        );
+
       default:
         return null;
     }
+  }
+
+  static ExtNativeImageBlock? _parseStatusMedia(Object? raw) {
+    if (raw is! Map) return null;
+    final m = _asStringMap(raw);
+    final dataUri = _str(m['dataUri']);
+    if (!dataUri.startsWith('data:image/') || !dataUri.contains(';base64,')) {
+      return null;
+    }
+    final rawSize = (m['size'] as num?)?.toDouble() ?? 164.0;
+    return ExtNativeImageBlock(
+      dataUri: dataUri,
+      caption: _optStr(m['caption']),
+      size: rawSize.clamp(64.0, 260.0),
+      lightCanvas: m['lightCanvas'] == true,
+      actionId: _optStr(m['actionId']),
+      tooltip: _optStr(m['tooltip']),
+      payload: m['payload'],
+    );
   }
 
   static List<String> _parseTags(Object? raw) {
@@ -635,6 +702,129 @@ class ExtNativeMetric {
   }
 }
 
+/// `status_card` 主体高亮信息区。
+@immutable
+class ExtNativeCardHighlight {
+  const ExtNativeCardHighlight({
+    required this.title,
+    this.subtitle,
+    this.badge,
+    this.badgeTone = ExtNativeTone.neutral,
+    this.centered = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? badge;
+  final ExtNativeTone badgeTone;
+  final bool centered;
+
+  static ExtNativeCardHighlight? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final m = _asStringMap(raw);
+    final title = _str(m['title']);
+    if (title.isEmpty) return null;
+    return ExtNativeCardHighlight(
+      title: title,
+      subtitle: _optStr(m['subtitle']),
+      badge: _optStr(m['badge']),
+      badgeTone: ExtNativeTone.parse(
+        m['badgeTone'],
+        fallback: ExtNativeTone.neutral,
+      ),
+      centered: m['centered'] == true,
+    );
+  }
+}
+
+/// `status_card` 底部的搜索入口栏与右侧快捷图标动作。
+@immutable
+class ExtNativeCardSearchBar {
+  const ExtNativeCardSearchBar({
+    this.actionId,
+    this.fieldId,
+    this.value = '',
+    this.placeholder = '搜索',
+    this.trailingAction,
+    this.trailingActive = false,
+  }) : assert(actionId != null || fieldId != null);
+
+  final String? actionId;
+  final String? fieldId;
+  final String value;
+  final String placeholder;
+  final ExtNativeAction? trailingAction;
+  final bool trailingActive;
+
+  static ExtNativeCardSearchBar? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final m = _asStringMap(raw);
+    final actionId = _optStr(m['actionId']);
+    final fieldId = _optStr(m['fieldId']);
+    if (actionId == null && fieldId == null) return null;
+    return ExtNativeCardSearchBar(
+      actionId: actionId,
+      fieldId: fieldId,
+      value: (m['value'] ?? '').toString(),
+      placeholder: _optStr(m['placeholder']) ?? '搜索',
+      trailingAction: ExtNativeAction.tryFromJson(m['trailingAction']),
+      trailingActive: m['trailingActive'] == true,
+    );
+  }
+}
+
+/// `status_card` 底部内联列表项。
+@immutable
+class ExtNativeCardListItem {
+  const ExtNativeCardListItem({
+    required this.id,
+    required this.title,
+    this.subtitle,
+    this.badge,
+    this.badgeTone = ExtNativeTone.neutral,
+    this.actionId,
+    this.payload,
+  });
+
+  final String id;
+  final String title;
+  final String? subtitle;
+  final String? badge;
+  final ExtNativeTone badgeTone;
+  final String? actionId;
+  final Object? payload;
+
+  static ExtNativeCardListItem? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final m = _asStringMap(raw);
+    final id = _str(m['id']);
+    final title = _str(m['title']);
+    if (id.isEmpty || title.isEmpty) return null;
+    return ExtNativeCardListItem(
+      id: id,
+      title: title,
+      subtitle: _optStr(m['subtitle']),
+      badge: _optStr(m['badge']),
+      badgeTone: ExtNativeTone.parse(m['badgeTone']),
+      actionId: _optStr(m['actionId']),
+      payload: m['payload'],
+    );
+  }
+
+  static List<ExtNativeCardListItem> parseList(Object? raw, {int max = 10}) {
+    if (raw is! List) return const <ExtNativeCardListItem>[];
+    final out = <ExtNativeCardListItem>[];
+    for (final item in raw) {
+      final parsed = tryFromJson(item);
+      if (parsed != null) {
+        out.add(parsed);
+        if (out.length >= max) break;
+      }
+    }
+    return List<ExtNativeCardListItem>.unmodifiable(out);
+  }
+}
+
 final class ExtNativeStatusCardBlock extends ExtNativeBlock {
   const ExtNativeStatusCardBlock({
     required this.title,
@@ -645,6 +835,17 @@ final class ExtNativeStatusCardBlock extends ExtNativeBlock {
     this.tags = const <String>[],
     this.metrics = const <ExtNativeMetric>[],
     this.primaryAction,
+    this.cardActionId,
+    this.cardActionPayload,
+    this.cardActionMode = 'card',
+    this.cardActionTooltip,
+    this.highlight,
+    this.media,
+    this.actions = const <ExtNativeAction>[],
+    this.footerSearch,
+    this.footerItems = const <ExtNativeCardListItem>[],
+    this.footerEmptyText,
+    this.footerNote,
   });
 
   final String title;
@@ -655,6 +856,17 @@ final class ExtNativeStatusCardBlock extends ExtNativeBlock {
   final List<String> tags;
   final List<ExtNativeMetric> metrics;
   final ExtNativeAction? primaryAction;
+  final String? cardActionId;
+  final Object? cardActionPayload;
+  final String cardActionMode;
+  final String? cardActionTooltip;
+  final ExtNativeCardHighlight? highlight;
+  final ExtNativeImageBlock? media;
+  final List<ExtNativeAction> actions;
+  final ExtNativeCardSearchBar? footerSearch;
+  final List<ExtNativeCardListItem> footerItems;
+  final String? footerEmptyText;
+  final String? footerNote;
 }
 
 final class ExtNativeSectionHeaderBlock extends ExtNativeBlock {
@@ -805,6 +1017,137 @@ final class ExtNativeTextFieldBlock extends ExtNativeBlock {
   final bool autofocus;
 }
 
+final class ExtNativeImageBlock extends ExtNativeBlock {
+  const ExtNativeImageBlock({
+    required this.dataUri,
+    this.caption,
+    this.size = 220.0,
+    this.lightCanvas = false,
+    this.actionId,
+    this.tooltip,
+    this.payload,
+  });
+
+  final String dataUri;
+  final String? caption;
+  final double size;
+  final bool lightCanvas;
+  final String? actionId;
+  final String? tooltip;
+  final Object? payload;
+}
+
+/// 二维网格图中的单个格点。
+@immutable
+class ExtNativeGridMapCell {
+  const ExtNativeGridMapCell({
+    required this.x,
+    required this.y,
+    required this.kind,
+    this.status = 'available',
+    this.key = '',
+    this.label = '',
+  });
+
+  final int x;
+  final int y;
+
+  /// `1` 为可点选格位，`2` 为桌面/区域底块。
+  final int kind;
+
+  /// `'available'` | `'occupied'` | `'mine'` | `'disabled'`
+  final String status;
+  final String key;
+  final String label;
+
+  static String _statusFromCode(int code) {
+    return switch (code) {
+      0 => 'available',
+      2 => 'mine',
+      3 => 'disabled',
+      _ => 'occupied',
+    };
+  }
+
+  static ExtNativeGridMapCell? tryFromJson(Object? raw) {
+    if (raw is List && raw.length >= 3) {
+      final x = (raw[0] as num?)?.toInt();
+      final y = (raw[1] as num?)?.toInt();
+      final kind = (raw[2] as num?)?.toInt();
+      if (x == null || y == null || kind == null) return null;
+      final statusRaw = raw.length > 3 ? raw[3] : 0;
+      final status = statusRaw is num
+          ? _statusFromCode(statusRaw.toInt())
+          : _str(statusRaw).toLowerCase();
+      final key = raw.length > 4 ? _str(raw[4]) : '';
+      final label = raw.length > 5 ? _str(raw[5]) : '';
+      return ExtNativeGridMapCell(
+        x: x,
+        y: y,
+        kind: kind,
+        status: status.isEmpty ? 'available' : status,
+        key: key,
+        label: label,
+      );
+    }
+    if (raw is Map) {
+      final m = _asStringMap(raw);
+      final x = (m['x'] as num?)?.toInt();
+      final y = (m['y'] as num?)?.toInt();
+      final kind = (m['kind'] as num?)?.toInt();
+      if (x == null || y == null || kind == null) return null;
+      final statusRaw = m['status'];
+      final status = statusRaw is num
+          ? _statusFromCode(statusRaw.toInt())
+          : _str(statusRaw).toLowerCase();
+      return ExtNativeGridMapCell(
+        x: x,
+        y: y,
+        kind: kind,
+        status: status.isEmpty ? 'available' : status,
+        key: _str(m['key']),
+        label: _str(m['label']),
+      );
+    }
+    return null;
+  }
+
+  static List<ExtNativeGridMapCell> parseList(Object? raw) {
+    if (raw is! List) return const <ExtNativeGridMapCell>[];
+    final out = <ExtNativeGridMapCell>[];
+    for (final item in raw) {
+      final parsed = tryFromJson(item);
+      if (parsed != null) {
+        out.add(parsed);
+        if (out.length >= kExtNativeMaxGridCells) break;
+      }
+    }
+    return List<ExtNativeGridMapCell>.unmodifiable(out);
+  }
+}
+
+final class ExtNativeGridMapBlock extends ExtNativeBlock {
+  const ExtNativeGridMapBlock({
+    this.cells = const <ExtNativeGridMapCell>[],
+    this.selectedKey,
+    this.focusKey,
+    this.onlyAvailable = false,
+    this.statsText,
+    this.selectActionId,
+    this.emptyText,
+    this.loading = false,
+  });
+
+  final List<ExtNativeGridMapCell> cells;
+  final String? selectedKey;
+  final String? focusKey;
+  final bool onlyAvailable;
+  final String? statsText;
+  final String? selectActionId;
+  final String? emptyText;
+  final bool loading;
+}
+
 /// 顶层原生页面描述。
 @immutable
 class ExtNativePageSpec {
@@ -820,6 +1163,7 @@ class ExtNativePageSpec {
     this.loadingText,
     this.error,
     this.retryActionId,
+    this.keepBright = false,
     this.blocks = const <ExtNativeBlock>[],
     this.footer,
   });
@@ -835,6 +1179,7 @@ class ExtNativePageSpec {
   final String? loadingText;
   final String? error;
   final String? retryActionId;
+  final bool keepBright;
   final List<ExtNativeBlock> blocks;
   final ExtNativeFooter? footer;
 
@@ -855,6 +1200,7 @@ class ExtNativePageSpec {
       loadingText: _optStr(m['loadingText']),
       error: _optStr(m['error']),
       retryActionId: _optStr(m['retryActionId']),
+      keepBright: m['keepBright'] == true,
       blocks: ExtNativeBlock.parseList(m['blocks']),
       footer: ExtNativeFooter.tryFromJson(m['footer']),
     );
@@ -868,6 +1214,13 @@ class ExtNativeDetailSpec {
     this.id = '',
     required this.title,
     this.headerActions = const <ExtNativeAction>[],
+    this.segmented,
+    this.searchBar,
+    this.filterBar,
+    this.loading = false,
+    this.error,
+    this.retryActionId,
+    this.keepBright = false,
     this.blocks = const <ExtNativeBlock>[],
     this.bottomActions = const <ExtNativeAction>[],
   });
@@ -875,6 +1228,13 @@ class ExtNativeDetailSpec {
   final String id;
   final String title;
   final List<ExtNativeAction> headerActions;
+  final ExtNativeSegmented? segmented;
+  final ExtNativeSearchBar? searchBar;
+  final ExtNativeFilterBar? filterBar;
+  final bool loading;
+  final String? error;
+  final String? retryActionId;
+  final bool keepBright;
   final List<ExtNativeBlock> blocks;
   final List<ExtNativeAction> bottomActions;
 
@@ -888,6 +1248,13 @@ class ExtNativeDetailSpec {
       id: _str(m['id']),
       title: title.isEmpty ? '详情' : title,
       headerActions: ExtNativeAction.parseList(m['headerActions'], max: 4),
+      segmented: ExtNativeSegmented.tryFromJson(m['segmented']),
+      searchBar: ExtNativeSearchBar.tryFromJson(m['searchBar']),
+      filterBar: ExtNativeFilterBar.tryFromJson(m['filterBar']),
+      loading: m['loading'] == true,
+      error: _optStr(m['error']),
+      retryActionId: _optStr(m['retryActionId']),
+      keepBright: m['keepBright'] == true,
       blocks: ExtNativeBlock.parseList(m['blocks']),
       bottomActions: ExtNativeAction.parseList(m['bottomActions'], max: 4),
     );
@@ -905,6 +1272,7 @@ class ExtNativeSheetSpec {
     this.notice,
     this.loading = false,
     this.loadingText,
+    this.keepBright = false,
     this.blocks = const <ExtNativeBlock>[],
     this.footerActions = const <ExtNativeAction>[],
   });
@@ -916,6 +1284,7 @@ class ExtNativeSheetSpec {
   final ExtNativeBannerBlock? notice;
   final bool loading;
   final String? loadingText;
+  final bool keepBright;
   final List<ExtNativeBlock> blocks;
   final List<ExtNativeAction> footerActions;
 
@@ -950,6 +1319,7 @@ class ExtNativeSheetSpec {
       notice: notice,
       loading: m['loading'] == true,
       loadingText: _optStr(m['loadingText']),
+      keepBright: m['keepBright'] == true,
       blocks: ExtNativeBlock.parseList(m['blocks']),
       footerActions: ExtNativeAction.parseList(m['footerActions'], max: 4),
     );
@@ -966,6 +1336,8 @@ class ExtNativeUiState {
     this.sheet,
     this.sheetEpoch = 0,
     this.openMainEpoch = 0,
+    this.webPageTitle,
+    this.webPageEpoch = 0,
   });
 
   final Map<String, ExtNativePageSpec> slots;
@@ -974,6 +1346,8 @@ class ExtNativeUiState {
   final ExtNativeSheetSpec? sheet;
   final int sheetEpoch;
   final int openMainEpoch;
+  final String? webPageTitle;
+  final int webPageEpoch;
 
   ExtNativePageSpec? pageForSlot(String slot) => slots[slot];
 
@@ -986,6 +1360,8 @@ class ExtNativeUiState {
     Object? sheet = _sentinel,
     int? sheetEpoch,
     int? openMainEpoch,
+    Object? webPageTitle = _sentinel,
+    int? webPageEpoch,
   }) {
     return ExtNativeUiState(
       slots: slots ?? this.slots,
@@ -998,6 +1374,10 @@ class ExtNativeUiState {
           : sheet as ExtNativeSheetSpec?,
       sheetEpoch: sheetEpoch ?? this.sheetEpoch,
       openMainEpoch: openMainEpoch ?? this.openMainEpoch,
+      webPageTitle: identical(webPageTitle, _sentinel)
+          ? this.webPageTitle
+          : webPageTitle as String?,
+      webPageEpoch: webPageEpoch ?? this.webPageEpoch,
     );
   }
 }

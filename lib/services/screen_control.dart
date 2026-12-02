@@ -15,6 +15,7 @@ class ScreenControl {
   ScreenControl._();
 
   static bool _desiredMax = false;
+  static final Set<Object> _maxHolders = <Object>{};
   static Future<void>? _drainFuture;
   static int _generation = 0;
 
@@ -25,6 +26,7 @@ class ScreenControl {
   static void resetForTesting() {
     _generation++;
     _desiredMax = false;
+    _maxHolders.clear();
     _drainFuture = null;
     debugOverride = null;
   }
@@ -33,6 +35,15 @@ class ScreenControl {
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
+
+  static Future<void> setMaxBrightnessFor(Object token, bool enabled) {
+    if (enabled) {
+      _maxHolders.add(token);
+    } else {
+      _maxHolders.remove(token);
+    }
+    return setMaxBrightness(_maxHolders.isNotEmpty);
+  }
 
   static Future<void> setMaxBrightness(bool enabled) {
     _desiredMax = enabled;

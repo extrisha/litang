@@ -1,11 +1,10 @@
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
 import 'package:project_usst/pages/life/widgets/life_course_card.dart';
+import 'package:project_usst/widgets/app_chevron.dart';
 import 'package:project_usst/widgets/app_pressable.dart';
 
 /// 课程卡右上角的「一网畅学 / 学习通」切换胶囊。
@@ -182,73 +181,7 @@ void main() {
     expect(after, closeTo(before, 0.5), reason: '切换后宽度应与原来一致');
   });
 
-  testWidgets('桌面端支持翻页按钮与鼠标滚轮横向滚动课程卡片', (tester) async {
-    tester.view.physicalSize = const Size(420, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final many = <LmsCourseInfo>[
-      for (var i = 1; i <= 8; i++)
-        LmsCourseInfo(
-          id: '$i',
-          name: '课程 $i',
-          teacher: '教师 $i',
-          termCode: '2026-2027-1',
-        ),
-    ];
-
-    await tester.pumpWidget(host(list: many));
-    await tester.pumpAndSettle();
-
-    expect(find.text('课程 8'), findsNothing);
-    expect(find.byTooltip('向右滚动'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('向右滚动'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('向左滚动'), findsOneWidget);
-
-    final listCenter = tester.getCenter(find.byType(ListView));
-    // 普通纵向滚轮不应劫持横向条带
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        position: listCenter,
-        scrollDelta: const Offset(0, 1200),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('课程 8'), findsNothing);
-
-    // 按住 Shift + 滚轮可横向滚动
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    try {
-      await tester.sendEventToBinding(
-        PointerScrollEvent(
-          position: listCenter,
-          scrollDelta: const Offset(0, 1200),
-        ),
-      );
-      await tester.pumpAndSettle();
-    } finally {
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    }
-    expect(find.text('课程 8'), findsOneWidget);
-
-    // 原生横向滚轮可滚回起点
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        position: listCenter,
-        scrollDelta: const Offset(-1200, 0),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('课程 1'), findsOneWidget);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
-
-  testWidgets('桌面端开启移除动画时点击翻页箭头不抛断言且直接滚动', (tester) async {
-    tester.view.physicalSize = const Size(420, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
+  testWidgets('课程卡默认展示 3 门，点击右上角箭头展示全部并可收起，且无内部滚动', (tester) async {
     final many = <LmsCourseInfo>[
       for (var i = 1; i <= 8; i++)
         LmsCourseInfo(
@@ -260,27 +193,51 @@ void main() {
     ];
 
     await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: host(list: many),
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: LifeCourseCard(
+              courseInfos: many,
+              onOpenCourse: (_) {},
+              coursesLoading: false,
+              coursesError: null,
+              showChaoxingCourses: false,
+              onToggleSource: () {},
+              onRetry: () {},
+              onLoginChaoxing: () {},
+            ),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
+    expect(
+      find.descendant(
+        of: find.byType(LifeCourseCard),
+        matching: find.byType(Scrollable),
+      ),
+      findsNothing,
+    );
+    expect(find.text('课程 1'), findsOneWidget);
+    expect(find.text('课程 3'), findsOneWidget);
+    expect(find.text('课程 4'), findsNothing);
+    expect(find.byType(AppChevronButton), findsOneWidget);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
+    expect(find.text('课程 8'), findsOneWidget);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pumpAndSettle();
     expect(find.text('课程 8'), findsNothing);
-    await tester.tap(find.byTooltip('向右滚动'));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    expect(find.byTooltip('向左滚动'), findsOneWidget);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
 
-  testWidgets('桌面端容器从宽变窄再变宽时左右箭头按 ScrollMetrics 自动显隐', (tester) async {
-    tester.view.physicalSize = const Size(1200, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final list = <LmsCourseInfo>[
-      for (var i = 1; i <= 4; i++)
+  testWidgets('不超过 3 门时不显示展开按钮', (tester) async {
+    final three = <LmsCourseInfo>[
+      for (var i = 1; i <= 3; i++)
         LmsCourseInfo(
           id: '$i',
           name: '课程 $i',
@@ -288,17 +245,56 @@ void main() {
           termCode: '2026-2027-1',
         ),
     ];
-
-    await tester.pumpWidget(host(list: list));
+    await tester.pumpWidget(host(list: three));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('向右滚动'), findsNothing);
+    expect(find.byType(AppChevronFlip), findsNothing);
+    expect(find.byType(AppChevronButton), findsNothing);
+    expect(find.text('课程 3'), findsOneWidget);
+  });
 
-    tester.view.physicalSize = const Size(380, 600);
+  testWidgets('开启移除动画时展开收起立即完成且无异常', (tester) async {
+    final many = <LmsCourseInfo>[
+      for (var i = 1; i <= 6; i++)
+        LmsCourseInfo(
+          id: '$i',
+          name: '课程 $i',
+          teacher: '教师 $i',
+          termCode: '2026-2027-1',
+        ),
+    ];
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: LifeCourseCard(
+                courseInfos: many,
+                onOpenCourse: (_) {},
+                coursesLoading: false,
+                coursesError: null,
+                showChaoxingCourses: false,
+                onToggleSource: () {},
+                onRetry: () {},
+                onLoginChaoxing: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('向右滚动'), findsOneWidget);
 
-    tester.view.physicalSize = const Size(1200, 600);
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('向右滚动'), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('课程 6'), findsOneWidget);
+
+    await tester.tap(find.byType(AppChevronButton));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('课程 6'), findsNothing);
+  });
 }
