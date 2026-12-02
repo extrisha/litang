@@ -114,7 +114,11 @@ class _AppExpandableListState extends State<AppExpandableList>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          for (var i = previewCount; i < total; i++) ...<Widget>[
+                          for (
+                            var i = previewCount;
+                            i < total;
+                            i++
+                          ) ...<Widget>[
                             if (i > previewCount)
                               SizedBox(height: widget.spacing),
                             widget.itemBuilder(context, i),

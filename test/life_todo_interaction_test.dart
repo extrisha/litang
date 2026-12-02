@@ -53,9 +53,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              children: <Widget>[card, ?trailingBox],
-            ),
+            child: Column(children: <Widget>[card, ?trailingBox]),
           ),
         ),
       ),

@@ -948,7 +948,8 @@ class _StatusCardFooterSearchState extends State<_StatusCardFooterSearch> {
               borderRadius: BorderRadius.circular(AppRadius.sm),
               onTap: (trailing.disabled || trailing.loading)
                   ? null
-                  : () => widget.onAction(trailing.id, payload: trailing.payload),
+                  : () =>
+                        widget.onAction(trailing.id, payload: trailing.payload),
               child: SizedBox(
                 width: 40,
                 height: 40,

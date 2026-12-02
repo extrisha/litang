@@ -1314,17 +1314,20 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
       );
       return;
     }
-    _queryDebounceTimers[fieldId] = Timer(const Duration(milliseconds: 120), () {
-      _queryDebounceTimers.remove(fieldId);
-      if (!mounted) return;
-      unawaited(
-        ExtHost.instance.dispatchNativeQueryChanged(
-          widget.pluginId,
-          fieldId: fieldId,
-          query: query,
-        ),
-      );
-    });
+    _queryDebounceTimers[fieldId] = Timer(
+      const Duration(milliseconds: 120),
+      () {
+        _queryDebounceTimers.remove(fieldId);
+        if (!mounted) return;
+        unawaited(
+          ExtHost.instance.dispatchNativeQueryChanged(
+            widget.pluginId,
+            fieldId: fieldId,
+            query: query,
+          ),
+        );
+      },
+    );
   }
 
   @override

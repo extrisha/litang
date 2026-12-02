@@ -245,7 +245,8 @@ List<_TodoItem> _collectTodoItems({
   required DateTime now,
   required void Function(LmsTodo todo) onOpenTodo,
   required void Function(ChaoxingWork work) onOpenCxWork,
-  required void Function(ChaoxingCourse course, ChaoxingExam exam)? onOpenCxExam,
+  required void Function(ChaoxingCourse course, ChaoxingExam exam)?
+  onOpenCxExam,
 }) {
   final items = <_TodoItem>[];
 
@@ -300,7 +301,9 @@ List<_TodoItem> _collectTodoItems({
       isExam: true,
       deadline: dt,
       deadlineText: displayText,
-      onTap: onOpenCxExam == null ? () {} : () => onOpenCxExam(e.course, e.exam),
+      onTap: onOpenCxExam == null
+          ? () {}
+          : () => onOpenCxExam(e.course, e.exam),
     ));
   }
 

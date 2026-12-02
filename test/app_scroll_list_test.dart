@@ -182,9 +182,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     final listView = tester.widget<ListView>(find.byType(ListView));
-    expect(
-      listView.scrollCacheExtent,
-      const ScrollCacheExtent.pixels(5000),
-    );
+    expect(listView.scrollCacheExtent, const ScrollCacheExtent.pixels(5000));
   });
 }
