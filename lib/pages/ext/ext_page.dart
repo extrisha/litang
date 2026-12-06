@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_palette.dart';
+import '../../app_skin.dart';
 import '../../app_tokens.dart';
+import '../../data/app_appearance.dart';
 import '../../data/app_exception.dart';
 import '../../data/ext/ext_models.dart';
 import '../../services/ext/ext_host.dart';
@@ -94,6 +96,11 @@ class _ExtPageState extends State<ExtPage> {
   }
 
   Future<void> _toggleEnabled(ExtRecord record, bool enabled) async {
+    if (!enabled &&
+        record.package.isTheme &&
+        AppAppearance.instance.skinId.value == extSkinId(record.id)) {
+      await AppAppearance.instance.setSkinId(kDefaultSkinId);
+    }
     await ExtHost.instance.setEnabled(record.id, enabled);
     if (!mounted) return;
     AppToast.show(
@@ -107,6 +114,9 @@ class _ExtPageState extends State<ExtPage> {
     final permText = pkg.permissions.isEmpty
         ? '无特殊权限'
         : pkg.permissions.map((p) => '• ${p.label}（${p.code}）').join('\n');
+    final uiModeLabel = pkg.isTheme
+        ? '主题皮肤'
+        : (pkg.isNativeUi ? '原生声明式' : '沙箱网页');
     final remove = await showAppDialog<bool>(
       context: context,
       builder: (_) => AppAlertDialog<bool>(
@@ -114,7 +124,7 @@ class _ExtPageState extends State<ExtPage> {
         message:
             '${pkg.description.isEmpty ? '无描述信息' : pkg.description}\n\n'
             '标识：${pkg.id}\n'
-            '渲染模式：${pkg.isNativeUi ? '原生声明式' : '沙箱网页'}\n'
+            '渲染模式：$uiModeLabel\n'
             '签名密钥：${pkg.keyId}\n'
             '声明权限：\n$permText',
         actions: const <AppAlertAction<bool>>[
@@ -124,6 +134,9 @@ class _ExtPageState extends State<ExtPage> {
       ),
     );
     if (remove == true && mounted) {
+      if (AppAppearance.instance.skinId.value == extSkinId(record.id)) {
+        await AppAppearance.instance.setSkinId(kDefaultSkinId);
+      }
       await ExtHost.instance.uninstall(record.id);
       if (mounted) {
         AppToast.show(context, '已卸载「${pkg.name}」');
@@ -131,13 +144,26 @@ class _ExtPageState extends State<ExtPage> {
     }
   }
 
-  void _openRecord(ExtRecord record) {
+  Future<void> _openRecord(ExtRecord record) async {
     if (!record.enabled) {
       AppToast.show(context, '请先启用该扩展');
       return;
     }
+    if (record.package.isTheme) {
+      final targetSkin = extSkinId(record.id);
+      final active = AppAppearance.instance.skinId.value == targetSkin;
+      final nextSkin = active ? kDefaultSkinId : targetSkin;
+      await AppAppearance.instance.setSkinId(nextSkin);
+      if (mounted) {
+        AppToast.show(
+          context,
+          active ? '已切回「理堂默认」主题' : '已启用主题「${record.package.name}」',
+        );
+      }
+      return;
+    }
     if (record.package.hasUi) {
-      Navigator.of(context)
+      await Navigator.of(context)
           .push(appRoute<void>((_) => ExtViewPage(pluginId: record.id)));
       return;
     }
@@ -171,9 +197,14 @@ class _ExtPageState extends State<ExtPage> {
             maxContentWidth: 820,
             minHorizontal: AppSpace.lg,
           );
-          return ValueListenableBuilder<List<ExtRecord>>(
-            valueListenable: ExtHost.instance.records,
-            builder: (context, records, _) {
+          return ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[
+              ExtHost.instance.records,
+              AppAppearance.instance.skinId,
+            ]),
+            builder: (context, _) {
+              final records = ExtHost.instance.records.value;
+              final activeSkinId = AppAppearance.instance.skinId.value;
               return AppScrollList.children(
                 padding: EdgeInsets.only(
                   left: hPad,
@@ -188,7 +219,8 @@ class _ExtPageState extends State<ExtPage> {
                     const AppGroupHeader('已安装'),
                     AppListGroup(
                       children: <Widget>[
-                        for (final record in records) _recordTile(p, record),
+                        for (final record in records)
+                          _recordTile(p, record, activeSkinId),
                       ],
                     ),
                     const SizedBox(height: AppSpace.md),
@@ -280,26 +312,41 @@ class _ExtPageState extends State<ExtPage> {
     }
   }
 
-  Widget _recordTile(AppPalette p, ExtRecord record) {
+  Widget _recordTile(AppPalette p, ExtRecord record, String activeSkinId) {
     final pkg = record.package;
-    final perms = pkg.permissions.isEmpty
+    final perms = pkg.isTheme
+        ? '主题皮肤（纯声明式配色）'
+        : pkg.permissions.isEmpty
         ? '无特殊权限'
         : pkg.permissions.map((e) => e.label).join(' · ');
     final subtitle = pkg.description.isEmpty
         ? 'v${pkg.version} · $perms'
         : '${pkg.description}\nv${pkg.version} · $perms';
+    final isThemeActive =
+        pkg.isTheme && record.enabled && activeSkinId == extSkinId(record.id);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         Expanded(
           child: AppTile(
-            icon: pkg.hasUi
+            icon: pkg.isTheme
+                ? Icons.palette_outlined
+                : pkg.hasUi
                 ? Icons.extension_outlined
                 : Icons.settings_ethernet,
             iconColor: record.enabled ? p.usstRedText : p.textMuted,
             title: pkg.name,
             subtitle: subtitle,
-            onTap: () => _openRecord(record),
+            trailing: isThemeActive
+                ? AppTag(
+                    '使用中',
+                    dense: true,
+                    emphasis: true,
+                    color: p.usstRedText,
+                    background: p.redTintBg,
+                  )
+                : null,
+            onTap: () => unawaited(_openRecord(record)),
           ),
         ),
         IconButton(

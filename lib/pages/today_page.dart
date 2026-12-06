@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
 
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
 import '../data/app_exception.dart';
@@ -109,6 +110,8 @@ class _TodayPageState extends State<TodayPage>
 
   /// 上一次算课程色时的明暗（切主题要重算，否则缓存里还是浅色那套）
   Brightness? _themeBrightness;
+  String? _themeSkinId;
+  List<CourseTheme>? _themeCoursePalettes;
   final Map<int, Map<String, CourseTheme>> _themeByWeek =
       <int, Map<String, CourseTheme>>{};
 
@@ -700,12 +703,17 @@ class _TodayPageState extends State<TodayPage>
   /// 都要重算一遍；配合上面「每分钟一次重建」就是白烧 CPU。
   /// 拖拽翻页时相邻两页会同时构建，所以必须按周次分桶缓存，不能只留一格。
   Map<String, CourseTheme> _themeMapFor(CourseSnapshot? snapshot, int week) {
-    // 缓存要同时看快照与明暗：切主题后同一份快照的课程色应该是另一套
+    // 缓存要同时看快照、明暗与当前皮肤：切皮肤或明暗后同一份快照的课程色应重算
     final brightness = Theme.of(context).brightness;
+    final skin = context.skin;
     if (!identical(_themeSnapshot, snapshot) ||
-        _themeBrightness != brightness) {
+        _themeBrightness != brightness ||
+        _themeSkinId != skin.id ||
+        !identical(_themeCoursePalettes, skin.coursePalettes)) {
       _themeSnapshot = snapshot;
       _themeBrightness = brightness;
+      _themeSkinId = skin.id;
+      _themeCoursePalettes = skin.coursePalettes;
       _themeByWeek.clear();
     }
     return _themeByWeek.putIfAbsent(
@@ -715,6 +723,7 @@ class _TodayPageState extends State<TodayPage>
             .where((c) => c.activeInWeek(week))
             .toList(),
         brightness: brightness,
+        overridePalettes: skin.coursePalettes,
       ),
     );
   }

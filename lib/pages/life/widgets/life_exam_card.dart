@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../data/lms/todo_api.dart';
 import '../../../widgets/app_motion.dart';
@@ -96,6 +97,7 @@ class LifeExamCard extends StatelessWidget {
           AppCardTitle(
             '考试安排',
             icon: Icons.event_note_outlined,
+            iconRole: AppAccentRole.exam,
             count: exams.isEmpty ? null : '${exams.length} 场',
           ),
           // 错误 → 数据 的切换是淡入淡出，不是"啪"地换一块

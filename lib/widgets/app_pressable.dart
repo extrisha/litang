@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 
@@ -555,6 +556,9 @@ class PressableCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
+    final effectiveBorder =
+        borderColor ?? (skin.cardBordered ? p.border : null);
     final radius = BorderRadius.circular(borderRadius);
     final interactive = enabled && (onTap != null || onLongPress != null);
     final card = AppPressable(
@@ -571,9 +575,9 @@ class PressableCard extends StatelessWidget {
           clipBehavior: clipBehavior,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: borderColor == null
+            side: effectiveBorder == null
                 ? BorderSide.none
-                : BorderSide(color: borderColor!),
+                : BorderSide(color: effectiveBorder),
           ),
           child: Padding(
             padding: padding,

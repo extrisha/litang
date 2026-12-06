@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import '../app_exception.dart';
+import 'ext_theme_spec.dart';
 
 /// 宿主当前支持的扩展协议版本。
-const int kExtHostApiVersion = 4;
+const int kExtHostApiVersion = 5;
 
 /// 单个 `.ltplug` 文件的最大字节数（2 MB）。
 const int kExtMaxPackageBytes = 2 * 1024 * 1024;
@@ -43,12 +44,14 @@ const Set<String> kExtAllowedCardSlots = <String>{
 /// 扩展界面渲染模式。
 enum ExtUiMode {
   webview,
-  native;
+  native,
+  theme;
 
   static ExtUiMode parse(Object? raw) {
     final value = (raw ?? '').toString().trim().toLowerCase();
     if (value.isEmpty || value == 'webview') return ExtUiMode.webview;
     if (value == 'native') return ExtUiMode.native;
+    if (value == 'theme') return ExtUiMode.theme;
     throw ExtException.parse('不支持的扩展界面模式：$raw');
   }
 }
@@ -184,6 +187,7 @@ class ExtPackage {
     this.navSlot,
     this.uiMode = ExtUiMode.webview,
     this.cardSlots = const <String>{},
+    this.themeSpec,
     required this.workerHtml,
     required this.uiHtml,
     required this.rawEnvelopeJson,
@@ -210,6 +214,7 @@ class ExtPackage {
   final ExtNavSlot? navSlot;
   final ExtUiMode uiMode;
   final Set<String> cardSlots;
+  final ExtThemeSpec? themeSpec;
   final String? workerHtml;
   final String? uiHtml;
   final String rawEnvelopeJson;
@@ -217,8 +222,9 @@ class ExtPackage {
 
   bool get hasWorker => workerHtml != null && workerHtml!.trim().isNotEmpty;
   bool get isNativeUi => uiMode == ExtUiMode.native;
+  bool get isTheme => uiMode == ExtUiMode.theme && themeSpec != null;
   bool get hasWebUi => uiHtml != null && uiHtml!.trim().isNotEmpty;
-  bool get hasUi => isNativeUi ? hasWorker : hasWebUi;
+  bool get hasUi => isTheme ? false : (isNativeUi ? hasWorker : hasWebUi);
 
   bool hasPermission(ExtPermission permission) =>
       permissions.contains(permission);
@@ -339,19 +345,47 @@ class ExtPackage {
         ? workerRaw
         : null;
     final uiHtml = (uiRaw != null && uiRaw.trim().isNotEmpty) ? uiRaw : null;
+    final rawTheme = map['theme'];
+    final ExtThemeSpec? themeSpec = rawTheme != null
+        ? ExtThemeSpec.fromJson(rawTheme)
+        : null;
 
-    if (uiMode == ExtUiMode.native && workerHtml == null) {
-      throw const ExtException.parse('原生界面模式扩展必须包含 workerHtml');
-    }
-    if (cardSlots.isNotEmpty && uiMode != ExtUiMode.native) {
-      throw const ExtException.parse('声明嵌入式卡片槽的扩展必须启用 native 界面模式');
-    }
-    if (workerHtml == null && uiHtml == null) {
-      throw const ExtException.parse('扩展包至少需要包含 workerHtml 或 uiHtml');
-    }
-    if (navSlot != null &&
-        !(uiMode == ExtUiMode.native ? workerHtml != null : uiHtml != null)) {
-      throw const ExtException.parse('声明导航槽位的扩展必须包含 uiHtml 或启用 native 模式');
+    if (uiMode == ExtUiMode.theme) {
+      if (themeSpec == null) {
+        throw const ExtException.parse('主题模式扩展必须包含 theme 配置');
+      }
+      if (workerHtml != null || uiHtml != null) {
+        throw const ExtException.parse('主题模式扩展不得包含 workerHtml 或 uiHtml');
+      }
+      if (permissions.isNotEmpty) {
+        throw const ExtException.parse('主题模式扩展不支持声明权限');
+      }
+      if (hooks.isNotEmpty) {
+        throw const ExtException.parse('主题模式扩展不支持声明钩子');
+      }
+      if (allowedHosts.isNotEmpty) {
+        throw const ExtException.parse('主题模式扩展不支持声明网络域名');
+      }
+      if (navSlot != null || cardSlots.isNotEmpty) {
+        throw const ExtException.parse('主题模式扩展不支持接管导航槽位或卡片槽位');
+      }
+    } else {
+      if (themeSpec != null) {
+        throw const ExtException.parse('声明 theme 配置的扩展必须启用 theme 模式');
+      }
+      if (uiMode == ExtUiMode.native && workerHtml == null) {
+        throw const ExtException.parse('原生界面模式扩展必须包含 workerHtml');
+      }
+      if (cardSlots.isNotEmpty && uiMode != ExtUiMode.native) {
+        throw const ExtException.parse('声明嵌入式卡片槽的扩展必须启用 native 界面模式');
+      }
+      if (workerHtml == null && uiHtml == null) {
+        throw const ExtException.parse('扩展包至少需要包含 workerHtml 或 uiHtml');
+      }
+      if (navSlot != null &&
+          !(uiMode == ExtUiMode.native ? workerHtml != null : uiHtml != null)) {
+        throw const ExtException.parse('声明导航槽位的扩展必须包含 uiHtml 或启用 native 模式');
+      }
     }
 
     return ExtPackage(
@@ -368,6 +402,7 @@ class ExtPackage {
       navSlot: navSlot,
       uiMode: uiMode,
       cardSlots: Set<String>.unmodifiable(cardSlots),
+      themeSpec: themeSpec,
       workerHtml: workerHtml,
       uiHtml: uiHtml,
       rawEnvelopeJson: rawEnvelopeJson,

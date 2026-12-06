@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../widgets/app_chevron.dart';
 import '../../../widgets/app_motion.dart';
@@ -48,6 +49,7 @@ class TodayHeaderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final todayRole = context.skin.roleOf(AppAccentRole.scheduleToday);
     final isCur = selectedWeek == currentWeek;
 
     return Container(
@@ -121,7 +123,7 @@ class TodayHeaderBar extends StatelessWidget {
                                 AppChevronFlip(
                                   open: weekMenuOpen,
                                   size: 20,
-                                  color: p.textSecondary,
+                                  color: todayRole?.fg ?? p.textSecondary,
                                   icon: Icons.keyboard_arrow_down,
                                 ),
                               ],
@@ -180,6 +182,7 @@ class TodayHeaderBar extends StatelessWidget {
                     icon: Icons.today,
                     label: '回到本周',
                     tooltip: '回到本周（第$currentWeek周）',
+                    accentRole: AppAccentRole.scheduleToday,
                     onTap: onBackToCurrentWeek,
                   )
                 : const SizedBox.shrink(key: ValueKey<String>('no-back')),
@@ -244,6 +247,7 @@ class TodayHeaderAction extends StatelessWidget {
     required this.tooltip,
     required this.onTap,
     this.label,
+    this.accentRole,
   });
 
   final IconData icon;
@@ -253,9 +257,16 @@ class TodayHeaderAction extends StatelessWidget {
   /// 带文字时是「回到本周」那种宽按钮；不带文字就是图标键
   final String? label;
 
+  /// 多强调色皮肤下使用的功能域色角色
+  final AppAccentRole? accentRole;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final roleColors = context.skin.roleOf(accentRole);
+    final fg = roleColors?.fg ?? p.textPrimary;
+    final bg = roleColors?.bg ?? p.card;
+    final border = roleColors?.border ?? p.border;
     return AppPressable(
       tooltip: tooltip,
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -266,14 +277,14 @@ class TodayHeaderAction extends StatelessWidget {
           horizontal: label == null ? AppSpace.tight : AppSpace.snug,
         ),
         decoration: BoxDecoration(
-          color: p.card,
-          border: Border.all(color: p.border, width: 0.8),
+          color: bg,
+          border: Border.all(color: border, width: 0.8),
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: label == null ? 19 : 15, color: p.textPrimary),
+            Icon(icon, size: label == null ? 19 : 15, color: fg),
             if (label != null) ...<Widget>[
               const SizedBox(width: AppSpace.xs + 1),
               Text(
@@ -281,7 +292,7 @@ class TodayHeaderAction extends StatelessWidget {
                 style: TextStyle(
                   fontSize: AppType.footnote,
                   fontWeight: FontWeight.w600,
-                  color: p.textPrimary,
+                  color: fg,
                 ),
               ),
             ],

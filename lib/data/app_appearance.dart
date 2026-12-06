@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import 'cache_store.dart';
 
+/// 默认皮肤标识（理堂原生上理红白 / 深灰红，100% 保持既有视觉）。
+const String kDefaultSkinId = 'default';
+
 /// 主题模式：跟随系统 / 强制浅色 / 强制深色。
 enum AppearanceMode {
   system('跟随系统'),
@@ -43,6 +46,9 @@ class AppAppearance {
   /// 深色模式自定义主题色；`null` 表示默认上理红。
   final ValueNotifier<Color?> darkAccent = ValueNotifier<Color?>(null);
 
+  /// 当前激活的界面皮肤标识（默认 `kDefaultSkinId`）。
+  final ValueNotifier<String> skinId = ValueNotifier<String>(kDefaultSkinId);
+
   Future<void>? _loading;
 
   /// 读一次配置；重复调用复用同一个 Future。
@@ -69,6 +75,10 @@ class AppAppearance {
         if (darkRaw is int) {
           darkAccent.value = Color(darkRaw);
         }
+        final rawSkinId = data['skinId'];
+        if (rawSkinId is String && rawSkinId.trim().isNotEmpty) {
+          skinId.value = rawSkinId.trim();
+        }
       }
     } catch (_) {
       // 读失败就用默认值（跟随系统 + 默认上理红），不影响正常使用
@@ -90,12 +100,19 @@ class AppAppearance {
     await _save();
   }
 
+  Future<void> setSkinId(String next) async {
+    final normalized = next.trim().isEmpty ? kDefaultSkinId : next.trim();
+    skinId.value = normalized;
+    await _save();
+  }
+
   Future<void> _save() async {
     try {
       await CacheStore.write(storageKey, <String, dynamic>{
         'mode': mode.value.name,
         'lightAccent': lightAccent.value?.toARGB32(),
         'darkAccent': darkAccent.value?.toARGB32(),
+        'skinId': skinId.value,
       });
     } catch (_) {
       // 存不下来只影响下次启动，本次会话仍然生效
@@ -111,5 +128,6 @@ class AppAppearance {
     mode.value = AppearanceMode.system;
     lightAccent.value = null;
     darkAccent.value = null;
+    skinId.value = kDefaultSkinId;
   }
 }
