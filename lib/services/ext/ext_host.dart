@@ -309,6 +309,22 @@ class ExtHost {
     ];
   }
 
+  /// 返回已启用的主题扩展列表。
+  List<ExtRecord> activeThemeRecords() {
+    return <ExtRecord>[
+      for (final r in records.value)
+        if (r.enabled && r.package.isTheme) r,
+    ];
+  }
+
+  /// 查找指定 ID 的已启用主题扩展。
+  ExtRecord? findActiveThemeRecord(String pluginId) {
+    for (final r in records.value) {
+      if (r.enabled && r.id == pluginId && r.package.isTheme) return r;
+    }
+    return null;
+  }
+
   /// 获取或创建指定扩展的原生 UI 状态监听器。
   ValueNotifier<ExtNativeUiState> nativeUiNotifier(String pluginId) {
     return _nativeUiStates.putIfAbsent(

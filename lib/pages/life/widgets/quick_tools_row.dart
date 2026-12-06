@@ -8,6 +8,7 @@ import '../../../widgets/app_toast.dart';
 import '../../../widgets/auth_gate.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../classroom_query_page.dart';
 import '../../space/space_booking_page.dart';
@@ -34,6 +35,7 @@ class QuickToolsRow extends StatelessWidget {
             icon: Icons.event_seat_outlined,
             title: '空间预约',
             tone: AppIconTone.brand,
+            role: AppAccentRole.space,
             onTap: () => _pushIfLoggedIn(context, const SpaceBookingPage()),
           ),
         ),
@@ -44,6 +46,7 @@ class QuickToolsRow extends StatelessWidget {
             icon: Icons.meeting_room_outlined,
             title: '教室与排课',
             tone: AppIconTone.brand,
+            role: AppAccentRole.classroom,
             onTap: () => _pushIfLoggedIn(context, const ClassroomQueryPage()),
           ),
         ),
@@ -57,14 +60,17 @@ class QuickToolsRow extends StatelessWidget {
     required String title,
     String? desc,
     required AppIconTone tone,
+    AppAccentRole? role,
     required VoidCallback onTap,
   }) {
     final p = context.palette;
+    final roleColors = context.skin.roleOf(role);
     // 底色/描边留在外层（按下时不缩），只缩内容：缩整块会把页面底色从
     // 两侧露出来，看着像卡片忽然变窄了。
     return PressableCard(
       borderRadius: AppRadius.card,
       color: p.card,
+      borderColor: roleColors?.border,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
         vertical: AppSpace.md,
@@ -72,7 +78,7 @@ class QuickToolsRow extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: <Widget>[
-          AppIconBadge(icon: icon, tone: tone, size: 36),
+          AppIconBadge(icon: icon, tone: tone, role: role, size: 36),
           const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(

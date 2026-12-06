@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import 'app_palette.dart';
+import 'app_skin.dart';
 import 'app_tokens.dart';
 import 'data/app_appearance.dart';
 import 'services/desktop_font_loader.dart';
@@ -260,19 +261,27 @@ class AppTheme {
   static ScrollBehavior scrollBehavior() => const _AppScrollBehavior();
 
   /// 浅色主题。等价于 [build] 传 [AppPalette.light]（或自定义 [palette]）。
-  static ThemeData light({AppPalette? palette}) =>
-      build(palette ?? AppPalette.light, Brightness.light);
+  static ThemeData light({
+    AppPalette? palette,
+    AppSkin skin = AppSkin.standard,
+  }) => build(palette ?? AppPalette.light, Brightness.light, skin: skin);
 
   /// 深色主题。
   ///
   /// 注意：**页面是否真的变深取决于迁移进度**。`AppColors` 仍是浅色常量，
   /// 页面里没换成 `context.palette` 的地方在深色下依然是浅色块；主题层
   /// （框架组件、弹层、卡片壳）已经全部走 palette。
-  static ThemeData dark({AppPalette? palette}) =>
-      build(palette ?? AppPalette.dark, Brightness.dark);
+  static ThemeData dark({
+    AppPalette? palette,
+    AppSkin skin = AppSkin.standard,
+  }) => build(palette ?? AppPalette.dark, Brightness.dark, skin: skin);
 
-  /// 两套主题唯一的区别是 [AppPalette] 与 [Brightness]，其余皮肤参数共用。
-  static ThemeData build(AppPalette p, Brightness brightness) {
+  /// 两套主题唯一的区别是 [AppPalette]、[AppSkin] 与 [Brightness]，其余皮肤参数共用。
+  static ThemeData build(
+    AppPalette p,
+    Brightness brightness, {
+    AppSkin skin = AppSkin.standard,
+  }) {
     final isWindows =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final isApple =
@@ -312,7 +321,7 @@ class AppTheme {
       colorScheme: scheme,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFallback,
-      extensions: <ThemeExtension<dynamic>>[p],
+      extensions: <ThemeExtension<dynamic>>[p, skin],
       scaffoldBackgroundColor: p.bg,
       appBarTheme: AppBarTheme(
         // 导航栏和页面**同色**（iOS 的分组页就是这样：栏不单独发白）。
@@ -340,7 +349,8 @@ class AppTheme {
       // 指示器透明、图标/文字取 palette，高度按 iOS 的 49+安全区收窄。
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: p.card,
-        indicatorColor: Colors.transparent,
+        indicatorColor: skin.navPillIndicator ? p.redTint : Colors.transparent,
+        indicatorShape: skin.navPillIndicator ? const StadiumBorder() : null,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         height: 60,

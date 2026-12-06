@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_client.dart';
 import '../../../data/chaoxing/chaoxing_course_detail.dart';
@@ -205,6 +206,7 @@ class _LifeTodoCardState extends State<LifeTodoCard>
           AppCardTitle(
             '待办事项',
             icon: Icons.assignment_outlined,
+            iconRole: AppAccentRole.todo,
             count: '$total 项',
             trailing: collapsible
                 ? AppChevronButton(

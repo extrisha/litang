@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
 import 'app_palette.dart';
+import 'app_skin.dart';
 import 'app_tokens.dart';
 import 'widgets/app_motion.dart';
 import 'widgets/app_navigator_observer.dart';
@@ -125,58 +126,121 @@ class _LitangMaterialLocalizationsDelegate
   bool shouldReload(_LitangMaterialLocalizationsDelegate old) => false;
 }
 
-class CampusApp extends StatelessWidget {
+class CampusApp extends StatefulWidget {
   const CampusApp({super.key});
 
   @override
+  State<CampusApp> createState() => _CampusAppState();
+}
+
+class _CampusAppState extends State<CampusApp> {
+  late Object _themeSignature;
+  late ThemeData _lightTheme;
+  late ThemeData _darkTheme;
+  late ThemeMode _themeMode;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildThemes();
+    AppAppearance.instance.mode.addListener(_onThemeInputsChanged);
+    AppAppearance.instance.lightAccent.addListener(_onThemeInputsChanged);
+    AppAppearance.instance.darkAccent.addListener(_onThemeInputsChanged);
+    AppAppearance.instance.skinId.addListener(_onThemeInputsChanged);
+    ExtHost.instance.records.addListener(_onThemeInputsChanged);
+  }
+
+  @override
+  void dispose() {
+    AppAppearance.instance.mode.removeListener(_onThemeInputsChanged);
+    AppAppearance.instance.lightAccent.removeListener(_onThemeInputsChanged);
+    AppAppearance.instance.darkAccent.removeListener(_onThemeInputsChanged);
+    AppAppearance.instance.skinId.removeListener(_onThemeInputsChanged);
+    ExtHost.instance.records.removeListener(_onThemeInputsChanged);
+    super.dispose();
+  }
+
+  Object _computeThemeSignature() {
+    final appearance = AppAppearance.instance;
+    final skinId = appearance.skinId.value;
+    final pluginId = parseExtSkinPluginId(skinId);
+    (String, String)? activeExtThemeKey;
+    if (pluginId != null) {
+      final rec = ExtHost.instance.findActiveThemeRecord(pluginId);
+      if (rec != null) {
+        activeExtThemeKey = (rec.id, rec.package.sha256Fingerprint);
+      }
+    }
+    return (
+      appearance.mode.value,
+      appearance.lightAccent.value,
+      appearance.darkAccent.value,
+      skinId,
+      activeExtThemeKey,
+    );
+  }
+
+  void _rebuildThemes() {
+    final appearance = AppAppearance.instance;
+    final mode = appearance.mode.value;
+    final skinId = appearance.skinId.value;
+    final extRecords = ExtHost.instance.records.value;
+    final (lightPalette, lightSkin) = AppSkinRegistry.resolve(
+      skinId: skinId,
+      brightness: Brightness.light,
+      customAccent: appearance.lightAccent.value,
+      extRecords: extRecords,
+    );
+    final (darkPalette, darkSkin) = AppSkinRegistry.resolve(
+      skinId: skinId,
+      brightness: Brightness.dark,
+      customAccent: appearance.darkAccent.value,
+      extRecords: extRecords,
+    );
+    _themeSignature = _computeThemeSignature();
+    _lightTheme = AppTheme.light(palette: lightPalette, skin: lightSkin);
+    _darkTheme = AppTheme.dark(palette: darkPalette, skin: darkSkin);
+    _themeMode = mode.themeMode;
+  }
+
+  void _onThemeInputsChanged() {
+    final nextSig = _computeThemeSignature();
+    if (nextSig == _themeSignature) return;
+    setState(_rebuildThemes);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // 主题模式变化时整棵树重建：MaterialApp 的 themeMode 是构造参数，
-    // 不重建不会切换。
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[
-        AppAppearance.instance.mode,
-        AppAppearance.instance.lightAccent,
-        AppAppearance.instance.darkAccent,
-      ]),
-      builder: (context, _) {
-        final appearance = AppAppearance.instance;
-        final mode = appearance.mode.value;
-        return MaterialApp(
-          title: '理堂',
-          debugShowCheckedModeBanner: false,
-          navigatorKey: appNavigatorKey,
-          theme: AppTheme.light(
-            palette: AppPalette.lightWithAccent(appearance.lightAccent.value),
-          ),
-          darkTheme: AppTheme.dark(
-            palette: AppPalette.darkWithAccent(appearance.darkAccent.value),
-          ),
-          themeMode: mode.themeMode,
-          scrollBehavior: AppTheme.scrollBehavior(),
-          // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、
-          // 键盘又弹出来（详见 DismissKeyboardObserver 的注释）
-          navigatorObservers: <NavigatorObserver>[
-            DismissKeyboardObserver(),
-            appRouteObserver,
-          ],
-          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-            _LitangMaterialLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          locale: const Locale('zh', 'CN'),
-          supportedLocales: const <Locale>[
-            Locale('zh', 'CN'),
-            Locale('en', 'US'),
-          ],
-          builder: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
-              ? (context, child) =>
-                    DesktopWindowFrame(child: child ?? const SizedBox.shrink())
-              : null,
-          home: const RootScaffold(),
-        );
-      },
+    return MaterialApp(
+      title: '理堂',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: appNavigatorKey,
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
+      themeMode: _themeMode,
+      scrollBehavior: AppTheme.scrollBehavior(),
+      // 跳转时收掉键盘：否则从内页返回时，上一页的输入框会把焦点抢回来、
+      // 键盘又弹出来（详见 DismissKeyboardObserver 的注释）
+      navigatorObservers: <NavigatorObserver>[
+        DismissKeyboardObserver(),
+        appRouteObserver,
+      ],
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        _LitangMaterialLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const <Locale>[
+        Locale('zh', 'CN'),
+        Locale('en', 'US'),
+      ],
+      builder: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+          ? (context, child) =>
+                DesktopWindowFrame(child: child ?? const SizedBox.shrink())
+          : null,
+      home: const RootScaffold(),
     );
   }
 }
@@ -808,6 +872,7 @@ class AppBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
     final scaledLabel = MediaQuery.textScalerOf(context)
         .scale(AppType.caption2);
     final navHeight = math.max(60.0, 44.0 + scaledLabel * 1.5).ceilToDouble();
@@ -820,46 +885,87 @@ class AppBottomNav extends StatelessWidget {
     final todaySelectedIcon = useTodayAction
         ? Icon(_navSlotIconPair(todayAction!.icon).$2)
         : const UsstTodayNavIcon(selected: true);
+
+    final AppRoleColors? activeRole = switch (index) {
+      0 => skin.roleOf(AppAccentRole.navNotice),
+      1 => skin.roleOf(AppAccentRole.navLife),
+      2 => skin.roleOf(AppAccentRole.navToday),
+      3 => skin.roleOf(AppAccentRole.navMap),
+      4 => skin.roleOf(AppAccentRole.navProfile),
+      _ => null,
+    };
+
+    Widget bar = NavigationBar(
+      height: navHeight,
+      selectedIndex: index,
+      onDestinationSelected: onSelected,
+      destinations: <NavigationDestination>[
+        const NavigationDestination(
+          icon: Icon(Icons.feed_outlined),
+          selectedIcon: Icon(Icons.feed),
+          label: '信息',
+        ),
+        const NavigationDestination(
+          // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
+          // 换回 Material 的柱廊建筑，和「信息 / 地图 / 我的」同一套线框风格。
+          icon: Icon(Icons.account_balance_outlined),
+          selectedIcon: Icon(Icons.account_balance),
+          label: '校园',
+        ),
+        NavigationDestination(
+          icon: const UsstTodayNavIcon(selected: false),
+          selectedIcon: todaySelectedIcon,
+          label: todayLabel,
+        ),
+        NavigationDestination(
+          icon: Icon(slot3Icon),
+          selectedIcon: Icon(slot3SelectedIcon),
+          label: slot3Label,
+        ),
+        const NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person),
+          label: '我的',
+        ),
+      ],
+    );
+
+    if (skin.usesMultiAccent || skin.navPillIndicator) {
+      final baseTheme = Theme.of(context).navigationBarTheme;
+      final selectedFg = activeRole?.fg ?? p.usstRedText;
+      final pillBg = activeRole?.bg ?? p.redTint;
+      bar = NavigationBarTheme(
+        data: baseTheme.copyWith(
+          indicatorColor: skin.navPillIndicator ? pillBg : Colors.transparent,
+          indicatorShape: skin.navPillIndicator ? const StadiumBorder() : null,
+          iconTheme: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return IconThemeData(
+              size: 24,
+              color: selected ? selectedFg : p.textSecondary,
+            );
+          }),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            final base = baseTheme.labelTextStyle?.resolve(states);
+            return (base ?? const TextStyle(fontSize: AppType.caption2))
+                .copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? selectedFg : p.textSecondary,
+                );
+          }),
+        ),
+        child: bar,
+      );
+    }
+
     return DecoratedBox(
       // 顶部 0.6px 细线：白栏压在浅灰页面上，只靠颜色差会显得"浮着"，
       // iOS 的 tab bar 同样是一条 hairline 收边。
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: p.border, width: 0.6)),
       ),
-      child: NavigationBar(
-        height: navHeight,
-        selectedIndex: index,
-        onDestinationSelected: onSelected,
-        destinations: <NavigationDestination>[
-          const NavigationDestination(
-            icon: Icon(Icons.feed_outlined),
-            selectedIcon: Icon(Icons.feed),
-            label: '信息',
-          ),
-          const NavigationDestination(
-            // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
-            // 换回 Material 的柱廊建筑，和「信息 / 地图 / 我的」同一套线框风格。
-            icon: Icon(Icons.account_balance_outlined),
-            selectedIcon: Icon(Icons.account_balance),
-            label: '校园',
-          ),
-          NavigationDestination(
-            icon: const UsstTodayNavIcon(selected: false),
-            selectedIcon: todaySelectedIcon,
-            label: todayLabel,
-          ),
-          NavigationDestination(
-            icon: Icon(slot3Icon),
-            selectedIcon: Icon(slot3SelectedIcon),
-            label: slot3Label,
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: '我的',
-          ),
-        ],
-      ),
+      child: bar,
     );
   }
 }
@@ -886,6 +992,7 @@ class AppDesktopNavRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
     final slot3Label = slot3?.label ?? '地图';
     final (slot3Icon, slot3SelectedIcon) = slot3 == null
         ? (Icons.map_outlined, Icons.map)
@@ -909,6 +1016,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 0,
             icon: Icons.feed_outlined,
             selectedIcon: Icons.feed,
+            roleColors: skin.roleOf(AppAccentRole.navNotice),
             onTap: () => onSelected(0),
           ),
           _NavRailItem(
@@ -916,6 +1024,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 1,
             icon: Icons.account_balance_outlined,
             selectedIcon: Icons.account_balance,
+            roleColors: skin.roleOf(AppAccentRole.navLife),
             onTap: () => onSelected(1),
           ),
           _NavRailItem(
@@ -923,6 +1032,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 2,
             icon: todayActionIcon,
             selectedIcon: todayActionIcon,
+            roleColors: skin.roleOf(AppAccentRole.navToday),
             customIcon: useTodayAction
                 ? null
                 : UsstTodayNavIcon(selected: index == 2, size: 22),
@@ -933,6 +1043,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 3,
             icon: slot3Icon,
             selectedIcon: slot3SelectedIcon,
+            roleColors: skin.roleOf(AppAccentRole.navMap),
             onTap: () => onSelected(3),
           ),
           _NavRailItem(
@@ -940,6 +1051,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 4,
             icon: Icons.person_outline,
             selectedIcon: Icons.person,
+            roleColors: skin.roleOf(AppAccentRole.navProfile),
             onTap: () => onSelected(4),
           ),
           const Spacer(),
@@ -974,6 +1086,7 @@ class _NavRailItem extends StatelessWidget {
     this.icon,
     this.selectedIcon,
     this.customIcon,
+    this.roleColors,
   });
 
   final String tooltip;
@@ -982,11 +1095,14 @@ class _NavRailItem extends StatelessWidget {
   final IconData? icon;
   final IconData? selectedIcon;
   final Widget? customIcon;
+  final AppRoleColors? roleColors;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final fg = selected ? p.usstRedText : p.textSecondary;
+    final fg = selected ? (roleColors?.fg ?? p.usstRedText) : p.textSecondary;
+    final selectedBg = roleColors?.bg ?? p.redTint;
+    final indicatorCol = roleColors?.fg ?? p.usstRed;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
       child: Stack(
@@ -999,7 +1115,7 @@ class _NavRailItem extends StatelessWidget {
                 width: 3,
                 height: 18,
                 decoration: BoxDecoration(
-                  color: p.usstRed,
+                  color: indicatorCol,
                   borderRadius: BorderRadius.circular(AppRadius.hairline),
                 ),
               ),
@@ -1015,7 +1131,7 @@ class _NavRailItem extends StatelessWidget {
               height: 44,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: selected ? p.redTint : Colors.transparent,
+                color: selected ? selectedBg : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: customIcon != null

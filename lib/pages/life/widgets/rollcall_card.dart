@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/sign/sign_target.dart';
@@ -51,6 +52,7 @@ class RollcallCard extends StatelessWidget {
           AppCardTitle(
             '进行中的签到',
             icon: Icons.how_to_reg_outlined,
+            iconRole: AppAccentRole.rollcall,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[

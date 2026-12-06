@@ -23,6 +23,7 @@ function parseArgs(argv) {
     out: '',
     worker: '',
     ui: '',
+    theme: '',
     keyId: 'primary-2026',
   };
   for (let i = 0; i < argv.length; i++) {
@@ -37,6 +38,8 @@ function parseArgs(argv) {
       args.worker = argv[++i];
     } else if (token === '--ui' && argv[i + 1]) {
       args.ui = argv[++i];
+    } else if (token === '--theme' && argv[i + 1]) {
+      args.theme = argv[++i];
     } else if (token === '--key-id' && argv[i + 1]) {
       args.keyId = argv[++i];
     }
@@ -47,7 +50,7 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 if (!args.manifest || !args.key || !args.out) {
   console.error(
-    '用法: node tools/plugin/pack.mjs --manifest <manifest.json> --key <private.pem> --out <out.ltplug> [--worker worker.html] [--ui ui.html] [--key-id primary-2026]',
+    '用法: node tools/plugin/pack.mjs --manifest <manifest.json> --key <private.pem> --out <out.ltplug> [--worker worker.html] [--ui ui.html] [--theme theme.json] [--key-id primary-2026]',
   );
   process.exit(1);
 }
@@ -91,7 +94,7 @@ const navSlot = manifest.navSlot && typeof manifest.navSlot === 'object'
 
 const uiModeRaw = String(manifest.uiMode ?? '').trim().toLowerCase();
 const uiMode = uiModeRaw || undefined;
-if (uiMode && uiMode !== 'webview' && uiMode !== 'native') {
+if (uiMode && uiMode !== 'webview' && uiMode !== 'native' && uiMode !== 'theme') {
   throw new Error(`未知 uiMode: ${uiMode}`);
 }
 
@@ -111,14 +114,43 @@ const uiPath = args.ui
     ? path.resolve(manifestDir, String(manifest.ui))
     : '';
 
+let themeSpec;
+if (args.theme) {
+  themeSpec = JSON.parse(fs.readFileSync(path.resolve(args.theme), 'utf8'));
+} else if (typeof manifest.theme === 'string' && manifest.theme.trim()) {
+  themeSpec = JSON.parse(
+    fs.readFileSync(path.resolve(manifestDir, manifest.theme.trim()), 'utf8'),
+  );
+} else if (manifest.theme && typeof manifest.theme === 'object') {
+  themeSpec = manifest.theme;
+}
+
 const workerHtml = workerPath ? fs.readFileSync(workerPath, 'utf8') : undefined;
 const uiHtml = uiPath ? fs.readFileSync(uiPath, 'utf8') : undefined;
 
-if (uiMode === 'native' && (!workerHtml || !workerHtml.trim())) {
-  throw new Error('uiMode 为 native 时必须提供 workerHtml');
-}
-if ((!workerHtml || !workerHtml.trim()) && (!uiHtml || !uiHtml.trim())) {
-  throw new Error('至少需要提供 workerHtml 或 uiHtml');
+if (uiMode === 'theme') {
+  if (!themeSpec || typeof themeSpec !== 'object') {
+    throw new Error('uiMode 为 theme 时必须提供 theme.json 或 manifest.theme');
+  }
+  if (workerHtml || uiHtml) {
+    throw new Error('theme 模式扩展不得包含 workerHtml 或 uiHtml');
+  }
+  if (permissions.length > 0 || hooks.length > 0 || allowedHosts.length > 0) {
+    throw new Error('theme 模式扩展不支持声明 permissions、hooks 或 allowedHosts');
+  }
+  if (navSlot || (cardSlots && cardSlots.length > 0)) {
+    throw new Error('theme 模式扩展不支持声明 navSlot 或 cardSlots');
+  }
+} else {
+  if (themeSpec) {
+    throw new Error('声明 theme 配置的扩展必须将 uiMode 设为 theme');
+  }
+  if (uiMode === 'native' && (!workerHtml || !workerHtml.trim())) {
+    throw new Error('uiMode 为 native 时必须提供 workerHtml');
+  }
+  if ((!workerHtml || !workerHtml.trim()) && (!uiHtml || !uiHtml.trim())) {
+    throw new Error('至少需要提供 workerHtml 或 uiHtml');
+  }
 }
 
 const payloadObj = {
@@ -126,7 +158,7 @@ const payloadObj = {
   id,
   name,
   version,
-  minHostApi: Number(manifest.minHostApi ?? 1),
+  minHostApi: Number(manifest.minHostApi ?? (uiMode === 'theme' ? 5 : 1)),
   description: String(manifest.description ?? ''),
   permissions,
   hooks,
@@ -134,6 +166,7 @@ const payloadObj = {
   ...(navSlot ? { navSlot } : {}),
   ...(uiMode ? { uiMode } : {}),
   ...(cardSlots && cardSlots.length > 0 ? { cardSlots } : {}),
+  ...(themeSpec ? { theme: themeSpec } : {}),
   ...(workerHtml ? { workerHtml } : {}),
   ...(uiHtml ? { uiHtml } : {}),
 };

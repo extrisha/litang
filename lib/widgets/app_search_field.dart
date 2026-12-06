@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import 'app_pressable.dart';
 
@@ -39,18 +40,30 @@ class AppSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
+    final filled = skin.searchFilled;
+    final navNoticeRole = skin.roleOf(AppAccentRole.navNotice);
     return Container(
       constraints: BoxConstraints(minHeight: minHeight),
       padding: const EdgeInsets.only(left: AppSpace.snug, right: AppSpace.xs),
       decoration: BoxDecoration(
-        color: p.card,
+        color: filled ? p.surfaceMuted : p.card,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: p.border, width: 0.8),
+        border: Border.all(
+          color: filled ? p.borderStrong : p.border,
+          width: 0.8,
+        ),
         boxShadow: boxShadow,
       ),
       child: Row(
         children: <Widget>[
-          Icon(Icons.search, size: 17, color: p.textSecondary),
+          Icon(
+            Icons.search,
+            size: 17,
+            color: filled
+                ? (navNoticeRole?.fg ?? p.usstRedText)
+                : p.textSecondary,
+          ),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: TextField(

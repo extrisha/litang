@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../data/chaoxing/chaoxing_auth.dart';
 import '../../../data/lms/todo_api.dart';
@@ -65,6 +66,7 @@ class _LifeCourseCardState extends State<LifeCourseCard> {
           AppCardTitle(
             '课程信息',
             icon: Icons.menu_book_outlined,
+            iconRole: AppAccentRole.course,
             count: '${widget.courseInfos.length} 门',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

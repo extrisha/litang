@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../data/date_format.dart';
 import '../../../services/dorm_electricity_service.dart';
@@ -55,6 +56,7 @@ class DormElectricityCard extends StatelessWidget {
               const AppIconBadge(
                 icon: Icons.bolt_outlined,
                 tone: AppIconTone.brand,
+                role: AppAccentRole.dorm,
                 size: 36,
               ),
               const SizedBox(width: AppSpace.md),

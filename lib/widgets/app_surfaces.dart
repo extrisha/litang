@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import 'app_pressable.dart';
 
@@ -79,13 +80,18 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final skin = context.skin;
     // 底色用 Material 而不是 Container：卡片里经常放 ListTile / InkWell，
     // ListTile 会把背景和水波画在**最近的 Material 祖先**上。如果卡片是带
     // `BoxDecoration` 的 Container，ListTile 就会在 debug 下抛
     // 「ListTile background color or ink splashes may be invisible」，
     // release 下则是点击反馈直接消失（AppTile 早先踩过同一个坑，它自己套了
     // 一层 Material 绕开——那说明问题出在卡片本身）。
-    final Color? borderCol = borderColor ?? (bordered ? palette.divider : null);
+    final Color? borderCol =
+        borderColor ??
+        (bordered
+            ? palette.divider
+            : (skin.cardBordered ? palette.border : null));
     if (onTap != null || onLongPress != null) {
       // 可点卡片统一走 PressableCard：底色改成 Material 表面（卡片里放 ListTile
       // 才不会有 ink 报错），按下整块柔光 + 内容内收。
@@ -153,16 +159,22 @@ class AppListGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final skin = context.skin;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(AppInsetDivider(indent: dividerIndent));
       rows.add(children[i]);
     }
+    final side = bordered
+        ? BorderSide(color: palette.divider)
+        : (skin.cardBordered
+              ? BorderSide(color: palette.border)
+              : BorderSide.none);
     return Material(
       color: palette.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
-        side: bordered ? BorderSide(color: palette.divider) : BorderSide.none,
+        side: side,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
@@ -234,6 +246,7 @@ class AppCardTitle extends StatelessWidget {
     this.icon,
     this.iconColor,
     this.iconTone = AppIconTone.brand,
+    this.iconRole,
     this.subtitle,
     this.trailing,
     this.count,
@@ -244,6 +257,7 @@ class AppCardTitle extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
   final AppIconTone iconTone;
+  final AppAccentRole? iconRole;
   final String? subtitle;
   final Widget? trailing;
 
@@ -265,7 +279,7 @@ class AppCardTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            AppIconBadge(icon: icon, tone: iconTone, size: 36),
+            AppIconBadge(icon: icon, tone: iconTone, role: iconRole, size: 36),
             const SizedBox(width: AppSpace.md),
           ],
           Expanded(
@@ -492,6 +506,7 @@ class AppIconBadge extends StatelessWidget {
     this.icon,
     this.label,
     this.tone = AppIconTone.brand,
+    this.role,
     this.size = 36,
   }) : assert(icon != null || label != null, '图标块至少要有个图标或文字');
 
@@ -502,6 +517,9 @@ class AppIconBadge extends StatelessWidget {
 
   final AppIconTone tone;
 
+  /// 可选的多强调色语义角色：当当前皮肤启用多强调色时优先使用该角色的色对。
+  final AppAccentRole? role;
+
   /// 边长；默认 36（列表行/卡片左标识位）。地图那张地点卡用 38 也无所谓，
   /// 差别在 2px 以内，统一到 36 反而和全站一致。
   final double size;
@@ -509,14 +527,17 @@ class AppIconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final (Color bg, Color fg) = switch (tone) {
-      AppIconTone.brand => (p.redTint, p.usstRedText),
-      AppIconTone.info => (p.infoBg, p.info),
-      AppIconTone.success => (p.successFaint, p.successText),
-      AppIconTone.warning => (p.warningFaint, p.warningText),
-      AppIconTone.danger => (p.dangerBg, p.danger),
-      AppIconTone.neutral => (p.surfaceMuted, p.textSecondary),
-    };
+    final roleColors = context.skin.roleOf(role);
+    final (Color bg, Color fg, Color? border) = roleColors != null
+        ? (roleColors.bg, roleColors.fg, roleColors.border)
+        : switch (tone) {
+            AppIconTone.brand => (p.redTint, p.usstRedText, null),
+            AppIconTone.info => (p.infoBg, p.info, null),
+            AppIconTone.success => (p.successFaint, p.successText, null),
+            AppIconTone.warning => (p.warningFaint, p.warningText, null),
+            AppIconTone.danger => (p.dangerBg, p.danger, null),
+            AppIconTone.neutral => (p.surfaceMuted, p.textSecondary, null),
+          };
     return Container(
       width: size,
       height: size,
@@ -524,6 +545,7 @@ class AppIconBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: border == null ? null : Border.all(color: border, width: 0.8),
       ),
       child: icon != null
           ? Icon(icon, size: size / 2, color: fg)

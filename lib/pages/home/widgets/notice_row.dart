@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../data/models.dart';
 import '../../../widgets/app_motion.dart';
@@ -34,6 +35,7 @@ class NoticeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
     final color = p.noticeKind[notice.kind] ?? p.textMuted;
     final radius = BorderRadius.circular(AppRadius.card);
     final row = Padding(
@@ -43,7 +45,13 @@ class NoticeRow extends StatelessWidget {
         onTap: onTap,
         builder: (context, pressed) => Container(
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: p.card, borderRadius: radius),
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: radius,
+            border: skin.cardBordered
+                ? Border.all(color: p.border, width: 0.8)
+                : null,
+          ),
           child: Container(
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: color, width: 3)),

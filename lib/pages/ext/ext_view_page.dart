@@ -7,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_palette.dart';
+import '../../app_skin.dart';
 import '../../app_tokens.dart';
 import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_native_ui_models.dart';
@@ -40,8 +41,7 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   bool _envReady = false;
   bool _envSupported = false;
   bool _loading = true;
-  Brightness? _lastBrightness;
-  int? _lastAccentArgb;
+  Object? _lastThemeSignature;
 
   late final ExtBridge _bridge = ExtBridge(
     scanQrOverride: _scanQr,
@@ -87,13 +87,20 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final brightness = Theme.of(context).brightness;
-    final accentArgb = context.palette.usstRed.toARGB32();
-    if ((_lastBrightness != null && _lastBrightness != brightness) ||
-        (_lastAccentArgb != null && _lastAccentArgb != accentArgb)) {
+    final p = context.palette;
+    final sig = (
+      brightness,
+      context.skin.id,
+      p.usstRed.toARGB32(),
+      p.bg.toARGB32(),
+      p.card.toARGB32(),
+      p.textPrimary.toARGB32(),
+      p.border.toARGB32(),
+    );
+    if (_lastThemeSignature != null && _lastThemeSignature != sig) {
       unawaited(_pushTheme());
     }
-    _lastBrightness = brightness;
-    _lastAccentArgb = accentArgb;
+    _lastThemeSignature = sig;
   }
 
   @override
@@ -238,6 +245,18 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
           padding: const EdgeInsets.all(AppSpace.xxl),
           child: Text(
             record == null ? '未找到该扩展，可能已被卸载' : '该扩展已停用，请先在扩展管理中启用',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
+          ),
+        ),
+      );
+    }
+    if (record.package.isTheme) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Text(
+            '该扩展为纯声明式主题皮肤，请在「设置 → 外观 → 界面风格」中切换',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
           ),

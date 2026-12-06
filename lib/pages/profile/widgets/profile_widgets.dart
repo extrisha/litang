@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
@@ -36,6 +37,22 @@ class ProfileUserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
+    final avatarWidget = CircleAvatar(
+      radius: 27,
+      backgroundColor: p.redTint,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xs),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            // 默认头像只在这一处兜底：页面传空串（还没设过头像）就落到 🎓
+            avatar.isEmpty ? '🎓' : avatar,
+            style: const TextStyle(fontSize: AppType.title1),
+          ),
+        ),
+      ),
+    );
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(
@@ -44,21 +61,20 @@ class ProfileUserCard extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          CircleAvatar(
-            radius: 27,
-            backgroundColor: p.redTint,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.xs),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  // 默认头像只在这一处兜底：页面传空串（还没设过头像）就落到 🎓
-                  avatar.isEmpty ? '🎓' : avatar,
-                  style: const TextStyle(fontSize: AppType.title1),
+          if (skin.usesMultiAccent)
+            Container(
+              padding: const EdgeInsets.all(AppSpace.xxs),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: p.usstRedText.withValues(alpha: 0.45),
+                  width: 1.5,
                 ),
               ),
-            ),
-          ),
+              child: avatarWidget,
+            )
+          else
+            avatarWidget,
           const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
@@ -183,21 +199,25 @@ class ProfileEntryCard extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    this.role,
     this.onTap,
   });
 
   final IconData icon;
   final String label;
+  final AppAccentRole? role;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final roleColors = context.skin.roleOf(role);
     // 白卡片固定不动、只缩内容：以前整个 Material 一起缩，按下时左右会露出
     // 背后那块白卡片的两条边。
     return PressableCard(
       borderRadius: AppRadius.card,
       color: p.card,
+      borderColor: roleColors?.border,
       constraints: const BoxConstraints(minHeight: 88),
       // 宽度由外层 Expanded 给，别再写死 104
       padding: const EdgeInsets.symmetric(
@@ -209,7 +229,10 @@ class ProfileEntryCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Icon(icon, color: p.usstRedText, size: 26),
+          if (roleColors != null)
+            AppIconBadge(icon: icon, role: role, size: 36)
+          else
+            Icon(icon, color: p.usstRedText, size: 26),
           const SizedBox(height: AppSpace.sm),
           Text(
             label,

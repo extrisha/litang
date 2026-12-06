@@ -17,16 +17,19 @@ import '../widgets/blocking_progress.dart';
 import '../widgets/course_download_ui.dart';
 import '../widgets/filter_panel.dart';
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import '../data/app_appearance.dart';
 import '../data/cache_store.dart';
 import '../data/desktop_window_prefs.dart';
 import '../data/download_prefs.dart';
+import '../data/ext/ext_models.dart';
 import '../data/internal/internal_settings.dart';
 import '../data/attachment_cache.dart';
 import '../data/jwc/school_schedule_store.dart';
 import '../data/jwc/training_plan_repository.dart';
 import '../data/notice_search.dart';
+import '../services/ext/ext_host.dart';
 import '../services/update_service.dart';
 import '../services/widget_sync_service.dart';
 import '../widgets/desktop_title_bar.dart';
@@ -54,6 +57,13 @@ class _SettingsPageState extends State<SettingsPage> {
   Timer? _versionTapTimer;
 
   late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+  late final Listenable _appearanceListenable = Listenable.merge(<Listenable>[
+    AppAppearance.instance.mode,
+    AppAppearance.instance.lightAccent,
+    AppAppearance.instance.darkAccent,
+    AppAppearance.instance.skinId,
+    ExtHost.instance.records,
+  ]);
 
   /// 正在检查更新（两个镜像各 10 秒超时，期间要给出可见状态）
   bool _checkingUpdate = false;
@@ -64,7 +74,9 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _clearingCache = false;
 
   final GlobalKey _appearancePillKey = GlobalKey();
+  final GlobalKey _skinPillKey = GlobalKey();
   bool _pickingAppearance = false;
+  bool _pickingSkin = false;
 
   @override
   void initState() {
@@ -231,32 +243,157 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 外观分组：深色模式（胶囊下拉菜单）+ 按当前模式按需展示浅/深主题色。
+  String _effectiveSkinId(String rawSkinId) {
+    if (rawSkinId == kDefaultSkinId || rawSkinId == kCatppuccinSkinId) {
+      return rawSkinId;
+    }
+    final pluginId = parseExtSkinPluginId(rawSkinId);
+    if (pluginId != null &&
+        ExtHost.instance.findActiveThemeRecord(pluginId) != null) {
+      return rawSkinId;
+    }
+    return kDefaultSkinId;
+  }
+
+  /// 外观分组：界面风格 + 深色模式（胶囊下拉菜单）+ 按当前模式按需展示浅/深主题色或色板预览。
   Widget _appearanceGroup() {
     final appearance = AppAppearance.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[
-        appearance.mode,
-        appearance.lightAccent,
-        appearance.darkAccent,
-      ]),
+      listenable: _appearanceListenable,
       builder: (context, _) {
         final mode = appearance.mode.value;
+        final skinId = _effectiveSkinId(appearance.skinId.value);
         final showLight =
             mode == AppearanceMode.system || mode == AppearanceMode.light;
         final showDark =
             mode == AppearanceMode.system || mode == AppearanceMode.dark;
+        final isDefaultSkin = skinId == kDefaultSkinId;
         return AppListGroup(
           children: <Widget>[
+            _skinTile(skinId),
             _appearanceTile(mode),
-            if (showLight)
-              _accentTile(isDark: false, custom: appearance.lightAccent.value),
-            if (showDark)
-              _accentTile(isDark: true, custom: appearance.darkAccent.value),
+            if (isDefaultSkin) ...<Widget>[
+              if (showLight)
+                _accentTile(
+                  isDark: false,
+                  custom: appearance.lightAccent.value,
+                ),
+              if (showDark)
+                _accentTile(isDark: true, custom: appearance.darkAccent.value),
+            ] else
+              _skinPreviewTile(skinId),
           ],
         );
       },
     );
+  }
+
+  String _skinLabel(String skinId) {
+    if (skinId == kDefaultSkinId) return '理堂默认';
+    if (skinId == kCatppuccinSkinId) return CatppuccinSkin.displayName;
+    final pluginId = parseExtSkinPluginId(skinId);
+    if (pluginId != null) {
+      final rec = ExtHost.instance.findActiveThemeRecord(pluginId);
+      if (rec != null) {
+        return rec.package.themeSpec?.displayName ?? rec.package.name;
+      }
+    }
+    return '理堂默认';
+  }
+
+  Widget _skinTile(String skinId) {
+    return _tile(
+      icon: Icons.style_outlined,
+      title: '界面风格',
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 168),
+        child: KeyedSubtree(
+          key: _skinPillKey,
+          child: AppChoiceChip(
+            label: _skinLabel(skinId),
+            selected: skinId != kDefaultSkinId,
+            dense: true,
+            fitLabel: true,
+            open: _pickingSkin,
+            trailingIcon: Icons.keyboard_arrow_down_rounded,
+          ),
+        ),
+      ),
+      onTap: _pickSkin,
+    );
+  }
+
+  Widget _skinPreviewTile(String skinId) {
+    final p = context.palette;
+    final skin = context.skin;
+    final swatches = skin.previewSwatches.take(8).toList(growable: false);
+    final subtitle = skinId == kCatppuccinSkinId
+        ? '浅色 Latte · 深色 Mocha（多强调色分域聚焦）'
+        : '来自已启用的主题扩展包';
+    return _tile(
+      icon: Icons.palette_outlined,
+      title: '当前配色色板',
+      subtitle: subtitle,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var i = 0; i < swatches.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: AppSpace.xs),
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: swatches[i],
+                shape: BoxShape.circle,
+                border: Border.all(color: p.borderStrong, width: 0.5),
+              ),
+            ),
+          ],
+        ],
+      ),
+      onTap: _pickSkin,
+    );
+  }
+
+  Future<void> _pickSkin() async {
+    if (_pickingSkin) return;
+    final current = _effectiveSkinId(AppAppearance.instance.skinId.value);
+    final themeExts = ExtHost.instance.activeThemeRecords();
+    setState(() => _pickingSkin = true);
+    String? pickedId;
+    try {
+      pickedId = await showFilterPanel(
+        context: context,
+        anchorKey: _skinPillKey,
+        dense: true,
+        minWidth: 210,
+        items: <FilterOption>[
+          FilterOption(
+            value: kDefaultSkinId,
+            label: '理堂默认',
+            selected: current == kDefaultSkinId,
+          ),
+          FilterOption(
+            value: kCatppuccinSkinId,
+            label: CatppuccinSkin.displayName,
+            selected: current == kCatppuccinSkinId,
+          ),
+          for (final ExtRecord rec in themeExts)
+            FilterOption(
+              value: extSkinId(rec.id),
+              label:
+                  '${rec.package.themeSpec?.displayName ?? rec.package.name}（扩展）',
+              selected: current == extSkinId(rec.id),
+            ),
+        ],
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pickingSkin = false);
+      }
+    }
+    if (!mounted || pickedId == null || pickedId == current) return;
+    await AppAppearance.instance.setSkinId(pickedId);
   }
 
   /// 深色模式：三选一（跟随系统 / 浅色 / 深色），点击弹出就地下拉浮层。

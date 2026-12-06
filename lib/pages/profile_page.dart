@@ -6,6 +6,7 @@ import '../main.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
 
@@ -408,16 +409,19 @@ class _ProfilePageState extends State<ProfilePage> {
                     ProfileEntryCard(
                       icon: Icons.assessment_outlined,
                       label: '成绩总览',
+                      role: AppAccentRole.grades,
                       onTap: _openGrades,
                     ),
                     ProfileEntryCard(
                       icon: Icons.school_outlined,
                       label: '学业情况',
+                      role: AppAccentRole.academic,
                       onTap: _openAcademic,
                     ),
                     ProfileEntryCard(
                       icon: Icons.workspace_premium_outlined,
                       label: '专业排名',
+                      role: AppAccentRole.rank,
                       onTap: _openRank,
                     ),
                   ],
@@ -435,16 +439,19 @@ class _ProfilePageState extends State<ProfilePage> {
                     ProfileEntryCard(
                       icon: Icons.sports_outlined,
                       label: '上理体育',
+                      role: AppAccentRole.sport,
                       onTap: _openSport,
                     ),
                     ProfileEntryCard(
                       icon: Icons.badge_outlined,
                       label: '学工一体化',
+                      role: AppAccentRole.xuegong,
                       onTap: _openXuegong,
                     ),
                     ProfileEntryCard(
                       icon: Icons.language_outlined,
                       label: '教务网页版',
+                      role: AppAccentRole.jwgl,
                       onTap: _openJwglWeb,
                     ),
                   ],

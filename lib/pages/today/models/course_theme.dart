@@ -186,8 +186,11 @@ CourseTheme themeForCourse(
 Map<String, CourseTheme> buildCourseThemeMap(
   List<Course> courses, {
   Brightness brightness = Brightness.light,
+  List<CourseTheme>? overridePalettes,
 }) {
-  final palettes = coursePalettesFor(brightness);
+  final palettes = (overridePalettes != null && overridePalettes.isNotEmpty)
+      ? overridePalettes
+      : coursePalettesFor(brightness);
   final distinctNames = <String>[];
   for (final c in courses) {
     if (!distinctNames.contains(c.name)) {
