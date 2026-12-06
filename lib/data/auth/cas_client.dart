@@ -53,21 +53,25 @@ class CasTokens {
   final String execution;
   final String eventId;
 
+  static final RegExp _inputTagPattern = RegExp(
+    r'''<input[^>]*>''',
+    caseSensitive: false,
+  );
+  static final RegExp _valueAttributePattern = RegExp(
+    r'''value=["']([^"']*)["']''',
+    caseSensitive: false,
+  );
+
   bool get isValid => lt.isNotEmpty && execution.isNotEmpty;
 
   /// 解析失败返回 null（例如页面结构变化或被风控拦截）。
   static CasTokens? parse(String html) {
     String? pick(String name) {
-      final inputTag = RegExp(r'''<input[^>]*>''', caseSensitive: false);
       final nameAttr = RegExp('''name=["']$name["']''', caseSensitive: false);
-      final valueAttr = RegExp(
-        r'''value=["']([^"']*)["']''',
-        caseSensitive: false,
-      );
-      for (final m in inputTag.allMatches(html)) {
+      for (final m in _inputTagPattern.allMatches(html)) {
         final tag = m.group(0)!;
         if (!nameAttr.hasMatch(tag)) continue;
-        final v = valueAttr.firstMatch(tag)?.group(1);
+        final v = _valueAttributePattern.firstMatch(tag)?.group(1);
         if (v != null) return v;
       }
       return null;
@@ -135,6 +139,8 @@ class CasCookie {
 
 /// 轻量 cookie jar：按域 / 路径匹配，够用且不引入额外依赖。
 class CasCookieJar {
+  static final RegExp _ipPattern = RegExp(r'^\d+\.\d+\.\d+\.\d+$');
+
   final List<CasCookie> cookies = <CasCookie>[];
 
   void clear() => cookies.clear();
@@ -155,7 +161,7 @@ class CasCookieJar {
       return false;
     }
 
-    final isIp = RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(host);
+    final isIp = _ipPattern.hasMatch(host);
     if (isIp) {
       return host == domain;
     }
@@ -381,6 +387,37 @@ class CasClient {
     r'xspj_cxXspjIndex|xspjgl/|[?&]dltz=yes\b',
     caseSensitive: false,
   );
+  static final RegExp _hiddenTypePattern = RegExp(
+    r'''type=["']hidden["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _nameAttributePattern = RegExp(
+    r'''name=["']([^"']+)["']''',
+  );
+  static final RegExp _valueAttributePattern = RegExp(
+    r'''value=["']([^"']*)["']''',
+  );
+  static final RegExp _imageTagPattern = RegExp(
+    r'<img[^>]*>',
+    caseSensitive: false,
+  );
+  static final RegExp _captchaImagePattern = RegExp(
+    r'captcha|verify|validatecode|kaptcha|imgcode',
+    caseSensitive: false,
+  );
+  static final RegExp _imageSourcePattern = RegExp(
+    r'''src=["']([^"']+)["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _captchaNamePattern = RegExp(
+    r'''name=["'](captcha|captchaResponse|code|validateCode|authcode)["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _captchaIdPattern = RegExp(
+    r'''id=["'](captchaResponse|captcha|code)["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _errorMessagePattern = RegExp('id="msg"[^>]*>([^<]*)<');
 
   static const String userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -635,16 +672,12 @@ class CasClient {
   /// 收集页面里所有 hidden input，表单提交/验证码重试时整包回传。
   static Map<String, String> parseHiddenFields(String html) {
     final out = <String, String>{};
-    final inputTag = RegExp(r'''<input[^>]*>''', caseSensitive: false);
-    final hiddenType = RegExp(r'''type=["']hidden["']''', caseSensitive: false);
-    final nameAttr = RegExp(r'''name=["']([^"']+)["']''');
-    final valueAttr = RegExp(r'''value=["']([^"']*)["']''');
-    for (final m in inputTag.allMatches(html)) {
+    for (final m in CasTokens._inputTagPattern.allMatches(html)) {
       final tag = m.group(0)!;
-      if (!hiddenType.hasMatch(tag)) continue;
-      final name = nameAttr.firstMatch(tag)?.group(1);
+      if (!_hiddenTypePattern.hasMatch(tag)) continue;
+      final name = _nameAttributePattern.firstMatch(tag)?.group(1);
       if (name == null || name.isEmpty) continue;
-      out[name] = valueAttr.firstMatch(tag)?.group(1) ?? '';
+      out[name] = _valueAttributePattern.firstMatch(tag)?.group(1) ?? '';
     }
     return out;
   }
@@ -656,32 +689,18 @@ class CasClient {
   @visibleForTesting
   static ({String field, String? src})? parseCaptcha(String html) {
     if (html.isEmpty) return null;
-    final imgTag = RegExp(r'<img[^>]*>', caseSensitive: false)
+    final imgTag = _imageTagPattern
         .allMatches(html)
         .map((m) => m.group(0)!)
-        .where(
-          (tag) => RegExp(
-            r'captcha|verify|validatecode|kaptcha|imgcode',
-            caseSensitive: false,
-          ).hasMatch(tag),
-        )
+        .where(_captchaImagePattern.hasMatch)
         .toList();
     if (imgTag.isEmpty) return null;
 
-    final src = RegExp(
-      r'''src=["']([^"']+)["']''',
-      caseSensitive: false,
-    ).firstMatch(imgTag.first)?.group(1);
+    final src = _imageSourcePattern.firstMatch(imgTag.first)?.group(1);
 
     final field =
-        RegExp(
-          r'''name=["'](captcha|captchaResponse|code|validateCode|authcode)["']''',
-          caseSensitive: false,
-        ).firstMatch(html)?.group(1) ??
-        RegExp(
-          r'''id=["'](captchaResponse|captcha|code)["']''',
-          caseSensitive: false,
-        ).firstMatch(html)?.group(1);
+        _captchaNamePattern.firstMatch(html)?.group(1) ??
+        _captchaIdPattern.firstMatch(html)?.group(1);
 
     return (
       field: field ?? 'captchaResponse',
@@ -1165,7 +1184,7 @@ class CasClient {
   }
 
   static String? _extractError(String html) {
-    final match = RegExp('id="msg"[^>]*>([^<]*)<').firstMatch(html);
+    final match = _errorMessagePattern.firstMatch(html);
     final text = match?.group(1)?.trim();
     return (text == null || text.isEmpty) ? null : text;
   }

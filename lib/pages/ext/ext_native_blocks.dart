@@ -173,6 +173,46 @@ IconData extNativeIcon(String? name) {
   };
 }
 
+const _compactActionPadding = EdgeInsets.symmetric(
+  horizontal: AppSpace.md,
+  vertical: AppSpace.xs,
+);
+const _compactActionMinSize = Size(0, 34);
+const _compactActionTextStyle = TextStyle(
+  fontSize: AppType.footnote,
+  fontWeight: FontWeight.w600,
+);
+const _insetPanelPadding = EdgeInsets.symmetric(
+  horizontal: AppSpace.md,
+  vertical: AppSpace.snug,
+);
+
+BoxDecoration _insetPanelDecoration(AppPalette palette) => BoxDecoration(
+  color: palette.surfaceSubtle,
+  borderRadius: BorderRadius.circular(AppRadius.md),
+);
+
+RoundedRectangleBorder _compactActionShape() =>
+    RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md));
+
+VoidCallback? _actionOnTap(
+  ExtNativeAction action,
+  ExtNativeActionCallback onAction,
+) => (action.disabled || action.loading)
+    ? null
+    : () => onAction(action.id, payload: action.payload);
+
+Widget _buildTags(Iterable<String> tags) => Wrap(
+  spacing: AppSpace.tight,
+  runSpacing: AppSpace.xs,
+  children: <Widget>[
+    for (final tag in tags) AppTag(tag, dense: true),
+  ],
+);
+
+Widget _buildNumericBadge(String label, Color fg, Color bg) =>
+    AppTag(label, color: fg, background: bg, emphasis: true, numeric: true);
+
 /// 构建顶栏动作按钮（图标按钮或紧凑文本按钮）。
 Widget buildExtNativeHeaderAction(
   BuildContext context,
@@ -180,22 +220,15 @@ Widget buildExtNativeHeaderAction(
   ExtNativeActionCallback onAction,
 ) {
   final p = context.palette;
-  final onTap = (action.disabled || action.loading)
-      ? null
-      : () => onAction(action.id, payload: action.payload);
+  final onTap = _actionOnTap(action, onAction);
 
   if (action.label.isNotEmpty) {
     final isAccent = action.tone == ExtNativeTone.accent;
-    final labelWidget = Text(
-      action.label,
-      style: const TextStyle(
-        fontSize: AppType.footnote,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-    final compactShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.md),
-    );
+    final labelWidget = Text(action.label, style: _compactActionTextStyle);
+    final compactShape = _compactActionShape();
+    final icon = action.loading
+        ? (isAccent ? const AppSpinner.onBrand() : const AppSpinner.inline())
+        : Icon(extNativeIcon(action.icon), size: 16);
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.xs),
       child: isAccent
@@ -203,31 +236,21 @@ Widget buildExtNativeHeaderAction(
               onPressed: onTap,
               style: FilledButton.styleFrom(
                 backgroundColor: p.usstRed,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: AppSpace.xs,
-                ),
-                minimumSize: const Size(0, 34),
+                padding: _compactActionPadding,
+                minimumSize: _compactActionMinSize,
                 shape: compactShape,
               ),
-              icon: action.loading
-                  ? const AppSpinner.onBrand()
-                  : Icon(extNativeIcon(action.icon), size: 16),
+              icon: icon,
               label: labelWidget,
             )
           : OutlinedButton.icon(
               onPressed: onTap,
               style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: AppSpace.xs,
-                ),
-                minimumSize: const Size(0, 34),
+                padding: _compactActionPadding,
+                minimumSize: _compactActionMinSize,
                 shape: compactShape,
               ),
-              icon: action.loading
-                  ? const AppSpinner.inline()
-                  : Icon(extNativeIcon(action.icon), size: 16),
+              icon: icon,
               label: labelWidget,
             ),
     );
@@ -254,9 +277,7 @@ Widget buildExtNativeActionButton(
   bool compact = false,
 }) {
   final p = context.palette;
-  final onTap = (action.disabled || action.loading)
-      ? null
-      : () => onAction(action.id, payload: action.payload);
+  final onTap = _actionOnTap(action, onAction);
   final label = action.label.isEmpty ? action.id : action.label;
   final hasIcon = action.icon != null;
   final isAccent = action.tone == ExtNativeTone.accent;
@@ -267,29 +288,15 @@ Widget buildExtNativeActionButton(
     label,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
-    style: compact
-        ? const TextStyle(
-            fontSize: AppType.footnote,
-            fontWeight: FontWeight.w600,
-          )
-        : null,
+    style: compact ? _compactActionTextStyle : null,
   );
-  final compactShape = compact
-      ? RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        )
-      : null;
+  final compactShape = compact ? _compactActionShape() : null;
 
   if (isAccent) {
     final style = FilledButton.styleFrom(
       backgroundColor: p.usstRed,
-      minimumSize: compact ? const Size(0, 34) : null,
-      padding: compact
-          ? const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.xs,
-            )
-          : null,
+      minimumSize: compact ? _compactActionMinSize : null,
+      padding: compact ? _compactActionPadding : null,
       shape: compactShape,
     );
     return iconWidget != null
@@ -308,13 +315,8 @@ Widget buildExtNativeActionButton(
     side: action.tone == ExtNativeTone.danger
         ? BorderSide(color: p.dangerBorder)
         : null,
-    minimumSize: compact ? const Size(0, 34) : null,
-    padding: compact
-        ? const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.xs,
-          )
-        : null,
+    minimumSize: compact ? _compactActionMinSize : null,
+    padding: compact ? _compactActionPadding : null,
     shape: compactShape,
   );
   return iconWidget != null
@@ -393,27 +395,22 @@ class ExtNativeBlockWidget extends StatelessWidget {
             final useEqualRow =
                 b.buttons.length <= 3 &&
                 constraints.maxWidth >= b.buttons.length * 92;
+            final buttons = <Widget>[
+              for (final button in b.buttons)
+                buildExtNativeActionButton(context, button, onAction),
+            ];
             if (!useEqualRow) {
               return Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
-                children: <Widget>[
-                  for (final btn in b.buttons)
-                    buildExtNativeActionButton(context, btn, onAction),
-                ],
+                children: buttons,
               );
             }
             return Row(
               children: <Widget>[
-                for (var i = 0; i < b.buttons.length; i++) ...<Widget>[
+                for (var i = 0; i < buttons.length; i++) ...<Widget>[
                   if (i > 0) const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: buildExtNativeActionButton(
-                      context,
-                      b.buttons[i],
-                      onAction,
-                    ),
-                  ),
+                  Expanded(child: buttons[i]),
                 ],
               ],
             );
@@ -601,25 +598,13 @@ class _StatusCardWidget extends StatelessWidget {
             _StatusCardHighlight(highlight: block.highlight!),
           if (block.tags.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
-            Wrap(
-              spacing: AppSpace.tight,
-              runSpacing: AppSpace.xs,
-              children: <Widget>[
-                for (final tag in block.tags) AppTag(tag, dense: true),
-              ],
-            ),
+            _buildTags(block.tags),
           ],
           if (block.metrics.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.md),
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md,
-                vertical: AppSpace.snug,
-              ),
-              decoration: BoxDecoration(
-                color: p.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
+              padding: _insetPanelPadding,
+              decoration: _insetPanelDecoration(p),
               child: Row(
                 children: <Widget>[
                   for (final metric in block.metrics)
@@ -1011,10 +996,7 @@ class _StatusCardFooterPanel extends StatelessWidget {
                 horizontal: AppSpace.md,
                 vertical: AppSpace.md,
               ),
-              decoration: BoxDecoration(
-                color: p.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
+              decoration: _insetPanelDecoration(p),
               child: Text(
                 emptyText!,
                 textAlign: TextAlign.center,
@@ -1048,10 +1030,7 @@ class _StatusCardFooterItemRow extends StatelessWidget {
     final p = context.palette;
     final (fg, bg, _) = extNativeToneColors(p, item.badgeTone);
     final content = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.snug,
-      ),
+      padding: _insetPanelPadding,
       child: Row(
         children: <Widget>[
           Expanded(
@@ -1094,10 +1073,7 @@ class _StatusCardFooterItemRow extends StatelessWidget {
 
     return Container(
       key: ValueKey<String>('status-footer-item-${item.id}'),
-      decoration: BoxDecoration(
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
+      decoration: _insetPanelDecoration(p),
       child: item.actionId != null
           ? AppPressable(
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -1130,7 +1106,7 @@ class _StatusCardActionsRow extends StatelessWidget {
               for (var i = 0; i < actions.length; i++) ...<Widget>[
                 if (i > 0)
                   VerticalDivider(width: 1, thickness: 0.5, color: p.divider),
-                Expanded(child: _buildActionCell(context, p, actions[i])),
+                Expanded(child: _buildActionCell(p, actions[i])),
               ],
             ],
           ),
@@ -1139,11 +1115,7 @@ class _StatusCardActionsRow extends StatelessWidget {
     );
   }
 
-  Widget _buildActionCell(
-    BuildContext context,
-    AppPalette p,
-    ExtNativeAction action,
-  ) {
+  Widget _buildActionCell(AppPalette p, ExtNativeAction action) {
     final disabled = action.disabled || action.loading;
     final fg = switch (action.tone) {
       ExtNativeTone.danger => p.danger,
@@ -1153,9 +1125,7 @@ class _StatusCardActionsRow extends StatelessWidget {
     final effectiveFg = disabled ? fg.withValues(alpha: 0.45) : fg;
     final label = action.label.isEmpty ? action.id : action.label;
     return AppPressable(
-      onTap: disabled
-          ? null
-          : () => onAction(action.id, payload: action.payload),
+      onTap: _actionOnTap(action, onAction),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 46),
         child: Padding(
@@ -1569,13 +1539,7 @@ class _FeedCardWidget extends StatelessWidget {
               ),
               if (block.badge != null) ...<Widget>[
                 const SizedBox(width: AppSpace.sm),
-                AppTag(
-                  block.badge!,
-                  color: badgeFg,
-                  background: badgeBg,
-                  emphasis: true,
-                  numeric: true,
-                ),
+                _buildNumericBadge(block.badge!, badgeFg, badgeBg),
               ],
               if (block.actionId != null &&
                   block.meta == null &&
@@ -1588,13 +1552,7 @@ class _FeedCardWidget extends StatelessWidget {
           ),
           if (block.tags.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
-            Wrap(
-              spacing: AppSpace.tight,
-              runSpacing: AppSpace.xs,
-              children: <Widget>[
-                for (final tag in block.tags) AppTag(tag, dense: true),
-              ],
-            ),
+            _buildTags(block.tags),
           ],
           if (block.meta != null ||
               block.footnote != null ||
@@ -1660,13 +1618,7 @@ class _ReviewCardWidget extends StatelessWidget {
             Row(
               children: <Widget>[
                 if (block.badge != null)
-                  AppTag(
-                    block.badge!,
-                    color: badgeFg,
-                    background: badgeBg,
-                    emphasis: true,
-                    numeric: true,
-                  ),
+                  _buildNumericBadge(block.badge!, badgeFg, badgeBg),
                 const Spacer(),
                 if (block.meta != null)
                   Text(
@@ -1680,13 +1632,7 @@ class _ReviewCardWidget extends StatelessWidget {
             ),
           if (block.tags.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
-            Wrap(
-              spacing: AppSpace.tight,
-              runSpacing: AppSpace.xs,
-              children: <Widget>[
-                for (final tag in block.tags) AppTag(tag, dense: true),
-              ],
-            ),
+            _buildTags(block.tags),
           ],
           if (block.body.trim().isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.sm),
@@ -1797,10 +1743,7 @@ class _LogBoxWidget extends StatelessWidget {
               bottom: AppSpace.md,
             ),
             constraints: const BoxConstraints(maxHeight: 220),
-            decoration: BoxDecoration(
-              color: p.surfaceSubtle,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
+            decoration: _insetPanelDecoration(p),
             child: block.lines.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1853,6 +1796,11 @@ class _TextFieldBlockWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final borderRadius = BorderRadius.circular(AppRadius.md);
+    final border = OutlineInputBorder(
+      borderRadius: borderRadius,
+      borderSide: BorderSide(color: p.border),
+    );
     return AppCard(
       bordered: inSheet,
       padding: const EdgeInsets.all(AppSpace.md),
@@ -1884,20 +1832,10 @@ class _TextFieldBlockWidget extends StatelessWidget {
               ),
               filled: true,
               fillColor: p.surfaceSubtle,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md,
-                vertical: AppSpace.snug,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide(color: p.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide(color: p.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
+              contentPadding: _insetPanelPadding,
+              border: border,
+              enabledBorder: border,
+              focusedBorder: border.copyWith(
                 borderSide: BorderSide(color: p.usstRed),
               ),
             ),

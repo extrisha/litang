@@ -10,6 +10,9 @@ import 'package:path_provider/path_provider.dart';
 class AttachmentCache {
   AttachmentCache._();
 
+  static final RegExp _unsafeFilenameCharacter = RegExp(r'[\\/:*?"<>|]');
+  static final RegExp _filenamePunctuation = RegExp(r'[._]');
+
   /// 当前下载目录占用，下载/清理后自动通知界面刷新。
   static final ValueNotifier<int> sizeNotifier = ValueNotifier<int>(0);
   static final Map<String, Future<String>> _downloads = {};
@@ -44,11 +47,11 @@ class AttachmentCache {
   }
 
   static String safeFilename(String name) {
-    var safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    var safe = name.replaceAll(_unsafeFilenameCharacter, '_').trim();
     while (safe.contains('..')) {
       safe = safe.replaceAll('..', '_');
     }
-    final stripped = safe.replaceAll(RegExp(r'[._]'), '');
+    final stripped = safe.replaceAll(_filenamePunctuation, '');
     if (stripped.isEmpty) {
       safe = 'attachment_${DateTime.now().millisecondsSinceEpoch}';
     }

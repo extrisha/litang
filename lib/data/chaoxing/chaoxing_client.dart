@@ -393,6 +393,120 @@ class ChaoxingClient {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
+  static final RegExp _courseItemPattern = RegExp(
+    r'<li[^>]*courseId="(\d+)"[^>]*clazzId="(\d+)"[^>]*personId="(\d+)"[^>]*>',
+  );
+  static final RegExp _titleAttributePattern = RegExp(r'title="([^"]+)"');
+  static final RegExp _courseNamePattern = RegExp(r'course-name[^>]*>([^<]+)<');
+  static final RegExp _courseTeacherPattern = RegExp(
+    r'<p[^>]*class="line2"[^>]*title="([^"]*)"',
+  );
+  static final RegExp _scriptPattern = RegExp(r'<script[\s\S]*?</script>');
+  static final RegExp _stylePattern = RegExp(r'<style[\s\S]*?</style>');
+  static final RegExp _htmlTagPattern = RegExp(r'<[^>]+>');
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
+  static final RegExp _workListPattern = RegExp(
+    r'暂无作业|没有作业|暂无数据|noWork|workList|work-list|list-con',
+  );
+  static final RegExp _workIdPattern = RegExp(r'workId=(\d+)');
+  static final RegExp _workItemPattern = RegExp(
+    r'<li[^>]*goTask\(this\)[^>]*>',
+  );
+  static final RegExp _workTitlePattern = RegExp(
+    r'class="overHidden2[^"]*"[^>]*>([^<]+)<',
+  );
+  static final RegExp _workStatusPattern = RegExp(
+    r'class="status[^"]*"[^>]*>([^<]+)<',
+  );
+  static final RegExp _workTimePattern = RegExp(
+    r'class="time[^"]*"[^>]*>(.*?)</div>',
+    dotAll: true,
+  );
+  static final RegExp _workScorePattern = RegExp(
+    r'class="resultNum[^"]*"[^>]*>[\s\S]{0,80}?<i[^>]*>([^<]+)</i>',
+  );
+  static final RegExp _workDetailTitlePattern = RegExp(
+    r'<h2[^>]*class="[^"]*mark_title[^"]*"[^>]*>(.*?)</h2>',
+    dotAll: true,
+  );
+  static final RegExp _workInfoPattern = RegExp(
+    r'<div[^>]*class="[^"]*infoHead[^"]*"[^>]*>(.*?)</div>',
+    dotAll: true,
+  );
+  static final RegExp _questionBlockPattern = RegExp(
+    r'<div[^>]*class="[^"]*questionLi[^"]*"[^>]*>',
+  );
+  static final RegExp _questionIdPattern = RegExp(r'id="question(\d+)"');
+  static final RegExp _questionDataIdPattern = RegExp(r'data="(\d+)"');
+  static final RegExp _questionHeadingPattern = RegExp(
+    r'<h3[^>]*class="[^"]*mark_name[^"]*"[^>]*>(.*?)</h3>',
+    dotAll: true,
+  );
+  static final RegExp _questionTypePattern = RegExp(
+    r'<span[^>]*class="[^"]*colorShallow[^"]*"[^>]*>(.*?)</span>',
+    dotAll: true,
+  );
+  static final RegExp _questionContentPattern = RegExp(
+    r'<span[^>]*class="[^"]*qtContent[^"]*"[^>]*>(.*?)</span>',
+    dotAll: true,
+  );
+  static final RegExp _questionNumberPattern = RegExp(r'^\s*\d+\.\s*');
+  static final RegExp _answerTextareaPattern = RegExp(
+    r'<textarea[^>]*id="answer(\d+)"[^>]*>(.*?)</textarea>',
+    dotAll: true,
+  );
+  static final RegExp _answerDivPattern = RegExp(
+    r'<div[^>]*class="[^"]*(?:stuAnswerContent|stuAnswer|studentAnswer)[^"]*"[^>]*>(.*?)</div>',
+    dotAll: true,
+  );
+  static final RegExp _imageSourceTagPattern = RegExp(
+    r'''<img[^>]+src=["']([^"']+)["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _linkHrefPattern = RegExp(
+    r'''<a[^>]+href=["']([^"']+)["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _imageRemovalPattern = RegExp(
+    r'<img[^>]*>',
+    caseSensitive: false,
+  );
+  static final RegExp _videoPattern = RegExp(
+    r'<video[^>]*>.*?</video>',
+    dotAll: true,
+  );
+  static final RegExp _linkContentPattern = RegExp(
+    r'<a[^>]*>(.*?)</a>',
+    dotAll: true,
+  );
+  static final RegExp _imageTagPattern = RegExp(
+    r'<img[^>]+>',
+    caseSensitive: false,
+  );
+  static final RegExp _imageSourceAttributePattern = RegExp(
+    r'''src=["']([^"']+)["']''',
+    caseSensitive: false,
+  );
+  static final RegExp _lineBreakPattern = RegExp(
+    r'<br\s*/?>',
+    caseSensitive: false,
+  );
+  static final RegExp _uploadUidPattern = RegExp(
+    "window\\[\"uid\"\\] = '(\\d+)'",
+  );
+  static final RegExp _uploadTimePattern = RegExp(
+    "window\\[\"currentTime\"\\] = '(\\d+)'",
+  );
+  static final RegExp _uploadEncPattern = RegExp(
+    "window\\[\"uploadEnc\"\\] = '([^']+)'",
+  );
+  static final RegExp _formActionPattern = RegExp(
+    r'<form[a-zA-Z0-9_ ="\-]*action="([^"]+)"',
+  );
+  static final RegExp _formInputPattern = RegExp(
+    r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"',
+  );
+
   /// 构造体里才赋值：`_buildDio` 要用 [jar] 拼 cookie
   late final Dio _dio;
   final CasCookieJar jar = CasCookieJar();
@@ -629,10 +743,7 @@ class ChaoxingClient {
 
     // 2) 正则兜底
     final courses = <ChaoxingCourse>[];
-    final startRe = RegExp(
-      r'<li[^>]*courseId="(\d+)"[^>]*clazzId="(\d+)"[^>]*personId="(\d+)"[^>]*>',
-    );
-    final starts = startRe.allMatches(html).toList();
+    final starts = _courseItemPattern.allMatches(html).toList();
     for (var i = 0; i < starts.length; i++) {
       final match = starts[i];
       final bodyEnd = i + 1 < starts.length
@@ -640,12 +751,12 @@ class ChaoxingClient {
           : (match.end + 4000 < html.length ? match.end + 4000 : html.length);
       final body = html.substring(match.end, bodyEnd);
       final title =
-          RegExp(r'title="([^"]+)"').firstMatch(body)?.group(1) ??
-          RegExp(r'course-name[^>]*>([^<]+)<').firstMatch(body)?.group(1) ??
+          _titleAttributePattern.firstMatch(body)?.group(1) ??
+          _courseNamePattern.firstMatch(body)?.group(1) ??
           '';
       if (title.isEmpty) continue;
       final teacher =
-          RegExp(r'<p[^>]*class="line2"[^>]*title="([^"]*)"')
+          _courseTeacherPattern
               .firstMatch(body)
               ?.group(1)
               ?.trim() ??
@@ -1084,13 +1195,7 @@ class ChaoxingClient {
   /// 「签到已结束」「您已签到」「不在签到范围」这类中文短句。
   @visibleForTesting
   static ChaoxingSignResult parseAjaxSignResult(String body) {
-    final text = body
-        .replaceAll(RegExp(r'<script[\s\S]*?</script>'), ' ')
-        .replaceAll(RegExp(r'<style[\s\S]*?</style>'), ' ')
-        .replaceAll(RegExp(r'<[^>]+>'), ' ')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final text = _stripHtml(body);
     if (text.isEmpty) {
       return const ChaoxingSignResult(ChaoxingSignStatus.unknown, '服务端没有返回内容');
     }
@@ -1139,13 +1244,7 @@ class ChaoxingClient {
     if (html.isEmpty) {
       return const ChaoxingSignResult(ChaoxingSignStatus.unknown, '服务端没有返回内容');
     }
-    final text = html
-        .replaceAll(RegExp(r'<script[\s\S]*?</script>'), ' ')
-        .replaceAll(RegExp(r'<style[\s\S]*?</style>'), ' ')
-        .replaceAll(RegExp(r'<[^>]+>'), ' ')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final text = _stripHtml(html);
 
     if (text.contains('签到成功')) {
       return ChaoxingSignResult(ChaoxingSignStatus.success, '签到成功');
@@ -1215,9 +1314,7 @@ class ChaoxingClient {
       );
       final html = (response.data as String?) ?? '';
       final works = parseWorkListHtml(html, course);
-      if (works.isEmpty &&
-          !RegExp(r'暂无作业|没有作业|暂无数据|noWork|workList|work-list|list-con')
-              .hasMatch(html)) {
+      if (works.isEmpty && !_workListPattern.hasMatch(html)) {
         throw StateError('无法确认作业列表');
       }
       return works;
@@ -1266,8 +1363,7 @@ class ChaoxingClient {
     final domRows = ChaoxingHtml.workRows(html);
     if (domRows.isNotEmpty) {
       for (final row in domRows) {
-        final workId =
-            RegExp(r'workId=(\d+)').firstMatch(row.url)?.group(1) ?? '';
+        final workId = _workIdPattern.firstMatch(row.url)?.group(1) ?? '';
         if (workId.isEmpty) continue;
         out.add(
           ChaoxingWork(
@@ -1289,13 +1385,11 @@ class ChaoxingClient {
     }
 
     // 2) 正则兜底：个别租户还是老模板
-    final tagRe = RegExp(r'<li[^>]*goTask\(this\)[^>]*>');
-    for (final match in tagRe.allMatches(html)) {
+    for (final match in _workItemPattern.allMatches(html)) {
       final tag = match.group(0) ?? '';
       final dataUrl = _attr(tag, 'data');
       if (dataUrl == null || dataUrl.isEmpty) continue;
-      final workId =
-          RegExp(r'workId=(\d+)').firstMatch(dataUrl)?.group(1) ?? '';
+      final workId = _workIdPattern.firstMatch(dataUrl)?.group(1) ?? '';
       if (workId.isEmpty) continue;
 
       // aria-label 形如 "消化系统 ; 未交"
@@ -1318,7 +1412,7 @@ class ChaoxingClient {
 
       if (title.isEmpty) {
         title =
-            RegExp(r'class="overHidden2[^"]*"[^>]*>([^<]+)<')
+            _workTitlePattern
                 .firstMatch(body)
                 ?.group(1)
                 ?.trim() ??
@@ -1326,17 +1420,17 @@ class ChaoxingClient {
       }
       if (status.isEmpty) {
         status =
-            RegExp(r'class="status[^"]*"[^>]*>([^<]+)<')
+            _workStatusPattern
                 .firstMatch(body)
                 ?.group(1)
                 ?.trim() ??
             '';
       }
       final timeText =
-          RegExp(r'class="time[^"]*"[^>]*>(.*?)</div>', dotAll: true)
+          _workTimePattern
               .firstMatch(body)
               ?.group(1)
-              ?.replaceAll(RegExp(r'<[^>]+>'), '')
+              ?.replaceAll(_htmlTagPattern, '')
               .trim() ??
           '';
 
@@ -1374,9 +1468,7 @@ class ChaoxingClient {
     try {
       final response = await _send(Uri.parse(work.taskUrl));
       final html = (response.data as String?) ?? '';
-      final match = RegExp(
-        r'class="resultNum[^"]*"[^>]*>[\s\S]{0,80}?<i[^>]*>([^<]+)</i>',
-      ).firstMatch(html);
+      final match = _workScorePattern.firstMatch(html);
       return match?.group(1)?.trim() ?? '';
     } catch (_) {
       return '';
@@ -1388,49 +1480,34 @@ class ChaoxingClient {
     final response = await _send(Uri.parse(work.taskUrl));
     final html = (response.data as String?) ?? '';
     final title =
-        RegExp(
-              r'<h2[^>]*class="[^"]*mark_title[^"]*"[^>]*>(.*?)</h2>',
-              dotAll: true,
-            )
+        _workDetailTitlePattern
             .firstMatch(html)
             ?.group(1)
-            ?.replaceAll(RegExp(r'<[^>]+>'), '')
+            ?.replaceAll(_htmlTagPattern, '')
             .trim() ??
         work.title;
-    final infoBlock = RegExp(
-      r'<div[^>]*class="[^"]*infoHead[^"]*"[^>]*>(.*?)</div>',
-      dotAll: true,
-    ).firstMatch(html)?.group(1);
+    final infoBlock = _workInfoPattern.firstMatch(html)?.group(1);
     final info = infoBlock == null
         ? ''
-        : _stripHtml(infoBlock).replaceAll(RegExp(r'\s+'), ' ').trim();
+        : _decodeHtmlText(infoBlock).replaceAll(_whitespacePattern, ' ').trim();
 
     final questions = <ChaoxingQuestion>[];
-    final blockRe = RegExp(r'<div[^>]*class="[^"]*questionLi[^"]*"[^>]*>');
-    final starts = blockRe.allMatches(html).toList();
+    final starts = _questionBlockPattern.allMatches(html).toList();
     for (var i = 0; i < starts.length; i++) {
       final start = starts[i];
       final end = i + 1 < starts.length ? starts[i + 1].start : html.length;
       final block = html.substring(start.start, end);
       final qid =
-          RegExp(r'id="question(\d+)"').firstMatch(block)?.group(1) ??
-          RegExp(r'data="(\d+)"').firstMatch(block)?.group(1) ??
+          _questionIdPattern.firstMatch(block)?.group(1) ??
+          _questionDataIdPattern.firstMatch(block)?.group(1) ??
           '';
       if (qid.isEmpty) continue;
-      final h3 =
-          RegExp(
-            r'<h3[^>]*class="[^"]*mark_name[^"]*"[^>]*>(.*?)</h3>',
-            dotAll: true,
-          ).firstMatch(block)?.group(1) ??
-          '';
+      final h3 = _questionHeadingPattern.firstMatch(block)?.group(1) ?? '';
       final type =
-          RegExp(
-                r'<span[^>]*class="[^"]*colorShallow[^"]*"[^>]*>(.*?)</span>',
-                dotAll: true,
-              )
+          _questionTypePattern
               .firstMatch(h3)
               ?.group(1)
-              ?.replaceAll(RegExp(r'<[^>]+>'), '')
+              ?.replaceAll(_htmlTagPattern, '')
               .trim() ??
           '';
       final answerType =
@@ -1441,18 +1518,14 @@ class ChaoxingClient {
       // 题干优先取 `span.qtContent`（结构见学习通作业详情：h3.mark_name 里
       // 「序号. + 题型 + qtContent」三段），取不到再退回整段 h3 反推。
       final qtContent =
-          RegExp(
-            r'<span[^>]*class="[^"]*qtContent[^"]*"[^>]*>(.*?)</span>',
-            dotAll: true,
-          ).firstMatch(block)?.group(1) ??
-          '';
+          _questionContentPattern.firstMatch(block)?.group(1) ?? '';
       final text = qtContent.trim().isEmpty
-          ? _stripHtml(h3)
+          ? _decodeHtmlText(h3)
                 .replaceAll(type, '')
-                .replaceAll(RegExp(r'^\s*\d+\.\s*'), '')
-                .replaceAll(RegExp(r'\s+'), ' ')
+                .replaceAll(_questionNumberPattern, '')
+                .replaceAll(_whitespacePattern, ' ')
                 .trim()
-          : _stripHtml(qtContent).replaceAll(RegExp(r'\s+'), ' ').trim();
+          : _decodeHtmlText(qtContent).replaceAll(_whitespacePattern, ' ').trim();
       if (text.isNotEmpty) {
         questions.add(
           ChaoxingQuestion(
@@ -1480,21 +1553,14 @@ class ChaoxingClient {
     final texts = <String>[];
     final images = <String>[];
     final files = <String>[];
-    final re = RegExp(
-      r'<textarea[^>]*id="answer(\d+)"[^>]*>(.*?)</textarea>',
-      dotAll: true,
-    );
     final sources = <String>[
-      for (final match in re.allMatches(html)) match.group(2) ?? '',
+      for (final match in _answerTextareaPattern.allMatches(html))
+        match.group(2) ?? '',
     ];
     // 解剖学等课程的历史作答在 stuAnswer 容器里，而不是 textarea。
     // doingWork 页用 textarea#answer<id>；
     // viewWork 查看页没有编辑器，答案在 .stuAnswerContent 里。
-    final answerDiv = RegExp(
-      r'<div[^>]*class="[^"]*(?:stuAnswerContent|stuAnswer|studentAnswer)[^"]*"[^>]*>(.*?)</div>',
-      dotAll: true,
-    );
-    for (final match in answerDiv.allMatches(html)) {
+    for (final match in _answerDivPattern.allMatches(html)) {
       sources.add(match.group(1) ?? '');
     }
     for (var raw in sources) {
@@ -1504,17 +1570,11 @@ class ChaoxingClient {
           .replaceAll('&quot;', '"')
           .replaceAll('&#39;', "'")
           .replaceAll('&nbsp;', ' ');
-      for (final img in RegExp(
-        r'''<img[^>]+src=["']([^"']+)["']''',
-        caseSensitive: false,
-      ).allMatches(raw)) {
+      for (final img in _imageSourceTagPattern.allMatches(raw)) {
         final src = img.group(1)!.trim();
         if (src.isNotEmpty && !images.contains(src)) images.add(src);
       }
-      for (final link in RegExp(
-        r'''<a[^>]+href=["']([^"']+)["']''',
-        caseSensitive: false,
-      ).allMatches(raw)) {
+      for (final link in _linkHrefPattern.allMatches(raw)) {
         final href = link.group(1)!.trim();
         if (href.isEmpty) continue;
         final lower = href.toLowerCase();
@@ -1527,31 +1587,25 @@ class ChaoxingClient {
           if (!files.contains(href)) files.add(href);
         }
       }
-      final text = _stripHtml(
+      final text = _decodeHtmlText(
         raw
-            .replaceAll(RegExp(r'<img[^>]*>', caseSensitive: false), '')
-            .replaceAll(RegExp(r'<video[^>]*>.*?</video>', dotAll: true), '')
-            .replaceAll(RegExp(r'<a[^>]*>(.*?)</a>', dotAll: true), r'$1'),
-      ).replaceAll(RegExp(r'\s+'), ' ').trim();
+            .replaceAll(_imageRemovalPattern, '')
+            .replaceAll(_videoPattern, '')
+            .replaceAll(_linkContentPattern, r'$1'),
+      ).replaceAll(_whitespacePattern, ' ').trim();
       if (text.isNotEmpty) texts.add(text);
     }
     // viewWork 的 .stuAnswerContent 里经常有嵌套 div，正则可能截断；
     // 这里再兜底抓答案区常见的 ans-ued-img 图片。
     if (images.isEmpty) {
-      for (final tag in RegExp(
-        r'<img[^>]+>',
-        caseSensitive: false,
-      ).allMatches(html)) {
+      for (final tag in _imageTagPattern.allMatches(html)) {
         final raw = tag.group(0)!;
         if (!raw.contains('ans-ued-img') &&
             !raw.contains('/star4/') &&
             !raw.contains('/star3/750_1024')) {
           continue;
         }
-        final src = RegExp(
-          r'''src=["']([^"']+)["']''',
-          caseSensitive: false,
-        ).firstMatch(raw)?.group(1);
+        final src = _imageSourceAttributePattern.firstMatch(raw)?.group(1);
         if (src != null && src.isNotEmpty && !images.contains(src)) {
           images.add(src);
         }
@@ -1562,8 +1616,18 @@ class ChaoxingClient {
 
   static String _stripHtml(String raw) {
     return raw
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll(_scriptPattern, ' ')
+        .replaceAll(_stylePattern, ' ')
+        .replaceAll(_htmlTagPattern, ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll(_whitespacePattern, ' ')
+        .trim();
+  }
+
+  static String _decodeHtmlText(String raw) {
+    return raw
+        .replaceAll(_lineBreakPattern, '\n')
+        .replaceAll(_htmlTagPattern, '')
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&')
         .trim();
@@ -1579,19 +1643,9 @@ class ChaoxingClient {
     cancelToken?.throwIfCancelled();
     final page = await _send(Uri.parse(work.taskUrl));
     final html = (page.data as String?) ?? '';
-    final uid =
-        RegExp("window\\[\"uid\"\\] = '(\\d+)'").firstMatch(html)?.group(1) ??
-        '';
-    final timestamp =
-        RegExp("window\\[\"currentTime\"\\] = '(\\d+)'")
-            .firstMatch(html)
-            ?.group(1) ??
-        '';
-    final uploadEnc =
-        RegExp("window\\[\"uploadEnc\"\\] = '([^']+)'")
-            .firstMatch(html)
-            ?.group(1) ??
-        '';
+    final uid = _uploadUidPattern.firstMatch(html)?.group(1) ?? '';
+    final timestamp = _uploadTimePattern.firstMatch(html)?.group(1) ?? '';
+    final uploadEnc = _uploadEncPattern.firstMatch(html)?.group(1) ?? '';
     if (uid.isEmpty || timestamp.isEmpty || uploadEnc.isEmpty) {
       throw const AppException(AppFailure.parse, '学习通上传参数解析失败，请稍后重试');
     }
@@ -1692,7 +1746,7 @@ class ChaoxingClient {
     final page = await _send(Uri.parse(work.taskUrl));
     final html = (page.data as String?) ?? '';
     final action =
-        RegExp(r'<form[a-zA-Z0-9_ ="\-]*action="([^"]+)"')
+        _formActionPattern
             .firstMatch(html)
             ?.group(1)
             ?.replaceAll('&amp;', '&') ??
@@ -1701,9 +1755,7 @@ class ChaoxingClient {
       throw const AppException(AppFailure.parse, '未找到作业提交入口，请尝试在网页端提交');
     }
     final fields = <String, String>{};
-    for (final match in RegExp(
-      r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"',
-    ).allMatches(html)) {
+    for (final match in _formInputPattern.allMatches(html)) {
       fields[match.group(1)!] = match.group(2) ?? '';
     }
     fields['answerwqbid'] = question.id;

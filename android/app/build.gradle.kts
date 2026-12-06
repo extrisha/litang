@@ -25,6 +25,11 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    androidResources {
+        localeFilters += listOf("zh", "en")
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*LiberationSans-Regular.ttf:!*Japan*:!*JIS*:!*Korea*:!*KSC*:!*KS-*:!*UniKS*:!*CNS*:!*B5*:!*ETen*:!*HKscs*:!*90ms*:!*90pv*:!*78-*:!*83pv*:!*Add-*:!*Ext-*:!*RKSJ*:!*NWP-*:!*WP-*:!EUC-H:!EUC-V"
+    }
+
     compileOptions {
         // flutter_local_notifications 依赖 java.time 等 API，需要脱糖
         isCoreLibraryDesugaringEnabled = true

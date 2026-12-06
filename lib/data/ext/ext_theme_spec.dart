@@ -39,6 +39,27 @@ const Set<String> kExtAllowedThemeRoles = <String>{
   'scheduleToday',
 };
 
+Map<dynamic, dynamic> _requireThemeObject(Object? raw, String message) {
+  if (raw is Map) return raw;
+  throw ExtException.parse(message);
+}
+
+List<dynamic> _readThemeList(Object? raw, String path, int limit) {
+  if (raw == null) return const [];
+  if (raw is! List) throw ExtException.parse('$path 必须为数组');
+  _checkThemeItemLimit(raw.length, path, limit);
+  return raw;
+}
+
+void _checkThemeItemLimit(int count, String path, int limit) {
+  if (count > limit) {
+    throw ExtException.parse('$path 数量超过上限（最多 $limit 项）');
+  }
+}
+
+Color _readThemeColor(Map<dynamic, dynamic> object, String key, String path) =>
+    ExtThemeFlavorSpec.parseColor(object[key], '$path.$key');
+
 /// 单个功能域的成对配色纯数据规格：前景色、柔和底色、微弱描边色。
 @immutable
 class ExtThemeRoleColorSpec {
@@ -88,21 +109,19 @@ class ExtThemeStyleSpec {
 
   static ExtThemeStyleSpec fromJson(Object? raw) {
     if (raw == null) return const ExtThemeStyleSpec();
-    if (raw is! Map) {
-      throw const ExtException.parse('主题样式配置 style 必须为对象');
-    }
-    bool readBool(String key, bool fallback) {
-      final val = raw[key];
-      if (val == null) return fallback;
-      if (val is bool) return val;
+    final style = _requireThemeObject(raw, '主题样式配置 style 必须为对象');
+    bool readBool(String key) {
+      final value = style[key];
+      if (value == null) return true;
+      if (value is bool) return value;
       throw ExtException.parse('主题样式配置 style.$key 必须为布尔值');
     }
 
     return ExtThemeStyleSpec(
-      usesMultiAccent: readBool('usesMultiAccent', true),
-      cardBordered: readBool('cardBordered', true),
-      navPillIndicator: readBool('navPillIndicator', true),
-      searchFilled: readBool('searchFilled', true),
+      usesMultiAccent: readBool('usesMultiAccent'),
+      cardBordered: readBool('cardBordered'),
+      navPillIndicator: readBool('navPillIndicator'),
+      searchFilled: readBool('searchFilled'),
     );
   }
 }
@@ -146,9 +165,7 @@ class ExtThemeFlavorSpec {
 
   static ExtThemeFlavorSpec fromJson(Object? raw, String flavorName) {
     if (raw == null) return const ExtThemeFlavorSpec();
-    if (raw is! Map) {
-      throw ExtException.parse('主题风味 $flavorName 必须为对象');
-    }
+    final flavor = _requireThemeObject(raw, '主题风味 $flavorName 必须为对象');
 
     const paletteKeys = <String>{
       'usstRed',
@@ -195,113 +212,71 @@ class ExtThemeFlavorSpec {
       'mapAccent',
     };
 
-    if (raw.containsKey('palette') &&
-        raw['palette'] != null &&
-        raw['palette'] is! Map) {
-      throw ExtException.parse('$flavorName.palette 必须为对象');
-    }
-
-    final paletteColors = <String, Color>{};
-    final rawPalette = raw['palette'] is Map ? raw['palette'] as Map : raw;
-    for (final key in paletteKeys) {
-      if (rawPalette[key] != null) {
-        paletteColors[key] = parseColor(rawPalette[key], '$flavorName.$key');
-      }
-    }
+    final palette = flavor['palette'];
+    final rawPalette = palette == null
+        ? flavor
+        : _requireThemeObject(palette, '$flavorName.palette 必须为对象');
+    final paletteColors = <String, Color>{
+      for (final key in paletteKeys)
+        if (rawPalette[key] != null)
+          key: _readThemeColor(rawPalette, key, flavorName),
+    };
 
     final noticeKind = <String, Color>{};
-    final rawNotice = raw['noticeKind'];
+    final noticePath = '$flavorName.noticeKind';
+    final rawNotice = flavor['noticeKind'];
     if (rawNotice != null) {
-      if (rawNotice is! Map) {
-        throw ExtException.parse('$flavorName.noticeKind 必须为对象');
-      }
-      if (rawNotice.length > kExtThemeMaxNoticeKinds) {
-        throw ExtException.parse(
-          '$flavorName.noticeKind 数量超过上限（最多 $kExtThemeMaxNoticeKinds 项）',
-        );
-      }
-      for (final entry in rawNotice.entries) {
-        final k = entry.key.toString().trim();
-        if (k.isEmpty) continue;
-        noticeKind[k] = parseColor(entry.value, '$flavorName.noticeKind.$k');
+      final notices = _requireThemeObject(rawNotice, '$noticePath 必须为对象');
+      _checkThemeItemLimit(notices.length, noticePath, kExtThemeMaxNoticeKinds);
+      for (final entry in notices.entries) {
+        final key = entry.key.toString().trim();
+        if (key.isEmpty) continue;
+        noticeKind[key] = parseColor(entry.value, '$noticePath.$key');
       }
     }
 
     final roleAccents = <String, ExtThemeRoleColorSpec>{};
-    final rawRoles = raw['roleAccents'];
+    final rolesPath = '$flavorName.roleAccents';
+    final rawRoles = flavor['roleAccents'];
     if (rawRoles != null) {
-      if (rawRoles is! Map) {
-        throw ExtException.parse('$flavorName.roleAccents 必须为对象');
-      }
-      for (final entry in rawRoles.entries) {
+      final roles = _requireThemeObject(rawRoles, '$rolesPath 必须为对象');
+      for (final entry in roles.entries) {
         final roleName = entry.key.toString().trim();
+        final path = '$rolesPath.$roleName';
         if (!kExtAllowedThemeRoles.contains(roleName)) {
-          throw ExtException.parse('未知主题角色 $flavorName.roleAccents.$roleName');
+          throw ExtException.parse('未知主题角色 $path');
         }
-        final val = entry.value;
-        if (val is! Map) {
-          throw ExtException.parse('$flavorName.roleAccents.$roleName 必须为对象');
-        }
-        final fg = parseColor(
-          val['fg'],
-          '$flavorName.roleAccents.$roleName.fg',
-        );
-        final bg = parseColor(
-          val['bg'],
-          '$flavorName.roleAccents.$roleName.bg',
-        );
-        final border = val['border'] != null
-            ? parseColor(
-                val['border'],
-                '$flavorName.roleAccents.$roleName.border',
-              )
-            : fg.withValues(alpha: 0.28);
+        final role = _requireThemeObject(entry.value, '$path 必须为对象');
+        final fg = _readThemeColor(role, 'fg', path);
         roleAccents[roleName] = ExtThemeRoleColorSpec(
           fg: fg,
-          bg: bg,
-          border: border,
+          bg: _readThemeColor(role, 'bg', path),
+          border: role['border'] != null
+              ? _readThemeColor(role, 'border', path)
+              : fg.withValues(alpha: 0.28),
         );
       }
     }
 
     final coursePalettes = <ExtThemeCourseColorSpec>[];
-    final rawCourses = raw['coursePalettes'];
-    if (rawCourses != null) {
-      if (rawCourses is! List) {
-        throw ExtException.parse('$flavorName.coursePalettes 必须为数组');
-      }
-      if (rawCourses.length > kExtThemeMaxCoursePalettes) {
-        throw ExtException.parse(
-          '$flavorName.coursePalettes 数量超过上限（最多 $kExtThemeMaxCoursePalettes 项）',
-        );
-      }
-      for (var i = 0; i < rawCourses.length; i++) {
-        final item = rawCourses[i];
-        if (item is! Map) {
-          throw ExtException.parse('$flavorName.coursePalettes[$i] 必须为对象');
-        }
-        coursePalettes.add(
-          ExtThemeCourseColorSpec(
-            bg: parseColor(item['bg'], '$flavorName.coursePalettes[$i].bg'),
-            border: parseColor(
-              item['border'],
-              '$flavorName.coursePalettes[$i].border',
-            ),
-            text: parseColor(
-              item['text'],
-              '$flavorName.coursePalettes[$i].text',
-            ),
-            subText: parseColor(
-              item['subText'],
-              '$flavorName.coursePalettes[$i].subText',
-            ),
-            accent: parseColor(
-              item['accent'],
-              '$flavorName.coursePalettes[$i].accent',
-            ),
-          ),
-        );
-      }
+    final coursesPath = '$flavorName.coursePalettes';
+    final courses = _readThemeList(
+      flavor['coursePalettes'],
+      coursesPath,
+      kExtThemeMaxCoursePalettes,
+    );
+    for (var i = 0; i < courses.length; i++) {
+      final path = '$coursesPath[$i]';
+      final course = _requireThemeObject(courses[i], '$path 必须为对象');
+      coursePalettes.add(
+        ExtThemeCourseColorSpec(
+          bg: _readThemeColor(course, 'bg', path),
+          border: _readThemeColor(course, 'border', path),
+          text: _readThemeColor(course, 'text', path),
+          subText: _readThemeColor(course, 'subText', path),
+          accent: _readThemeColor(course, 'accent', path),
+        ),
+      );
     }
 
     return ExtThemeFlavorSpec(
@@ -333,10 +308,8 @@ class ExtThemeSpec {
   final List<Color> previewSwatches;
 
   static ExtThemeSpec fromJson(Object? raw) {
-    if (raw is! Map) {
-      throw const ExtException.parse('主题插件缺少合法的 theme 对象');
-    }
-    final displayNameRaw = raw['displayName']?.toString().trim();
+    final theme = _requireThemeObject(raw, '主题插件缺少合法的 theme 对象');
+    final displayNameRaw = theme['displayName']?.toString().trim();
     final displayName = (displayNameRaw != null && displayNameRaw.isNotEmpty)
         ? displayNameRaw
         : null;
@@ -346,30 +319,22 @@ class ExtThemeSpec {
         '主题名称 displayName 长度超过上限（最多 $kExtThemeMaxDisplayNameChars 个字符）',
       );
     }
-    final style = ExtThemeStyleSpec.fromJson(raw['style']);
-    final light = ExtThemeFlavorSpec.fromJson(raw['light'], 'light');
-    final dark = ExtThemeFlavorSpec.fromJson(raw['dark'], 'dark');
+    final style = ExtThemeStyleSpec.fromJson(theme['style']);
+    final light = ExtThemeFlavorSpec.fromJson(theme['light'], 'light');
+    final dark = ExtThemeFlavorSpec.fromJson(theme['dark'], 'dark');
     if (light.isEmpty && dark.isEmpty) {
       throw const ExtException.parse('theme 至少需要定义 light 或 dark 配色');
     }
 
-    final swatches = <Color>[];
-    final rawSwatches = raw['previewSwatches'];
-    if (rawSwatches != null) {
-      if (rawSwatches is! List) {
-        throw const ExtException.parse('theme.previewSwatches 必须为数组');
-      }
-      if (rawSwatches.length > kExtThemeMaxPreviewSwatches) {
-        throw const ExtException.parse(
-          'theme.previewSwatches 数量超过上限（最多 $kExtThemeMaxPreviewSwatches 项）',
-        );
-      }
-      for (var i = 0; i < rawSwatches.length; i++) {
-        swatches.add(
-          ExtThemeFlavorSpec.parseColor(rawSwatches[i], 'previewSwatches[$i]'),
-        );
-      }
-    }
+    final rawSwatches = _readThemeList(
+      theme['previewSwatches'],
+      'theme.previewSwatches',
+      kExtThemeMaxPreviewSwatches,
+    );
+    final swatches = <Color>[
+      for (var i = 0; i < rawSwatches.length; i++)
+        ExtThemeFlavorSpec.parseColor(rawSwatches[i], 'previewSwatches[$i]'),
+    ];
 
     return ExtThemeSpec(
       displayName: displayName,

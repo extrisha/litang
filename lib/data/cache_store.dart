@@ -43,6 +43,7 @@ class CacheStore {
   CacheStore._();
 
   static const FlutterSecureStorage _secure = kDefaultSecureStorage;
+  static final RegExp _unsafeKeyCharacter = RegExp(r'[^0-9A-Za-z_.-]');
 
   /// 进程内一级缓存，避免反复读磁盘 / Keystore。
   static int maxMemoryEntries = 64;
@@ -118,7 +119,7 @@ class CacheStore {
   }
 
   static String _safeKey(String key) =>
-      key.replaceAll(RegExp(r'[^0-9A-Za-z_.-]'), '_');
+      key.replaceAll(_unsafeKeyCharacter, '_');
 
   static Future<File> _file(String key) async {
     final dir = await _dir();

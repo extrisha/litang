@@ -7,8 +7,10 @@ import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_skin.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/app_appearance.dart';
+import 'package:project_usst/data/cache_store.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
+import 'package:project_usst/data/ext/ext_theme_spec.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/data/notice_source.dart';
@@ -63,6 +65,23 @@ List<String> _findWhiteSurfaces(WidgetTester tester) {
 }
 
 void main() {
+  const catppuccinPluginId = 'com.litang.theme.catppuccin';
+  final catppuccinSkinId = extSkinId(catppuccinPluginId);
+  final catppuccinThemeJson = jsonDecode(
+    File('tools/plugin/examples/catppuccin-theme/theme.json').readAsStringSync(),
+  );
+  final catppuccinSpec = ExtThemeSpec.fromJson(catppuccinThemeJson);
+  final (lightPalette, lightSkin) = catppuccinSpec.toPaletteAndSkin(
+    brightness: Brightness.light,
+    skinId: catppuccinSkinId,
+    fallbackName: 'Catppuccin',
+  );
+  final (darkPalette, darkSkin) = catppuccinSpec.toPaletteAndSkin(
+    brightness: Brightness.dark,
+    skinId: catppuccinSkinId,
+    fallbackName: 'Catppuccin',
+  );
+
   setUp(() {
     AppAppearance.instance.debugReset();
   });
@@ -70,8 +89,8 @@ void main() {
   group('Catppuccin Latte / Mocha 对比度与色板门禁', () {
     test('Latte 与 Mocha 的文字/状态/分类/角色色全部满足 WCAG AA (≥ 4.5:1)', () {
       for (final (name, p, skin) in <(String, AppPalette, AppSkin)>[
-        ('Latte', CatppuccinSkin.lightPalette, CatppuccinSkin.lightSkin),
-        ('Mocha', CatppuccinSkin.darkPalette, CatppuccinSkin.darkSkin),
+        ('Latte', lightPalette, lightSkin),
+        ('Mocha', darkPalette, darkSkin),
       ]) {
         final backgrounds = <String, Color>{
           'card': p.card,
@@ -182,7 +201,7 @@ void main() {
     });
 
     test('Mocha 状态浅底比 card 亮一档，避免糊进卡片', () {
-      const p = CatppuccinSkin.darkPalette;
+      final p = darkPalette;
       final cardLum = p.card.computeLuminance();
       for (final entry in <String, Color>{
         'successFaint': p.successFaint,
@@ -202,16 +221,11 @@ void main() {
     });
 
     test('Catppuccin 课程配色具备足够色相区分度且深色底暗字亮', () {
-      expect(
-        CatppuccinSkin.lightCoursePalettes.length,
-        greaterThanOrEqualTo(12),
-      );
-      expect(
-        CatppuccinSkin.darkCoursePalettes.length,
-        greaterThanOrEqualTo(12),
-      );
+      final darkCoursePalettes = darkSkin.coursePalettes!;
+      expect(lightSkin.coursePalettes, hasLength(greaterThanOrEqualTo(12)));
+      expect(darkCoursePalettes, hasLength(greaterThanOrEqualTo(12)));
 
-      for (final theme in CatppuccinSkin.darkCoursePalettes) {
+      for (final theme in darkCoursePalettes) {
         expect(theme.bg.computeLuminance(), lessThan(0.1));
         expect(theme.text.computeLuminance(), greaterThan(0.4));
       }
@@ -231,7 +245,7 @@ void main() {
       final map = buildCourseThemeMap(
         courses,
         brightness: Brightness.dark,
-        overridePalettes: CatppuccinSkin.darkCoursePalettes,
+        overridePalettes: darkCoursePalettes,
       );
       expect(map.values.map((e) => e.accent).toSet().length, 6);
     });
@@ -241,10 +255,7 @@ void main() {
     testWidgets('Settings / Home / Life 卡片 / Profile 入口在 Mocha 下零纯白表面', (
       tester,
     ) async {
-      final mochaTheme = AppTheme.dark(
-        palette: CatppuccinSkin.darkPalette,
-        skin: CatppuccinSkin.darkSkin,
-      );
+      final mochaTheme = AppTheme.dark(palette: darkPalette, skin: darkSkin);
 
       await tester.pumpWidget(
         MaterialApp(theme: mochaTheme, home: const SettingsPage()),
@@ -265,7 +276,7 @@ void main() {
         MaterialApp(
           theme: mochaTheme,
           home: Scaffold(
-            backgroundColor: CatppuccinSkin.darkPalette.bg,
+            backgroundColor: darkPalette.bg,
             body: ListView(
               children: <Widget>[
                 const QuickToolsRow(),
@@ -353,12 +364,12 @@ void main() {
         skinId: extSkinId(pkg.id),
         fallbackName: pkg.name,
       );
-      expect(lightP.bg, CatppuccinSkin.lightPalette.bg);
-      expect(lightP.usstRed, CatppuccinSkin.lightPalette.usstRed);
+      expect(lightP.bg, lightPalette.bg);
+      expect(lightP.usstRed, lightPalette.usstRed);
       expect(lightS.usesMultiAccent, isTrue);
       expect(
         lightS.roleOf(AppAccentRole.navToday)?.fg,
-        CatppuccinSkin.lightSkin.roleOf(AppAccentRole.navToday)?.fg,
+        lightSkin.roleOf(AppAccentRole.navToday)?.fg,
       );
     });
 
@@ -437,7 +448,7 @@ void main() {
         extRecords: <ExtRecord>[enabledRec],
       );
       expect(s1.id, extSkinId(pkg.id));
-      expect(p1.bg, CatppuccinSkin.darkPalette.bg);
+      expect(p1.bg, darkPalette.bg);
 
       final disabledRec = enabledRec.copyWith(enabled: false);
       final (p2, s2) = AppSkinRegistry.resolve(
@@ -455,6 +466,29 @@ void main() {
       tester.view.physicalSize = const Size(390 * 3, 844 * 3);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
+      addTearDown(ExtHost.instance.debugReset);
+
+      final pkg = ExtPackage.fromPayloadMap(
+        <String, dynamic>{
+          'schemaVersion': 1,
+          'id': catppuccinPluginId,
+          'name': 'Catppuccin 主题',
+          'version': '1.0.0',
+          'minHostApi': 5,
+          'uiMode': 'theme',
+          'theme': catppuccinThemeJson,
+        },
+        keyId: 'test-2026',
+        rawEnvelopeJson: '{}',
+        sha256Fingerprint: '0' * 64,
+      );
+      ExtHost.instance.records.value = <ExtRecord>[
+        ExtRecord(
+          package: pkg,
+          enabled: true,
+          installedAt: DateTime(2026, 1, 1),
+        ),
+      ];
 
       await tester.pumpWidget(
         ListenableBuilder(
@@ -463,6 +497,7 @@ void main() {
             final (p, s) = AppSkinRegistry.resolve(
               skinId: AppAppearance.instance.skinId.value,
               brightness: Brightness.light,
+              extRecords: ExtHost.instance.records.value,
             );
             return MaterialApp(
               theme: AppTheme.light(palette: p, skin: s),
@@ -474,16 +509,32 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('界面风格'), findsOneWidget);
+      expect(find.text('理堂默认'), findsOneWidget);
       expect(find.text('浅色主题色'), findsOneWidget);
 
       await tester.tap(find.text('界面风格'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(CatppuccinSkin.displayName).last);
+      await tester.tap(find.text('Catppuccin（扩展）'));
       await tester.pumpAndSettle();
 
-      expect(AppAppearance.instance.skinId.value, kCatppuccinSkinId);
+      expect(AppAppearance.instance.skinId.value, catppuccinSkinId);
       expect(find.text('当前配色色板'), findsOneWidget);
       expect(find.text('浅色主题色'), findsNothing);
+
+      await tester.tap(find.text('界面风格'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('理堂默认'));
+      await tester.pumpAndSettle();
+
+      expect(AppAppearance.instance.skinId.value, kDefaultSkinId);
+      expect(find.text('浅色主题色'), findsOneWidget);
+
+      AppAppearance.instance.skinId.value = 'builtin.catppuccin';
+      await tester.pumpAndSettle();
+
+      expect(tester.element(find.byType(SettingsPage)).skin.id, kDefaultSkinId);
+      expect(find.text('理堂默认'), findsOneWidget);
+      expect(find.text('浅色主题色'), findsOneWidget);
     });
 
     testWidgets('Catppuccin 下 AppBottomNav 与 AppIconBadge 启用分域强调色', (
@@ -493,10 +544,7 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
 
-      final theme = AppTheme.light(
-        palette: CatppuccinSkin.lightPalette,
-        skin: CatppuccinSkin.lightSkin,
-      );
+      final theme = AppTheme.light(palette: lightPalette, skin: lightSkin);
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
@@ -521,7 +569,7 @@ void main() {
       );
       expect(
         badgeIcon.color,
-        CatppuccinSkin.lightSkin.roleOf(AppAccentRole.dorm)!.fg,
+        lightSkin.roleOf(AppAccentRole.dorm)!.fg,
       );
 
       final navTheme = tester.widget<NavigationBarTheme>(
@@ -529,19 +577,22 @@ void main() {
       );
       expect(
         navTheme.data.indicatorColor,
-        CatppuccinSkin.lightSkin.roleOf(AppAccentRole.navLife)!.bg,
+        lightSkin.roleOf(AppAccentRole.navLife)!.bg,
       );
     });
 
     testWidgets('ExtPage 可展示并一键启用主题扩展包', (tester) async {
       final tempDir = Directory.systemTemp.createTempSync('ext_theme_page_');
+      ExtStore.directoryOverride = () async => tempDir;
       AppWebViewEnv.skipPlatformInitForTest = true;
-      await ExtHost.instance.debugReset();
       addTearDown(() async {
         await ExtHost.instance.debugReset();
         AppWebViewEnv.debugReset();
+        ExtStore.directoryOverride = null;
         if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
       });
+      await ExtHost.instance.debugReset();
+      await tester.runAsync(() => ExtHost.instance.bootstrap());
 
       final themeJson = jsonDecode(
         File('tools/plugin/examples/catppuccin-theme/theme.json')
@@ -756,13 +807,15 @@ void main() {
       final tempDir = Directory.systemTemp.createTempSync('ext_theme_disable_');
       ExtStore.directoryOverride = () async => tempDir;
       AppWebViewEnv.skipPlatformInitForTest = true;
-      await ExtHost.instance.debugReset();
       addTearDown(() async {
         await ExtHost.instance.debugReset();
         AppWebViewEnv.debugReset();
         ExtStore.directoryOverride = null;
+        CacheStore.clearMemory();
         if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
       });
+      await ExtHost.instance.debugReset();
+      await tester.runAsync(() => ExtHost.instance.bootstrap());
 
       final themeJson = jsonDecode(
         File('tools/plugin/examples/catppuccin-theme/theme.json')
@@ -796,20 +849,29 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
-      for (
-        var i = 0;
-        i < 20 && ExtHost.instance.records.value.first.enabled;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
+      final previousCacheDirectory = CacheStore.directoryOverride;
+      CacheStore.directoryOverride = () async => tempDir;
+      try {
+        await tester.tap(find.byType(Switch));
         await tester.pump();
+        for (
+          var i = 0;
+          i < 50 &&
+              (ExtHost.instance.records.value.single.enabled ||
+                  AppAppearance.instance.skinId.value != kDefaultSkinId);
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+      } finally {
+        CacheStore.directoryOverride = previousCacheDirectory;
       }
       await tester.pumpAndSettle();
 
+      expect(ExtHost.instance.records.value.single.enabled, isFalse);
       expect(AppAppearance.instance.skinId.value, kDefaultSkinId);
 
       // 若持久化指向不存在的插件 ID，SettingsPage 应干净回退到默认外观项
@@ -818,7 +880,7 @@ void main() {
         MaterialApp(theme: AppTheme.light(), home: const SettingsPage()),
       );
       await tester.pumpAndSettle();
-      expect(find.text('理堂默认'), findsOneWidget);
+      expect(find.text('界面风格'), findsNothing);
       expect(find.text('浅色主题色'), findsOneWidget);
     });
 

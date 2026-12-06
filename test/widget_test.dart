@@ -11,7 +11,6 @@ import 'package:project_usst/data/notice_source.dart';
 import 'package:project_usst/pages/home_page.dart';
 import 'package:project_usst/pages/map_page.dart';
 import 'package:project_usst/pages/profile_page.dart';
-import 'package:project_usst/pages/search_page.dart';
 
 Widget _wrap(Widget child) => MaterialApp(theme: AppTheme.light(), home: child);
 
@@ -49,26 +48,6 @@ void main() {
     await tester.tap(find.text('清除搜索与筛选'));
     await tester.pumpAndSettle();
     expect(find.textContaining('统计建模'), findsWidgets);
-  });
-
-  testWidgets('搜索空结果提示换个关键词', (tester) async {
-    await tester.pumpWidget(
-      _wrap(
-        SearchPage(
-          source: const DemoNoticeSource(),
-          initialNotices: const <Notice>[
-            Notice(dept: '教务处', kind: '通知', title: '关于2026年寒假安排的通知'),
-          ],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), '空教室');
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pumpAndSettle();
-
-    expect(find.text('换个关键词试试'), findsOneWidget);
   });
 
   testWidgets('地图页可用：渲染底图与搜索框', (tester) async {

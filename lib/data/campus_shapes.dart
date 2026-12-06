@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'campus_places.dart';
@@ -2573,6 +2575,41 @@ const List<CampusShape> kCampusShapes = <CampusShape>[
   ),
 ];
 
+final Float64List _shapeBounds = _buildShapeBounds();
+
+Float64List _buildShapeBounds() {
+  final bounds = Float64List(kCampusShapes.length * 4);
+  for (var i = 0; i < kCampusShapes.length; i++) {
+    final points = kCampusShapes[i].points;
+    var minX = points.first.dx;
+    var minY = points.first.dy;
+    var maxX = minX;
+    var maxY = minY;
+    for (final point in points) {
+      minX = math.min(minX, point.dx);
+      minY = math.min(minY, point.dy);
+      maxX = math.max(maxX, point.dx);
+      maxY = math.max(maxY, point.dy);
+    }
+    final offset = i * 4;
+    bounds[offset] = minX;
+    bounds[offset + 1] = minY;
+    bounds[offset + 2] = maxX;
+    bounds[offset + 3] = maxY;
+  }
+  return bounds;
+}
+
+final Map<String, List<CampusPlace>> _placesByName = _buildPlacesByName();
+
+Map<String, List<CampusPlace>> _buildPlacesByName() {
+  final placesByName = <String, List<CampusPlace>>{};
+  for (final place in kCampusPlaces) {
+    (placesByName[place.name] ??= <CampusPlace>[]).add(place);
+  }
+  return placesByName;
+}
+
 bool _inside(List<Offset> poly, Offset p) {
   var inside = false;
   for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -2587,15 +2624,25 @@ bool _inside(List<Offset> poly, Offset p) {
 
 CampusPlace? placeAt(Offset normalized) {
   CampusPlace? best;
-  var bestD = double.infinity;
-  for (final shape in kCampusShapes) {
+  var bestDistanceSquared = double.infinity;
+  final bounds = _shapeBounds;
+  for (var i = 0; i < kCampusShapes.length; i++) {
+    final offset = i * 4;
+    if (normalized.dx < bounds[offset] ||
+        normalized.dy < bounds[offset + 1] ||
+        normalized.dx > bounds[offset + 2] ||
+        normalized.dy > bounds[offset + 3]) {
+      continue;
+    }
+    final shape = kCampusShapes[i];
     if (!_inside(shape.points, normalized)) continue;
     for (final name in shape.names) {
-      for (final place in kCampusPlaces) {
-        if (place.name != name) continue;
-        final d = (place.anchor - normalized).distance;
-        if (d < bestD) {
-          bestD = d;
+      final places = _placesByName[name];
+      if (places == null) continue;
+      for (final place in places) {
+        final distanceSquared = (place.anchor - normalized).distanceSquared;
+        if (distanceSquared < bestDistanceSquared) {
+          bestDistanceSquared = distanceSquared;
           best = place;
         }
       }

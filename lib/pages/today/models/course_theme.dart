@@ -191,17 +191,15 @@ Map<String, CourseTheme> buildCourseThemeMap(
   final palettes = (overridePalettes != null && overridePalettes.isNotEmpty)
       ? overridePalettes
       : coursePalettesFor(brightness);
-  final distinctNames = <String>[];
+  final seenNames = <String>{};
   for (final c in courses) {
-    if (!distinctNames.contains(c.name)) {
-      distinctNames.add(c.name);
-    }
+    seenNames.add(c.name);
   }
 
   final assignedThemes = <String, CourseTheme>{};
   final usedPaletteIndices = <int>{};
 
-  for (final name in distinctNames) {
+  for (final name in seenNames) {
     final idealSlot = nameHash(name) % palettes.length;
     var chosenSlot = idealSlot;
 
