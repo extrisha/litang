@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_scroll_list.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
@@ -137,6 +138,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
               ),
             )
           : AppScrollList.children(
+              maxContentWidth: AppContentWidth.reading,
               padding: const EdgeInsets.all(18),
               children: <Widget>[
                 SelectableText(

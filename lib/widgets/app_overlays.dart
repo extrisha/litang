@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
+import 'app_layout.dart';
 import 'app_motion.dart';
 import '../app_palette.dart';
 
@@ -41,7 +42,7 @@ Future<T?> showAppSheet<T>({
   BoxConstraints? constraints,
 }) {
   final reduce = AppMotion.reduce(context);
-  if (AppMotion.isDesktop && MediaQuery.sizeOf(context).width >= 720) {
+  if (AppLayout.isWide(context)) {
     return showGeneralDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
@@ -67,13 +68,13 @@ Future<T?> showAppSheet<T>({
         final BoxConstraints desktopConstraints;
         if (constraints == null) {
           desktopConstraints = BoxConstraints(
-            maxWidth: 520,
+            maxWidth: AppContentWidth.dialog,
             maxHeight: maxHeight,
           );
         } else {
           final effectiveMaxWidth = constraints.maxWidth.isFinite
-              ? math.min(constraints.maxWidth, 520.0)
-              : 520.0;
+              ? math.min(constraints.maxWidth, AppContentWidth.dialog)
+              : AppContentWidth.dialog;
           final effectiveMaxHeight = constraints.maxHeight.isFinite
               ? math.min(constraints.maxHeight, maxHeight)
               : maxHeight;
@@ -164,7 +165,7 @@ class AppSheetGrabber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (AppMotion.isDesktop && MediaQuery.sizeOf(context).width >= 720) {
+    if (AppLayout.isWide(context)) {
       return const SizedBox.shrink();
     }
     return Padding(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -22,6 +23,41 @@ class ClassroomQueryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final tabBar = TabBar(
+      indicatorWeight: 3,
+      labelStyle: const TextStyle(
+        fontWeight: FontWeight.bold,
+        fontSize: AppType.body,
+      ),
+      unselectedLabelStyle: const TextStyle(
+        fontWeight: FontWeight.normal,
+        fontSize: AppType.body,
+      ),
+      tabs: <Widget>[
+        Tab(
+          icon: const Icon(Icons.meeting_room_outlined, size: 20),
+          iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 44),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('空教室', maxLines: 1, softWrap: false),
+            ),
+          ),
+        ),
+        Tab(
+          icon: const Icon(Icons.calendar_view_week_outlined, size: 20),
+          iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 44),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('全校课表', maxLines: 1, softWrap: false),
+            ),
+          ),
+        ),
+      ],
+    );
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -45,44 +81,19 @@ class ClassroomQueryPage extends StatelessWidget {
             ),
           ],
           // 颜色/分隔线来自 tabBarTheme；这里只保留「带图标 Tab」自己的字号与条宽
-          bottom: TabBar(
-            indicatorWeight: 3,
-            labelStyle: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: AppType.body,
+          bottom: PreferredSize(
+            preferredSize: tabBar.preferredSize,
+            child: AppCenteredContainer(
+              maxWidth: AppContentWidth.wide,
+              child: tabBar,
             ),
-            unselectedLabelStyle: const TextStyle(
-              fontWeight: FontWeight.normal,
-              fontSize: AppType.body,
-            ),
-            tabs: <Widget>[
-              Tab(
-                icon: const Icon(Icons.meeting_room_outlined, size: 20),
-                iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 44),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('空教室', maxLines: 1, softWrap: false),
-                  ),
-                ),
-              ),
-              Tab(
-                icon: const Icon(Icons.calendar_view_week_outlined, size: 20),
-                iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 44),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('全校课表', maxLines: 1, softWrap: false),
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
-        body: const TabBarView(
-          children: <Widget>[EmptyClassroomTab(), SchoolCourseTab()],
+        body: const AppCenteredContainer(
+          maxWidth: AppContentWidth.wide,
+          child: TabBarView(
+            children: <Widget>[EmptyClassroomTab(), SchoolCourseTab()],
+          ),
         ),
       ),
     );

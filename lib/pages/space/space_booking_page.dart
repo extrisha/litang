@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
 import '../../data/jwc/space_booking_api.dart';
+import '../../widgets/app_layout.dart';
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_motion.dart';
 import '../../widgets/app_overlays.dart';
@@ -201,6 +202,42 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final tabBar = TabBar(
+      controller: _tabs,
+      indicatorWeight: 3,
+      labelStyle: const TextStyle(
+        fontWeight: FontWeight.bold,
+        fontSize: AppType.body,
+      ),
+      unselectedLabelStyle: const TextStyle(
+        fontWeight: FontWeight.normal,
+        fontSize: AppType.body,
+      ),
+      tabs: <Widget>[
+        Tab(
+          icon: const Icon(Icons.meeting_room_outlined, size: 20),
+          iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 44),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('研修空间', maxLines: 1, softWrap: false),
+            ),
+          ),
+        ),
+        Tab(
+          icon: const Icon(Icons.calendar_today_outlined, size: 20),
+          iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 44),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('我的预约', maxLines: 1, softWrap: false),
+            ),
+          ),
+        ),
+      ],
+    );
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(
@@ -212,68 +249,42 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
             onPressed: _openWebBooking,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorWeight: 3,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: AppType.body,
+        bottom: PreferredSize(
+          preferredSize: tabBar.preferredSize,
+          child: AppCenteredContainer(
+            maxWidth: AppContentWidth.wide,
+            child: tabBar,
           ),
-          unselectedLabelStyle: const TextStyle(
-            fontWeight: FontWeight.normal,
-            fontSize: AppType.body,
-          ),
-          tabs: <Widget>[
-            Tab(
-              icon: const Icon(Icons.meeting_room_outlined, size: 20),
-              iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 44),
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('研修空间', maxLines: 1, softWrap: false),
-                ),
-              ),
-            ),
-            Tab(
-              icon: const Icon(Icons.calendar_today_outlined, size: 20),
-              iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 44),
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('我的预约', maxLines: 1, softWrap: false),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) => TabBarView(
-          controller: _tabs,
-          children: <Widget>[
-            SpaceRoomsTab(
-              controller: _controller,
-              onRefresh: _controller.initAndLoad,
-              onOpenWebBooking: _openWebBooking,
-              onOpenRoom: _openRoomDetail,
-            ),
-            SpaceReservationsTab(
-              controller: _controller,
-              onRefresh: _controller.initAndLoad,
-              onOpenWebBooking: _openWebBooking,
-              onGoToRooms: () => _tabs.animateTo(
-                0,
-                duration: AppMotion.of(context, AppMotion.quick),
-                curve: AppMotion.standard,
+      body: AppCenteredContainer(
+        maxWidth: AppContentWidth.wide,
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => TabBarView(
+            controller: _tabs,
+            children: <Widget>[
+              SpaceRoomsTab(
+                controller: _controller,
+                onRefresh: _controller.initAndLoad,
+                onOpenWebBooking: _openWebBooking,
+                onOpenRoom: _openRoomDetail,
               ),
-              onCancel: _handleCancel,
-              onSignOut: _handleSignOut,
-              onAfk: _handleAfk,
-            ),
-          ],
+              SpaceReservationsTab(
+                controller: _controller,
+                onRefresh: _controller.initAndLoad,
+                onOpenWebBooking: _openWebBooking,
+                onGoToRooms: () => _tabs.animateTo(
+                  0,
+                  duration: AppMotion.of(context, AppMotion.quick),
+                  curve: AppMotion.standard,
+                ),
+                onCancel: _handleCancel,
+                onSignOut: _handleSignOut,
+                onAfk: _handleAfk,
+              ),
+            ],
+          ),
         ),
       ),
     );

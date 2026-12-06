@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_choice_chip.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
@@ -155,6 +156,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           : topics == null
           ? const Center(child: AppSpinner())
           : AppScrollList.children(
+              maxContentWidth: AppContentWidth.reading,
               padding: const EdgeInsets.fromLTRB(
                 AppSpace.lg,
                 AppSpace.md,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_detail_header.dart';
@@ -114,6 +115,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
       );
     }
     return AppScrollList.children(
+      maxContentWidth: AppContentWidth.reading,
       padding: AppSpace.listInsets,
       children: <Widget>[
         _header(detail),

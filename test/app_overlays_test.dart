@@ -399,6 +399,10 @@ void main() {
     );
 
     testWidgets('移动端仅渲染单个 AppSheetGrabber', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
         host(
           onPressed: (context) => showCourseDetailModal(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
@@ -152,6 +153,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
   Widget _content(ChaoxingWorkDetail detail) {
     final p = context.palette;
     return AppScrollList.children(
+      maxContentWidth: AppContentWidth.reading,
       padding: AppSpace.listInsets,
       children: <Widget>[
         AppCard(

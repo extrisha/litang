@@ -17,6 +17,7 @@ import 'package:project_usst/pages/life/widgets/quick_tools_row.dart';
 import 'package:project_usst/pages/life_page.dart';
 import 'package:project_usst/pages/profile_page.dart';
 import 'package:project_usst/pages/settings_page.dart';
+import 'package:project_usst/widgets/app_layout.dart';
 import 'package:project_usst/widgets/app_surfaces.dart';
 import 'package:project_usst/widgets/desktop_title_bar.dart';
 
@@ -233,7 +234,7 @@ void main() {
     expect(find.text('关于'), findsOneWidget);
   });
 
-  testWidgets('SettingsPage 在 Windows 下隐藏桌面小组件分组且内容列限宽 <= 820dp', (
+  testWidgets('SettingsPage 在 Windows 下隐藏桌面小组件分组且内容列限宽 <= 840dp', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -247,7 +248,7 @@ void main() {
 
     expect(find.text('桌面小组件'), findsNothing);
     final groupWidth = tester.getSize(find.byType(AppListGroup).first).width;
-    expect(groupWidth, lessThanOrEqualTo(820));
+    expect(groupWidth, lessThanOrEqualTo(AppContentWidth.standard));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(

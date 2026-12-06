@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_toast.dart';
@@ -266,6 +267,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
         backgroundColor: p.bg,
         appBar: AppBar(title: const Text('提交作业')),
         body: AppScrollList.children(
+          maxContentWidth: AppContentWidth.form,
           padding: AppSpace.listInsets,
           children: <Widget>[
             AppCard(

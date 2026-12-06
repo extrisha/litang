@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_tabbed_page.dart';
 import '../widgets/app_tabs.dart';
@@ -846,6 +847,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       return _emptyOrFailed(error: _homeworksError, emptyText: '暂无作业');
     }
     return AppScrollList(
+      maxContentWidth: AppContentWidth.standard,
       scrollToTop: true,
       itemCount: _homeworks.length,
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -898,6 +900,7 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       return _emptyOrFailed(error: _examsError, emptyText: '暂无考试');
     }
     return AppScrollList(
+      maxContentWidth: AppContentWidth.standard,
       scrollToTop: true,
       itemCount: _exams.length,
       padding: const EdgeInsets.all(AppSpace.lg),

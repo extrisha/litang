@@ -203,7 +203,14 @@ void main() {
 
     // isStale 判定：同天 12h 内不过期，跨天或超过 maxAge 才判过期
     final saved = repo2.savedAt!;
-    expect(repo2.isStale(now: saved.add(const Duration(minutes: 30))), isFalse);
+    final nextDay = DateTime(saved.year, saved.month, saved.day + 1);
+    var sameDayFresh = saved.add(const Duration(minutes: 30));
+    if (!sameDayFresh.isBefore(nextDay)) {
+      sameDayFresh = nextDay.subtract(const Duration(microseconds: 1));
+    }
+    expect(repo2.isStale(now: sameDayFresh), isFalse);
+    final nextDayCheck = DateTime(saved.year, saved.month, saved.day + 1, 0, 0, 1);
+    expect(repo2.isStale(now: nextDayCheck), isTrue);
     expect(repo2.isStale(now: saved.add(const Duration(hours: 25))), isTrue);
   });
 

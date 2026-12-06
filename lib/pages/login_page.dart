@@ -4,6 +4,7 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/app_scroll_list.dart';
@@ -124,6 +125,7 @@ class _LoginPageState extends State<LoginPage> {
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('登录教务系统')),
       body: AppScrollList.children(
+        maxContentWidth: AppContentWidth.form,
         padding: const EdgeInsets.fromLTRB(
           AppSpace.xxl,
           AppSpace.xxl,

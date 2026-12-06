@@ -18,8 +18,15 @@ Widget host(void Function(BuildContext) onTap) => MaterialApp(
   ),
 );
 
+void _useCompactViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   testWidgets('默认白底、顶部圆角 20，并自带手柄', (tester) async {
+    _useCompactViewport(tester);
     await tester.pumpWidget(
       host((context) {
         showAppSheet<void>(
@@ -45,6 +52,7 @@ void main() {
   testWidgets('showGrabber: false 时不自带手柄（DraggableScrollableSheet 场景）', (
     tester,
   ) async {
+    _useCompactViewport(tester);
     await tester.pumpWidget(
       host((context) {
         showAppSheet<void>(
@@ -61,6 +69,7 @@ void main() {
   });
 
   testWidgets('手柄是 36×5 的小横条', (tester) async {
+    _useCompactViewport(tester);
     await tester.pumpWidget(
       host((context) {
         showAppSheet<void>(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_overlays.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_toast.dart';
@@ -604,6 +605,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
     return ListenableBuilder(
       listenable: _attachments,
       builder: (context, _) => AppScrollList(
+        maxContentWidth: AppContentWidth.standard,
         scrollToTop: true,
         itemCount: items.length,
         padding: const EdgeInsets.all(AppSpace.lg),
@@ -715,6 +717,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _homeworkList(List<TronCourseHomework> items) {
     if (items.isEmpty) return _empty('暂无作业');
     return AppScrollList(
+      maxContentWidth: AppContentWidth.standard,
       scrollToTop: true,
       itemCount: items.length,
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -782,6 +785,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _examList(List<TronCourseExam> items) {
     if (items.isEmpty) return _empty('暂无测试');
     return AppScrollList(
+      maxContentWidth: AppContentWidth.standard,
       scrollToTop: true,
       itemCount: items.length,
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -823,6 +827,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   Widget _discussionList(List<TronCourseDiscussion> items) {
     if (items.isEmpty) return _empty('暂无讨论');
     return AppScrollList(
+      maxContentWidth: AppContentWidth.standard,
       scrollToTop: true,
       itemCount: items.length,
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -853,8 +858,7 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
   }
 
   void _showContent(String title, String content) {
-    final isDesktopDialog =
-        AppMotion.isDesktop && MediaQuery.sizeOf(context).width >= 720;
+    final isDesktopDialog = AppLayout.isWide(context);
     showAppSheet<void>(
       context: context,
       isScrollControlled: true,

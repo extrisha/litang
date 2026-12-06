@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../data/internal/internal_settings.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
 import '../widgets/app_tile.dart';
@@ -34,6 +35,7 @@ class _InternalModePageState extends State<InternalModePage> {
         valueListenable: _mode.settings,
         builder: (context, settings, _) {
           return AppScrollList.children(
+            maxContentWidth: AppContentWidth.standard,
             padding: const EdgeInsets.only(
               left: AppSpace.lg,
               top: AppSpace.sm,

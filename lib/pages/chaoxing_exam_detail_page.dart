@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_surfaces.dart';
@@ -110,86 +111,89 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('答卷与得分分析')),
-      body: Column(
-        children: <Widget>[
-          // 原来是通栏白底块：栏（现在是页面底色）下面突然贴一条白边，
-          // 和「考试详情」那一页的 AppCard 不是一种语言。改成卡片。
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.lg,
-              AppSpace.md,
-              AppSpace.lg,
-              AppSpace.sm,
-            ),
-            child: AppCard(
+      body: AppCenteredContainer(
+        maxWidth: AppContentWidth.reading,
+        child: Column(
+          children: <Widget>[
+            // 原来是通栏白底块：栏（现在是页面底色）下面突然贴一条白边，
+            // 和「考试详情」那一页的 AppCard 不是一种语言。改成卡片。
+            Padding(
               padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
                 AppSpace.md,
-                AppSpace.md,
-                AppSpace.md,
-                AppSpace.md,
+                AppSpace.lg,
+                AppSpace.sm,
               ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          exam.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: AppType.body,
-                            fontWeight: FontWeight.w600,
+              child: AppCard(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.md,
+                  AppSpace.md,
+                  AppSpace.md,
+                  AppSpace.md,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            exam.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpace.xs),
-                        Text(
-                          <String>[
-                            widget.course.name,
-                            if (exam.score.isNotEmpty) '${exam.score} 分',
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppType.caption1,
-                            color: p.textSecondary,
+                          const SizedBox(height: AppSpace.xs),
+                          Text(
+                            <String>[
+                              widget.course.name,
+                              if (exam.score.isNotEmpty) '${exam.score} 分',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              color: p.textSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  AppTag(
-                    exam.status,
-                    color: p.successText,
-                    background: p.successFaint,
-                  ),
-                ],
+                    AppTag(
+                      exam.status,
+                      color: p.successText,
+                      background: p.successFaint,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          if (_loginRequired)
-            AppNoticeBlock(
-              margin: const EdgeInsets.fromLTRB(
-                AppSpace.lg,
-                AppSpace.sm,
-                AppSpace.lg,
-                AppSpace.sm,
+            if (_loginRequired)
+              AppNoticeBlock(
+                margin: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  AppSpace.sm,
+                ),
+                tone: AppNoticeTone.warning,
+                dense: true,
+                message: '学习通登录状态可能已失效。若下方要求登录，请回到「我的」重新登录学习通。',
               ),
-              tone: AppNoticeTone.warning,
-              dense: true,
-              message: '学习通登录状态可能已失效。若下方要求登录，请回到「我的」重新登录学习通。',
+            Expanded(
+              child: _loading
+                  ? const Center(child: AsyncStateView(loading: true))
+                  : CookieWebView(
+                      url: exam.analysisUrl,
+                      cookies: cookies,
+                      html: _html,
+                    ),
             ),
-          Expanded(
-            child: _loading
-                ? const Center(child: AsyncStateView(loading: true))
-                : CookieWebView(
-                    url: exam.analysisUrl,
-                    cookies: cookies,
-                    html: _html,
-                  ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -206,6 +210,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('考试详情')),
       body: AppScrollList.children(
+        maxContentWidth: AppContentWidth.reading,
         padding: AppSpace.listInsets,
         children: <Widget>[
           AppCard(

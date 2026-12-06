@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_detail_header.dart';
@@ -197,6 +198,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
             );
           }
           return AppScrollList.children(
+            maxContentWidth: AppContentWidth.reading,
             padding: AppSpace.listInsets,
             children: <Widget>[
               _header(detail),

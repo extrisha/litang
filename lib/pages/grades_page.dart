@@ -14,6 +14,7 @@ import '../data/date_format.dart';
 import '../data/jwc/grade_api.dart';
 import '../data/jwc/grade_repository.dart';
 import '../widgets/app_chevron.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_surfaces.dart';
@@ -153,6 +154,7 @@ class _GradesPageState extends State<GradesPage> {
     return AppRefreshView(
       onRefresh: () => _refresh(),
       child: AppScrollList.children(
+        maxContentWidth: AppContentWidth.standard,
         scrollToTop: true,
         physics: kAppListPhysics,
         padding: const EdgeInsets.fromLTRB(
@@ -477,6 +479,7 @@ class _GradesPageState extends State<GradesPage> {
   Widget _empty() => AppRefreshView(
     onRefresh: () => _refresh(),
     child: AppScrollList.children(
+      maxContentWidth: AppContentWidth.standard,
       physics: kAppListPhysics,
       // 空态原来没有内边距（整页居中），套壳只为滑条，别给它加内缩
       padding: EdgeInsets.zero,

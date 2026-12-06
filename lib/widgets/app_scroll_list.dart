@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../app_tokens.dart';
+import 'app_layout.dart';
 import 'app_motion.dart';
 import 'app_scroll_to_top.dart';
 
@@ -268,6 +271,7 @@ class AppScrollList extends StatefulWidget {
     required this.itemBuilder,
     this.children,
     this.padding = const EdgeInsets.all(AppSpace.lg),
+    this.maxContentWidth,
     this.separator,
     this.physics,
     this.controller,
@@ -286,6 +290,7 @@ class AppScrollList extends StatefulWidget {
     super.key,
     required List<Widget> this.children,
     this.padding = const EdgeInsets.all(AppSpace.lg),
+    this.maxContentWidth,
     this.physics,
     this.controller,
     this.shrinkWrap = false,
@@ -305,6 +310,7 @@ class AppScrollList extends StatefulWidget {
   final List<Widget>? children;
 
   final EdgeInsetsGeometry padding;
+  final double? maxContentWidth;
 
   /// 条目之间插的东西（只在 [itemBuilder] 模式下生效）；不传就是一个
   /// `AppSpace.snug` 的空隙
@@ -524,28 +530,46 @@ class _AppScrollListState extends State<AppScrollList>
     final children = widget.children;
     final itemBuilder = widget.itemBuilder;
     final controller = resolvedController;
+    final maxContentWidth = widget.maxContentWidth;
+
+    ListView buildList(EdgeInsetsGeometry padding) => children != null
+        ? ListView(
+            controller: controller,
+            physics: widget.physics,
+            dragStartBehavior: widget.dragStartBehavior,
+            padding: padding,
+            shrinkWrap: widget.shrinkWrap,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
+            children: children,
+          )
+        : ListView.separated(
+            controller: controller,
+            physics: widget.physics,
+            dragStartBehavior: widget.dragStartBehavior,
+            padding: padding,
+            shrinkWrap: widget.shrinkWrap,
+            itemCount: widget.itemCount,
+            itemBuilder: itemBuilder!,
+            separatorBuilder: (_, _) =>
+                widget.separator ?? const SizedBox(height: AppSpace.snug),
+          );
+
     return buildShell(
       controller,
-      children != null
-          ? ListView(
-              controller: controller,
-              physics: widget.physics,
-              dragStartBehavior: widget.dragStartBehavior,
-              padding: widget.padding,
-              shrinkWrap: widget.shrinkWrap,
-              scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
-              children: children,
-            )
-          : ListView.separated(
-              controller: controller,
-              physics: widget.physics,
-              dragStartBehavior: widget.dragStartBehavior,
-              padding: widget.padding,
-              shrinkWrap: widget.shrinkWrap,
-              itemCount: widget.itemCount,
-              itemBuilder: itemBuilder!,
-              separatorBuilder: (_, _) =>
-                  widget.separator ?? const SizedBox(height: AppSpace.snug),
+      maxContentWidth == null
+          ? buildList(widget.padding)
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final padding = widget.padding.resolve(
+                  Directionality.of(context),
+                );
+                final inset = AppLayout.horizontalInset(
+                  constraints.maxWidth,
+                  maxContentWidth: maxContentWidth,
+                  minHorizontal: math.max(padding.left, padding.right),
+                );
+                return buildList(padding.copyWith(left: inset, right: inset));
+              },
             ),
     );
   }
@@ -570,6 +594,7 @@ class AppScrollView extends StatefulWidget {
   const AppScrollView({
     super.key,
     required this.slivers,
+    this.maxContentWidth,
     this.controller,
     this.physics,
     this.barInset = AppScrollbar.inset,
@@ -580,6 +605,7 @@ class AppScrollView extends StatefulWidget {
   });
 
   final List<Widget> slivers;
+  final double? maxContentWidth;
 
   /// 调用方自己的控制器（"滚到顶"、量视口、翻页触发器）；不传就内部建一个
   final ScrollController? controller;
@@ -627,14 +653,36 @@ class _AppScrollViewState extends State<AppScrollView>
   @override
   Widget build(BuildContext context) {
     final controller = resolvedController;
+    final maxContentWidth = widget.maxContentWidth;
+
+    CustomScrollView buildView(List<Widget> slivers) => CustomScrollView(
+      controller: controller,
+      physics: widget.physics,
+      dragStartBehavior: widget.dragStartBehavior,
+      slivers: slivers,
+    );
+
     return buildShell(
       controller,
-      CustomScrollView(
-        controller: controller,
-        physics: widget.physics,
-        dragStartBehavior: widget.dragStartBehavior,
-        slivers: widget.slivers,
-      ),
+      maxContentWidth == null
+          ? buildView(widget.slivers)
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final extra = ((constraints.maxWidth - maxContentWidth) / 2)
+                    .clamp(0.0, double.infinity);
+                return buildView(
+                  extra > 0
+                      ? [
+                          for (final sliver in widget.slivers)
+                            SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: extra),
+                              sliver: sliver,
+                            ),
+                        ]
+                      : widget.slivers,
+                );
+              },
+            ),
     );
   }
 }

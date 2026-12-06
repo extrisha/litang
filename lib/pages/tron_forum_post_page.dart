@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_spinner.dart';
 import '../data/app_exception.dart';
@@ -117,6 +118,7 @@ class _TronForumPostPageState extends State<TronForumPostPage> {
         ],
       ),
       body: AppScrollList.children(
+        maxContentWidth: AppContentWidth.form,
         padding: AppSpace.listInsets,
         children: <Widget>[
           Text(

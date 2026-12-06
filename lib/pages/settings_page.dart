@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../widgets/app_alert.dart';
 import '../widgets/app_choice_chip.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/app_toast.dart';
@@ -119,9 +120,10 @@ class _SettingsPageState extends State<SettingsPage> {
       appBar: AppBar(title: const Text('设置')),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final hPad = ((constraints.maxWidth - 820) / 2).clamp(
-            AppSpace.lg,
-            double.infinity,
+          final hPad = AppLayout.horizontalInset(
+            constraints.maxWidth,
+            maxContentWidth: AppContentWidth.standard,
+            minHorizontal: AppSpace.lg,
           );
           return AppScrollList.children(
             padding: EdgeInsets.only(
@@ -244,7 +246,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   String _effectiveSkinId(String rawSkinId) {
-    if (rawSkinId == kDefaultSkinId || rawSkinId == kCatppuccinSkinId) {
+    if (rawSkinId == kDefaultSkinId) {
       return rawSkinId;
     }
     final pluginId = parseExtSkinPluginId(rawSkinId);
@@ -270,7 +272,9 @@ class _SettingsPageState extends State<SettingsPage> {
         final isDefaultSkin = skinId == kDefaultSkinId;
         return AppListGroup(
           children: <Widget>[
-            _skinTile(skinId),
+            if (ExtHost.instance.activeThemeRecords().isNotEmpty ||
+                skinId != kDefaultSkinId)
+              _skinTile(skinId),
             _appearanceTile(mode),
             if (isDefaultSkin) ...<Widget>[
               if (showLight)
@@ -281,7 +285,7 @@ class _SettingsPageState extends State<SettingsPage> {
               if (showDark)
                 _accentTile(isDark: true, custom: appearance.darkAccent.value),
             ] else
-              _skinPreviewTile(skinId),
+              _skinPreviewTile(),
           ],
         );
       },
@@ -290,7 +294,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   String _skinLabel(String skinId) {
     if (skinId == kDefaultSkinId) return '理堂默认';
-    if (skinId == kCatppuccinSkinId) return CatppuccinSkin.displayName;
     final pluginId = parseExtSkinPluginId(skinId);
     if (pluginId != null) {
       final rec = ExtHost.instance.findActiveThemeRecord(pluginId);
@@ -323,17 +326,14 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _skinPreviewTile(String skinId) {
+  Widget _skinPreviewTile() {
     final p = context.palette;
     final skin = context.skin;
     final swatches = skin.previewSwatches.take(8).toList(growable: false);
-    final subtitle = skinId == kCatppuccinSkinId
-        ? '浅色 Latte · 深色 Mocha（多强调色分域聚焦）'
-        : '来自已启用的主题扩展包';
     return _tile(
       icon: Icons.palette_outlined,
       title: '当前配色色板',
-      subtitle: subtitle,
+      subtitle: '来自已启用的主题扩展包',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -372,11 +372,6 @@ class _SettingsPageState extends State<SettingsPage> {
             value: kDefaultSkinId,
             label: '理堂默认',
             selected: current == kDefaultSkinId,
-          ),
-          FilterOption(
-            value: kCatppuccinSkinId,
-            label: CatppuccinSkin.displayName,
-            selected: current == kCatppuccinSkinId,
           ),
           for (final ExtRecord rec in themeExts)
             FilterOption(

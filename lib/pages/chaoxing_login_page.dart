@@ -9,6 +9,7 @@ import '../app_tokens.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/web_cookie_bridge.dart';
 import '../services/webview_env.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_progress.dart';
 import '../widgets/app_spinner.dart';
@@ -219,83 +220,86 @@ class _ChaoxingLoginPageState extends State<ChaoxingLoginPage> {
                   ? '系统缺少 Microsoft Edge WebView2 运行时，无法使用网页登录'
                   : '当前平台暂不支持内嵌网页登录',
             )
-          : Column(
-              children: <Widget>[
-                if (_error != null)
-                  AppNoticeBlock(
-                    margin: const EdgeInsets.fromLTRB(
-                      AppSpace.md,
-                      AppSpace.sm,
-                      AppSpace.md,
-                      0,
-                    ),
-                    tone: AppNoticeTone.warning,
-                    dense: true,
-                    message: _error!,
-                  ),
-                if (_loading) const AppProgressBar(),
-                Expanded(
-                  child: Stack(
-                    children: <Widget>[
-                      InAppWebView(
-                        webViewEnvironment: AppWebViewEnv.environment,
-                        initialUrlRequest: URLRequest(
-                          url: WebUri(ChaoxingLoginPage.loginUrl),
-                        ),
-                        initialSettings: InAppWebViewSettings(
-                          javaScriptEnabled: true,
-                          useShouldOverrideUrlLoading: true,
-                          supportMultipleWindows: false,
-                        ),
-                        onWebViewCreated: (controller) {
-                          _controller = controller;
-                          if (mounted) setState(() {});
-                        },
-                        shouldOverrideUrlLoading: (controller, action) async {
-                          final url = action.request.url?.toString() ?? '';
-                          return ChaoxingLoginPage.isAllowedNavigation(url)
-                              ? NavigationActionPolicy.ALLOW
-                              : NavigationActionPolicy.CANCEL;
-                        },
-                        onLoadStart: (controller, url) {
-                          if (!mounted) return;
-                          setState(() {
-                            _loading = true;
-                            if (!_finishing) _error = null;
-                          });
-                        },
-                        onLoadStop: (controller, url) {
-                          if (!mounted) return;
-                          setState(() => _loading = false);
-                          final currentUrl = url?.toString() ?? '';
-                          if (!_finishing &&
-                              ChaoxingLoginPage.looksLoggedIn(currentUrl)) {
-                            unawaited(_finish());
-                            return;
-                          }
-                          if (!_autoLoginAttempted &&
-                              ChaoxingLoginPage.isOfficialLoginPage(
-                                currentUrl,
-                              ) &&
-                              (widget.username?.isNotEmpty ?? false) &&
-                              (widget.password?.isNotEmpty ?? false)) {
-                            _autoLoginAttempted = true;
-                            unawaited(_autoFillAndSubmit());
-                          }
-                        },
+          : AppCenteredContainer(
+              maxWidth: AppContentWidth.form,
+              child: Column(
+                children: <Widget>[
+                  if (_error != null)
+                    AppNoticeBlock(
+                      margin: const EdgeInsets.fromLTRB(
+                        AppSpace.md,
+                        AppSpace.sm,
+                        AppSpace.md,
+                        0,
                       ),
-                      if (_finishing)
-                        Positioned.fill(
-                          child: ColoredBox(
-                            // 品牌图上的白色蒙层：40% 白，和全站其它半透明白同源
-                            color: Colors.white.withValues(alpha: 0.4),
-                            child: Center(child: AppSpinner()),
+                      tone: AppNoticeTone.warning,
+                      dense: true,
+                      message: _error!,
+                    ),
+                  if (_loading) const AppProgressBar(),
+                  Expanded(
+                    child: Stack(
+                      children: <Widget>[
+                        InAppWebView(
+                          webViewEnvironment: AppWebViewEnv.environment,
+                          initialUrlRequest: URLRequest(
+                            url: WebUri(ChaoxingLoginPage.loginUrl),
                           ),
+                          initialSettings: InAppWebViewSettings(
+                            javaScriptEnabled: true,
+                            useShouldOverrideUrlLoading: true,
+                            supportMultipleWindows: false,
+                          ),
+                          onWebViewCreated: (controller) {
+                            _controller = controller;
+                            if (mounted) setState(() {});
+                          },
+                          shouldOverrideUrlLoading: (controller, action) async {
+                            final url = action.request.url?.toString() ?? '';
+                            return ChaoxingLoginPage.isAllowedNavigation(url)
+                                ? NavigationActionPolicy.ALLOW
+                                : NavigationActionPolicy.CANCEL;
+                          },
+                          onLoadStart: (controller, url) {
+                            if (!mounted) return;
+                            setState(() {
+                              _loading = true;
+                              if (!_finishing) _error = null;
+                            });
+                          },
+                          onLoadStop: (controller, url) {
+                            if (!mounted) return;
+                            setState(() => _loading = false);
+                            final currentUrl = url?.toString() ?? '';
+                            if (!_finishing &&
+                                ChaoxingLoginPage.looksLoggedIn(currentUrl)) {
+                              unawaited(_finish());
+                              return;
+                            }
+                            if (!_autoLoginAttempted &&
+                                ChaoxingLoginPage.isOfficialLoginPage(
+                                  currentUrl,
+                                ) &&
+                                (widget.username?.isNotEmpty ?? false) &&
+                                (widget.password?.isNotEmpty ?? false)) {
+                              _autoLoginAttempted = true;
+                              unawaited(_autoFillAndSubmit());
+                            }
+                          },
                         ),
-                    ],
+                        if (_finishing)
+                          Positioned.fill(
+                            child: ColoredBox(
+                              // 品牌图上的白色蒙层：40% 白，和全站其它半透明白同源
+                              color: Colors.white.withValues(alpha: 0.4),
+                              child: Center(child: AppSpinner()),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
     );
   }

@@ -12,6 +12,7 @@ import 'app_theme.dart';
 import 'app_palette.dart';
 import 'app_skin.dart';
 import 'app_tokens.dart';
+import 'widgets/app_layout.dart';
 import 'widgets/app_motion.dart';
 import 'widgets/app_navigator_observer.dart';
 import 'widgets/app_pressable.dart';
@@ -980,7 +981,7 @@ class AppDesktopNavRail extends StatelessWidget {
     this.todayAction,
   });
 
-  static const double wideBreakpoint = 720;
+  static const double wideBreakpoint = AppLayout.railBreakpoint;
 
   static bool isActiveForWidth(double width) => width >= wideBreakpoint;
 

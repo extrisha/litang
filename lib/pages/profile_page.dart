@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../main.dart';
 import '../widgets/app_alert.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_toast.dart';
 import '../app_palette.dart';
 import '../app_skin.dart';
@@ -364,9 +365,9 @@ class _ProfilePageState extends State<ProfilePage> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final hPad = desktopHorizontalInset(
+            final hPad = AppLayout.horizontalInset(
               constraints.maxWidth,
-              maxContentWidth: 820,
+              maxContentWidth: AppContentWidth.standard,
               minHorizontal: AppSpace.pageH,
             );
             return AppScrollList.children(

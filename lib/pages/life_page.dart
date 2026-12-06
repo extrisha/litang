@@ -12,10 +12,10 @@ import '../data/ext/ext_models.dart';
 import '../data/lms/todo_api.dart';
 import '../services/ext/ext_host.dart';
 import 'ext/ext_native_view.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
-import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/auth_gate.dart';
 import 'chaoxing_course_detail_page.dart';
@@ -199,10 +199,13 @@ class _LifePageState extends State<LifePage> {
               ]),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final twoColumns = constraints.maxWidth >= 920;
-                  final hPad = desktopHorizontalInset(
+                  final twoColumns =
+                      constraints.maxWidth >= AppLayout.twoColumnBreakpoint;
+                  final hPad = AppLayout.horizontalInset(
                     constraints.maxWidth,
-                    maxContentWidth: twoColumns ? 1120 : 820,
+                    maxContentWidth: twoColumns
+                        ? AppContentWidth.dashboard
+                        : AppContentWidth.standard,
                     minHorizontal: AppSpace.pageH,
                   );
                   return AppScrollList.children(

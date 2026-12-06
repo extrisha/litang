@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/app_layout.dart';
 import '../widgets/app_alert.dart';
 import '../widgets/app_progress.dart';
 import '../widgets/app_overlays.dart';
@@ -33,26 +34,29 @@ Future<void> showUpdateDialog(
         title: force ? '需要更新后才能继续' : '发现新版本 ${info.version}',
         width: 300,
         body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                info.notes.isEmpty ? '建议更新到最新版本。' : info.notes,
-                style: const TextStyle(
-                  fontSize: AppType.subhead,
-                  height: AppType.lineLoose,
+          child: AppCenteredContainer(
+            maxWidth: AppContentWidth.reading,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  info.notes.isEmpty ? '建议更新到最新版本。' : info.notes,
+                  style: const TextStyle(
+                    fontSize: AppType.subhead,
+                    height: AppType.lineLoose,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpace.md),
-              Text(
-                _hintFor(info, force),
-                style: TextStyle(
-                  fontSize: AppType.caption1,
-                  color: p.textSecondary,
+                const SizedBox(height: AppSpace.md),
+                Text(
+                  _hintFor(info, force),
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: p.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: <AppAlertAction<bool>>[

@@ -9,6 +9,7 @@ import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../widgets/app_choice_chip.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_refresh.dart';
@@ -25,7 +26,6 @@ import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/async_state.dart';
 import '../widgets/app_scroll_list.dart';
-import '../widgets/app_surfaces.dart';
 
 /// 首页：AI 搜索框（搜索中心）+ 通知聚合流。数据来自可注入的 [NoticeSource]。
 ///
@@ -224,9 +224,9 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final hPad = desktopHorizontalInset(
+            final hPad = AppLayout.horizontalInset(
               constraints.maxWidth,
-              maxContentWidth: 880,
+              maxContentWidth: AppContentWidth.wide,
               minHorizontal: AppSpace.md,
             );
             return ListenableBuilder(

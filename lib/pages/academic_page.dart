@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_chevron.dart';
 import '../widgets/app_progress.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_refresh.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_routes.dart';
@@ -144,6 +145,7 @@ class _AcademicPageState extends State<AcademicPage> {
           return AppRefreshView(
             onRefresh: () => _refresh(),
             child: AppScrollList.children(
+              maxContentWidth: AppContentWidth.standard,
               physics: kAppListPhysics,
               padding: const EdgeInsets.fromLTRB(
                 AppSpace.pageH,

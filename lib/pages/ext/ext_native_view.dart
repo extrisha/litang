@@ -12,6 +12,7 @@ import '../../services/ext/ext_host.dart';
 import '../../services/screen_control.dart';
 import '../../services/webview_env.dart';
 import '../../widgets/app_choice_chip.dart';
+import '../../widgets/app_layout.dart';
 import '../../widgets/app_motion.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_pressable.dart';
@@ -21,7 +22,6 @@ import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/app_segmented_control.dart';
 import '../../widgets/app_spinner.dart';
-import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/filter_panel.dart';
@@ -195,9 +195,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
   void _syncMountAndDelegate() {
     if (!mounted) return;
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
-    final widthClass = MediaQuery.sizeOf(context).width >= 720
-        ? 'wide'
-        : 'compact';
+    final widthClass = AppLayout.isWide(context) ? 'wide' : 'compact';
 
     if (tickerEnabled) {
       ExtHost.instance.registerNativeDelegate(
@@ -475,15 +473,9 @@ class _ExtNativeViewState extends State<ExtNativeView>
     final p = context.palette;
     final record = _record;
     if (record == null || !record.enabled) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.xxl),
-          child: Text(
-            record == null ? '未找到该扩展，可能已被卸载' : '该扩展已停用，请先在扩展管理中启用',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
-          ),
-        ),
+      return _buildUnavailableMessage(
+        p,
+        record == null ? '未找到该扩展，可能已被卸载' : '该扩展已停用，请先在扩展管理中启用',
       );
     }
 
@@ -495,21 +487,11 @@ class _ExtNativeViewState extends State<ExtNativeView>
           return const AsyncStateView(loading: true);
         }
         if (!_envSupported && page == null) {
-          final missingRuntime = AppWebViewEnv.runtimeMissing;
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.xxl),
-              child: Text(
-                missingRuntime
-                    ? '系统缺少 Microsoft Edge WebView2 运行时，无法运行扩展后台脚本'
-                    : '当前平台暂不支持运行扩展后台脚本',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppType.body,
-                  color: p.textSecondary,
-                ),
-              ),
-            ),
+          return _buildUnavailableMessage(
+            p,
+            AppWebViewEnv.runtimeMissing
+                ? '系统缺少 Microsoft Edge WebView2 运行时，无法运行扩展后台脚本'
+                : '当前平台暂不支持运行扩展后台脚本',
           );
         }
         if (page == null) {
@@ -520,14 +502,28 @@ class _ExtNativeViewState extends State<ExtNativeView>
     );
   }
 
+  Widget _buildUnavailableMessage(AppPalette p, String message) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpace.xxl),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: AppType.body, color: p.textSecondary),
+      ),
+    ),
+  );
+
+  bool _showsHeader(ExtNativePageSpec page) =>
+      widget.showHeaderBar &&
+      (page.title.isNotEmpty || page.headerActions.isNotEmpty);
+
   Widget _buildPage(
     BuildContext context,
     AppPalette p,
     ExtNativePageSpec page,
   ) {
     final showTopControls =
-        (widget.showHeaderBar &&
-            (page.title.isNotEmpty || page.headerActions.isNotEmpty)) ||
+        _showsHeader(page) ||
         page.segmented != null ||
         page.searchBar != null ||
         page.filterBar != null;
@@ -536,9 +532,9 @@ class _ExtNativeViewState extends State<ExtNativeView>
       color: p.bg,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final hPad = desktopHorizontalInset(
+          final hPad = AppLayout.horizontalInset(
             constraints.maxWidth,
-            maxContentWidth: 820,
+            maxContentWidth: AppContentWidth.standard,
             minHorizontal: AppSpace.lg,
           );
           final listBody = _buildBody(context, p, page, hPad);
@@ -567,9 +563,6 @@ class _ExtNativeViewState extends State<ExtNativeView>
     ExtNativePageSpec page,
     double hPad,
   ) {
-    final showHeader =
-        widget.showHeaderBar &&
-        (page.title.isNotEmpty || page.headerActions.isNotEmpty);
     final children = <Widget>[];
     void addSection(Widget section) {
       if (children.isNotEmpty) {
@@ -578,7 +571,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
       children.add(section);
     }
 
-    if (showHeader) {
+    if (_showsHeader(page)) {
       addSection(
         Row(
           children: <Widget>[
@@ -599,30 +592,30 @@ class _ExtNativeViewState extends State<ExtNativeView>
         ),
       );
     }
+    final segmented = page.segmented;
+    final filterBar = page.filterBar;
     final resetOnSegmentedRow =
-        page.segmented != null &&
-        !page.segmented!.expanded &&
-        page.filterBar != null;
-    if (page.segmented != null) {
+        segmented != null && !segmented.expanded && filterBar != null;
+    if (segmented != null) {
       final segWidget = AppSegmentedControl<String>(
         segments: <({String value, String label})>[
-          for (final opt in page.segmented!.options)
+          for (final opt in segmented.options)
             (value: opt.value, label: opt.label),
         ],
-        selected: page.segmented!.selected,
-        expanded: page.segmented!.expanded,
-        onChanged: (value) => _dispatchAction(page.segmented!.id, value: value),
+        selected: segmented.selected,
+        expanded: segmented.expanded,
+        onChanged: (value) => _dispatchAction(segmented.id, value: value),
       );
-      if (page.segmented!.expanded) {
+      if (segmented.expanded) {
         addSection(segWidget);
-      } else if (resetOnSegmentedRow) {
+      } else if (filterBar != null) {
         addSection(
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               Flexible(child: segWidget),
               const SizedBox(width: AppSpace.sm),
-              _buildAnimatedResetButton(context, p, page.filterBar!),
+              _buildAnimatedResetButton(context, p, filterBar),
             ],
           ),
         );
@@ -630,26 +623,25 @@ class _ExtNativeViewState extends State<ExtNativeView>
         addSection(Align(alignment: Alignment.centerLeft, child: segWidget));
       }
     }
-    if (page.searchBar != null) {
+    final searchBar = page.searchBar;
+    if (searchBar != null) {
+      final trailingAction = searchBar.trailingAction;
       addSection(
         Row(
           children: <Widget>[
             Expanded(
               child: AppSearchField(
-                controller: _searchControllerFor(
-                  page.searchBar!.id,
-                  page.searchBar!.value,
-                ),
-                focusNode: _searchFocusFor(page.searchBar!.id),
-                hintText: page.searchBar!.placeholder,
-                onChanged: (q) => _onSearchChanged(page.searchBar!.id, q),
+                controller: _searchControllerFor(searchBar.id, searchBar.value),
+                focusNode: _searchFocusFor(searchBar.id),
+                hintText: searchBar.placeholder,
+                onChanged: (q) => _onSearchChanged(searchBar.id, q),
               ),
             ),
-            if (page.searchBar!.trailingAction != null) ...<Widget>[
+            if (trailingAction != null) ...<Widget>[
               const SizedBox(width: AppSpace.sm),
               buildExtNativeActionButton(
                 context,
-                page.searchBar!.trailingAction!,
+                trailingAction,
                 _dispatchAction,
                 compact: true,
               ),
@@ -658,12 +650,12 @@ class _ExtNativeViewState extends State<ExtNativeView>
         ),
       );
     }
-    if (page.filterBar != null) {
+    if (filterBar != null) {
       addSection(
         _buildFilterBar(
           context,
           p,
-          page.filterBar!,
+          filterBar,
           showReset: !resetOnSegmentedRow,
         ),
       );
@@ -682,6 +674,15 @@ class _ExtNativeViewState extends State<ExtNativeView>
       ),
     );
   }
+
+  Widget _buildResetLabel(AppPalette p, ExtNativeFilterBar bar) => Text(
+    bar.resetLabel,
+    style: TextStyle(
+      fontSize: AppType.footnote,
+      fontWeight: FontWeight.w600,
+      color: p.usstRedText,
+    ),
+  );
 
   Widget _buildAnimatedResetButton(
     BuildContext context,
@@ -721,14 +722,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
                         color: p.usstRedText,
                       ),
                       const SizedBox(width: AppSpace.xs),
-                      Text(
-                        bar.resetLabel,
-                        style: TextStyle(
-                          fontSize: AppType.footnote,
-                          fontWeight: FontWeight.w600,
-                          color: p.usstRedText,
-                        ),
-                      ),
+                      _buildResetLabel(p, bar),
                     ],
                   ),
                 ),
@@ -744,6 +738,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
     ExtNativeFilterBar bar, {
     bool showReset = true,
   }) {
+    final showResetButton = showReset && bar.resetActionId != null;
     if (bar.equalWidth) {
       final inlineControls = <ExtNativeFilterControl>[
         for (final c in bar.controls)
@@ -754,49 +749,18 @@ class _ExtNativeViewState extends State<ExtNativeView>
           if (c.fullWidth) c,
       ];
 
-      Widget buildEqualControl(ExtNativeFilterControl ctrl) {
-        final icon = ctrl.icon != null ? extNativeIcon(ctrl.icon) : null;
-        if (ctrl.type == ExtNativeFilterControlType.select) {
-          return AppFilterPill(
-            key: _anchorKeyFor(ctrl.id),
-            icon: icon,
-            label: _selectedLabel(ctrl),
-            isFiltered: ctrl.selected,
-            open: _openFilterId == ctrl.id,
-            onTap: () => _openFilterSelect(ctrl),
-          );
-        }
-        return Expanded(
-          child: AppChoiceChip(
-            label: ctrl.label,
-            icon: icon,
-            selected: ctrl.selected,
-            tone: AppChoiceTone.brand,
-            dense: true,
-            radius: AppRadius.md,
-            minHeight: 34,
-            centered: true,
-            fitLabel: true,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-            onTap: () => _dispatchAction(ctrl.id, value: !ctrl.selected),
-          ),
-        );
-      }
-
-      List<Widget> buildSpacedRow(List<ExtNativeFilterControl> list) {
-        final row = <Widget>[];
-        for (var i = 0; i < list.length; i++) {
-          if (i > 0) row.add(const SizedBox(width: AppSpace.sm));
-          row.add(buildEqualControl(list[i]));
-        }
-        return row;
-      }
-
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (inlineControls.isNotEmpty)
-            Row(children: buildSpacedRow(inlineControls)),
+            Row(
+              children: <Widget>[
+                for (var i = 0; i < inlineControls.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: AppSpace.sm),
+                  _buildFilterControl(inlineControls[i], equalWidth: true),
+                ],
+              ],
+            ),
           MotionSwitcher(
             duration: AppMotion.quick,
             child: fullWidthControls.isNotEmpty
@@ -810,14 +774,16 @@ class _ExtNativeViewState extends State<ExtNativeView>
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpace.sm),
                           child: Row(
-                            children: <Widget>[buildEqualControl(ctrl)],
+                            children: <Widget>[
+                              _buildFilterControl(ctrl, equalWidth: true),
+                            ],
                           ),
                         ),
                     ],
                   )
                 : const SizedBox.shrink(key: ValueKey<String>('no-full-width')),
           ),
-          if (showReset && bar.resetActionId != null)
+          if (showResetButton)
             Padding(
               padding: const EdgeInsets.only(top: AppSpace.xs),
               child: Align(
@@ -835,29 +801,8 @@ class _ExtNativeViewState extends State<ExtNativeView>
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         for (final ctrl in bar.controls)
-          if (ctrl.type == ExtNativeFilterControlType.select)
-            KeyedSubtree(
-              key: _anchorKeyFor(ctrl.id),
-              child: AppChoiceChip.filter(
-                label: _selectedLabel(ctrl),
-                icon: ctrl.icon != null ? extNativeIcon(ctrl.icon) : null,
-                selected: ctrl.selected,
-                open: _openFilterId == ctrl.id,
-                centered: false,
-                fitLabel: false,
-                trailingIcon: Icons.keyboard_arrow_down_rounded,
-                onTap: () => _openFilterSelect(ctrl),
-              ),
-            )
-          else
-            AppChoiceChip(
-              label: ctrl.label,
-              icon: ctrl.icon != null ? extNativeIcon(ctrl.icon) : null,
-              selected: ctrl.selected,
-              dense: true,
-              onTap: () => _dispatchAction(ctrl.id, value: !ctrl.selected),
-            ),
-        if (showReset && bar.resetActionId != null)
+          _buildFilterControl(ctrl, equalWidth: false),
+        if (showResetButton)
           AppPressable(
             onTap: () => _dispatchAction(bar.resetActionId!),
             borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -866,17 +811,72 @@ class _ExtNativeViewState extends State<ExtNativeView>
                 horizontal: AppSpace.sm,
                 vertical: AppSpace.xs,
               ),
-              child: Text(
-                bar.resetLabel,
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  color: p.usstRedText,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: _buildResetLabel(p, bar),
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildFilterControl(
+    ExtNativeFilterControl ctrl, {
+    required bool equalWidth,
+  }) {
+    final icon = ctrl.icon != null ? extNativeIcon(ctrl.icon) : null;
+    if (ctrl.type == ExtNativeFilterControlType.select) {
+      final key = _anchorKeyFor(ctrl.id);
+      final label = _selectedLabel(ctrl);
+      final open = _openFilterId == ctrl.id;
+      Future<void> onTap() => _openFilterSelect(ctrl);
+
+      return equalWidth
+          ? AppFilterPill(
+              key: key,
+              icon: icon,
+              label: label,
+              isFiltered: ctrl.selected,
+              open: open,
+              onTap: onTap,
+            )
+          : KeyedSubtree(
+              key: key,
+              child: AppChoiceChip.filter(
+                label: label,
+                icon: icon,
+                selected: ctrl.selected,
+                open: open,
+                centered: false,
+                fitLabel: false,
+                trailingIcon: Icons.keyboard_arrow_down_rounded,
+                onTap: onTap,
+              ),
+            );
+    }
+
+    void onTap() => _dispatchAction(ctrl.id, value: !ctrl.selected);
+    if (!equalWidth) {
+      return AppChoiceChip(
+        label: ctrl.label,
+        icon: icon,
+        selected: ctrl.selected,
+        dense: true,
+        onTap: onTap,
+      );
+    }
+    return Expanded(
+      child: AppChoiceChip(
+        label: ctrl.label,
+        icon: icon,
+        selected: ctrl.selected,
+        tone: AppChoiceTone.brand,
+        dense: true,
+        radius: AppRadius.md,
+        minHeight: 34,
+        centered: true,
+        fitLabel: true,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+        onTap: onTap,
+      ),
     );
   }
 
@@ -893,42 +893,29 @@ class _ExtNativeViewState extends State<ExtNativeView>
     ExtNativePageSpec page,
     double hPad,
   ) {
-    if (page.blocks.isEmpty) {
-      if (page.loading) {
-        return AppScrollList.children(
-          controller: _scrollController,
-          physics: kAppListPhysics,
-          padding: EdgeInsets.only(
-            left: hPad,
-            right: hPad,
-            top: AppSpace.md,
-            bottom: AppSpace.xxxl,
-          ),
-          children: <Widget>[
-            AsyncStateView(loading: true, loadingText: page.loadingText),
-          ],
-        );
-      }
-      if (page.error != null) {
-        return AppScrollList.children(
-          controller: _scrollController,
-          physics: kAppListPhysics,
-          padding: EdgeInsets.only(
-            left: hPad,
-            right: hPad,
-            top: AppSpace.md,
-            bottom: AppSpace.xxxl,
-          ),
-          children: <Widget>[
+    final padding = EdgeInsets.only(
+      left: hPad,
+      right: hPad,
+      top: AppSpace.md,
+      bottom: AppSpace.xxxl,
+    );
+    if (page.blocks.isEmpty && (page.loading || page.error != null)) {
+      return AppScrollList.children(
+        controller: _scrollController,
+        physics: kAppListPhysics,
+        padding: padding,
+        children: <Widget>[
+          if (page.loading)
+            AsyncStateView(loading: true, loadingText: page.loadingText)
+          else
             AsyncStateView(
               error: page.error,
               onRetry: page.retryActionId == null
                   ? null
                   : () => _dispatchAction(page.retryActionId!),
             ),
-          ],
-        );
-      }
+        ],
+      );
     }
 
     final footer = page.footer;
@@ -938,12 +925,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
       controller: _scrollController,
       physics: kAppListPhysics,
       scrollToTop: true,
-      padding: EdgeInsets.only(
-        left: hPad,
-        right: hPad,
-        top: AppSpace.md,
-        bottom: AppSpace.xxxl,
-      ),
+      padding: padding,
       itemCount: itemCount,
       separator: const SizedBox(height: AppSpace.snug),
       itemBuilder: (context, index) {
@@ -1106,9 +1088,7 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
   void _syncMountAndDelegate() {
     if (!mounted) return;
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
-    final widthClass = MediaQuery.sizeOf(context).width >= 720
-        ? 'wide'
-        : 'compact';
+    final widthClass = AppLayout.isWide(context) ? 'wide' : 'compact';
 
     if (tickerEnabled) {
       ExtHost.instance.registerNativeDelegate(

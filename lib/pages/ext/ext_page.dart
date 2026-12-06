@@ -14,6 +14,7 @@ import '../../data/app_exception.dart';
 import '../../data/ext/ext_models.dart';
 import '../../services/ext/ext_host.dart';
 import '../../widgets/app_alert.dart';
+import '../../widgets/app_layout.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/app_scroll_list.dart';
@@ -96,12 +97,12 @@ class _ExtPageState extends State<ExtPage> {
   }
 
   Future<void> _toggleEnabled(ExtRecord record, bool enabled) async {
+    await ExtHost.instance.setEnabled(record.id, enabled);
     if (!enabled &&
         record.package.isTheme &&
         AppAppearance.instance.skinId.value == extSkinId(record.id)) {
       await AppAppearance.instance.setSkinId(kDefaultSkinId);
     }
-    await ExtHost.instance.setEnabled(record.id, enabled);
     if (!mounted) return;
     AppToast.show(
       context,
@@ -192,9 +193,9 @@ class _ExtPageState extends State<ExtPage> {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final hPad = desktopHorizontalInset(
+          final hPad = AppLayout.horizontalInset(
             constraints.maxWidth,
-            maxContentWidth: 820,
+            maxContentWidth: AppContentWidth.standard,
             minHorizontal: AppSpace.lg,
           );
           return ListenableBuilder(

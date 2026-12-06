@@ -10,13 +10,13 @@ import '../../data/ext/ext_native_ui_models.dart';
 import '../../services/ext/ext_host.dart';
 import '../../services/screen_control.dart';
 import '../../widgets/app_choice_chip.dart';
+import '../../widgets/app_layout.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_pressable.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/app_segmented_control.dart';
-import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/filter_panel.dart';
@@ -444,9 +444,9 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
           ),
           body: LayoutBuilder(
             builder: (context, constraints) {
-              final hPad = desktopHorizontalInset(
+              final hPad = AppLayout.horizontalInset(
                 constraints.maxWidth,
-                maxContentWidth: 820,
+                maxContentWidth: AppContentWidth.standard,
                 minHorizontal: AppSpace.lg,
               );
               if (detail.loading && detail.blocks.isEmpty) {

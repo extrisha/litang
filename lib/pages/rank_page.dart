@@ -11,6 +11,7 @@ import '../data/date_format.dart';
 import '../data/jwc/rank_api.dart';
 import '../data/jwc/rank_repository.dart';
 import '../widgets/app_refresh.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_progress.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_toast.dart';
@@ -82,6 +83,7 @@ class _RankPageState extends State<RankPage> {
           return AppRefreshView(
             onRefresh: () => _refresh(),
             child: AppScrollList.children(
+              maxContentWidth: AppContentWidth.standard,
               physics: kAppListPhysics,
               padding: const EdgeInsets.fromLTRB(
                 AppSpace.pageH,

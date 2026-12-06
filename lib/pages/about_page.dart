@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_palette.dart';
 import '../app_tokens.dart';
 import '../build_info.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_scroll_list.dart';
 import '../widgets/app_surfaces.dart';
 import '../widgets/app_tile.dart';
@@ -39,9 +40,9 @@ class _AboutPageState extends State<AboutPage> {
       appBar: AppBar(title: const Text('关于')),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final hPad = desktopHorizontalInset(
+          final hPad = AppLayout.horizontalInset(
             constraints.maxWidth,
-            maxContentWidth: 760,
+            maxContentWidth: AppContentWidth.reading,
             minHorizontal: AppSpace.pageH,
           );
           return AppScrollList.children(

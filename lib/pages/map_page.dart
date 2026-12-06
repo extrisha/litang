@@ -21,6 +21,7 @@ import '../data/map_survey_point.dart';
 import '../data/map_trace.dart';
 import '../data/map_trace_recorder.dart';
 import '../data/walk_graph.dart';
+import '../widgets/app_layout.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_routes.dart';
 import '../widgets/app_toast.dart';
@@ -782,6 +783,23 @@ class _MapPageState extends State<MapPage>
         selected != null &&
         origin != null &&
         CampusLabelLayout.isSame(origin, selected);
+    final isWide = AppLayout.isWide(context);
+
+    Positioned buildOverlay({
+      double narrowInset = 14,
+      double wideInset = AppSpace.md,
+      double? top,
+      double? bottom,
+      required Widget child,
+    }) => Positioned(
+      left: isWide ? wideInset : narrowInset,
+      right: isWide ? null : narrowInset,
+      width: isWide ? AppContentWidth.mapOverlay : null,
+      top: top,
+      bottom: bottom,
+      child: child,
+    );
+
     final hasTraceBanner =
         _traceRecorder.recording || _traceRecorder.points.isNotEmpty;
     final searchMaxHeight = math
@@ -801,9 +819,9 @@ class _MapPageState extends State<MapPage>
         child: Stack(
           children: <Widget>[
             Positioned.fill(child: _buildMap()),
-            Positioned(
-              left: 0,
-              right: 0,
+            buildOverlay(
+              narrowInset: 0,
+              wideInset: 0,
               top: 0,
               child: MapTopBar(
                 showLabels: _showLabels,
@@ -828,9 +846,7 @@ class _MapPageState extends State<MapPage>
               ),
             ),
             if (_query.isNotEmpty)
-              Positioned(
-                left: 14,
-                right: 14,
+              buildOverlay(
                 top: 108,
                 child: MapSearchResultsPanel(
                   results: _searchResultsFor(_query),
@@ -839,9 +855,8 @@ class _MapPageState extends State<MapPage>
                 ),
               ),
             if (_query.isEmpty && hasTraceBanner)
-              Positioned(
-                left: 0,
-                right: 0,
+              buildOverlay(
+                narrowInset: 0,
                 top: 104,
                 child: MapTraceStatusBanner(
                   recording: _traceRecorder.recording,
@@ -850,9 +865,7 @@ class _MapPageState extends State<MapPage>
                 ),
               ),
             if (_query.isEmpty && !hasTraceBanner && origin != null)
-              Positioned(
-                left: 14,
-                right: 14,
+              buildOverlay(
                 top: 104,
                 child: MapOriginBanner(
                   originName: origin.name,
@@ -873,7 +886,7 @@ class _MapPageState extends State<MapPage>
               ),
             Positioned(
               right: 14,
-              bottom: selected == null ? 24 : 172,
+              bottom: isWide || selected == null ? 24 : 172,
               child: MapActionButtons(
                 showSurveyTools: surveyMode,
                 recording: _traceRecorder.recording,
@@ -899,9 +912,7 @@ class _MapPageState extends State<MapPage>
               ),
             ),
             if (selected != null)
-              Positioned(
-                left: 14,
-                right: 14,
+              buildOverlay(
                 bottom: 16,
                 child: MapDetailCard(
                   label: selected,
