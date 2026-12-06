@@ -20,6 +20,7 @@ function parseArgs(argv) {
   const args = {
     manifest: '',
     key: '',
+    pqKey: '',
     out: '',
     worker: '',
     ui: '',
@@ -32,6 +33,8 @@ function parseArgs(argv) {
       args.manifest = argv[++i];
     } else if (token === '--key' && argv[i + 1]) {
       args.key = argv[++i];
+    } else if (token === '--pq-key' && argv[i + 1]) {
+      args.pqKey = argv[++i];
     } else if (token === '--out' && argv[i + 1]) {
       args.out = argv[++i];
     } else if (token === '--worker' && argv[i + 1]) {
@@ -50,7 +53,7 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 if (!args.manifest || !args.key || !args.out) {
   console.error(
-    '用法: node tools/plugin/pack.mjs --manifest <manifest.json> --key <private.pem> --out <out.ltplug> [--worker worker.html] [--ui ui.html] [--theme theme.json] [--key-id primary-2026]',
+    '用法: node tools/plugin/pack.mjs --manifest <manifest.json> --key <private.pem> [--pq-key <pq-private.pem>] --out <out.ltplug> [--worker worker.html] [--ui ui.html] [--theme theme.json] [--key-id primary-2026]',
   );
   process.exit(1);
 }
@@ -135,7 +138,7 @@ if (uiMode === 'theme') {
   if (workerHtml || uiHtml) {
     throw new Error('theme 模式扩展不得包含 workerHtml 或 uiHtml');
   }
-  if (permissions.length > 0 || hooks.length > 0 || allowedHosts.length > 0) {
+  if (permissions.length > 0 || hooks.length > 0 || (allowedHosts && allowedHosts.length > 0)) {
     throw new Error('theme 模式扩展不支持声明 permissions、hooks 或 allowedHosts');
   }
   if (navSlot || (cardSlots && cardSlots.length > 0)) {
@@ -172,27 +175,44 @@ const payloadObj = {
 };
 
 const payload = JSON.stringify(payloadObj);
+const payloadBuf = Buffer.from(payload, 'utf8');
 const privateKeyPem = fs.readFileSync(keyPath, 'utf8');
 const privateKey = crypto.createPrivateKey(privateKeyPem);
-const signatureBuf = crypto.sign('RSA-SHA256', Buffer.from(payload, 'utf8'), privateKey);
+const signatureBuf = crypto.sign('RSA-SHA256', payloadBuf, privateKey);
 
 const publicKey = crypto.createPublicKey(privateKey);
 const verified = crypto.verify(
   'RSA-SHA256',
-  Buffer.from(payload, 'utf8'),
+  payloadBuf,
   publicKey,
   signatureBuf,
 );
 if (!verified) {
-  throw new Error('签名自检失败');
+  throw new Error('RSA 签名自检失败');
 }
 
-const envelopeJson = JSON.stringify({
+const envelopeObj = {
   format: 'ltplug',
   keyId: args.keyId,
   payload,
   signature: signatureBuf.toString('base64'),
-});
+};
+
+if (args.pqKey) {
+  const pqKeyPath = path.resolve(args.pqKey);
+  const pqPrivatePem = fs.readFileSync(pqKeyPath, 'utf8');
+  const pqPrivateKey = crypto.createPrivateKey(pqPrivatePem);
+  const pqSigBuf = crypto.sign(null, payloadBuf, pqPrivateKey);
+  const pqPublicKey = crypto.createPublicKey(pqPrivateKey);
+  const pqVerified = crypto.verify(null, payloadBuf, pqPublicKey, pqSigBuf);
+  if (!pqVerified) {
+    throw new Error('ML-DSA-65 签名自检失败');
+  }
+  envelopeObj.pqAlg = 'ml-dsa-65';
+  envelopeObj.pqSignature = pqSigBuf.toString('base64');
+}
+
+const envelopeJson = JSON.stringify(envelopeObj);
 
 const bytes = Buffer.byteLength(envelopeJson, 'utf8');
 if (bytes > 2 * 1024 * 1024) {
@@ -203,5 +223,6 @@ fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, envelopeJson, 'utf8');
 
 const sha256 = crypto.createHash('sha256').update(envelopeJson, 'utf8').digest('hex');
-console.log(`已生成签名扩展包: ${outPath}`);
+const sigMode = envelopeObj.pqAlg ? 'RSA-3072 + ML-DSA-65 混合抗量子签名' : '仅 RSA-3072';
+console.log(`已生成签名扩展包 (${sigMode}): ${outPath}`);
 console.log(`体积: ${bytes} bytes | SHA-256: ${sha256}`);

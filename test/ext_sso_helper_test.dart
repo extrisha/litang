@@ -650,4 +650,256 @@ void main() {
     expect(postedUri?.queryParameters['service'], 'oauth');
     expect(res.callbackUrl, 'https://api.example.com/cb?code=REDIR123');
   });
+
+  test('exchangeSso 支持复用已有 CASTGC 自动提交 OAuth2 授权确认表单', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(
+        stored: StoredSession(
+          cookies: const <CasCookie>[
+            CasCookie(
+              name: 'CASTGC',
+              value: 'TGT-VALID',
+              domain: 'ids6.usst.edu.cn',
+              path: '/authserver/',
+            ),
+          ],
+          username: '20250001',
+          savedAt: DateTime(2026, 12, 6),
+        ),
+      ),
+      stubUser: '20250001',
+    );
+
+    const consentHtml = '''
+<html><body>
+  <form method="post" action="http://ids6.usst.edu.cn/authserver/oauth2.0/returnCode">
+    <input type="checkbox" name="scope" value="disabled_scope" checked disabled="disabled"/>
+    <input type="checkbox" name="scope" value="user_info" checked="checked"/>
+    <input type="checkbox" name="scope" value="extra_unused"/>
+    <input type="hidden" name="scope" value="base_profile"/>
+  </form>
+</body></html>''';
+
+    Uri? consentPostUri;
+    String? consentPostCookie;
+    String? consentPostReferer;
+    String? consentPostBody;
+
+    final dio = _testDio((req) async {
+      if (req.method == 'GET' && req.uri.path.endsWith('/oauth2.0/authorize')) {
+        return _redirect(
+          'https://ids6.usst.edu.cn/authserver/login;jsessionid=JS1?service=http%3A%2F%2Fids6.usst.edu.cn%2Fauthserver%2Foauth2.0%2FcallbackAuthorize',
+          cookie: 'JSESSIONID=JS1; Path=/; HttpOnly',
+        );
+      }
+      if (req.method == 'GET' && req.uri.path.startsWith('/authserver/login')) {
+        return _redirect(
+          'http://ids6.usst.edu.cn:80/authserver/oauth2.0/callbackAuthorize?ticket=ST-1',
+        );
+      }
+      if (req.method == 'GET' &&
+          req.uri.path.endsWith('/oauth2.0/callbackAuthorize')) {
+        return _html(consentHtml);
+      }
+      if (req.method == 'POST' && req.uri.path.endsWith('/oauth2.0/returnCode')) {
+        consentPostUri = req.uri;
+        consentPostCookie = req.headers['cookie']?.toString();
+        consentPostReferer = req.headers['referer']?.toString();
+        consentPostBody = req.data?.toString();
+        return _redirect('https://api.example.com/cb?code=OC-123&state=xyz');
+      }
+      return ResponseBody.fromBytes(utf8.encode('err'), 500);
+    });
+
+    final res = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse(
+        'https://ids6.usst.edu.cn/authserver/oauth2.0/authorize',
+      ),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dio,
+      jwgl: auth,
+    );
+
+    expect(res.matched, isTrue);
+    expect(res.callbackUrl, 'https://api.example.com/cb?code=OC-123&state=xyz');
+    expect(
+      consentPostUri?.toString(),
+      'https://ids6.usst.edu.cn/authserver/oauth2.0/returnCode',
+    );
+    expect(consentPostCookie, contains('JSESSIONID=JS1'));
+    expect(consentPostCookie, contains('CASTGC=TGT-VALID'));
+    expect(
+      consentPostReferer,
+      'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize?ticket=ST-1',
+    );
+    expect(consentPostBody, 'scope=user_info&scope=base_profile');
+  });
+
+  test('exchangeSso 密码登录后在 secondHop 中也能自动提交 OAuth2 授权确认表单', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(),
+      stubUser: '20250001',
+      stubPass: 'secret',
+    );
+
+    const loginHtml =
+        '<form id="casLoginForm" action="/authserver/login?service=oauth" method="post">'
+        '<input name="lt" value="LT-1"/>'
+        '<input name="execution" value="e1s1"/>'
+        '<input name="_eventId" value="submit"/></form>';
+    const consentHtml =
+        '<form method="post" action="http://ids6.usst.edu.cn/authserver/oauth2.0/returnCode">'
+        '<input type="checkbox" name="scope" value="basic" checked/>'
+        '<input type="hidden" name="scope" value="openid"/></form>';
+
+    var consentPosted = false;
+    final dio = _testDio((req) async {
+      if (req.uri.path.endsWith('/needCaptcha.html')) {
+        return ResponseBody.fromString('false', 200);
+      }
+      if (req.method == 'GET' && req.uri.path.endsWith('/oauth2.0/authorize')) {
+        return _redirect(
+          'https://ids6.usst.edu.cn/authserver/login?service=oauth',
+          cookie: 'JSESSIONID=JS2; Path=/; HttpOnly',
+        );
+      }
+      if (req.method == 'GET' && req.uri.path.endsWith('/authserver/login')) {
+        return _html(loginHtml);
+      }
+      if (req.method == 'POST' && req.uri.path.endsWith('/authserver/login')) {
+        return _redirect(
+          'http://ids6.usst.edu.cn:80/authserver/oauth2.0/callbackAuthorize?ticket=ST-2',
+        );
+      }
+      if (req.method == 'GET' &&
+          req.uri.path.endsWith('/oauth2.0/callbackAuthorize')) {
+        return _html(consentHtml);
+      }
+      if (req.method == 'POST' && req.uri.path.endsWith('/oauth2.0/returnCode')) {
+        consentPosted = true;
+        return _redirect('https://api.example.com/cb?code=SECOND123');
+      }
+      return ResponseBody.fromBytes(utf8.encode('err'), 500);
+    });
+
+    final res = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse(
+        'https://ids6.usst.edu.cn/authserver/oauth2.0/authorize',
+      ),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dio,
+      jwgl: auth,
+    );
+
+    expect(res.matched, isTrue);
+    expect(consentPosted, isTrue);
+    expect(res.callbackUrl, 'https://api.example.com/cb?code=SECOND123');
+  });
+
+  test('exchangeSso 拒绝外域/非 OAuth 动作、含密码框表单及重复确认循环', () async {
+    final auth = _StubJwglAuth(
+      _StubSessionStore(
+        stored: StoredSession(
+          cookies: const <CasCookie>[
+            CasCookie(
+              name: 'CASTGC',
+              value: 'TGT-VALID',
+              domain: 'ids6.usst.edu.cn',
+              path: '/authserver/',
+            ),
+          ],
+          username: '20250001',
+          savedAt: DateTime(2026, 12, 6),
+        ),
+      ),
+      stubUser: '20250001',
+    );
+
+    // 1. 外域 action 或 /authserver/logout 不得自动提交
+    var dangerousPostCount = 0;
+    final dioDangerous = _testDio((req) async {
+      if (req.method == 'GET') {
+        return _html(
+          '<form method="post" action="https://evil.example.com/steal">'
+          '<input type="hidden" name="scope" value="all"/></form>'
+          '<form method="post" action="/authserver/logout">'
+          '<input type="hidden" name="scope" value="all"/></form>',
+        );
+      }
+      dangerousPostCount++;
+      return _redirect('https://api.example.com/cb?code=SHOULD_NOT_HAPPEN');
+    });
+
+    final resDangerous = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse(
+        'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize',
+      ),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dioDangerous,
+      jwgl: auth,
+    );
+    expect(resDangerous.matched, isFalse);
+    expect(resDangerous.needsWebAuth, isTrue);
+    expect(dangerousPostCount, 0);
+
+    // 2. 含密码框的表单不得作为 OAuth 确认表单自动提交
+    var passwordPostCount = 0;
+    final dioPassword = _testDio((req) async {
+      if (req.method == 'GET') {
+        return _html(
+          '<form method="post" action="/authserver/oauth2.0/returnCode">'
+          '<input type="password" name="pwd" value=""/></form>',
+        );
+      }
+      passwordPostCount++;
+      return _redirect('https://api.example.com/cb?code=SHOULD_NOT_HAPPEN');
+    });
+
+    final resPassword = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse(
+        'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize',
+      ),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dioPassword,
+      jwgl: auth,
+    );
+    expect(resPassword.matched, isFalse);
+    expect(resPassword.needsWebAuth, isTrue);
+    expect(passwordPostCount, 0);
+
+    // 3. returnCode 若再次跳转回确认页，最多只提交一次，防止死循环
+    var loopPostCount = 0;
+    final dioLoop = _testDio((req) async {
+      if (req.method == 'GET') {
+        return _html(
+          '<form method="post" action="/authserver/oauth2.0/returnCode">'
+          '<input type="hidden" name="scope" value="basic"/></form>',
+        );
+      }
+      if (req.method == 'POST' && req.uri.path.endsWith('/oauth2.0/returnCode')) {
+        loopPostCount++;
+        return _redirect(
+          'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize',
+        );
+      }
+      return ResponseBody.fromBytes(utf8.encode('err'), 500);
+    });
+
+    final resLoop = await ExtSsoHelper.exchangeSso(
+      authorizeUri: Uri.parse(
+        'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize',
+      ),
+      callbackPrefix: 'https://api.example.com/cb',
+      allowedHosts: const <String>{'api.example.com'},
+      dio: dioLoop,
+      jwgl: auth,
+    );
+    expect(resLoop.matched, isFalse);
+    expect(resLoop.needsWebAuth, isTrue);
+    expect(loopPostCount, 1);
+  });
 }

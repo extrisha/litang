@@ -91,6 +91,101 @@ class ExtSsoHelper {
         uri.path.toLowerCase().contains('authserver');
   }
 
+  static bool _isTrustedCasOAuthUri(Uri uri) {
+    return _isTrustedCasLoginUri(uri) &&
+        uri.path.toLowerCase().contains('oauth');
+  }
+
+  static String _unescapeHtmlAttr(String raw) {
+    return raw
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>');
+  }
+
+  static Map<String, String> _parseHtmlAttributes(String rawAttrs) {
+    final attrs = <String, String>{};
+    final attrPattern = RegExp(
+      r'''([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?''',
+    );
+    for (final m in attrPattern.allMatches(rawAttrs)) {
+      final name = (m.group(1) ?? '').trim().toLowerCase();
+      if (name.isEmpty) continue;
+      final rawVal = m.group(2) ?? m.group(3) ?? m.group(4) ?? '';
+      attrs[name] = _unescapeHtmlAttr(rawVal);
+    }
+    return attrs;
+  }
+
+  static ({Uri actionUri, List<MapEntry<String, String>> fields})?
+  _parseOAuthConsentForm(Uri baseUri, String html) {
+    if (!_isTrustedCasOAuthUri(baseUri)) return null;
+    final formPattern = RegExp(
+      r'<form\b([^>]*)>([\s\S]*?)</form>',
+      caseSensitive: false,
+    );
+    final inputPattern = RegExp(r'<input\b([^>]*)>', caseSensitive: false);
+
+    for (final formMatch in formPattern.allMatches(html)) {
+      final formAttrs = _parseHtmlAttributes(formMatch.group(1) ?? '');
+      final method = (formAttrs['method'] ?? '').trim().toLowerCase();
+      final actionRaw = (formAttrs['action'] ?? '').trim();
+      if (method != 'post' || actionRaw.isEmpty) continue;
+
+      Uri actionUri;
+      try {
+        actionUri = upgradeCasUrl(baseUri.resolve(actionRaw));
+      } catch (_) {
+        continue;
+      }
+      if (!_isTrustedCasOAuthUri(actionUri)) continue;
+
+      final body = formMatch.group(2) ?? '';
+      final fields = <MapEntry<String, String>>[];
+      var hasPasswordInput = false;
+
+      for (final inputMatch in inputPattern.allMatches(body)) {
+        final attrs = _parseHtmlAttributes(inputMatch.group(1) ?? '');
+        final type = (attrs['type'] ?? 'text').trim().toLowerCase();
+        final name = (attrs['name'] ?? '').trim();
+        if (type == 'password' || name.toLowerCase() == 'password') {
+          hasPasswordInput = true;
+          break;
+        }
+        if (attrs.containsKey('disabled') || name.isEmpty) continue;
+        if (type == 'submit' ||
+            type == 'button' ||
+            type == 'reset' ||
+            type == 'image' ||
+            type == 'file') {
+          continue;
+        }
+        if (type == 'checkbox' || type == 'radio') {
+          if (!attrs.containsKey('checked')) continue;
+          final val = attrs.containsKey('value') ? (attrs['value'] ?? '') : 'on';
+          fields.add(MapEntry<String, String>(name, val));
+          continue;
+        }
+        fields.add(MapEntry<String, String>(name, attrs['value'] ?? ''));
+      }
+
+      if (hasPasswordInput) continue;
+      return (actionUri: actionUri, fields: fields);
+    }
+    return null;
+  }
+
+  static String _encodeFormFields(List<MapEntry<String, String>> fields) {
+    return fields
+        .map(
+          (e) =>
+              '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}',
+        )
+        .join('&');
+  }
+
   static Future<ExtSsoExchangeResult> exchangeSso({
     required Uri authorizeUri,
     required String callbackPrefix,
@@ -413,6 +508,7 @@ class ExtSsoHelper {
     required Set<String> allowedHosts,
   }) async {
     var current = startUri;
+    var submittedOAuthConsent = false;
     for (var hop = 0; hop < 12; hop++) {
       final cookie = jar.headerFor(current);
       final resp = await dio.getUri<String>(
@@ -481,6 +577,106 @@ class ExtSsoHelper {
             }
             current = upgradeCasUrl(htmlRedirect);
             continue;
+          }
+
+          if (!submittedOAuthConsent && _isTrustedCasOAuthUri(current)) {
+            final consentForm = _parseOAuthConsentForm(current, body);
+            if (consentForm != null) {
+              submittedOAuthConsent = true;
+              final origin =
+                  '${current.scheme}://${current.host}${current.hasPort ? ':${current.port}' : ''}';
+              final postCookie = jar.headerFor(consentForm.actionUri);
+              final postResp = await dio.postUri<String>(
+                consentForm.actionUri,
+                data: _encodeFormFields(consentForm.fields),
+                options: Options(
+                  followRedirects: false,
+                  responseType: ResponseType.plain,
+                  contentType: Headers.formUrlEncodedContentType,
+                  extra: const <String, dynamic>{'skipRetry': true},
+                  headers: <String, String>{
+                    'Accept':
+                        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept-Language': 'zh-CN,zh;q=0.9',
+                    'Origin': origin,
+                    'Referer': current.toString(),
+                    'User-Agent': CasClient.userAgent,
+                    'Cookie': ?postCookie,
+                  },
+                ),
+              );
+              _absorbJarCookies(jar, consentForm.actionUri, postResp);
+              final postCode = postResp.statusCode ?? 0;
+              final postLoc = postResp.headers.value('location');
+              if (postCode >= 300 &&
+                  postCode < 400 &&
+                  postLoc != null &&
+                  postLoc.isNotEmpty) {
+                final next = consentForm.actionUri.resolve(postLoc);
+                final matchedNext = _matchCallbackUri(next, callbackPrefix);
+                if (matchedNext != null) {
+                  return (
+                    callbackUrl: matchedNext,
+                    landingUri: next,
+                    body: null,
+                    canSubmitCasForm: false,
+                  );
+                }
+                if (!isAllowedNavigationUri(next, allowedHosts)) {
+                  return (
+                    callbackUrl: null,
+                    landingUri: next,
+                    body: null,
+                    canSubmitCasForm: false,
+                  );
+                }
+                current = upgradeCasUrl(next);
+                continue;
+              }
+              if (postCode == 200) {
+                final postBody = postResp.data ?? '';
+                final postHtmlRedirect = _extractHtmlRedirect(
+                  consentForm.actionUri,
+                  postBody,
+                );
+                if (postHtmlRedirect != null) {
+                  final matchedHtml = _matchCallbackUri(
+                    postHtmlRedirect,
+                    callbackPrefix,
+                  );
+                  if (matchedHtml != null) {
+                    return (
+                      callbackUrl: matchedHtml,
+                      landingUri: postHtmlRedirect,
+                      body: null,
+                      canSubmitCasForm: false,
+                    );
+                  }
+                  if (!isAllowedNavigationUri(postHtmlRedirect, allowedHosts)) {
+                    return (
+                      callbackUrl: null,
+                      landingUri: postHtmlRedirect,
+                      body: null,
+                      canSubmitCasForm: false,
+                    );
+                  }
+                  current = upgradeCasUrl(postHtmlRedirect);
+                  continue;
+                }
+                return (
+                  callbackUrl: null,
+                  landingUri: consentForm.actionUri,
+                  body: postBody,
+                  canSubmitCasForm: false,
+                );
+              }
+              return (
+                callbackUrl: null,
+                landingUri: consentForm.actionUri,
+                body: postResp.data,
+                canSubmitCasForm: false,
+              );
+            }
           }
         }
         return (
