@@ -2,20 +2,20 @@
   "version": "1.0.0",
   "versionCode": 110,
   "minVersionCode": 0,
-  "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关及旁附扩展说明入口；② 新增「今日」页多学期课表切换与多学期独立缓存隔离，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
+  "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关，并附开发文档入口（docs.sawayaka516.top）；② 新增「今日」页往期学期课表切换与多学期独立缓存隔离，周数统一限制为 20 周，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
   "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/app-release.apk",
   "apk_gitee": "https://dl.sawayaka516.top/1.0.0/app-release.apk",
-  "sha256": "3fec2775d61d5059bf81eb8426d13d8d3f556ef35003f87ff7d41d1b6fd627c3",
+  "sha256": "15844c9cae7cf5810366726c3f518cacbb192ffc32db866a435268587f931915",
   "windows": {
     "version": "1.0.0",
     "versionCode": 110,
     "minVersionCode": 0,
-    "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关及旁附扩展说明入口；② 新增「今日」页多学期课表切换与多学期独立缓存隔离，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
+    "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关，并附开发文档入口（docs.sawayaka516.top）；② 新增「今日」页往期学期课表切换与多学期独立缓存隔离，周数统一限制为 20 周，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
     "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/litang-windows-x64-setup.exe",
     "setup_cdn": "https://dl.sawayaka516.top/1.0.0/litang-windows-x64-setup.exe",
-    "setup_sha256": "526b6ccc27e0193fc12b8e3ec54f2b40dae90fb7b1d7e4591d31e1685214f4d3",
+    "setup_sha256": "5c3a317c57175180ab61aaf585e557af06ef4dd0e38b89fd10728810a32d82c7",
     "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/litang-windows-x64-portable.zip",
     "portable_cdn": "https://dl.sawayaka516.top/1.0.0/litang-windows-x64-portable.zip",
-    "portable_sha256": "c477c8dafaa41cdd4121ff2b6334ac18b27c8d452f70b8143cabe40e49d7276b"
+    "portable_sha256": "749c22a8955a2f4ac4a7e5d5c340cf91674f1a97bd5829aed8500a171cbb6893"
   }
 }
