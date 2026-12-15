@@ -525,15 +525,19 @@ class _TodayPageState extends State<TodayPage>
         ? 2000 + int.parse(account.substring(0, 2))
         : year - 3;
     final first = entry <= year ? entry : year - 3;
-    final options = <CourseTermOption>{
-      current,
-      ..._cachedTerms,
-      ?_viewingTerm,
-    };
-    void add(CourseTermOption option) {
-      if ((int.tryParse(option.xnm) ?? 0) >= first) options.add(option);
+    final options = <CourseTermOption>{current};
+    void add(CourseTermOption option, {bool keepHistory = false}) {
+      if (CourseTermOption.compareDesc(option, current) < 0) return;
+      if (keepHistory || (int.tryParse(option.xnm) ?? 0) >= first) {
+        options.add(option);
+      }
     }
 
+    for (final option in _cachedTerms) {
+      add(option, keepHistory: true);
+    }
+    final viewing = _viewingTerm;
+    if (viewing != null) add(viewing, keepHistory: true);
     for (final option in _termOptions) {
       add(option);
     }
@@ -544,9 +548,9 @@ class _TodayPageState extends State<TodayPage>
         if (option != null) add(option);
       }
     }
-    for (var y = first; y <= year + 1; y++) {
-      options.add(_option('$y', '3'));
-      options.add(_option('$y', '12'));
+    for (var y = first; y <= year; y++) {
+      add(_option('$y', '3'));
+      add(_option('$y', '12'));
     }
     return options.toList()..sort(CourseTermOption.compareDesc);
   }

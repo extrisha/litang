@@ -16,6 +16,7 @@ import 'package:project_usst/pages/today_page.dart';
 
 const _account = '2400000001';
 const _history = '2025-2026 第2学期';
+const _uncached = '2025-2026 第1学期';
 const _current = '2026-2027 第1学期';
 
 class _Client extends CasClient {
@@ -86,6 +87,10 @@ Future<_Auth> _mount(WidgetTester tester) async {
   FlutterSecureStorage.setMockInitialValues({});
   CacheStore.clearMemory();
   await CourseRepository.save(_schedule(current: true), username: _account);
+  await CourseRepository.saveTermOptions(const [
+    CourseTermOption(xnm: '2026', xqm: '12', label: '2026-2027 第2学期'),
+    CourseTermOption(xnm: '2027', xqm: '3', label: '2027-2028 第1学期'),
+  ], username: _account);
   await CourseRepository.saveTermCache(
     _schedule(current: false),
     username: _account,
@@ -101,6 +106,8 @@ Future<_Auth> _mount(WidgetTester tester) async {
 Future<void> _pick(WidgetTester tester, String label) async {
   await tester.tap(find.byTooltip('选择学期'));
   await tester.pumpAndSettle();
+  expect(find.text('2026-2027 第2学期'), findsNothing);
+  expect(find.text('2027-2028 第1学期'), findsNothing);
   final item = find.text(label);
   await tester.ensureVisible(item);
   await tester.tap(item);
@@ -142,8 +149,9 @@ void main() {
   testWidgets('未缓存学期离线失败保留历史视图，可从菜单返回本学期', (tester) async {
     final auth = await _mount(tester);
     await _pick(tester, _history);
-    await _pick(tester, '2026-2027 第2学期');
-    expect(auth.client.requests.single?['xqm'], '12');
+    await _pick(tester, _uncached);
+    expect(auth.client.requests.single?['xnm'], '2025');
+    expect(auth.client.requests.single?['xqm'], '3');
     expect(find.text(_history), findsOneWidget);
     expect(_grid(tester).pageOf(1).courses.single.name, '历史课程');
     expect(_grid(tester).displayedWeek, 1);
@@ -160,7 +168,7 @@ void main() {
     auth.client
       ..offline = false
       ..gate = Completer<void>();
-    await _pick(tester, '2026-2027 第2学期');
+    await _pick(tester, _uncached);
     expect(auth.client.requests, hasLength(1));
     await tester.tap(find.text('回到本学期'));
     await tester.pumpAndSettle();
