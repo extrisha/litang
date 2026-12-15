@@ -21,6 +21,11 @@ class TodayHeaderBar extends StatelessWidget {
     required this.weekAnchorKey,
     required this.onOpenWeekMenu,
     required this.onBackToCurrentWeek,
+    this.isCurrentTerm = true,
+    this.termMenuOpen = false,
+    this.termAnchorKey,
+    this.onOpenTermMenu,
+    this.onBackToCurrentTerm,
     this.onOpenMap,
     this.maxWeek = 20,
     this.onPrevWeek,
@@ -32,6 +37,11 @@ class TodayHeaderBar extends StatelessWidget {
 
   /// 「2025-2026 第1学期」这类；空串时页面会兜底成「本学期」
   final String termLabel;
+  final bool isCurrentTerm;
+  final bool termMenuOpen;
+  final GlobalKey? termAnchorKey;
+  final VoidCallback? onOpenTermMenu;
+  final VoidCallback? onBackToCurrentTerm;
 
   /// 周次面板是否展开（尾部箭头跟着翻）
   final bool weekMenuOpen;
@@ -51,6 +61,12 @@ class TodayHeaderBar extends StatelessWidget {
     final p = context.palette;
     final todayRole = context.skin.roleOf(AppAccentRole.scheduleToday);
     final isCur = selectedWeek == currentWeek;
+    final subtitle = Text(
+      termLabel,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
+    );
 
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -104,7 +120,7 @@ class TodayHeaderBar extends StatelessWidget {
                                       children: <Widget>[...previous, ?current],
                                     ),
                                     child: Text(
-                                      '第$selectedWeek周${isCur ? ' (本周)' : ''}',
+                                      '第$selectedWeek周${isCurrentTerm && isCur ? ' (本周)' : ''}',
                                       key: ValueKey<String>(
                                         '$selectedWeek-$isCur',
                                       ),
@@ -154,13 +170,27 @@ class TodayHeaderBar extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: AppSpace.xs),
-                  child: Text(
-                    termLabel,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      color: p.textSecondary,
-                    ),
-                  ),
+                  child: onOpenTermMenu == null
+                      ? subtitle
+                      : AppPressable(
+                          key: termAnchorKey,
+                          tooltip: '选择学期',
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          onTap: onOpenTermMenu!,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(child: subtitle),
+                              const SizedBox(width: AppSpace.xs),
+                              AppChevronFlip(
+                                open: termMenuOpen,
+                                size: 15,
+                                color: p.textSecondary,
+                                icon: Icons.keyboard_arrow_down,
+                              ),
+                            ],
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -176,7 +206,16 @@ class TodayHeaderBar extends StatelessWidget {
                 child: child,
               ),
             ),
-            child: !isCur
+            child: !isCurrentTerm && onBackToCurrentTerm != null
+                ? TodayHeaderAction(
+                    key: const ValueKey('back-to-current-term'),
+                    icon: Icons.today,
+                    label: '回到本学期',
+                    tooltip: '回到当前学期',
+                    accentRole: AppAccentRole.scheduleToday,
+                    onTap: onBackToCurrentTerm!,
+                  )
+                : !isCur
                 ? TodayHeaderAction(
                     key: const ValueKey<String>('back-to-current'),
                     icon: Icons.today,

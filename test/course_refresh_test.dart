@@ -107,6 +107,71 @@ void main() {
     ],
   );
 
+  test('并发写学期和选项、拉取指定学期均与默认缓存和通知隔离', () async {
+    await CourseRepository.save(oldSchedule, username: 'A');
+    final before = CourseRepository.changes.value;
+    final history = CourseSnapshot.fromJson({
+      ...oldSchedule.toJson(),
+      'xnm': '2025',
+      'termLabel': '2025-2026 第1学期',
+    });
+    const option = CourseTermOption(xnm: '2025', xqm: '3', label: '历史');
+    await Future.wait([
+      CourseRepository.saveTermCache(history, username: 'A'),
+      CourseRepository.saveTermOptions([option], username: 'A'),
+    ]);
+    await CourseRepository.fetchTerm(
+      _Client('{"kbList":[]}'),
+      xnm: '2027',
+      xqm: '12',
+    );
+    CacheStore.clearMemory();
+    expect((await CourseRepository.loadCache(username: 'A'))!.xnm, '2026');
+    expect(await CourseRepository.loadTermOptions(username: 'A'), [option]);
+    final cached = await CourseRepository.loadCachedTerms(username: 'A');
+    expect(cached.map((o) => o.id), ['2027_12', '2025_3']);
+    final load = CourseRepository.loadTermCache;
+    expect((await load('2025', '3', username: 'A'))!.courses, hasLength(1));
+    expect((await load('2027', '12', username: 'A'))!.courses, isEmpty);
+    expect(await load('2025', '3', username: 'B'), isNull);
+    expect(CourseRepository.changes.value, before);
+    await CourseRepository.clear(username: 'A');
+    CacheStore.clearMemory();
+    expect(await CourseRepository.loadCache(username: 'A'), isNull);
+    expect(await load('2025', '3', username: 'A'), isNull);
+    expect(await load('2027', '12', username: 'A'), isNull);
+    expect(await CourseRepository.loadTermOptions(username: 'A'), isEmpty);
+    expect(await CourseRepository.loadCachedTerms(username: 'A'), isEmpty);
+  });
+
+  test('同键写入保护默认快照，默认学期滚动两次仍保留已登记的历史课表', () async {
+    await CourseRepository.save(oldSchedule, username: 'A');
+    await CourseRepository.fetchTerm(
+      _Client('{"kbList":[]}'),
+      xnm: '2026',
+      xqm: '3',
+    );
+    expect((await CourseRepository.loadCache(username: 'A'))!.courses, isNotEmpty);
+    for (final year in ['2027', '2028']) {
+      await CourseRepository.save(
+        CourseSnapshot.fromJson({...oldSchedule.toJson(), 'xnm': year}),
+        username: 'A',
+      );
+    }
+    CacheStore.clearMemory();
+    final history = await CourseRepository.loadTermCache('2026', '3', username: 'A');
+    expect(history!.courses.single.name, '离线高等数学');
+  });
+
+  test('清理后迟到的指定学期请求不会重建索引', () async {
+    final client = _Client('{"kbList":[]}')..gate = Completer<void>();
+    final pending = CourseRepository.fetchTerm(client, xnm: '2025', xqm: '3');
+    await CourseRepository.clear(username: 'A');
+    client.gate!.complete();
+    await pending;
+    expect(await CourseRepository.loadCachedTerms(username: 'A'), isEmpty);
+  });
+
   test('升级后离线迁移旧课表，重启仍可读且不冒充刚更新', () async {
     await SessionStore().save(CasClient(), username: 'A');
     await CacheStore.write(

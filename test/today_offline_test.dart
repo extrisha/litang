@@ -420,7 +420,7 @@ void main() {
     expect(find.textContaining('（本周）'), findsNothing);
 
     final trigger = find.ancestor(
-      of: find.byIcon(Icons.keyboard_arrow_down),
+      of: find.byTooltip('选择周次'),
       matching: find.byType(AppPressable),
     );
     expect(trigger, findsOneWidget, reason: '左上角标题应该是可点的 AppPressable');

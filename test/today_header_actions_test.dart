@@ -5,6 +5,40 @@ import 'package:project_usst/pages/today/widgets/today_header_bar.dart';
 
 /// 「今日」页右上角的动作现在是同一个小胶囊（浅灰底、胶囊圆角、最小高度 32）。
 void main() {
+  testWidgets('非当前学期隐藏本周，可点击学期副标题和回到本学期', (tester) async {
+    var opens = 0;
+    var resets = 0;
+    final anchor = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: TodayHeaderBar(
+            selectedWeek: 1,
+            currentWeek: 1,
+            isCurrentTerm: false,
+            termLabel: '2025-2026 第2学期',
+            termAnchorKey: anchor,
+            onOpenTermMenu: () => opens++,
+            onBackToCurrentTerm: () => resets++,
+            weekMenuOpen: false,
+            weekAnchorKey: GlobalKey(),
+            onOpenWeekMenu: () {},
+            onBackToCurrentWeek: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('本周'), findsNothing);
+    expect(find.text('回到本学期'), findsOneWidget);
+    expect(find.byKey(anchor), findsOneWidget);
+    await tester.tap(find.text('2025-2026 第2学期'));
+    await tester.tap(find.byTooltip('回到当前学期'));
+    await tester.pumpAndSettle();
+    expect(opens, 1);
+    expect(resets, 1);
+  });
+
   testWidgets('页头动作是 32 高的小胶囊，不是裸 IconButton', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;

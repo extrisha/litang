@@ -40,7 +40,9 @@ class CourseRepository {
       _accountKey(account),
       secure: true,
     ))?.data;
-    if (index == null) return _migrateLegacy(account);
+    if (index == null || (index is Map && !index.containsKey('active'))) {
+      return _migrateLegacy(account);
+    }
     if (index is! Map || index['active'] is! String) return null;
     final entry = await CacheStore.read(
       index['active'] as String,
@@ -104,43 +106,206 @@ class CourseRepository {
     String? username,
     bool requirePersistence = false,
   }) async {
-    final account = await _account(username);
-    if (account.isEmpty) return;
-    final indexKey = _accountKey(account);
-    final key = '${indexKey}_${snapshot.xnm}_${snapshot.xqm}';
+    final saved = await _updateIndex(username, (indexKey, index) async {
+      final key = '${indexKey}_${snapshot.xnm}_${snapshot.xqm}';
+      final active = index['active'] as String?;
+      final previous = index['previous'] as String?;
+      await CacheStore.write(
+        key,
+        snapshot.toJson(),
+        secure: true,
+        requirePersistence: requirePersistence,
+      );
+      index['active'] = key;
+      index['previous'] = active == key ? previous : active;
+      await CacheStore.write(
+        indexKey,
+        index,
+        secure: true,
+        requirePersistence: requirePersistence,
+      );
+      if (active != key &&
+          previous != null &&
+          previous != key &&
+          previous != active &&
+          !_termKeys(index).contains(previous)) {
+        await CacheStore.remove(previous, secure: true);
+      }
+    });
+    if (saved) changes.value++;
+  }
+
+  static Future<Map<String, dynamic>> _readIndex(String key) async {
+    final data = (await CacheStore.read(key, secure: true))?.data;
+    return data is Map ? Map<String, dynamic>.from(data) : {};
+  }
+
+  static Map<String, dynamic> _terms(Map index) {
+    final terms = index['terms'];
+    return terms is Map ? Map<String, dynamic>.from(terms) : {};
+  }
+
+  static Iterable<String> _termKeys(Map index) =>
+      _terms(index).values.whereType<Map>().map((m) => m['key']).whereType<String>();
+
+  // 所有索引更新共用账号写队列，避免同时拉取列表与课表时丢字段。
+  static Future<bool> _updateIndex(
+    String? username,
+    Future<void> Function(String key, Map<String, dynamic> index) update,
+  ) async {
     final generation = _generation;
+    final account = await _account(username);
+    if (account.isEmpty || generation != _generation) return false;
+    var saved = false;
+    final key = _accountKey(account);
     late final Future<void> operation;
     operation = (_writes[account] ?? Future<void>.value())
         .then((_) async {
+          final index = await _readIndex(key);
           if (generation != _generation) return;
-          final old = (await CacheStore.read(indexKey, secure: true))?.data;
-          final active = old is Map ? old['active'] as String? : null;
-          final previous = old is Map ? old['previous'] as String? : null;
-          await CacheStore.write(
-            key,
-            snapshot.toJson(),
-            secure: true,
-            requirePersistence: requirePersistence,
-          );
-          await CacheStore.write(
-            indexKey,
-            {'active': key, 'previous': active == key ? previous : active},
-            secure: true,
-            requirePersistence: requirePersistence,
-          );
-          if (active != key &&
-              previous != null &&
-              previous != key &&
-              previous != active) {
-            await CacheStore.remove(previous, secure: true);
-          }
+          await update(key, index);
+          saved = true;
         })
         .whenComplete(() {
           if (identical(_writes[account], operation)) _writes.remove(account);
         });
     _writes[account] = operation;
     await operation;
-    changes.value++;
+    return saved;
+  }
+
+  static Future<Map<String, dynamic>> _loadIndex(String? username) async {
+    final account = await _account(username);
+    if (account.isEmpty) return {};
+    await _writes[account];
+    return _readIndex(_accountKey(account));
+  }
+
+  static Future<CourseSnapshot?> loadTermCache(
+    String xnm,
+    String xqm, {
+    String? username,
+  }) async {
+    final index = await _loadIndex(username);
+    final entry = _terms(index)['${xnm}_$xqm'];
+    if (entry is! Map || entry['key'] is! String) return null;
+    final raw = await CacheStore.read(entry['key'] as String, secure: true);
+    final snapshot = _decode(raw?.data);
+    return snapshot?.xnm == xnm && snapshot?.xqm == xqm ? snapshot : null;
+  }
+
+  static Future<void> saveTermCache(
+    CourseSnapshot snapshot, {
+    String? username,
+  }) async {
+    await _updateIndex(username, (indexKey, index) async {
+      final option = CourseTermOption(
+        xnm: snapshot.xnm,
+        xqm: snapshot.xqm,
+        label: snapshot.termLabel,
+      );
+      final key = '${indexKey}_${option.id}';
+      // 学期切换期间默认课表可能已滚动到同一学期，保留其完整学籍信息。
+      if (key != index['active']) {
+        await CacheStore.write(key, snapshot.toJson(), secure: true);
+      }
+      index['terms'] = _terms(index)
+        ..[option.id] = {'key': key, ...option.toJson()};
+      await CacheStore.write(indexKey, index, secure: true);
+    });
+  }
+
+  static List<CourseTermOption> _decodeOptions(Iterable<dynamic> values) =>
+      values.whereType<Map>()
+          .map((m) => CourseTermOption.fromJson(m.cast<String, dynamic>()))
+          .whereType<CourseTermOption>()
+          .toList();
+
+  static Future<List<CourseTermOption>> loadCachedTerms({String? username}) async {
+    return _decodeOptions(_terms(await _loadIndex(username)).values)
+      ..sort(CourseTermOption.compareDesc);
+  }
+
+  static Future<List<CourseTermOption>> loadTermOptions({String? username}) async {
+    final values = (await _loadIndex(username))['termOptions'];
+    return values is List ? _decodeOptions(values) : [];
+  }
+
+  static Future<void> saveTermOptions(
+    List<CourseTermOption> options, {
+    String? username,
+  }) async {
+    await _updateIndex(username, (key, index) async {
+      index['termOptions'] = options.map((o) => o.toJson()).toList();
+      await CacheStore.write(key, index, secure: true);
+    });
+  }
+
+  static Future<CourseSnapshot> fetchTerm(
+    CasClient client, {
+    required String xnm,
+    required String xqm,
+    JwglAuth? auth,
+  }) => _termRequest(
+    client,
+    auth ?? JwglAuth.instance,
+    (api) => api.fetchTerm(xnm, xqm),
+    (snapshot, account) => saveTermCache(snapshot, username: account),
+  );
+
+  static Future<List<CourseTermOption>> refreshTermOptions(
+    CasClient client, {
+    JwglAuth? auth,
+  }) => _termRequest(
+    client,
+    auth ?? JwglAuth.instance,
+    (api) => api.fetchTermOptions(),
+    (options, account) => saveTermOptions(options, username: account),
+  );
+
+  static Future<T> _termRequest<T>(
+    CasClient client,
+    JwglAuth auth,
+    Future<T> Function(CourseApi api) fetch,
+    Future<void> Function(T result, String account) persist,
+  ) async {
+    final account = client.studentId ?? '';
+    final generation = _generation;
+    final managed = identical(auth.client, client);
+    final authGeneration = auth.generation;
+    var activeClient = client;
+    var active = true;
+    bool valid() =>
+        active &&
+        generation == _generation &&
+        activeClient.studentId == account &&
+        (!managed ||
+            (auth.generation == authGeneration &&
+                identical(auth.client, activeClient)));
+
+    Future<T> request() async {
+      try {
+        return await fetch(CourseApi(client));
+      } on AppException catch (error) {
+        if (!error.needsRelogin || !managed || !valid()) rethrow;
+        if (!await auth.reauthenticate()) rethrow;
+        final renewed = auth.client;
+        if (renewed == null) rethrow;
+        activeClient = renewed;
+        if (!valid()) rethrow;
+        return fetch(CourseApi(renewed));
+      }
+    }
+
+    final result = await request().timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        active = false;
+        throw const AppException(AppFailure.network, '课表请求超时，请重试');
+      },
+    );
+    if (valid()) await persist(result, account);
+    return result;
   }
 
   /// 退出登录时清掉缓存的课表，避免换账号后串数据。
@@ -152,7 +317,11 @@ class CourseRepository {
     final key = _accountKey(account);
     final index = (await CacheStore.read(key, secure: true))?.data;
     if (index is Map) {
-      for (final value in [index['active'], index['previous']]) {
+      for (final value in {
+        index['active'],
+        index['previous'],
+        ..._termKeys(index),
+      }) {
         if (value is String) await CacheStore.remove(value, secure: true);
       }
     }

@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:project_usst/data/jwc/course_api.dart';
@@ -12,7 +14,68 @@ const String _sample =
     ']'
     '}';
 
+class _TermClient extends CasClient {
+  _TermClient(this.body);
+  final String body;
+  final calls = <Map<String, String>?>[];
+
+  @override
+  Future<Response<String>> getJson(Uri uri, {Map<String, String>? data}) async {
+    calls.add(data);
+    return Response<String>(
+      requestOptions: RequestOptions(path: uri.toString()),
+      statusCode: 200,
+      data: body,
+    );
+  }
+}
+
 void main() {
+  test('解析学年与学期组合，忽略空项、重复项及无效代码', () async {
+    const html = '''
+      <select name="xnm">
+        <option value="2025">旧</option><option value='2026'>新</option>
+        <option value="2025"></option><option value="25"></option>
+      </select>
+      <SELECT id='xqm'>
+        <option value=""></option><option value="bad"></option>
+        <option value=3></option><option value="12"></option>
+        <option value='16'></option>
+      </SELECT>
+    ''';
+    final terms = CourseApi.parseTermOptions(html);
+    expect(terms.map((t) => t.id), [
+      '2026_16', '2026_12', '2026_3', '2025_16', '2025_12', '2025_3',
+    ]);
+    expect(CourseApi.parseTermOptions(''), isEmpty);
+    expect(await CourseApi(_TermClient(html)).fetchTermOptions(), terms);
+    expect(CourseTermOption.fromJson(terms.first.toJson()), terms.first);
+    expect(CourseTermOption.fromJson({}), isNull);
+  });
+
+  test('学期代码映射与未知代码兜底', () {
+    expect(CourseTermOption.formatTermLabel('2026', '3'), '2026-2027 第1学期');
+    expect(CourseTermOption.formatTermLabel('2026', '12'), '2026-2027 第2学期');
+    expect(CourseTermOption.formatTermLabel('2026', '16'), '2026-2027 第3学期');
+    expect(CourseTermOption.formatTermLabel('其他', '9'), '其他 第9学期');
+  });
+
+  test('指定学期只发一次请求，空课表缺失学籍时补齐学期', () async {
+    final client = _TermClient('{"kbList":[]}');
+    final result = await CourseApi(client).fetchTerm('2025', '12');
+    expect(client.calls.single, {'xnm': '2025', 'xqm': '12', 'kzlx': 'ck'});
+    expect(result.xnm, '2025');
+    expect(result.xqm, '12');
+    expect(result.termLabel, '2025-2026 第2学期');
+    expect(result.courses, isEmpty);
+    expect((await CourseApi(_TermClient(_sample)).fetchTerm('2026', '3'))
+        .courses, hasLength(2));
+    await expectLater(
+      CourseApi(_TermClient('{}')).fetchTerm('2025', '12'),
+      throwsException,
+    );
+  });
+
   group('CourseApi.parseKb', () {
     test('解析学期与课程', () {
       final snapshot = CourseApi.parseKb(_sample);
