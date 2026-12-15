@@ -73,7 +73,8 @@ const LegalDocument kPrivacyPolicyDoc = LegalDocument(
     LegalSection(
       title: '五、本地扩展（插件）安全边界',
       paragraphs: <String>[
-        '应用支持导入经开发者公钥验签的本地扩展包。所有扩展均运行在受控沙箱边界内，仅可调用其清单中显式声明的受控能力，无法读取用户的教务账号密码或原始会话 Cookie。您可随时在「设置 → 扩展管理」中查看声明权限、停用或卸载扩展。',
+        '您可自行导入无签名的 .ltplug 扩展包或纯 JSON 本地扩展。所有扩展均运行在受控沙箱内，仅可调用清单中声明的受控能力，无法访问您的教务密码或原始会话 Cookie。',
+        '四项高敏权限（auth:sso、web:auth、net:fetch、location）默认关闭。您可在安装确认弹窗或扩展详情页为每个扩展独立开启所需权限，并可随时逐项撤销。',
       ],
     ),
     LegalSection(
@@ -117,6 +118,12 @@ const LegalDocument kDisclaimerDoc = LegalDocument(
       paragraphs: <String>[
         '校园地图底图来源于上海理工大学官方公开资料，经纬度配准参考 OpenStreetMap（© OpenStreetMap contributors，ODbL）。学校名称、标识、通知公告、课程资料及所涉第三方网页内容的知识产权均归原权利人所有。',
         '若任何权利人或相关方认为本软件中的内容或功能涉及侵权或不当展示，请发送邮件至 $kLegalContactEmail 说明情况，开发者核实后将第一时间配合修改或删除。',
+      ],
+    ),
+    LegalSection(
+      title: '五、第三方与自定义扩展免责',
+      paragraphs: <String>[
+        '理堂不内置开发者签名背书机制。任何第三方或用户自制扩展的来源、内容、网络交互及合规性均由扩展作者与使用者自行承担全部责任。理堂开发者不对这些扩展作审查、担保或背书。',
       ],
     ),
   ],

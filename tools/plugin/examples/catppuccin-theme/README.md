@@ -7,8 +7,6 @@
 ```bash
 node tools/plugin/pack.mjs \
   --manifest tools/plugin/examples/catppuccin-theme/manifest.json \
-  --key <path/to/private.pem> \
-  --pq-key <path/to/pq-private.pem> \
   --out dist/catppuccin-theme.ltplug
 ```
 

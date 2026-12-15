@@ -11,6 +11,25 @@ import 'package:project_usst/pages/map/widgets/map_hud.dart';
 import 'package:project_usst/widgets/legal_documents.dart';
 
 void main() {
+  test('隐私声明说明扩展权限，免责声明明确第三方与自定义扩展责任', () {
+    final privacy = kPrivacyPolicyDoc.sections
+        .expand((section) => section.paragraphs)
+        .join();
+    expect(privacy, isNot(contains('公钥验签')));
+    expect(privacy, contains('默认关闭'));
+    for (final permission in ['auth:sso', 'web:auth', 'net:fetch', 'location']) {
+      expect(privacy, contains(permission));
+    }
+
+    final clause = kDisclaimerDoc.sections.singleWhere(
+      (section) => section.title == '五、第三方与自定义扩展免责',
+    );
+    final text = clause.paragraphs.join();
+    expect(text, contains('不内置开发者签名背书机制'));
+    expect(text, contains('扩展作者与使用者自行承担全部责任'));
+    expect(text, contains('不对这些扩展作审查、担保或背书'));
+  });
+
   group('LegalConsent 持久化与缓存隔离', () {
     late Directory tempDir;
 
