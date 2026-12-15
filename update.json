@@ -1,21 +1,21 @@
 {
-  "version": "0.9.7",
-  "versionCode": 109,
+  "version": "1.0.0",
+  "versionCode": 110,
   "minVersionCode": 0,
-  "notes": "① 新增统一大屏与桌面端响应式布局体系（720/920/1080dp 分级断点、居中限宽、宽屏居中弹窗与地图悬浮 HUD）；② 外置扩展升级至 Host API v5，支持纯声明式主题皮肤扩展与 RSA-3072 + ML-DSA-65 混合抗量子验签，并移除内置 Catppuccin 改为外置主题包；③ 精简冗余代码、优化体积与课表缓存测试稳定性。",
-  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/0.9.7/app-release.apk",
-  "apk_gitee": "https://dl.sawayaka516.top/0.9.7/app-release.apk",
-  "sha256": "82e8704e56b332ab5907b9bf7a71ff358413c5d756d29ed0f25462aa01a3ad30",
+  "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关及旁附扩展说明入口；② 新增「今日」页多学期课表切换与多学期独立缓存隔离，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
+  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/1.0.0/app-release.apk",
+  "sha256": "3fec2775d61d5059bf81eb8426d13d8d3f556ef35003f87ff7d41d1b6fd627c3",
   "windows": {
-    "version": "0.9.7",
-    "versionCode": 109,
+    "version": "1.0.0",
+    "versionCode": 110,
     "minVersionCode": 0,
-    "notes": "① 新增统一大屏与桌面端响应式布局体系（720/920/1080dp 分级断点、居中限宽、宽屏居中弹窗与地图悬浮 HUD）；② 外置扩展升级至 Host API v5，支持纯声明式主题皮肤扩展与 RSA-3072 + ML-DSA-65 混合抗量子验签，并移除内置 Catppuccin 改为外置主题包；③ 精简冗余代码、优化体积与课表缓存测试稳定性。",
-    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/0.9.7/litang-windows-x64-setup.exe",
-    "setup_cdn": "https://dl.sawayaka516.top/0.9.7/litang-windows-x64-setup.exe",
-    "setup_sha256": "2bf5ce85f57d4eabb30b71391dc3ef42b8f37ec7e597fa71e4d4e3824eeeba68",
-    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/0.9.7/litang-windows-x64-portable.zip",
-    "portable_cdn": "https://dl.sawayaka516.top/0.9.7/litang-windows-x64-portable.zip",
-    "portable_sha256": "8a5ad4a67e9d1ba54053fc08a2921b2c8aed3e0ff6932bb18815e700178fc3c6"
+    "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关及旁附扩展说明入口；② 新增「今日」页多学期课表切换与多学期独立缓存隔离，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
+    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/litang-windows-x64-setup.exe",
+    "setup_cdn": "https://dl.sawayaka516.top/1.0.0/litang-windows-x64-setup.exe",
+    "setup_sha256": "526b6ccc27e0193fc12b8e3ec54f2b40dae90fb7b1d7e4591d31e1685214f4d3",
+    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/litang-windows-x64-portable.zip",
+    "portable_cdn": "https://dl.sawayaka516.top/1.0.0/litang-windows-x64-portable.zip",
+    "portable_sha256": "c477c8dafaa41cdd4121ff2b6334ac18b27c8d452f70b8143cabe40e49d7276b"
   }
 }
