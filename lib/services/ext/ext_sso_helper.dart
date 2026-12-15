@@ -20,12 +20,14 @@ typedef ExtSsoExchangeResult = ({
 class ExtSsoHelper {
   ExtSsoHelper._();
 
-  static Future<void> _exchangeTail = Future<void>.value();
+  static Future<void>? _exchangeTail;
+  static int _cacheGeneration = 0;
   static String _cachedUsername = '';
   static final List<CasCookie> _cachedAuthCookies = <CasCookie>[];
 
   /// 清空进程内缓存的 CAS 会话 Cookie（用于登出、切号或测试重置）。
   static void clearCachedCookies() {
+    _cacheGeneration++;
     _cachedUsername = '';
     _cachedAuthCookies.clear();
   }
@@ -33,12 +35,15 @@ class ExtSsoHelper {
   static Future<T> _enqueue<T>(Future<T> Function() action) {
     final prev = _exchangeTail;
     final completer = Completer<void>();
-    _exchangeTail = completer.future;
-    return prev.then((_) => action(), onError: (_) => action()).whenComplete(
-      () {
-        if (!completer.isCompleted) completer.complete();
-      },
-    );
+    final tail = completer.future;
+    _exchangeTail = tail;
+    return (prev == null
+            ? Future<T>.sync(action)
+            : prev.then((_) => action(), onError: (_) => action()))
+        .whenComplete(() {
+          if (identical(_exchangeTail, tail)) _exchangeTail = null;
+          if (!completer.isCompleted) completer.complete();
+        });
   }
 
   static bool isUsstHost(String host) {
@@ -67,12 +72,44 @@ class ExtSsoHelper {
     final trimmed = callbackPrefix.trim();
     if (trimmed.isEmpty) return false;
     final prefixUri = Uri.tryParse(trimmed);
-    if (prefixUri == null || !prefixUri.hasScheme || prefixUri.host.isEmpty) {
-      return uri.toString().startsWith(trimmed);
+    if (prefixUri == null ||
+        !prefixUri.hasScheme ||
+        prefixUri.userInfo.isNotEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return false;
     }
     final normUri = _normalizePrefixUri(uri);
     final normPrefix = _normalizePrefixUri(prefixUri);
-    return normUri.toString().startsWith(normPrefix.toString());
+    if (normUri.scheme != normPrefix.scheme ||
+        normUri.host != normPrefix.host ||
+        normUri.port != normPrefix.port ||
+        ((normPrefix.scheme == 'http' || normPrefix.scheme == 'https') &&
+            normPrefix.host.isEmpty)) {
+      return false;
+    }
+    final path = normPrefix.path;
+    if (path.isNotEmpty && path != '/') {
+      if (path.endsWith('/')) {
+        if (!normUri.path.startsWith(path)) return false;
+      } else if (normUri.path != path && !normUri.path.startsWith('$path/')) {
+        return false;
+      }
+    }
+    if (normPrefix.query.isNotEmpty) {
+      try {
+        final query = normUri.queryParametersAll;
+        for (final entry in normPrefix.queryParametersAll.entries) {
+          final values = query[entry.key];
+          if (values == null || !entry.value.every(values.contains)) {
+            return false;
+          }
+        }
+      } on FormatException {
+        return false;
+      }
+    }
+    return normPrefix.fragment.isEmpty ||
+        normUri.fragment == normPrefix.fragment;
   }
 
   static bool isAllowedNavigationUri(Uri uri, Set<String> allowedHosts) {
@@ -192,105 +229,210 @@ class ExtSsoHelper {
     required Set<String> allowedHosts,
     Dio? dio,
     JwglAuth? jwgl,
+    Duration timeout = const Duration(seconds: 30),
   }) {
-    return _enqueue(() async {
+    final deadline = DateTime.now().add(timeout);
+    final auth = jwgl ?? JwglAuth.instance;
+    final cacheGen = _cacheGeneration;
+    final initialAccount = auth.activeAccount;
+    final initialAuthGen = auth.isLoggedIn ? auth.generation : null;
+    final initialClient = auth.client;
+    var authGen = auth.generation;
+    var capturedClient = auth.client;
+    var capturedAccount = initialAccount;
+    var authChanged = false;
+    bool isSessionValid() =>
+        !authChanged &&
+        cacheGen == _cacheGeneration &&
+        authGen == auth.generation &&
+        capturedAccount == auth.activeAccount &&
+        (capturedClient == null || identical(auth.client, capturedClient));
+
+    const sessionChangedResult = (
+      matched: false,
+      callbackUrl: null,
+      needsWebAuth: false,
+      reason: 'session_changed',
+    );
+    const timeoutResult = (
+      matched: false,
+      callbackUrl: null,
+      needsWebAuth: true,
+      reason: 'timeout',
+    );
+    return _enqueue<ExtSsoExchangeResult>(() async {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) return timeoutResult;
+      authChanged =
+          cacheGen != _cacheGeneration ||
+          (initialAccount.isNotEmpty && auth.activeAccount != initialAccount) ||
+          (initialAuthGen != null && auth.generation != initialAuthGen) ||
+          (initialClient != null && !identical(auth.client, initialClient));
+      if (authChanged) return sessionChangedResult;
+      authGen = auth.generation;
+      capturedClient = auth.client;
+      capturedAccount = auth.activeAccount;
       final clientDio = dio ?? ApiClient.dio;
-      final auth = jwgl ?? JwglAuth.instance;
+      final cancelToken = CancelToken();
+      final timer = Timer(remaining, () => cancelToken.cancel('timeout'));
 
-      try {
-        final local = await auth.loadLocalSession();
-        if (!auth.isLoggedIn &&
-            local == null &&
-            auth.activeAccount.isNotEmpty) {
-          await auth.restore();
-        }
+      void checkSession() {
+        if (!isSessionValid()) cancelToken.cancel('session_changed');
+        if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+      }
 
-        final existingClient = auth.client;
-        final localUser = local?.username.trim() ?? '';
-        final username = auth.savedUsername.isNotEmpty
-            ? auth.savedUsername
-            : (localUser.isNotEmpty ? localUser : auth.activeAccount);
-        final password = (auth.savedPassword?.isNotEmpty ?? false)
-            ? auth.savedPassword
-            : local?.password;
+      Future<ExtSsoExchangeResult> run() async {
+        try {
+          final local = await auth.loadLocalSession();
+          if (cancelToken.isCancelled) return timeoutResult;
+          if (!isSessionValid()) return sessionChangedResult;
+          if (!auth.isLoggedIn &&
+              local == null &&
+              auth.activeAccount.isNotEmpty) {
+            await auth.restore();
+            if (cancelToken.isCancelled) return timeoutResult;
+            authChanged =
+                (initialAccount.isNotEmpty &&
+                    auth.activeAccount != initialAccount) ||
+                (initialAuthGen != null && auth.generation != initialAuthGen) ||
+                (capturedClient != null &&
+                    !identical(auth.client, capturedClient));
+            authGen = auth.generation;
+            capturedClient = auth.client;
+            capturedAccount = auth.activeAccount;
+            if (!isSessionValid()) return sessionChangedResult;
+          }
 
-        final cachedCookies =
-            username.trim().isNotEmpty && _cachedUsername == username.trim()
-            ? _cachedAuthCookies
-            : null;
-        final hasPassword =
-            username.isNotEmpty && password != null && password.isNotEmpty;
+          final existingClient = capturedClient;
+          final localUser = local?.username.trim() ?? '';
+          final username = auth.savedUsername.isNotEmpty
+              ? auth.savedUsername
+              : (localUser.isNotEmpty ? localUser : auth.activeAccount);
+          final password = (auth.savedPassword?.isNotEmpty ?? false)
+              ? auth.savedPassword
+              : local?.password;
 
-        final previewJar = CasCookieJar();
-        _seedWorkingJar(
-          previewJar,
-          localCookies: local?.cookies,
-          cachedCookies: cachedCookies,
-          liveCookies: existingClient?.jar.cookies,
-        );
-        final hadSeededCookies = previewJar.cookies.isNotEmpty;
+          final cachedCookies =
+              username.trim().isNotEmpty && _cachedUsername == username.trim()
+              ? _cachedAuthCookies
+              : null;
+          final hasPassword =
+              username.isNotEmpty && password != null && password.isNotEmpty;
 
-        if (existingClient == null && !hadSeededCookies && !hasPassword) {
-          debugPrint('[ext_sso] fallback_web_auth: no_credentials');
+          final previewJar = CasCookieJar();
+          _seedWorkingJar(
+            previewJar,
+            localCookies: local?.cookies,
+            cachedCookies: cachedCookies,
+            liveCookies: existingClient?.jar.cookies,
+          );
+          final hadSeededCookies = previewJar.cookies.isNotEmpty;
+
+          void syncCookies(CasCookieJar workingJar) {
+            if (!isSessionValid() ||
+                cancelToken.isCancelled ||
+                !DateTime.now().isBefore(deadline)) {
+              return;
+            }
+            _syncAuthserverCookies(
+              auth,
+              capturedClient,
+              username,
+              workingJar,
+              cacheGen: cacheGen,
+              authGen: authGen,
+              capturedAccount: capturedAccount,
+            );
+          }
+
+          if (existingClient == null && !hadSeededCookies && !hasPassword) {
+            debugPrint('[ext_sso] fallback_web_auth: no_credentials');
+            return (
+              matched: false,
+              callbackUrl: null,
+              needsWebAuth: true,
+              reason: 'no_credentials',
+            );
+          }
+
+          final first = await _exchangeOnce(
+            clientDio: clientDio,
+            syncCookies: syncCookies,
+            checkSession: checkSession,
+            cancelToken: cancelToken,
+            existingClient: existingClient,
+            username: username,
+            password: password,
+            localCookies: local?.cookies,
+            cachedCookies: cachedCookies,
+            authorizeUri: authorizeUri,
+            callbackPrefix: callbackPrefix,
+            allowedHosts: allowedHosts,
+            useSeededCookies: true,
+          );
+          if (!isSessionValid()) return sessionChangedResult;
+          if (first.matched ||
+              !hasPassword ||
+              first.reason == 'captcha_required' ||
+              first.reason == 'network_error' ||
+              first.reason == 'timeout' ||
+              !hadSeededCookies) {
+            return first;
+          }
+
+          // 旧 Cookie 可能导致中间态异常，清理后用保存凭据重新走一遍干净会话
+          final second = await _exchangeOnce(
+            clientDio: clientDio,
+            syncCookies: syncCookies,
+            checkSession: checkSession,
+            cancelToken: cancelToken,
+            existingClient: existingClient,
+            username: username,
+            password: password,
+            localCookies: local?.cookies,
+            cachedCookies: cachedCookies,
+            authorizeUri: authorizeUri,
+            callbackPrefix: callbackPrefix,
+            allowedHosts: allowedHosts,
+            useSeededCookies: false,
+          );
+          return isSessionValid() ? second : sessionChangedResult;
+        } catch (e) {
+          if (!isSessionValid()) return sessionChangedResult;
+          // 静默回退到交互式网页授权
+          debugPrint('[ext_sso] 静默换票回退网页授权: ${e.runtimeType}');
           return (
             matched: false,
             callbackUrl: null,
             needsWebAuth: true,
-            reason: 'no_credentials',
+            reason: cancelToken.isCancelled ? 'timeout' : 'network_error',
           );
         }
-
-        final first = await _exchangeOnce(
-          clientDio: clientDio,
-          auth: auth,
-          existingClient: existingClient,
-          username: username,
-          password: password,
-          localCookies: local?.cookies,
-          cachedCookies: cachedCookies,
-          authorizeUri: authorizeUri,
-          callbackPrefix: callbackPrefix,
-          allowedHosts: allowedHosts,
-          useSeededCookies: true,
-        );
-        if (first.matched ||
-            !hasPassword ||
-            first.reason == 'captcha_required' ||
-            first.reason == 'network_error' ||
-            !hadSeededCookies) {
-          return first;
-        }
-
-        // 旧 Cookie 可能导致中间态异常，清理后用保存凭据重新走一遍干净会话
-        return await _exchangeOnce(
-          clientDio: clientDio,
-          auth: auth,
-          existingClient: existingClient,
-          username: username,
-          password: password,
-          localCookies: local?.cookies,
-          cachedCookies: cachedCookies,
-          authorizeUri: authorizeUri,
-          callbackPrefix: callbackPrefix,
-          allowedHosts: allowedHosts,
-          useSeededCookies: false,
-        );
-      } catch (e) {
-        // 静默回退到交互式网页授权
-        debugPrint('[ext_sso] 静默换票回退网页授权: ${e.runtimeType}');
-        return (
-          matched: false,
-          callbackUrl: null,
-          needsWebAuth: true,
-          reason: 'network_error',
-        );
       }
-    });
+
+      try {
+        // 本地会话读取也计入总预算；迟到任务在 await 后检查取消，禁止继续请求。
+        final result = await Future.any<ExtSsoExchangeResult>([
+          run(),
+          cancelToken.whenCancel.then((_) => timeoutResult),
+        ]);
+        if (!isSessionValid()) return sessionChangedResult;
+        if (!DateTime.now().isBefore(deadline)) {
+          cancelToken.cancel('timeout');
+          return timeoutResult;
+        }
+        return result;
+      } finally {
+        timer.cancel();
+      }
+    }).timeout(timeout, onTimeout: () => timeoutResult);
   }
 
   static Future<ExtSsoExchangeResult> _exchangeOnce({
     required Dio clientDio,
-    required JwglAuth auth,
+    required void Function(CasCookieJar) syncCookies,
+    required void Function() checkSession,
+    required CancelToken cancelToken,
     required CasClient? existingClient,
     required String username,
     required String? password,
@@ -302,6 +444,7 @@ class ExtSsoHelper {
     required bool useSeededCookies,
   }) async {
     try {
+      checkSession();
       final workingJar = CasCookieJar();
       if (useSeededCookies) {
         _seedWorkingJar(
@@ -321,9 +464,13 @@ class ExtSsoHelper {
         startUri: authorizeUri,
         callbackPrefix: callbackPrefix,
         allowedHosts: allowedHosts,
+        cancelToken: cancelToken,
+        checkSession: checkSession,
       );
+      checkSession();
       if (firstHop.callbackUrl != null) {
-        _syncAuthserverCookies(auth, existingClient, username, workingJar);
+        checkSession();
+        syncCookies(workingJar);
         return (
           matched: true,
           callbackUrl: firstHop.callbackUrl,
@@ -356,7 +503,15 @@ class ExtSsoHelper {
         );
       }
 
-      if (await _needCasCaptcha(clientDio, workingJar, loginUri, username)) {
+      final needsCaptcha = await _needCasCaptcha(
+        clientDio,
+        workingJar,
+        loginUri,
+        username,
+        cancelToken,
+      );
+      checkSession();
+      if (needsCaptcha) {
         debugPrint('[ext_sso] fallback_web_auth: captcha_required');
         return (
           matched: false,
@@ -390,6 +545,7 @@ class ExtSsoHelper {
       final postCookie = workingJar.headerFor(postUri);
       final postResp = await clientDio.postUri<String>(
         postUri,
+        cancelToken: cancelToken,
         data: form,
         options: Options(
           followRedirects: false,
@@ -405,6 +561,7 @@ class ExtSsoHelper {
           },
         ),
       );
+      checkSession();
       _absorbJarCookies(workingJar, postUri, postResp);
 
       final postCode = postResp.statusCode ?? 0;
@@ -427,7 +584,8 @@ class ExtSsoHelper {
       final next = postUri.resolve(postLoc);
       final matchedNext = _matchCallbackUri(next, callbackPrefix);
       if (matchedNext != null) {
-        _syncAuthserverCookies(auth, existingClient, username, workingJar);
+        checkSession();
+        syncCookies(workingJar);
         return (
           matched: true,
           callbackUrl: matchedNext,
@@ -451,9 +609,13 @@ class ExtSsoHelper {
         startUri: upgradeCasUrl(next),
         callbackPrefix: callbackPrefix,
         allowedHosts: allowedHosts,
+        cancelToken: cancelToken,
+        checkSession: checkSession,
       );
+      checkSession();
       if (secondHop.callbackUrl != null) {
-        _syncAuthserverCookies(auth, existingClient, username, workingJar);
+        checkSession();
+        syncCookies(workingJar);
         return (
           matched: true,
           callbackUrl: secondHop.callbackUrl,
@@ -474,7 +636,7 @@ class ExtSsoHelper {
         matched: false,
         callbackUrl: null,
         needsWebAuth: true,
-        reason: 'network_error',
+        reason: cancelToken.isCancelled ? 'timeout' : 'network_error',
       );
     }
   }
@@ -506,13 +668,17 @@ class ExtSsoHelper {
     required Uri startUri,
     required String callbackPrefix,
     required Set<String> allowedHosts,
+    required CancelToken cancelToken,
+    required void Function() checkSession,
   }) async {
     var current = startUri;
     var submittedOAuthConsent = false;
     for (var hop = 0; hop < 12; hop++) {
+      checkSession();
       final cookie = jar.headerFor(current);
       final resp = await dio.getUri<String>(
         current,
+        cancelToken: cancelToken,
         options: Options(
           followRedirects: false,
           responseType: ResponseType.plain,
@@ -525,6 +691,7 @@ class ExtSsoHelper {
           },
         ),
       );
+      checkSession();
       _absorbJarCookies(jar, current, resp);
       final code = resp.statusCode ?? 0;
       final location = resp.headers.value('location');
@@ -588,6 +755,7 @@ class ExtSsoHelper {
               final postCookie = jar.headerFor(consentForm.actionUri);
               final postResp = await dio.postUri<String>(
                 consentForm.actionUri,
+                cancelToken: cancelToken,
                 data: _encodeFormFields(consentForm.fields),
                 options: Options(
                   followRedirects: false,
@@ -605,6 +773,7 @@ class ExtSsoHelper {
                   },
                 ),
               );
+              checkSession();
               _absorbJarCookies(jar, consentForm.actionUri, postResp);
               final postCode = postResp.statusCode ?? 0;
               final postLoc = postResp.headers.value('location');
@@ -762,6 +931,7 @@ class ExtSsoHelper {
     CasCookieJar jar,
     Uri loginUri,
     String username,
+    CancelToken cancelToken,
   ) async {
     try {
       final uri = Uri(
@@ -773,6 +943,7 @@ class ExtSsoHelper {
       final cookie = jar.headerFor(uri);
       final resp = await dio.getUri<String>(
         uri,
+        cancelToken: cancelToken,
         options: Options(
           followRedirects: false,
           responseType: ResponseType.plain,
@@ -788,6 +959,7 @@ class ExtSsoHelper {
       if ((resp.statusCode ?? 0) != 200) return false;
       return (resp.data ?? '').toLowerCase().contains('true');
     } catch (e) {
+      if (cancelToken.isCancelled) rethrow;
       debugPrint('[ext_sso] 检查验证码状态失败: ${e.runtimeType}');
       return false;
     }
@@ -811,6 +983,9 @@ class ExtSsoHelper {
       case 'casprivacy':
       case 'route':
       case 'serverid':
+      case 'auth_session_id':
+      case 'auth_session_id_legacy':
+      case 'kc_restart':
         return true;
       default:
         return false;
@@ -846,8 +1021,16 @@ class ExtSsoHelper {
     JwglAuth auth,
     CasClient? client,
     String username,
-    CasCookieJar workingJar,
-  ) {
+    CasCookieJar workingJar, {
+    required int cacheGen,
+    required int authGen,
+    required String capturedAccount,
+  }) {
+    if (cacheGen != _cacheGeneration ||
+        authGen != auth.generation ||
+        capturedAccount != auth.activeAccount) {
+      return;
+    }
     final trimmed = username.trim();
     if (trimmed.isNotEmpty) {
       if (_cachedUsername != trimmed) {
@@ -868,7 +1051,10 @@ class ExtSsoHelper {
       }
     }
 
-    if (client == null || trimmed.isEmpty || auth.activeAccount != trimmed) {
+    if (client == null ||
+        !identical(auth.client, client) ||
+        trimmed.isEmpty ||
+        auth.activeAccount != trimmed) {
       return;
     }
     for (final c in workingJar.cookies) {

@@ -52,7 +52,7 @@ class ReminderService {
       LocalNotificationHub.instance.plugin;
 
   Set<String>? _scheduledKeys;
-  Future<void> _queue = Future<void>.value();
+  Future<void>? _queue;
   Future<void>? _bgSyncInFlight;
 
   @visibleForTesting
@@ -61,15 +61,22 @@ class ReminderService {
   @visibleForTesting
   void resetForTesting() {
     _scheduledKeys = null;
-    _queue = Future<void>.value();
+    _queue = null;
     _bgSyncInFlight = null;
     pendingTarget.value = null;
     directoryOverride = null;
   }
 
   Future<T> _serialized<T>(Future<T> Function() action) {
-    final next = _queue.then((_) => action(), onError: (Object _) => action());
-    _queue = next.then((_) {}, onError: (Object _) {});
+    final previous = _queue;
+    final next = previous == null
+        ? action()
+        : previous.then((_) => action(), onError: (Object _) => action());
+    late final Future<void> tail;
+    tail = next.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
     return next;
   }
 

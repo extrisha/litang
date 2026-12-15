@@ -46,6 +46,26 @@ class _ExtWebAuthPageState extends State<ExtWebAuthPage> {
   }
 
   Future<void> _prepare() async {
+    if (ExtSsoHelper.matchesCallbackPrefix(
+      widget.initialUri,
+      widget.callbackPrefix,
+    )) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleCallbackIfMatched(widget.initialUri);
+      });
+      return;
+    }
+    if (!ExtSsoHelper.isAllowedNavigationUri(
+      widget.initialUri,
+      widget.allowedHosts,
+    )) {
+      setState(() {
+        _ready = true;
+        _loading = false;
+        _error = '授权地址不在允许范围内，已阻止加载。';
+      });
+      return;
+    }
     final ok = await AppWebViewEnv.ensureInitialized();
     if (!mounted) return;
     setState(() {
@@ -57,6 +77,13 @@ class _ExtWebAuthPageState extends State<ExtWebAuthPage> {
 
   void _reload() {
     if (_done) return;
+    if (_handleCallbackIfMatched(widget.initialUri) ||
+        !ExtSsoHelper.isAllowedNavigationUri(
+          widget.initialUri,
+          widget.allowedHosts,
+        )) {
+      return;
+    }
     setState(() {
       _error = null;
       _loading = true;
@@ -101,9 +128,10 @@ class _ExtWebAuthPageState extends State<ExtWebAuthPage> {
               child: Padding(
                 padding: const EdgeInsets.all(AppSpace.xl),
                 child: Text(
-                  AppWebViewEnv.runtimeMissing
-                      ? '系统缺少 Microsoft Edge WebView2 运行时，无法打开内置网页授权。'
-                      : '当前设备暂不支持内置网页授权。',
+                  _error ??
+                      (AppWebViewEnv.runtimeMissing
+                          ? '系统缺少 Microsoft Edge WebView2 运行时，无法打开内置网页授权。'
+                          : '当前设备暂不支持内置网页授权。'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.body,

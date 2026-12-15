@@ -853,7 +853,7 @@ class ExtBridge {
           method: currentMethod,
           headers: currentHeaders.isEmpty ? null : currentHeaders,
           followRedirects: false,
-          extra: (!followRedirects || hop > 0)
+          extra: (hop > 0 || currentMethod != 'GET')
               ? const <String, dynamic>{'skipRetry': true}
               : null,
           responseType: ResponseType.plain,
@@ -1158,6 +1158,12 @@ class ExtBridge {
                           ? c.courseKind
                           : (sc?.courseType ?? ''),
                       'credit': c.credit ?? double.tryParse(sc?.credit ?? ''),
+                      'room': c.room.trim(),
+                      'day': c.day,
+                      'start': c.start,
+                      'span': c.span,
+                      'weeks': c.weeks,
+                      'weeksText': c.weeksText.trim(),
                     };
                   })(),
               ],

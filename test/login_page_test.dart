@@ -35,6 +35,22 @@ class _Store extends SessionStore {
   }
 }
 
+class _BlockingStore extends _Store {
+  final saving = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> save(
+    CasClient client, {
+    required String username,
+    String? password,
+  }) async {
+    saving.complete();
+    await release.future;
+    await super.save(client, username: username, password: password);
+  }
+}
+
 class _LoginTransport implements HttpClientAdapter {
   final firstResponse = Completer<ResponseBody>();
   int entryRequests = 0;
@@ -101,6 +117,128 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 }
 
 void main() {
+  testWidgets('提交后持久化期间销毁登录页不取消会话且正常通知', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final store = _BlockingStore();
+    final auth = JwglAuth.forTesting(store);
+    final transport = _LoginTransport()..entryRequests = 1;
+    final client = CasClient(
+      dio: Dio(BaseOptions(validateStatus: (_) => true))
+        ..httpClientAdapter = transport,
+    );
+    var notifications = 0;
+    auth.addListener(() => notifications++);
+    addTearDown(() async {
+      if (!store.release.isCompleted) store.release.complete();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      client.cancelAuthentication();
+      auth.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: LoginPage(auth: auth, client: client)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '学号'), 'B');
+    await tester.enterText(find.widgetWithText(TextField, '密码'), 'password');
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.ensureVisible(find.byType(FilledButton));
+    await tester.tap(find.byType(FilledButton));
+    await _pumpUntil(tester, () => store.saving.isCompleted);
+    final committedGeneration = auth.generation;
+    expect(auth.activeAccount, 'B');
+    expect(auth.client, same(client));
+    expect(notifications, 0);
+    expect(store.value, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(auth.generation, committedGeneration);
+    expect(auth.client, same(client));
+    store.release.complete();
+    await _pumpUntil(tester, () => notifications == 1);
+    await tester.pumpAndSettle();
+    expect(auth.generation, committedGeneration);
+    expect(auth.activeAccount, 'B');
+    expect(store.value!.username, 'B');
+    expect(notifications, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('登录页在途提交期间销毁页面会取消认证且不提交登录态', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final store = _Store();
+    final auth = JwglAuth.forTesting(store);
+    final transport = _LoginTransport();
+    final client = CasClient(
+      dio: Dio(BaseOptions(validateStatus: (_) => true))
+        ..httpClientAdapter = transport,
+    );
+    var notifications = 0;
+    auth.addListener(() => notifications++);
+    addTearDown(() async {
+      client.cancelAuthentication();
+      if (!transport.firstResponse.isCompleted) {
+        transport.firstResponse.complete(ResponseBody.fromString('', 200));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      auth.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: LoginPage(auth: auth, client: client)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '学号'), 'B');
+    await tester.enterText(find.widgetWithText(TextField, '密码'), 'password');
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.ensureVisible(find.byType(FilledButton));
+    await tester.tap(find.byType(FilledButton));
+    await _pumpUntil(tester, () => transport.entryRequests == 1);
+    final generation = auth.generation;
+    expect(find.byType(AppSpinner), findsOneWidget);
+    auth.cancelLoginFor(CasClient());
+    expect(auth.generation, generation);
+    expect(transport.firstCancelled, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpUntil(tester, () => transport.firstCancelled);
+    expect(auth.generation, generation + 1);
+    expect(auth.isLoggedIn, isFalse);
+    expect(store.value, isNull);
+
+    // 已取消请求迟到返回时也不能继续提交密码、写入 cookie 或登录态。
+    transport.firstResponse.complete(
+      ResponseBody.fromString(
+        '',
+        302,
+        headers: {
+          'location': ['https://ids6.usst.edu.cn/authserver/login'],
+          'set-cookie': ['LATE=invalid; Path=/'],
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(transport.passwordPosts, 0);
+    expect(client.jar.cookies, isEmpty);
+    expect(auth.client, isNull);
+    expect(auth.activeAccount, isEmpty);
+    expect(store.value, isNull);
+    expect(notifications, 0);
+    expect(transport.closed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('真实登录页忙时禁重复提交，超时恢复按钮并可成功重试', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
@@ -198,6 +336,10 @@ void main() {
     expect(find.byType(LoginPage), findsNothing);
     expect(result, isTrue);
     expect(auth.studentId, 'B');
+    final committedGeneration = auth.generation;
+    auth.cancelLoginFor(client);
+    expect(auth.generation, committedGeneration);
+    expect(auth.client, same(client));
     expect(store.value!.username, 'B');
     expect(store.value!.password, 'password');
     expect(transport.entryRequests, 2);

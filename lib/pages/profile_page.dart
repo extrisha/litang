@@ -12,23 +12,16 @@ import '../app_tokens.dart';
 import '../widgets/auth_gate.dart';
 
 import '../data/attachment_cache.dart';
+import '../data/auth/auth_session_coordinator.dart';
 import '../data/auth/cas_client.dart';
 import '../data/calendar/calendar_service.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/auth/session_store.dart';
 import '../data/auth/xuegong_auth.dart';
-import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/ext/ext_models.dart';
 import '../data/jwc/course_api.dart';
 import '../data/jwc/course_repository.dart';
-import '../data/jwc/academic_repository.dart';
-import '../data/jwc/grade_repository.dart';
-import '../data/jwc/rank_repository.dart';
-import '../data/lms/tronclass_auth.dart';
 import '../data/profile_store.dart';
-import '../services/dorm_electricity_service.dart';
-import '../services/ext/ext_host.dart';
-import '../services/reminder_service.dart';
 import 'academic_page.dart';
 import 'grades_page.dart';
 import 'jwgl_web.dart';
@@ -287,28 +280,16 @@ class _ProfilePageState extends State<ProfilePage> {
     await Navigator.of(context).push(appRoute<void>((_) => const GradesPage()));
   }
 
-  Future<void> _handleAuth() async {
+  Future<void> _handleAuth({bool logout = false}) async {
     if (_handlingAuth) return;
     _handlingAuth = true;
     try {
       final auth = _auth;
-      if (auth.isLoggedIn) {
+      if (auth.isLoggedIn || (logout && auth.activeAccount.isNotEmpty)) {
         final username = auth.activeAccount;
-        await auth.logout();
-        await CourseRepository.clear(username: username);
-        await GradeRepository.clear();
-        await AcademicRepository.clear();
-        await RankRepository.clear();
-        await XuegongAuth.instance.clear();
-        await TronclassAuth.instance.clear();
-        await DormElectricityCache.clear(username: username);
-        await ReminderService.instance.clearAll();
-        // 学习通是独立账号，退出教务时必须一起清，否则下一个人会看到上一个人的课程。
-        await ChaoxingAuth.instance.logout();
-        await ExtHost.instance.onAccountChanged(
-          loggedIn: false,
-          studentId: '',
-          clearAccountData: true,
+        await AuthSessionCoordinator.logout(
+          auth: auth,
+          previousAccount: username,
         );
         if (mounted && _auth.activeAccount.isEmpty) {
           setState(() {
@@ -331,21 +312,9 @@ class _ProfilePageState extends State<ProfilePage> {
         final account = _profileUserId;
         final generation = _generation;
         if (account == null || account.isEmpty) return;
-        await GradeRepository.clear();
-        await AcademicRepository.clear();
-        if (previousAccount.isNotEmpty && previousAccount != account) {
-          await RankRepository.clear();
-          await XuegongAuth.instance.clear();
-          await TronclassAuth.instance.clear();
-          await DormElectricityCache.clear(username: previousAccount);
-          await ReminderService.instance.clearAll();
-          await ChaoxingAuth.instance.logout();
-        }
-        await ExtHost.instance.onAccountChanged(
-          loggedIn: true,
-          studentId: account,
-          clearAccountData:
-              previousAccount.isNotEmpty && previousAccount != account,
+        await AuthSessionCoordinator.onLoginSucceeded(
+          previousAccount: previousAccount,
+          currentAccount: account,
         );
         if (!mounted || !_isCurrent(generation, account)) return;
         _toast('已登录教务系统');
@@ -492,7 +461,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ],
                 // 退出放在整页最底部：不占用户卡右侧空间，班级信息才能完整显示；
                 // 也符合 iOS「危险操作放列表末尾」的惯例
-                if (_auth.isLoggedIn) ...<Widget>[
+                if (_auth.isLoggedIn || _auth.activeAccount.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpace.xxl),
                   ProfileLogoutButton(onPressed: _confirmLogout),
                 ],
@@ -529,7 +498,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (ok == true && mounted) {
-      await _handleAuth();
+      await _handleAuth(logout: true);
     }
   }
 

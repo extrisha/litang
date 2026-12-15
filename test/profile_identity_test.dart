@@ -19,6 +19,7 @@ import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/profile_store.dart';
 import 'package:project_usst/pages/login_page.dart';
 import 'package:project_usst/pages/profile_page.dart';
+import 'package:project_usst/pages/profile/widgets/profile_widgets.dart';
 
 class _Client extends CasClient {
   Completer<bool>? sessionGate;
@@ -159,6 +160,66 @@ void main() {
         .setMockMethodCallHandler(channel, null);
     await directory.delete(recursive: true);
   });
+
+  for (final failCleanup in [false, true]) {
+    testWidgets('离线保存账号可显式退出${failCleanup ? '且单项清理失败不阻断后续' : ''}',
+        (tester) async {
+      await SessionStore().save(CasClient(), username: 'A');
+      await CourseRepository.save(_snapshot('离线姓名'), username: 'A');
+      final auth = failCleanup
+          ? _FailingLogoutAuth(SessionStore())
+          : JwglAuth.forTesting(SessionStore(), clientFactory: (_) => _Client());
+      await _mount(tester, auth);
+      expect(auth.isLoggedIn, isFalse);
+      expect(auth.activeAccount, 'A');
+      expect(find.text('离线姓名'), findsOneWidget);
+      final deleted = <String>[];
+      final chaoxingDeleted = Completer<void>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        final args = (call.arguments as Map).cast<String, dynamic>();
+        final key = args['key'] as String;
+        switch (call.method) {
+          case 'read':
+            return stored[key];
+          case 'write':
+            stored[key] = args['value'] as String;
+            return null;
+          case 'delete':
+            deleted.add(key);
+            stored.remove(key);
+            if (key == 'usst_chaoxing_session_v2' &&
+                !chaoxingDeleted.isCompleted) {
+              chaoxingDeleted.complete();
+            }
+            return null;
+          default:
+            throw StateError('Unexpected storage call: ${call.method}');
+        }
+      });
+      final button = find.byType(ProfileLogoutButton);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('退出登录？'), findsOneWidget);
+      await tester.tap(find.text('退出').last);
+      await tester.pump();
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (!chaoxingDeleted.isCompleted &&
+          DateTime.now().isBefore(deadline)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(auth.activeAccount, isEmpty);
+      expect(find.byType(ProfileLogoutButton), findsNothing);
+      expect(find.text('离线姓名'), findsNothing);
+      expect(deleted, contains('usst_chaoxing_session_v2'));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('先显示本地姓名，校园网恢复失败后仍保留', (tester) async {
     await SessionStore().save(CasClient(), username: 'A');
@@ -381,4 +442,15 @@ void main() {
     await auth.logout();
     expect(auth.activeAccount, isEmpty);
   });
+}
+
+class _FailingLogoutAuth extends JwglAuth {
+  _FailingLogoutAuth(super.store)
+      : super.forTesting(clientFactory: (_) => _Client());
+
+  @override
+  Future<void> logout() async {
+    await super.logout();
+    throw StateError('cleanup-failed');
+  }
 }

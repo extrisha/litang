@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../cache_store.dart';
@@ -15,6 +16,8 @@ class TronclassAuth {
   int _generation = 0;
   Future<bool>? _inFlight;
   CasClient? _inFlightClient;
+  Future<void>? _writes;
+  String? _cookieAccount;
 
   static final TronclassAuth instance = TronclassAuth._();
 
@@ -42,7 +45,9 @@ class TronclassAuth {
   /// 同一个刷新流程里会被调用多次；15 秒内不重复探 1906。
   static const Duration _sessionTtl = Duration(seconds: 15);
 
-  List<CasCookie> get cookies => List<CasCookie>.unmodifiable(_cookies);
+  List<CasCookie> get cookies => _cookieAccount == _jwgl.activeAccount
+      ? List<CasCookie>.unmodifiable(_cookies)
+      : const <CasCookie>[];
 
   CasClient? get client => _jwgl.client;
 
@@ -68,8 +73,12 @@ class TronclassAuth {
   Future<bool> _ensureLoggedIn(int gen) async {
     final jwgl = _jwgl;
     final user = jwgl.studentId;
+    final account = jwgl.activeAccount;
     bool current() =>
-        gen == _generation && user != null && jwgl.studentId == user;
+        gen == _generation &&
+        user != null &&
+        jwgl.studentId == user &&
+        jwgl.activeAccount == account;
     if (!current() || !jwgl.isLoggedIn) {
       return false;
     }
@@ -133,12 +142,60 @@ class TronclassAuth {
         Uri.parse('https://$host/api/radar/rollcalls?api_version=1.1.0'),
       );
       if ((resp.statusCode ?? 0) != 200) return false;
-      // 会话失效时这里会跳到登录页（HTML），用 JSON 前缀再兜一层
-      return (resp.data ?? '').trimLeft().startsWith('{');
+      // 会话失效时可能返回 HTML 或 JSON 错误页，不能只判断 JSON 前缀。
+      final decoded = jsonDecode(resp.data ?? '');
+      if (decoded is! Map<String, dynamic>) return false;
+      for (final key in const ['error', 'errors']) {
+        final error = decoded[key];
+        if (error != null &&
+            error != false &&
+            error != 0 &&
+            error != '' &&
+            !(error is List && error.isEmpty) &&
+            !(error is Map && error.isEmpty)) {
+          return false;
+        }
+      }
+      if (decoded['success'] == false || decoded['authenticated'] == false) {
+        return false;
+      }
+      for (final key in const ['status', 'status_code', 'code']) {
+        final value = decoded[key]?.toString().toLowerCase();
+        final status = int.tryParse(value ?? '');
+        if ((status != null && status >= 400 && status < 600) ||
+            const [
+              'error',
+              'fail',
+              'failed',
+              'failure',
+              'unauthorized',
+              'unauthenticated',
+              'forbidden',
+            ].contains(value)) {
+          return false;
+        }
+      }
+      final message = decoded['message'];
+      if (message is String &&
+          const [
+            'unauthorized',
+            'unauthenticated',
+            'forbidden',
+            'authentication required',
+            'login required',
+            'not authenticated',
+            'not logged in',
+          ].contains(message.trim().toLowerCase())) {
+        return false;
+      }
+      return true;
     } catch (_) {
       return false;
     }
   }
+
+  @visibleForTesting
+  Future<bool> probeForTesting(CasClient client) => _probe(client);
 
   Future<bool> _cacheCookies(CasClient client, String? user, int gen) async {
     if (gen != _generation ||
@@ -147,29 +204,48 @@ class TronclassAuth {
       return false;
     }
     _cookies = client.jar.cookiesForHost(host);
+    _cookieAccount = _jwgl.activeAccount;
     _validatedAt = DateTime.now();
     _validatedUser = user;
     _validatedClient = client;
     await _save(gen);
-    return gen == _generation && _cookies.isNotEmpty;
+    return gen == _generation &&
+        user == _jwgl.studentId &&
+        identical(client, _jwgl.client) &&
+        cookies.isNotEmpty;
   }
 
   Future<List<CasCookie>> loadCookies() async {
-    if (_cookies.isNotEmpty) {
+    final account = _jwgl.activeAccount;
+    if (_cookies.isNotEmpty && _cookieAccount == account) {
       return cookies;
     }
+    _cookies = <CasCookie>[];
+    _cookieAccount = null;
     final gen = _generation;
     try {
+      final pending = _writes;
+      if (pending != null) await pending;
       final raw = await _storage.read(key: _key);
-      if (gen != _generation) return const <CasCookie>[];
+      if (gen != _generation || account != _jwgl.activeAccount) {
+        return const <CasCookie>[];
+      }
       if (raw == null || raw.isEmpty) {
         return _cookies;
       }
-      _cookies = (jsonDecode(raw) as List<dynamic>)
+      final decoded = jsonDecode(raw);
+      if (decoded is Map &&
+          decoded.containsKey('account') &&
+          decoded['account'] != account) {
+        return const <CasCookie>[];
+      }
+      final stored = decoded is Map ? decoded['cookies'] : decoded;
+      _cookies = (stored as List<dynamic>)
           .map((e) => CasCookie.fromJson(e as Map<String, dynamic>))
           .toList();
-    } catch (_) {
-      // ignore
+      _cookieAccount = account;
+    } catch (e) {
+      debugPrint('[tronclass] 读取 Cookie 失败: ${e.runtimeType}');
     }
     return cookies;
   }
@@ -188,16 +264,39 @@ class TronclassAuth {
     return cookies;
   }
 
+  Future<void> _enqueueWrite(Future<void> Function() run) {
+    final previous = _writes;
+    late final Future<void> pending;
+    pending = (previous == null ? run() : previous.then((_) => run()))
+        .whenComplete(() {
+          if (identical(_writes, pending)) _writes = null;
+        });
+    _writes = pending;
+    return pending;
+  }
+
   Future<void> _save(int gen) async {
-    if (gen != _generation) return;
-    try {
-      await _storage.write(
-        key: _key,
-        value: jsonEncode(_cookies.map((c) => c.toJson()).toList()),
-      );
-    } catch (_) {
-      // ignore
-    }
+    final account = _cookieAccount;
+    final client = _validatedClient;
+    final authGeneration = _jwgl.generation;
+    final value = jsonEncode(<String, dynamic>{
+      'account': account,
+      'cookies': _cookies.map((c) => c.toJson()).toList(),
+    });
+    await _enqueueWrite(() async {
+      // 排队期间可能已经退出或切号，提交前再核对归属与代次。
+      if (gen != _generation ||
+          authGeneration != _jwgl.generation ||
+          account != _jwgl.activeAccount ||
+          !identical(client, _jwgl.client)) {
+        return;
+      }
+      try {
+        await _storage.write(key: _key, value: value);
+      } catch (e) {
+        debugPrint('[tronclass] 保存 Cookie 失败: ${e.runtimeType}');
+      }
+    });
   }
 
   /// 退出或切换账号时清空内存与持久化的 1906 会话。
@@ -206,13 +305,16 @@ class TronclassAuth {
     _inFlight = null;
     _inFlightClient = null;
     _cookies = <CasCookie>[];
+    _cookieAccount = null;
     _validatedAt = null;
     _validatedUser = null;
     _validatedClient = null;
-    try {
-      await _storage.delete(key: _key);
-    } catch (_) {
-      // ignore
-    }
+    await _enqueueWrite(() async {
+      try {
+        await _storage.delete(key: _key);
+      } catch (e) {
+        debugPrint('[tronclass] 清除 Cookie 失败: ${e.runtimeType}');
+      }
+    });
   }
 }

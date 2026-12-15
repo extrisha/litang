@@ -42,6 +42,10 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    final client = _client;
+    if (_busy && client != null) {
+      (widget.auth ?? JwglAuth.instance).cancelLoginFor(client);
+    }
     _idController.dispose();
     _passwordController.dispose();
     _captchaController.dispose();
@@ -87,6 +91,7 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) {
         return;
       }
+      _busy = false;
       Navigator.of(context).pop(true);
     } on CasCaptchaRequired catch (error) {
       // 需要验证码：把图片换成本次响应里的，让用户直接填

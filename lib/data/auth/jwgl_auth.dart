@@ -39,7 +39,10 @@ class JwglAuth extends ChangeNotifier {
   bool _restored = false;
   Future<void>? _restoreInFlight;
   int _generation = 0;
-  Future<void> _writes = Future<void>.value();
+  Future<void>? _writes;
+  StoredSession? _preloadedSession;
+  int? _preloadedGeneration;
+  DateTime? _preloadedUntil;
   Future<void>? _loginInFlight;
   CasClient? _authenticatingClient;
   DateTime? _sessionCheckedAt;
@@ -86,6 +89,25 @@ class JwglAuth extends ChangeNotifier {
   /// 本地是否保存了可自动登录的密码。
   bool get hasSavedPassword => _savedPassword?.isNotEmpty ?? false;
 
+  Future<void> _enqueueWrite(Future<void> Function() write) {
+    final previous = _writes;
+    late final Future<void> pending;
+    pending = (previous == null
+            ? Future<void>.sync(write)
+            : previous.then((_) => write()))
+        .whenComplete(() {
+          if (identical(_writes, pending)) _writes = null;
+        });
+    _writes = pending;
+    return pending;
+  }
+
+  void _clearPreloadedSession() {
+    _preloadedSession = null;
+    _preloadedGeneration = null;
+    _preloadedUntil = null;
+  }
+
   /// 把登录态落盘。
   ///
   /// **失败不算登录失败**：Android Keystore / iOS Keychain 在个别设备上会抛
@@ -98,7 +120,7 @@ class JwglAuth extends ChangeNotifier {
     final generation = _generation;
     final username = _savedUsername;
     final password = _savedPassword;
-    _writes = _writes.then((_) async {
+    final pending = _enqueueWrite(() async {
       if (generation != _generation) return;
       try {
         await _store.save(client, username: username, password: password);
@@ -106,7 +128,7 @@ class JwglAuth extends ChangeNotifier {
         debugPrint('[auth] 保存登录态失败（本次会话仍可用）: ${e.runtimeType}');
       }
     });
-    await _writes.timeout(
+    await pending.timeout(
       const Duration(seconds: 3),
       onTimeout: () => debugPrint('[auth] 登录态仍在后台保存'),
     );
@@ -146,6 +168,15 @@ class JwglAuth extends ChangeNotifier {
     return _loginInFlight = operation;
   }
 
+  /// 仅取消指定登录页仍在途的认证，不影响已提交的会话或其他客户端。
+  void cancelLoginFor(CasClient client) {
+    if (!identical(_authenticatingClient, client)) return;
+    _generation++;
+    _clearPreloadedSession();
+    client.cancelAuthentication();
+    _authenticatingClient = null;
+  }
+
   Future<void> _loginInner(
     CasClient client,
     String username,
@@ -167,6 +198,7 @@ class JwglAuth extends ChangeNotifier {
     }
     if (generation != _generation) throw CasLoginException('本次登录已被新的操作取消');
     _applyLogin(client, username.trim(), remember ? password : null);
+    _authenticatingClient = null;
     await _persist();
     if (generation != _generation) throw CasLoginException('本次登录已被新的操作取消');
     notifyListeners();
@@ -192,6 +224,7 @@ class JwglAuth extends ChangeNotifier {
   }
 
   void _applyLogin(CasClient client, String username, String? password) {
+    _clearPreloadedSession();
     client.studentId = username;
     _recoveryCooldownUntil = null;
     _client = client;
@@ -206,17 +239,27 @@ class JwglAuth extends ChangeNotifier {
   Future<void> preloadSavedAccount() async {
     if (activeAccount.isNotEmpty) return;
     final generation = _generation;
-    String username;
+    StoredSession? stored;
     try {
-      username = await _store.loadUsername().timeout(
+      stored = await (() async {
+        final pending = _writes;
+        if (pending != null) await pending;
+        if (generation != _generation) return null;
+        return _store.load();
+      })().timeout(
         const Duration(milliseconds: 500),
-        onTimeout: () => '',
+        onTimeout: () => null,
       );
     } catch (_) {
       return;
     }
     if (generation != _generation) return;
-    final trimmed = username.trim();
+    if (stored != null && !_restored) {
+      _preloadedSession = stored;
+      _preloadedGeneration = generation;
+      _preloadedUntil = DateTime.now().add(const Duration(seconds: 5));
+    }
+    final trimmed = stored?.username.trim() ?? '';
     if (trimmed.isEmpty || activeAccount.isNotEmpty) return;
     _savedUsername = trimmed;
     _studentId ??= trimmed;
@@ -249,7 +292,8 @@ class JwglAuth extends ChangeNotifier {
   Future<StoredSession?> loadLocalSession() async {
     final generation = _generation;
     try {
-      await _writes;
+      final pending = _writes;
+      if (pending != null) await pending;
       final stored = await _store.load();
       if (generation != _generation || stored == null) return null;
       final savedUser = stored.username.trim();
@@ -280,13 +324,7 @@ class JwglAuth extends ChangeNotifier {
     operation = _restoreInner()
         .timeout(
           recoveryTimeout,
-          onTimeout: () {
-            if (generation != _generation) return;
-            _invalidateAuthentication();
-            _client = null;
-            _restored = false;
-            notifyListeners();
-          },
+          onTimeout: () => _restoreTimedOut(generation),
         )
         .whenComplete(() {
           if (identical(_restoreInFlight, operation)) _restoreInFlight = null;
@@ -294,59 +332,85 @@ class JwglAuth extends ChangeNotifier {
     return _restoreInFlight = operation;
   }
 
-  Future<void> _restoreInner() async {
-    final generation = _generation;
-    _restored = true;
-    StoredSession? stored;
-    try {
-      await _writes;
-      stored = await _store.load();
-    } catch (_) {
-      if (generation == _generation) _restored = false;
-      rethrow;
-    }
+  void _restoreTimedOut(int generation) {
     if (generation != _generation) return;
-    if (stored != null) {
-      _savedUsername = stored.username;
-      _savedPassword = stored.password;
-      _studentId = stored.username.isNotEmpty ? stored.username : null;
-      final client = _clientFactory(stored.cookies);
-      _authenticatingClient = client;
-      client.studentId = _studentId;
-      final valid = await client.checkSession();
-      if (generation != _generation) return;
-      if (valid) {
-        _client = client;
-        _sessionCheckedAt = DateTime.now();
-        notifyListeners();
-        return;
-      }
-      final silent = await client.silentLogin();
-      if (generation != _generation) return;
-      if (silent) {
-        _client = client;
-        _sessionCheckedAt = DateTime.now();
-        await _persist();
-        if (generation != _generation) return;
-        notifyListeners();
-        return;
-      }
-    }
-
-    if (await _tryAutoLogin()) {
-      notifyListeners();
-      return;
-    }
-    if (generation != _generation) return;
-    if (stored == null) {
-      await _clearAll();
-      return;
-    }
-    // Unreachable campus services do not revoke the local account or schedule.
+    _invalidateAuthentication();
     _client = null;
-    _sessionCheckedAt = null;
     _restored = false;
     notifyListeners();
+  }
+
+  Future<void> _restoreInner() async {
+    final generation = _generation;
+    final deadline = DateTime.now().add(recoveryTimeout);
+    Future<T> withinBudget<T>(Future<T> Function() operation) {
+      final budget = deadline.difference(DateTime.now());
+      if (budget <= Duration.zero) throw TimeoutException('会话恢复超时');
+      return operation().timeout(budget);
+    }
+
+    _restored = true;
+    try {
+      StoredSession? stored;
+      try {
+        final pending = _writes;
+        if (pending != null) await withinBudget(() => pending);
+        if (generation != _generation) return;
+        final cached = _preloadedSession;
+        final reuse = cached != null &&
+            _preloadedGeneration == generation &&
+            (_preloadedUntil?.isAfter(DateTime.now()) ?? false);
+        _clearPreloadedSession();
+        stored = reuse ? cached : await withinBudget(_store.load);
+      } catch (_) {
+        if (generation == _generation) _restored = false;
+        rethrow;
+      }
+      if (generation != _generation) return;
+      if (stored != null) {
+        _savedUsername = stored.username;
+        _savedPassword = stored.password;
+        _studentId = stored.username.isNotEmpty ? stored.username : null;
+        final client = _clientFactory(stored.cookies);
+        _authenticatingClient = client;
+        client.studentId = _studentId;
+        final valid = await withinBudget(client.checkSession);
+        if (generation != _generation) return;
+        if (valid) {
+          _client = client;
+          _sessionCheckedAt = DateTime.now();
+          notifyListeners();
+          return;
+        }
+        final silent = await withinBudget(client.silentLogin);
+        if (generation != _generation) return;
+        if (silent) {
+          _client = client;
+          _sessionCheckedAt = DateTime.now();
+          await withinBudget(_persist);
+          if (generation != _generation) return;
+          notifyListeners();
+          return;
+        }
+      }
+
+      if (await withinBudget(_tryAutoLogin)) {
+        notifyListeners();
+        return;
+      }
+      if (generation != _generation) return;
+      if (stored == null) {
+        await withinBudget(_clearAll);
+        return;
+      }
+      // Unreachable campus services do not revoke the local account or schedule.
+      _client = null;
+      _sessionCheckedAt = null;
+      _restored = false;
+      notifyListeners();
+    } on TimeoutException {
+      _restoreTimedOut(generation);
+    }
   }
 
   /// 强制后台重登：先试 CAS 静默，再用本地保存的密码重新登录。
@@ -609,19 +673,20 @@ class JwglAuth extends ChangeNotifier {
     _savedPassword = null;
     _sessionCheckedAt = null;
     _recoveryCooldownUntil = null;
-    try {
-      _writes = _writes.then((_) => _store.clear());
-      await _writes;
-    } catch (e) {
-      _writes = Future<void>.value();
-      // 清不掉也不能让「退出登录」失败：内存里的登录态已经清了，
-      // 下次启动最多是恢复出一个无效会话，会在 checkSession 处被拒。
-      debugPrint('[auth] 清除本地登录态失败: ${e.runtimeType}');
-    }
+    await _enqueueWrite(() async {
+      try {
+        await _store.clear();
+      } catch (e) {
+        // 清不掉也不能让「退出登录」失败：内存里的登录态已经清了，
+        // 下次启动最多是恢复出一个无效会话，会在 checkSession 处被拒。
+        debugPrint('[auth] 清除本地登录态失败: ${e.runtimeType}');
+      }
+    });
   }
 
   void _invalidateAuthentication() {
     _generation++;
+    _clearPreloadedSession();
     _authenticatingClient?.cancelAuthentication();
     _authenticatingClient = null;
     _restoreInFlight = null;

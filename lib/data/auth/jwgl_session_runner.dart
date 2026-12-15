@@ -52,15 +52,24 @@ class JwglSessionRunner {
       return false;
     }
     final username = jwgl.studentId;
+    final generation = jwgl.generation;
+    var requestClient = jwgl.client;
     return controller.run(
       () async {
         if (!await jwgl.ensureSession() || jwgl.client == null) {
           throw AppException(AppFailure.auth, expiredMessage);
         }
-        return fetch(jwgl.client!);
+        if (jwgl.generation != generation || jwgl.studentId != username) {
+          throw AppException(AppFailure.auth, expiredMessage);
+        }
+        requestClient = jwgl.client;
+        return fetch(requestClient!);
       },
       onFailure: silent ? null : onFailure,
-      stillValid: () => jwgl.studentId == username,
+      stillValid: () =>
+          jwgl.studentId == username &&
+          jwgl.generation == generation &&
+          identical(jwgl.client, requestClient),
     );
   }
 }

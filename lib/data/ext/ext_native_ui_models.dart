@@ -357,7 +357,7 @@ class ExtNativeFooter {
 }
 
 /// `section_group` 内单行的交互类型。
-enum ExtNativeGroupItemKind { switchItem, select, action, kv }
+enum ExtNativeGroupItemKind { switchItem, select, action, kv, slider }
 
 /// `section_group` 内的单个列表项。
 @immutable
@@ -370,6 +370,12 @@ class ExtNativeGroupItem {
     this.icon,
     this.value,
     this.valueText,
+    this.min,
+    this.max,
+    this.step,
+    this.minLabel,
+    this.maxLabel,
+    this.unit,
     this.options = const <ExtNativeOption>[],
     this.disabled = false,
     this.destructive = false,
@@ -385,6 +391,12 @@ class ExtNativeGroupItem {
   final String? icon;
   final Object? value;
   final String? valueText;
+  final double? min;
+  final double? max;
+  final double? step;
+  final String? minLabel;
+  final String? maxLabel;
+  final String? unit;
   final List<ExtNativeOption> options;
   final bool disabled;
   final bool destructive;
@@ -399,10 +411,16 @@ class ExtNativeGroupItem {
     final title = _str(m['title']);
     if (title.isEmpty) return null;
     final rawKind = _str(m['kind']).toLowerCase();
+    double? finiteDouble(Object? raw) {
+      final value = raw is num ? raw.toDouble() : null;
+      return value != null && value.isFinite ? value : null;
+    }
+
     final kind = switch (rawKind) {
       'switch' => ExtNativeGroupItemKind.switchItem,
       'select' => ExtNativeGroupItemKind.select,
       'kv' => ExtNativeGroupItemKind.kv,
+      'slider' => ExtNativeGroupItemKind.slider,
       _ => ExtNativeGroupItemKind.action,
     };
     return ExtNativeGroupItem(
@@ -413,6 +431,12 @@ class ExtNativeGroupItem {
       icon: _optStr(m['icon']),
       value: m['value'],
       valueText: _optStr(m['valueText']),
+      min: finiteDouble(m['min']),
+      max: finiteDouble(m['max']),
+      step: finiteDouble(m['step']),
+      minLabel: _optStr(m['minLabel']),
+      maxLabel: _optStr(m['maxLabel']),
+      unit: _optStr(m['unit']),
       options: ExtNativeOption.parseList(m['options']),
       disabled: m['disabled'] == true,
       destructive: m['destructive'] == true,

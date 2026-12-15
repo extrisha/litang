@@ -34,9 +34,10 @@ class XuegongAuth {
     this.jwglOverride,
     this.webVpnClientFactory,
     bool initialViaWebVpn = false,
-  }) : _skipStorage = true,
+    bool useStorage = false,
+  }) : _skipStorage = !useStorage,
        _viaWebVpn = initialViaWebVpn,
-       _restored = true;
+       _restored = !useStorage;
 
   static final XuegongAuth instance = XuegongAuth._();
 
@@ -67,6 +68,33 @@ class XuegongAuth {
   String _boundUser = '';
   bool _restored = false;
   Future<bool>? _inFlight;
+  Future<void>? _restoreInFlight;
+  Future<void>? _storageTail;
+
+  Future<void> _persist(Future<void> Function() operation) {
+    Future<void> run() async {
+      try {
+        await operation();
+      } catch (e) {
+        debugPrint('[XuegongAuth] 凭证存储失败: ${e.runtimeType}');
+      }
+    }
+
+    final previous = _storageTail;
+    late final Future<void> pending;
+    pending = (previous == null ? run() : previous.then((_) => run()))
+        .whenComplete(() {
+          if (identical(_storageTail, pending)) _storageTail = null;
+        });
+    _storageTail = pending;
+    return pending;
+  }
+
+  Future<void> _deleteStored(int gen) => _persist(() async {
+    if (gen != _generation) return;
+    await _storage.delete(key: _key);
+    await _storage.delete(key: _legacyKey);
+  });
   int _generation = 0;
 
   JwglAuth get _auth => jwglOverride ?? JwglAuth.instance;
@@ -108,12 +136,7 @@ class XuegongAuth {
     _savedAt = null;
     _boundUser = '';
     if (_skipStorage) return;
-    try {
-      await _storage.delete(key: _key);
-      await _storage.delete(key: _legacyKey);
-    } catch (_) {
-      // ignore
-    }
+    await _deleteStored(_generation);
   }
 
   Future<bool> _ensureLoggedIn({required bool force}) async {
@@ -194,7 +217,18 @@ class XuegongAuth {
 
   Future<bool> _refreshJwglSession() async {
     try {
-      return await _auth.ensureSession().timeout(const Duration(seconds: 12));
+      final auth = _auth;
+      final initialClient = auth.client;
+      final account = auth.activeAccount;
+      if (!await auth.ensureSession().timeout(const Duration(seconds: 12))) {
+        return false;
+      }
+      if (auth.activeAccount != account) return false;
+      if (identical(auth.client, initialClient)) {
+        return await auth.reauthenticate(forcePassword: true)
+            .timeout(const Duration(seconds: 12));
+      }
+      return true;
     } catch (_) {
       return false;
     }
@@ -205,10 +239,16 @@ class XuegongAuth {
     int gen,
     String expectedUser,
   ) async {
+    final cancelToken = CancelToken();
+    final timer = Timer(_probeTimeout, () {
+      cancelToken.cancel('学工探测超时');
+    });
     try {
-      final resp = await client
-          .getJson(Uri.parse('https://$host/default.aspx'))
-          .timeout(_probeTimeout);
+      final resp = await Future.any<Response<String>>([
+        client.getHtml(Uri.parse('https://$host/default.aspx'),
+            cancelToken: cancelToken),
+        cancelToken.whenCancel.then<Response<String>>((error) => throw error),
+      ]);
       if (gen != _generation || _auth.activeAccount != expectedUser) {
         return _RouteProbe.needsAuth;
       }
@@ -225,7 +265,7 @@ class XuegongAuth {
       _viaWebVpn = false;
       _boundUser = expectedUser;
       await _save(gen);
-      return gen == _generation
+      return gen == _generation && _auth.activeAccount == expectedUser
           ? _RouteProbe.authenticated
           : _RouteProbe.needsAuth;
     } on DioException catch (e) {
@@ -236,6 +276,8 @@ class XuegongAuth {
       return _RouteProbe.unreachable;
     } catch (_) {
       return _RouteProbe.unreachable;
+    } finally {
+      timer.cancel();
     }
   }
 
@@ -245,10 +287,15 @@ class XuegongAuth {
     int gen,
     String expectedUser,
   ) async {
+    final cancelToken = CancelToken();
+    final timer = Timer(_probeTimeout, () {
+      cancelToken.cancel('学工探测超时');
+    });
     try {
-      final resp = await client
-          .getJson(Uri.parse(webVpnHomeUrl))
-          .timeout(_probeTimeout);
+      final resp = await Future.any<Response<String>>([
+        client.getHtml(Uri.parse(webVpnHomeUrl), cancelToken: cancelToken),
+        cancelToken.whenCancel.then<Response<String>>((error) => throw error),
+      ]);
       if (gen != _generation || _auth.activeAccount != expectedUser) {
         return _RouteProbe.needsAuth;
       }
@@ -263,7 +310,7 @@ class XuegongAuth {
       _viaWebVpn = true;
       _boundUser = expectedUser;
       await _save(gen);
-      return gen == _generation
+      return gen == _generation && _auth.activeAccount == expectedUser
           ? _RouteProbe.authenticated
           : _RouteProbe.needsAuth;
     } on DioException catch (e) {
@@ -274,6 +321,8 @@ class XuegongAuth {
       return _RouteProbe.unreachable;
     } catch (_) {
       return _RouteProbe.unreachable;
+    } finally {
+      timer.cancel();
     }
   }
 
@@ -304,7 +353,7 @@ class XuegongAuth {
       _viaWebVpn = true;
       _boundUser = expectedUser;
       await _save(gen);
-      return gen == _generation;
+      return gen == _generation && jwgl.activeAccount == expectedUser;
     } catch (_) {
       return false;
     }
@@ -317,13 +366,24 @@ class XuegongAuth {
     return cookies;
   }
 
-  Future<void> _restore() async {
-    if (_restored) {
-      return;
-    }
+  Future<void> _restore() {
+    final pending = _restoreInFlight;
+    if (pending != null) return pending;
+    if (_restored) return Future<void>.value();
     final gen = _generation;
-    _restored = true;
+    late final Future<void> op;
+    op = _restoreInner(gen).whenComplete(() {
+      if (gen == _generation) _restored = true;
+      if (identical(_restoreInFlight, op)) _restoreInFlight = null;
+    });
+    return _restoreInFlight = op;
+  }
+
+  Future<void> _restoreInner(int gen) async {
     if (_skipStorage) return;
+    final pending = _storageTail;
+    if (pending != null) await pending;
+    if (gen != _generation) return;
     try {
       final raw = await _storage.read(key: _key);
       if (gen != _generation) return;
@@ -367,44 +427,43 @@ class XuegongAuth {
               .toList();
         }
       }
-    } catch (_) {
+    } catch (e) {
       // 存储坏了就当作没有缓存，走正常登录。
+      debugPrint('[XuegongAuth] 凭证恢复失败: ${e.runtimeType}');
     }
   }
 
   Future<void> clear() async {
     _generation++;
     _inFlight = null;
+    _restoreInFlight = null;
     _cookies = <CasCookie>[];
     _viaWebVpn = false;
     _savedAt = null;
     _boundUser = '';
     _restored = true;
     if (_skipStorage) return;
-    try {
-      await _storage.delete(key: _key);
-      await _storage.delete(key: _legacyKey);
-    } catch (_) {
-      // ignore
-    }
+    await _deleteStored(_generation);
   }
 
   Future<void> _save(int gen) async {
-    if (gen != _generation) return;
+    final account = _boundUser;
+    if (gen != _generation || _auth.activeAccount != account) return;
     _savedAt = DateTime.now();
     if (_skipStorage) return;
-    try {
-      await _storage.write(
-        key: _key,
-        value: jsonEncode(<String, dynamic>{
-          'savedAt': _savedAt!.toIso8601String(),
-          'viaWebVpn': _viaWebVpn,
-          'username': _boundUser,
-          'cookies': _cookies.map((c) => c.toJson()).toList(),
-        }),
-      );
-    } catch (_) {
-      // ignore
-    }
+    final payload = jsonEncode(<String, dynamic>{
+      'savedAt': _savedAt!.toIso8601String(),
+      'viaWebVpn': _viaWebVpn,
+      'username': account,
+      'cookies': _cookies.map((c) => c.toJson()).toList(),
+    });
+    await _persist(() async {
+      if (gen != _generation || _auth.activeAccount != account) return;
+      await _storage.write(key: _key, value: payload);
+      if (gen != _generation || _auth.activeAccount != account) {
+        await _storage.delete(key: _key);
+        await _storage.delete(key: _legacyKey);
+      }
+    });
   }
 }

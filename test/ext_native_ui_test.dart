@@ -8,6 +8,7 @@ import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_native_ui_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
 import 'package:project_usst/pages/ext/ext_native_detail_page.dart';
+import 'package:project_usst/pages/ext/ext_native_blocks.dart';
 import 'package:project_usst/pages/ext/ext_native_grid_map.dart';
 import 'package:project_usst/pages/ext/ext_native_sheet.dart';
 import 'package:project_usst/pages/ext/ext_native_view.dart';
@@ -22,6 +23,7 @@ import 'package:project_usst/widgets/app_overlays.dart';
 import 'package:project_usst/widgets/app_routes.dart';
 import 'package:project_usst/widgets/app_search_field.dart';
 import 'package:project_usst/widgets/app_segmented_control.dart';
+import 'package:project_usst/widgets/app_slider.dart';
 import 'package:project_usst/widgets/app_surfaces.dart';
 
 void main() {
@@ -69,6 +71,155 @@ void main() {
       installedAt: DateTime(2026, 1, 1),
     );
   }
+
+  test('section_group slider 解析数值、标签并忽略非有限数值', () {
+    final item = ExtNativeGroupItem.tryFromJson(<String, dynamic>{
+      'kind': 'slider',
+      'id': 'volume',
+      'title': '音量',
+      'value': 35,
+      'min': 10,
+      'max': 90.0,
+      'step': 5,
+      'minLabel': ' 静音 ',
+      'maxLabel': '最大',
+      'unit': '%',
+    })!;
+    expect(item.kind, ExtNativeGroupItemKind.slider);
+    expect(item.value, 35);
+    expect(item.min, 10.0);
+    expect(item.max, 90.0);
+    expect(item.step, 5.0);
+    expect(item.minLabel, '静音');
+    expect(item.maxLabel, '最大');
+    expect(item.unit, '%');
+
+    final invalid = ExtNativeGroupItem.tryFromJson(<String, dynamic>{
+      'kind': 'slider',
+      'title': '无效数值',
+      'min': double.nan,
+      'max': double.infinity,
+      'step': 'invalid',
+    })!;
+    expect(invalid.min, isNull);
+    expect(invalid.max, isNull);
+    expect(invalid.step, isNull);
+  });
+
+  testWidgets('section_group slider 渲染、连续拖动并在放手时派发吸附值', (tester) async {
+    final actions = <(String, Object?, Object?)>[];
+    const payload = <String, dynamic>{'source': 'volume'};
+    Widget buildSlider({double value = 35, String valueText = '宿主音量'}) =>
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: ExtNativeBlockWidget(
+              block: ExtNativeSectionGroupBlock(
+                items: <ExtNativeGroupItem>[
+                  ExtNativeGroupItem(
+                    kind: ExtNativeGroupItemKind.slider,
+                    id: 'volume',
+                    title: '音量',
+                    min: 10,
+                    max: 90,
+                    step: 5,
+                    value: value,
+                    valueText: valueText,
+                    minLabel: '静音',
+                    maxLabel: '最大',
+                    unit: '%',
+                    payload: payload,
+                  ),
+                ],
+              ),
+              onAction: (id, {value, payload}) {
+                actions.add((id, value, payload));
+              },
+            ),
+          ),
+        );
+    await tester.pumpWidget(buildSlider());
+
+    expect(find.text('音量'), findsOneWidget);
+    expect(find.text('静音'), findsOneWidget);
+    expect(find.text('最大'), findsOneWidget);
+    expect(find.text('宿主音量'), findsOneWidget);
+    expect(find.byType(AppSliderRow), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider)).divisions, isNull);
+
+    AppSliderRow row() => tester.widget<AppSliderRow>(find.byType(AppSliderRow));
+    row().onChanged!(38);
+    await tester.pump();
+    expect(row().value, 38);
+    expect(find.text('40%'), findsOneWidget);
+    expect(find.text('宿主音量'), findsNothing);
+    expect(actions, isEmpty);
+
+    row().onChanged!(11);
+    await tester.pump();
+    expect(find.text('10%'), findsOneWidget);
+    expect(find.text('静音'), findsOneWidget);
+    expect(find.text('最大'), findsOneWidget);
+    row().onChanged!(89);
+    await tester.pump();
+    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('静音'), findsOneWidget);
+    expect(find.text('最大'), findsOneWidget);
+
+    row().onChangeEnd!(38);
+    await tester.pump();
+    expect(actions, <(String, Object?, Object?)>[('volume', 40.0, payload)]);
+    expect(row().value, 40.0);
+    expect(find.text('40%'), findsOneWidget);
+    expect(find.text('宿主音量'), findsNothing);
+
+    await tester.pumpWidget(buildSlider(value: 40, valueText: '40%'));
+    expect(row().value, 40.0);
+    expect(find.text('40%'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(row().value, 40.0);
+    expect(find.text('40%'), findsOneWidget);
+  });
+
+  testWidgets('section_group slider 未收到回传时超时回退到真实值', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: ExtNativeBlockWidget(
+            block: const ExtNativeSectionGroupBlock(
+              items: <ExtNativeGroupItem>[
+                ExtNativeGroupItem(
+                  kind: ExtNativeGroupItemKind.slider,
+                  id: 'volume',
+                  title: '音量',
+                  min: 10,
+                  max: 90,
+                  step: 5,
+                  value: 35,
+                  valueText: '宿主音量',
+                  unit: '%',
+                ),
+              ],
+            ),
+            onAction: (id, {value, payload}) {},
+          ),
+        ),
+      ),
+    );
+
+    AppSliderRow row() => tester.widget<AppSliderRow>(find.byType(AppSliderRow));
+    row().onChanged!(38);
+    await tester.pump();
+    row().onChangeEnd!(38);
+    await tester.pump();
+    expect(row().value, 40.0);
+    expect(find.text('40%'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(find.text('宿主音量'), findsOneWidget);
+    expect(find.text('40%'), findsNothing);
+    expect(row().value, 35);
+  });
 
   test('ExtNativePageSpec 解析安全跳过未知积木并截断超限列表', () {
     final spec = ExtNativePageSpec.fromJson(<String, dynamic>{

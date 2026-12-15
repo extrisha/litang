@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -79,22 +80,31 @@ class ChaoxingAuth extends ChangeNotifier {
   ChaoxingAuth._()
     : _store = ChaoxingSessionStore(),
       _jwgl = JwglAuth.instance,
-      _clearWebCookies = WebCookieBridge.clear;
+      _clearWebCookies = WebCookieBridge.clear,
+      _clientFactory = ((cookies) => ChaoxingClient(initialCookies: cookies)),
+      _ttl = _sessionTtl;
 
   @visibleForTesting
   ChaoxingAuth.forTesting({
     ChaoxingSessionStore? store,
     JwglAuth? jwgl,
     Future<void> Function()? clearWebCookies,
+    ChaoxingClient Function(List<CasCookie>)? clientFactory,
+    Duration sessionTtl = _sessionTtl,
   }) : _store = store ?? ChaoxingSessionStore(),
        _jwgl = jwgl ?? JwglAuth.instance,
-       _clearWebCookies = clearWebCookies ?? WebCookieBridge.clear;
+       _clearWebCookies = clearWebCookies ?? WebCookieBridge.clear,
+       _clientFactory = clientFactory ??
+           ((cookies) => ChaoxingClient(initialCookies: cookies)),
+       _ttl = sessionTtl;
 
   static final ChaoxingAuth instance = ChaoxingAuth._();
 
   final ChaoxingSessionStore _store;
   final JwglAuth _jwgl;
   final Future<void> Function() _clearWebCookies;
+  final ChaoxingClient Function(List<CasCookie>) _clientFactory;
+  final Duration _ttl;
 
   ChaoxingClient? _client;
   bool _restored = false;
@@ -103,6 +113,40 @@ class ChaoxingAuth extends ChangeNotifier {
   int _generation = 0;
   Future<bool>? _ensureInFlight;
   Future<bool>? _casLoginInFlight;
+  Future<void>? _restoreInFlight;
+  Future<void>? _storageTail;
+  bool _sessionUnavailable = false;
+
+  bool _isCurrent(int gen, String account) =>
+      gen == _generation && account == _jwgl.activeAccount;
+
+  Future<void> _persist(Future<void> Function() operation) {
+    Future<void> run() async {
+      try {
+        await operation();
+      } catch (e) {
+        debugPrint('[ChaoxingAuth] 凭证存储失败: ${e.runtimeType}');
+      }
+    }
+
+    final previous = _storageTail;
+    late final Future<void> pending;
+    pending = (previous == null ? run() : previous.then((_) => run()))
+        .whenComplete(() {
+          if (identical(_storageTail, pending)) _storageTail = null;
+        });
+    _storageTail = pending;
+    return pending;
+  }
+
+  Future<void> _clearStored(int gen, String account) => _persist(() async {
+    if (_isCurrent(gen, account)) await _store.clear();
+  });
+
+  static String _cookieSnapshot(List<CasCookie> cookies) {
+    final values = cookies.map((c) => jsonEncode(c.toJson())).toList()..sort();
+    return jsonEncode(values);
+  }
 
   /// 刷新流程里会多次 ensureSession；15 秒内不重复请求 i.chaoxing.com。
   static const Duration _sessionTtl = Duration(seconds: 15);
@@ -118,40 +162,67 @@ class ChaoxingAuth extends ChangeNotifier {
   }) async {
     if (cookies.isEmpty) return false;
     final gen = _generation;
-    final client = ChaoxingClient(initialCookies: cookies);
-    if (!await client.checkSession()) {
-      return false;
-    }
-    if (gen != _generation) return false;
     final activeUser = _jwgl.activeAccount;
     final resolvedOwner =
         boundUser ?? (activeUser.isNotEmpty ? activeUser : null);
+    if (activeUser.isNotEmpty && resolvedOwner != activeUser) return false;
+    final client = _clientFactory(cookies);
+    if (!await client.checkSession()) return false;
+    if (!_isCurrent(gen, activeUser)) return false;
     _client = client;
     _restored = true;
     _checkedAt = DateTime.now();
     _boundUser = resolvedOwner;
-    await _store.save(client, boundUser: resolvedOwner ?? '');
-    if (gen != _generation) return false;
+    final snapshot = ChaoxingClient(initialCookies: List.of(client.jar.cookies));
+    await _persist(() async {
+      if (!_isCurrent(gen, activeUser)) return;
+      await _store.save(snapshot, boundUser: resolvedOwner ?? '');
+      if (!_isCurrent(gen, activeUser)) await _store.clear();
+    });
+    if (!_isCurrent(gen, activeUser)) return false;
     notifyListeners();
     return true;
   }
 
-  Future<void> restore() async {
-    if (_restored) return;
+  Future<void> restore() => _restore();
+
+  Future<void> _restore({String? rejectedCookies}) {
+    final pending = _restoreInFlight;
+    if (pending != null) return pending;
+    if (_restored) return Future<void>.value();
+    late final Future<void> op;
+    op = _restoreInner(rejectedCookies: rejectedCookies).whenComplete(() {
+      if (identical(_restoreInFlight, op)) _restoreInFlight = null;
+    });
+    return _restoreInFlight = op;
+  }
+
+  Future<void> _restoreInner({String? rejectedCookies}) async {
     final gen = _generation;
-    _restored = true;
-    final stored = await _store.load();
-    if (gen != _generation || stored == null || stored.cookies.isEmpty) return;
     final activeUser = _jwgl.activeAccount;
+    _sessionUnavailable = false;
+    final pending = _storageTail;
+    if (pending != null) await pending;
+    if (!_isCurrent(gen, activeUser)) return;
+    final stored = await _store.load();
+    if (!_isCurrent(gen, activeUser)) return;
+    _restored = true;
+    if (stored == null || stored.cookies.isEmpty) return;
     if (stored.boundUser.isNotEmpty &&
         activeUser.isNotEmpty &&
         stored.boundUser != activeUser) {
-      await _store.clear();
+      await _clearStored(gen, activeUser);
       return;
     }
-    final client = ChaoxingClient(initialCookies: stored.cookies);
-    if (await client.checkSession()) {
-      if (gen != _generation) return;
+    // 当前客户端刚明确拒绝过相同 cookie，本轮不重复请求。
+    if (rejectedCookies == _cookieSnapshot(stored.cookies)) {
+      await _clearStored(gen, activeUser);
+      return;
+    }
+    final client = _clientFactory(stored.cookies);
+    final ok = await client.checkSession();
+    if (!_isCurrent(gen, activeUser)) return;
+    if (ok) {
       _client = client;
       _boundUser = stored.boundUser.isNotEmpty
           ? stored.boundUser
@@ -160,9 +231,12 @@ class ChaoxingAuth extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (gen != _generation) return;
-    // 会话过期了：cookie 留着没用，清掉，让用户重新网页登录
-    await _store.clear();
+    if (client.sessionCheckInconclusive) {
+      _restored = false;
+      _sessionUnavailable = true;
+      return;
+    }
+    await _clearStored(gen, activeUser);
   }
 
   /// 用教务的 CAS 会话静默登录（不弹网页，并发单飞）。
@@ -177,6 +251,7 @@ class ChaoxingAuth extends ChangeNotifier {
     ssoLogin,
     @visibleForTesting
     Future<bool> Function(List<CasCookie> cookies)? cookieLogin,
+    @visibleForTesting Dio? ssoDio,
   }) {
     final pending = _casLoginInFlight;
     if (pending != null) return pending;
@@ -186,6 +261,7 @@ class ChaoxingAuth extends ChangeNotifier {
           jwgl: jwgl,
           ssoLogin: ssoLogin,
           cookieLogin: cookieLogin,
+          ssoDio: ssoDio,
         ).whenComplete(() {
           if (identical(_casLoginInFlight, op)) _casLoginInFlight = null;
         });
@@ -197,50 +273,67 @@ class ChaoxingAuth extends ChangeNotifier {
     Future<List<CasCookie>> Function(CasClient cas, {bool forceEntry})?
     ssoLogin,
     Future<bool> Function(List<CasCookie> cookies)? cookieLogin,
+    Dio? ssoDio,
   }) async {
     final gen = _generation;
     final auth = jwgl ?? _jwgl;
     if (!auth.isLoggedIn && auth.client == null) return false;
-    final expectedUser = auth.studentId;
-    final runSso = ssoLogin ?? ChaoxingSso.login;
-    final runCookieLogin = cookieLogin ?? loginWithCookies;
+    final expectedUser = auth.activeAccount;
+    final bindingAccount = _jwgl.activeAccount;
+    var entryAttempted = false;
+    Future<List<CasCookie>> runSso(CasClient cas, {bool forceEntry = false}) {
+      if (ssoLogin != null) return ssoLogin(cas, forceEntry: forceEntry);
+      return ChaoxingSso.login(
+        cas,
+        forceEntry: forceEntry,
+        onEntryAttempt: () => entryAttempted = true,
+        dioOverride: ssoDio,
+      );
+    }
+
+    Future<bool> runCookieLogin(List<CasCookie> cookies) => cookieLogin != null
+        ? cookieLogin(cookies)
+        : loginWithCookies(cookies, boundUser: expectedUser);
+    bool isCurrent() => _isCurrent(gen, bindingAccount) &&
+        auth.activeAccount == expectedUser;
+
     try {
       Future<bool> trySso(CasClient cas) async {
+        entryAttempted = false;
         var cookies = await runSso(cas);
-        if (gen != _generation || auth.studentId != expectedUser) return false;
+        if (!isCurrent()) return false;
         if (cookies.isNotEmpty && await runCookieLogin(cookies)) return true;
-        if (gen != _generation || auth.studentId != expectedUser) return false;
+        if (!isCurrent()) return false;
+        if (entryAttempted) return false;
         // ids6 快路径拿到的 cookie 可能不完整，强制从 tyrzfw 入口再走一遍。
         cookies = await runSso(cas, forceEntry: true);
-        if (gen != _generation || auth.studentId != expectedUser) return false;
+        if (!isCurrent()) return false;
         if (cookies.isEmpty) return false;
         return await runCookieLogin(cookies);
       }
 
       final initialCas = auth.client;
       if (initialCas != null && await trySso(initialCas)) {
-        if (gen != _generation || auth.studentId != expectedUser) return false;
-        _boundUser = auth.studentId;
+        if (!isCurrent()) return false;
+        _boundUser = expectedUser;
         return true;
       }
-      if (gen != _generation ||
-          !auth.isLoggedIn ||
-          auth.studentId != expectedUser) {
+      if (!isCurrent() || !auth.isLoggedIn) {
         return false;
       }
       // 先走正常 ensureSession（遵守冷却/单飞）；若命中 15s 缓存没换掉旧客户端，
       // 再做一次强制重登刷新 CASTGC。
       if (!await auth.ensureSession()) return false;
-      if (gen != _generation || auth.studentId != expectedUser) return false;
+      if (!isCurrent()) return false;
       if (identical(auth.client, initialCas)) {
         if (!await auth.reauthenticate()) return false;
-        if (gen != _generation || auth.studentId != expectedUser) return false;
+        if (!isCurrent()) return false;
       }
       final refreshedCas = auth.client;
       if (refreshedCas == null) return false;
       final ok = await trySso(refreshedCas);
-      if (ok && gen == _generation && auth.studentId == expectedUser) {
-        _boundUser = auth.studentId;
+      if (ok && isCurrent()) {
+        _boundUser = expectedUser;
         return true;
       }
       return false;
@@ -266,36 +359,41 @@ class ChaoxingAuth extends ChangeNotifier {
 
   Future<bool> _ensureSessionInner() async {
     final gen = _generation;
-    final currentUser = _jwgl.studentId;
+    final currentUser = _jwgl.activeAccount;
     if (_boundUser != null &&
-        currentUser != null &&
+        currentUser.isNotEmpty &&
         _boundUser != currentUser) {
       await _clearCredentials();
-      if (gen != _generation) return false;
+      if (!_isCurrent(gen, currentUser)) return false;
     }
+    String? rejectedCookies;
     final client = _client;
     if (client != null) {
       final checkedAt = _checkedAt;
       if (checkedAt != null &&
-          DateTime.now().difference(checkedAt) < _sessionTtl) {
+          DateTime.now().difference(checkedAt) < _ttl) {
         return true;
       }
+      final snapshot = _cookieSnapshot(client.jar.cookies);
       if (await client.checkSession()) {
-        if (gen != _generation) return false;
+        if (!_isCurrent(gen, currentUser)) return false;
         _checkedAt = DateTime.now();
         return true;
       }
-      if (gen != _generation) return false;
+      if (!_isCurrent(gen, currentUser)) return false;
+      if (client.sessionCheckInconclusive) return false;
+      rejectedCookies = snapshot;
     }
     _client = null;
     _checkedAt = null;
     _restored = false;
-    await restore();
-    if (gen != _generation) return false;
+    await _restore(rejectedCookies: rejectedCookies);
+    if (!_isCurrent(gen, currentUser)) return false;
+    if (_sessionUnavailable) return false;
     if (_client == null) {
       // 本地 cookie 没了，用教务 CAS 静默换一次，省掉用户手动网页登录
       await loginWithCas();
-      if (gen != _generation) return false;
+      if (!_isCurrent(gen, currentUser)) return false;
     }
     final ok = _client != null;
     notifyListeners();
@@ -306,7 +404,8 @@ class ChaoxingAuth extends ChangeNotifier {
     _client = null;
     _checkedAt = null;
     _boundUser = null;
-    await _store.clear();
+    // 显式退出的删除必须排在已开始的旧写入之后，即使等待期间校园账号变化。
+    await _persist(() => _store.clear());
     // 一并清掉 WebView 里的登录态，免得下次点登录直接是上一个人的账号
     await _clearWebCookies();
   }
@@ -315,6 +414,7 @@ class ChaoxingAuth extends ChangeNotifier {
     _generation++;
     _ensureInFlight = null;
     _casLoginInFlight = null;
+    _restoreInFlight = null;
     _restored = true;
     await _clearCredentials();
     notifyListeners();

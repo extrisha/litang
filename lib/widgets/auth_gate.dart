@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
+import '../data/auth/auth_session_coordinator.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../pages/chaoxing_login_page.dart';
@@ -75,8 +76,16 @@ Future<bool> openAuthLogin(BuildContext context, AuthGate gate) async {
       return ChaoxingAuth.instance.isLoggedIn;
     case AuthGate.jwgl:
     case AuthGate.tron:
-      await Navigator.of(context)
+      final previousAccount = JwglAuth.instance.activeAccount;
+      final ok = await Navigator.of(context)
           .push(appRoute<bool>((_) => const LoginPage()));
+      final currentAccount = JwglAuth.instance.activeAccount;
+      if (ok == true && currentAccount.isNotEmpty) {
+        await AuthSessionCoordinator.onLoginSucceeded(
+          previousAccount: previousAccount,
+          currentAccount: currentAccount,
+        );
+      }
       return JwglAuth.instance.client != null;
   }
 }

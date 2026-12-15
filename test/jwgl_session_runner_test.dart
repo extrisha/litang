@@ -45,6 +45,31 @@ class _OnlineClient extends CasClient {
 }
 
 void main() {
+  test('同账号更换客户端后丢弃旧刷新结果', () async {
+    final auth = JwglAuth.forTesting(_MemStore(null));
+    addTearDown(auth.dispose);
+    final oldClient = _OnlineClient();
+    await auth.adopt(oldClient, '20260001', 'secret');
+    final controller = AsyncController<String>();
+    addTearDown(controller.dispose);
+    final started = Completer<void>();
+    final result = Completer<String>();
+    final refresh = JwglSessionRunner.refresh<String>(
+      controller,
+      auth: auth,
+      fetch: (client) {
+        expect(identical(client, oldClient), isTrue);
+        started.complete();
+        return result.future;
+      },
+    );
+    await started.future;
+    await auth.adopt(_OnlineClient(), '20260001', 'secret');
+    result.complete('旧客户端结果');
+    expect(await refresh, isFalse);
+    expect(controller.data, isNull);
+  });
+
   test('AsyncController.hydrate 读盘期间保持 loading=true，避免闪空态', () async {
     final controller = AsyncController<String>();
     addTearDown(controller.dispose);

@@ -97,18 +97,25 @@ class CasCookie {
     required this.value,
     required this.domain,
     required this.path,
+    this.expiresAt,
+    this.secure = false,
   });
 
   final String name;
   final String value;
   final String domain;
   final String path;
+  final DateTime? expiresAt;
+  final bool secure;
 
   Map<String, String> toJson() => <String, String>{
     'name': name,
     'value': value,
     'domain': domain,
     'path': path,
+    if (expiresAt != null) 'expiresAt': expiresAt!.toIso8601String(),
+    // 保持既有 Map<String, String> 返回类型；读取时也兼容 JSON 布尔值。
+    if (secure) 'secure': 'true',
   };
 
   static CasCookie fromJson(Map<String, dynamic> json) => CasCookie(
@@ -116,6 +123,8 @@ class CasCookie {
     value: json['value'] as String? ?? '',
     domain: json['domain'] as String? ?? '',
     path: json['path'] as String? ?? '/',
+    expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
+    secure: json['secure'] == true || json['secure'] == 'true',
   );
 
   bool matchesHost(String host) {
@@ -218,6 +227,10 @@ class CasCookieJar {
     var path = _defaultPath(from.path);
     var hasExplicitDomain = false;
     var expired = value.isEmpty;
+    final now = DateTime.now().toUtc();
+    int? maxAge;
+    DateTime? expiresAt;
+    var secure = false;
     String? explicitDomain;
 
     for (final raw in parts.skip(1)) {
@@ -240,20 +253,24 @@ class CasCookieJar {
         }
       } else if (lower.startsWith('max-age=')) {
         final secs = int.tryParse(attr.substring(8).trim());
-        if (secs != null && secs <= 0) {
-          expired = true;
-        }
+        if (secs != null) maxAge = secs;
       } else if (lower.startsWith('expires=')) {
         final rawDate = attr.substring(8).trim();
         try {
-          if (HttpDate.parse(rawDate).isBefore(DateTime.now().toUtc())) {
-            expired = true;
-          }
+          expiresAt = HttpDate.parse(rawDate);
         } catch (_) {
           // 非标准日期格式忽略，保留 cookie
         }
+      } else if (lower == 'secure') {
+        secure = true;
       }
     }
+
+    if (maxAge != null) {
+      // Max-Age 优先于 Expires，与属性出现顺序无关。
+      expiresAt = maxAge <= 0 ? now : now.add(Duration(seconds: maxAge));
+    }
+    expired = expired || (expiresAt != null && !expiresAt.isAfter(now));
 
     // RFC 6265 校验：如果显式指定了 Domain，必须符合作用域白名单与公共后缀保护，否则丢弃该 Cookie
     if (hasExplicitDomain && explicitDomain != null) {
@@ -267,20 +284,36 @@ class CasCookieJar {
     );
     if (expired) return;
     cookies.add(
-      CasCookie(name: name, value: value, domain: domain, path: path),
+      CasCookie(
+        name: name,
+        value: value,
+        domain: domain,
+        path: path,
+        expiresAt: expiresAt,
+        secure: secure,
+      ),
     );
   }
 
   /// 取某个 host 下所有 cookie（WebView 注入用）。
-  List<CasCookie> cookiesForHost(String host) =>
-      cookies.where((c) => c.matchesHost(host)).toList();
+  List<CasCookie> cookiesForHost(String host) {
+    final now = DateTime.now();
+    return cookies
+        .where((c) => c.matchesHost(host) &&
+            (c.expiresAt == null || c.expiresAt!.isAfter(now)))
+        .toList();
+  }
 
   /// 生成请求头里的 Cookie 串；同一请求路径优先匹配更长的 path。
   String? headerFor(Uri uri) {
+    final now = DateTime.now();
     final path = uri.path.isEmpty ? '/' : uri.path;
     final matched =
         cookies
-            .where((c) => c.matchesHost(uri.host) && c.matchesPath(path))
+            .where((c) => c.matchesHost(uri.host) &&
+                c.matchesPath(path) &&
+                (c.expiresAt == null || c.expiresAt!.isAfter(now)) &&
+                (!c.secure || uri.scheme.toLowerCase() == 'https'))
             .toList()
           ..sort((a, b) => b.path.length.compareTo(a.path.length));
     final seen = <String>{};
@@ -522,6 +555,7 @@ class CasClient {
     if (!entryUri.path.contains('authserver')) {
       throw CasLoginException('没有跳转到统一身份认证，请检查网络后重试');
     }
+    _validateCredentialTarget(entryUri);
     final tokens = CasTokens.parse(entryHtml);
     if (tokens == null) {
       throw CasLoginException('统一身份认证页面解析失败，请稍后重试');
@@ -717,6 +751,7 @@ class CasClient {
         if (tokens == null) {
           throw CasLoginException('统一身份认证页面解析失败');
         }
+        _validateCredentialTarget(page.realUri, entry: entry);
         final result = await _send(
           page.realUri,
           method: 'POST',
@@ -1088,6 +1123,38 @@ class CasClient {
     );
   }
 
+  static final Object _disableRetryKey = Object();
+
+  /// 一次性授权码等请求禁止传输层重试；保留 getApi 的覆写入口。
+  Future<Response<String>> getApiWithoutRetry(Uri uri) => runZoned(
+    () => getApi(uri),
+    zoneValues: <Object, Object>{_disableRetryKey: true},
+  );
+
+  static bool _sameOrigin(Uri a, Uri b) =>
+      a.scheme == b.scheme && a.host == b.host && a.port == b.port;
+
+  static void _validateCredentialTarget(Uri target, {Uri? entry}) {
+    final http = target.scheme == 'https' || target.scheme == 'http';
+    final expected = entry != null && _sameOrigin(target, entry);
+    final schoolCas =
+        target.scheme == 'https' &&
+        target.port == 443 &&
+        const {
+          'ids6.usst.edu.cn',
+          'cas.usst.edu.cn',
+          'webvpn.usst.edu.cn',
+          'ids6-443.webvpn.usst.edu.cn',
+          'ids6.webvpn.usst.edu.cn',
+          'cas-443.webvpn.usst.edu.cn',
+          'cas.webvpn.usst.edu.cn',
+        }.contains(target.host) &&
+        RegExp(r'/(?:authserver|cas)(?:/|$)').hasMatch(target.path);
+    if (!http || target.userInfo.isNotEmpty || (!expected && !schoolCas)) {
+      throw CasLoginException('统一身份认证提交地址异常，请检查网络后重试');
+    }
+  }
+
   /// 带登录态发请求（后续课表 / 成绩接口用）。
   Future<Response<String>> getJson(Uri uri, {Map<String, String>? data}) {
     return _send(
@@ -1118,6 +1185,7 @@ class CasClient {
     Map<String, String>? body = form;
     Object? currentJson = jsonBody;
     String? currentReferer = referer;
+    final currentExtraHeaders = Map<String, String>.of(extraHeaders);
     Response<String>? last;
 
     for (var hop = 0; hop < 25; hop++) {
@@ -1126,7 +1194,7 @@ class CasClient {
         'Accept': accept,
         'User-Agent': userAgent,
         'Accept-Language': 'zh-CN,zh;q=0.9',
-        ...extraHeaders,
+        ...currentExtraHeaders,
       };
       final cookie = jar.headerFor(current);
       if (cookie != null) {
@@ -1145,6 +1213,9 @@ class CasClient {
           followRedirects: false,
           responseType: ResponseType.plain,
           headers: headers,
+          extra: <String, dynamic>{
+            'disableRetry': Zone.current[_disableRetryKey] == true,
+          },
           contentType: body != null
               ? Headers.formUrlEncodedContentType
               : (currentJson == null ? null : Headers.jsonContentType),
@@ -1160,11 +1231,20 @@ class CasClient {
           code < 400 &&
           location != null &&
           location.isNotEmpty) {
-        current = upgradeCasUrl(current.resolve(location));
+        final next = upgradeCasUrl(current.resolve(location));
+        final crossOrigin = !_sameOrigin(current, next);
+        if (crossOrigin) {
+          currentExtraHeaders.removeWhere((name, _) => const {
+            'authorization',
+            'proxy-authorization',
+            'referer',
+          }.contains(name.toLowerCase()));
+        }
+        current = next;
         currentMethod = 'GET';
         body = null;
         currentJson = null;
-        currentReferer = current.toString();
+        currentReferer = crossOrigin ? null : current.toString();
         continue;
       }
       return resp;

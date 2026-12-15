@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/app_exception.dart';
@@ -12,6 +13,10 @@ import 'package:project_usst/data/ext/ext_native_ui_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
 import 'package:project_usst/data/geo/radar_location.dart';
 import 'package:project_usst/data/lms/radar_target.dart';
+import 'package:project_usst/data/jwc/course_api.dart';
+import 'package:project_usst/data/jwc/course_repository.dart';
+import 'package:project_usst/data/jwc/school_schedule_store.dart';
+import 'package:project_usst/data/models.dart';
 import 'package:project_usst/services/ext/ext_bridge.dart';
 import 'package:project_usst/services/ext/ext_host.dart';
 
@@ -1176,6 +1181,187 @@ void main() {
     );
     expect(ssoRes['ok'], isTrue);
     expect((ssoRes['data'] as Map)['reason'], 'captcha_required');
+  });
+
+  test('net.fetch 对 GET 首跳保留重试，对 PUT 与重定向后续跳设置 skipRetry', () async {
+    final recorded = <({String method, String path, bool skipRetry})>[];
+    final dio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((req) async {
+        recorded.add((
+          method: req.method,
+          path: req.uri.path,
+          skipRetry: req.extra['skipRetry'] == true,
+        ));
+        if (req.uri.path == '/redir') {
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: const <String, List<String>>{
+              'location': <String>['https://api.example.com/final'],
+            },
+          );
+        }
+        return ResponseBody.fromString('ok', 200);
+      });
+    final bridge = ExtBridge(httpClient: dio);
+    final pkg = _makePkg(
+      permissions: const <ExtPermission>{ExtPermission.netFetch},
+      allowedHosts: const <String>{'api.example.com'},
+    );
+
+    await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{
+        'url': 'https://api.example.com/get-no-redir',
+        'method': 'GET',
+        'followRedirects': false,
+      },
+    );
+    await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{
+        'url': 'https://api.example.com/put-no-redir',
+        'method': 'PUT',
+        'followRedirects': false,
+        'body': '{}',
+      },
+    );
+    await bridge.handleCall(
+      pkg,
+      ExtEndpointSource.worker,
+      'net.fetch',
+      const <String, dynamic>{
+        'url': 'https://api.example.com/redir',
+        'method': 'GET',
+        'followRedirects': true,
+      },
+    );
+
+    expect(recorded, <({String method, String path, bool skipRetry})>[
+      (method: 'GET', path: '/get-no-redir', skipRetry: false),
+      (method: 'PUT', path: '/put-no-redir', skipRetry: true),
+      (method: 'GET', path: '/redir', skipRetry: false),
+      (method: 'GET', path: '/final', skipRetry: true),
+    ]);
+  });
+  test('data.courses 补充排课字段并保留既有课程字段', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const secureChannel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    // 本地账号按会话 JSON 返回，缓存读写均通过仓库的默认账号解析路径。
+    messenger.setMockMethodCallHandler(secureChannel, (call) async {
+      return call.method == 'read'
+          ? '{"username":"ext_bridge_course_test"}'
+          : null;
+    });
+    CacheStore.directoryOverride = () async => tempDir;
+    CacheStore.clearMemory();
+    SchoolScheduleRepository.instance.resetForTesting();
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(secureChannel, null);
+      CacheStore.directoryOverride = null;
+      CacheStore.clearMemory();
+      SchoolScheduleRepository.instance.resetForTesting();
+    });
+
+    await CourseRepository.save(
+      CourseSnapshot(
+        termLabel: '2026-2027 第一学期',
+        xnm: '2026',
+        xqm: '3',
+        updatedAt: DateTime(2026, 12, 8),
+        courses: const <Course>[
+          Course(
+            name: '高等数学',
+            teacher: ' 张老师 ',
+            courseCode: 'MATH101',
+            courseKind: '必修',
+            credit: 4.5,
+            room: ' 综合楼 101 ',
+            day: 6,
+            start: 9,
+            span: 3,
+            weeks: <int>[1, 3, 5],
+            weeksText: ' 1-5周(单) ',
+          ),
+          Course(name: '体育', day: 0, start: 0, span: 1, room: '   '),
+          Course(
+            name: '实验',
+            day: 2,
+            start: 4,
+            span: 2,
+            room: '',
+            weeks: <int>[],
+            weeksText: '   ',
+          ),
+        ],
+      ),
+    );
+
+    // 提前确认默认账号能读到缓存，避免桥接返回空课表时才触发类型转换错误。
+    final cached = await CourseRepository.loadCache();
+    expect(cached, isNotNull);
+    expect(cached!.courses, hasLength(3));
+
+    final res = await ExtBridge().handleCall(
+      _makePkg(permissions: const <ExtPermission>{ExtPermission.dataCourses}),
+      ExtEndpointSource.worker,
+      'data.courses',
+      const <String, dynamic>{},
+    );
+    expect(res['ok'], isTrue);
+    final data = res['data'] as Map<String, dynamic>;
+    expect(data['enrolled'], isNotNull);
+    final enrolled = data['enrolled'] as Map<String, dynamic>;
+    expect(enrolled['termLabel'], '2026-2027 第一学期');
+    expect(enrolled['courses'], <Map<String, dynamic>>[
+      <String, dynamic>{
+        'name': '高等数学',
+        'teacher': '张老师',
+        'courseCode': 'MATH101',
+        'courseKind': '必修',
+        'credit': 4.5,
+        'room': '综合楼 101',
+        'day': 6,
+        'start': 9,
+        'span': 3,
+        'weeks': <int>[1, 3, 5],
+        'weeksText': '1-5周(单)',
+      },
+      <String, dynamic>{
+        'name': '体育',
+        'teacher': '',
+        'courseCode': '',
+        'courseKind': '',
+        'credit': null,
+        'room': '',
+        'day': 0,
+        'start': 0,
+        'span': 1,
+        'weeks': null,
+        'weeksText': '',
+      },
+      <String, dynamic>{
+        'name': '实验',
+        'teacher': '',
+        'courseCode': '',
+        'courseKind': '',
+        'credit': null,
+        'room': '',
+        'day': 2,
+        'start': 4,
+        'span': 2,
+        'weeks': <int>[],
+        'weeksText': '',
+      },
+    ]);
   });
 }
 

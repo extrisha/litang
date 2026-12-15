@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/auth/cas_client.dart';
@@ -77,6 +80,308 @@ class _RecoverableJwglAuth extends JwglAuth {
 /// JS 里写着 `window.location = "..."`（URL 里的斜杠还是转义的）。
 /// 这段解析是整个静默登录的关键，单独测一下。
 void main() {
+  for (final succeeds in [true, false]) {
+    test('login ${succeeds ? '成功' : '失败'}后不关闭外部 dioOverride', () async {
+      final adapter = _ProbeAdapter((_) async => ResponseBody.fromString(
+        '',
+        200,
+        headers: <String, List<String>>{
+          if (succeeds)
+            'set-cookie': ['_uid=external; Domain=.chaoxing.com; Path=/'],
+        },
+      ));
+      final dio = Dio()..httpClientAdapter = adapter;
+      addTearDown(() => dio.close(force: true));
+      final cookies = await ChaoxingSso.login(
+        CasClient(),
+        forceEntry: true,
+        dioOverride: dio,
+      );
+      expect(cookies.isNotEmpty, succeeds);
+      expect(adapter.closed, isFalse);
+      expect((await dio.get<dynamic>(ChaoxingSso.entryUrl)).statusCode, 200);
+    });
+  }
+
+  const cookie = CasCookie(name: '_uid', value: 'u1',
+      domain: '.chaoxing.com', path: '/');
+
+  ChaoxingClient probeClient(List<CasCookie> cookies,
+      Future<ResponseBody> Function(RequestOptions) handler) {
+    final dio = Dio(BaseOptions(responseType: ResponseType.plain,
+        validateStatus: (_) => true))..httpClientAdapter = _ProbeAdapter(handler);
+    addTearDown(() => dio.close(force: true));
+    return ChaoxingClient(initialCookies: cookies, dio: dio);
+  }
+
+  test('离线 restore 保留持久化凭证，恢复网络后可重试', () async {
+    final store = _MemChaoxingStore()..stored = ChaoxingStoredSession(
+        cookies: [cookie], savedAt: DateTime.now());
+    var offline = true;
+    final jwgl = JwglAuth.forTesting(_MemStore(null));
+    final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+      clientFactory: (cookies) => probeClient(cookies, (r) async {
+        if (offline) {
+          throw DioException.connectionTimeout(
+            timeout: const Duration(seconds: 1), requestOptions: r);
+        }
+        return ResponseBody.fromString('个人空间', 200);
+      }));
+    addTearDown(cx.dispose);
+    addTearDown(jwgl.dispose);
+    await cx.restore();
+    expect(cx.isLoggedIn, isFalse);
+    expect(store.stored, isNotNull);
+    offline = false;
+    await cx.restore();
+    expect(cx.isLoggedIn, isTrue);
+  });
+
+  for (final offline in [true, false]) {
+    test('ensureSession ${offline ? '离线不误删' : '相同 Cookie 不重复探测'}', () async {
+      final store = _MemChaoxingStore();
+      final jwgl = JwglAuth.forTesting(_MemStore(null));
+      var checks = 0;
+      final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+        sessionTtl: Duration.zero,
+        clientFactory: (cookies) => probeClient(cookies, (r) async {
+          checks++;
+          if (checks == 1) return ResponseBody.fromString('个人空间', 200);
+          if (offline) {
+            throw DioException.connectionError(requestOptions: r,
+              reason: 'offline');
+          }
+          return ResponseBody.fromString('用户登录', 200);
+        }));
+      addTearDown(cx.dispose);
+      addTearDown(jwgl.dispose);
+      expect(await cx.loginWithCookies([cookie]), isTrue);
+      expect(await cx.ensureSession(), isFalse);
+      expect(checks, 2);
+      expect(cx.isLoggedIn, offline);
+      if (offline) {
+        expect(store.stored, isNotNull);
+      } else {
+        expect(store.stored, isNull);
+      }
+    });
+  }
+
+  test('超星写盘尚未完成时退出，删除必须在旧写入后执行', () async {
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final store = _GatedChaoxingStore(started, gate);
+    final jwgl = JwglAuth.forTesting(_MemStore(null));
+    final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+      clearWebCookies: () async {},
+      clientFactory: (cookies) => probeClient(cookies,
+          (_) async => ResponseBody.fromString('个人空间', 200)));
+    addTearDown(cx.dispose);
+    addTearDown(jwgl.dispose);
+    final login = cx.loginWithCookies([cookie]);
+    await started.future;
+    final logout = cx.logout();
+    gate.complete();
+    expect(await login, isFalse);
+    await logout;
+    expect(store.stored, isNull);
+    expect(cx.isLoggedIn, isFalse);
+  });
+
+  test('Cookie 探测期间切换校园账号，不能把旧 Cookie 绑定到新账号', () async {
+    final store = _MemChaoxingStore();
+    final jwgl = JwglAuth.forTesting(_MemStore(null));
+    await jwgl.adopt(_StubCasClient('a'), 'A', '', remember: false);
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+      clientFactory: (cookies) => probeClient(cookies, (_) async {
+        started.complete();
+        await gate.future;
+        return ResponseBody.fromString('个人空间', 200);
+      }));
+    addTearDown(cx.dispose);
+    addTearDown(jwgl.dispose);
+    final login = cx.loginWithCookies([cookie]);
+    await started.future;
+    await jwgl.adopt(_StubCasClient('b'), 'B', '', remember: false);
+    gate.complete();
+    expect(await login, isFalse);
+    expect(store.stored, isNull);
+    expect(cx.isLoggedIn, isFalse);
+  });
+
+  test('已走 tyrzfw 入口且外层验证失败，不重复强制入口', () async {
+    final jwgl = _RecoverableJwglAuth(_MemStore(null), reauthOk: false);
+    await jwgl.adopt(_StubCasClient('a'), 'A', '', remember: false);
+    final cx = ChaoxingAuth.forTesting(store: _MemChaoxingStore(), jwgl: jwgl);
+    addTearDown(cx.dispose);
+    addTearDown(jwgl.dispose);
+    var entries = 0;
+    final dio = Dio(BaseOptions(responseType: ResponseType.plain,
+        validateStatus: (_) => true))..httpClientAdapter = _ProbeAdapter((r) async {
+      expect(r.uri.toString(), ChaoxingSso.entryUrl);
+      entries++;
+      return ResponseBody.fromString('incomplete', 200, headers: {
+        'set-cookie': ['_uid=u1; Domain=.chaoxing.com; Path=/'],
+      });
+    });
+    expect(await cx.loginWithCas(ssoDio: dio, cookieLogin: (_) async => false),
+        isFalse);
+    expect(entries, 1);
+    expect(jwgl.reauthCalls, 1);
+  });
+
+  group('SSO 跳转边界', () {
+    ResponseBody redirect(String target, {bool js = false}) => js
+        ? ResponseBody.fromString(
+            '<script>window.location = "$target";</script>',
+            200,
+          )
+        : ResponseBody.fromString('', 302, headers: {
+            'location': [target],
+          });
+
+    test('官方 HTTPS 域与学校 HTTP 入口仍允许', () {
+      for (final domain in [
+        'usst.edu.cn',
+        'chaoxing.com',
+        'xuexi365.com',
+        'superlib.net',
+      ]) {
+        for (final host in [domain, 'sso.$domain']) {
+          expect(
+            ChaoxingSso.isAllowedHopUri(Uri.parse('https://$host/login')),
+            isTrue,
+          );
+        }
+      }
+      expect(
+        ChaoxingSso.isAllowedHopUri(Uri.parse('http://ids6.usst.edu.cn/login')),
+        isTrue,
+      );
+      for (final url in [
+        'http://i.chaoxing.com/',
+        'https://evil.com/',
+        'https://chaoxing.com.evil.com/',
+        'https://evilchaoxing.com/',
+        'https://user:secret@ids6.usst.edu.cn/',
+        'ftp://ids6.usst.edu.cn/',
+        'javascript:alert(1)',
+        '/relative',
+      ]) {
+        expect(
+          ChaoxingSso.isAllowedHopUri(Uri.parse(url)),
+          isFalse,
+          reason: url,
+        );
+      }
+    });
+
+    for (final js in [false, true]) {
+      for (final target in [
+        'https://evil.com/collect?ticket=ST-secret',
+        '//chaoxing.com.evil.com/collect',
+        'http://evil.com/collect',
+        'https://user:secret@ids6.usst.edu.cn/login',
+        'ftp://ids6.usst.edu.cn/login',
+        'javascript:alert(1)',
+      ]) {
+        test('${js ? 'JS' : 'HTTP'} 非法跳转中止且不请求目标：$target', () async {
+          final requests = <RequestOptions>[];
+          final dio = Dio(
+            BaseOptions(
+              responseType: ResponseType.plain,
+              validateStatus: (_) => true,
+            ),
+          )..httpClientAdapter = _ProbeAdapter((r) async {
+              requests.add(r);
+              return redirect(target, js: js);
+            });
+          final cookies = await ChaoxingSso.login(
+            CasClient(),
+            forceEntry: true,
+            dioOverride: dio,
+          );
+          expect(cookies, isEmpty);
+          expect(requests.map((r) => r.uri.toString()), [ChaoxingSso.entryUrl]);
+          expect(requests.single.followRedirects, isFalse);
+        });
+      }
+
+      for (final change in ['host', 'port', 'scheme', 'same-origin']) {
+        test('${js ? 'JS' : 'HTTP'} $change 跳转的 Referer 边界', () async {
+          final sensitive = change == 'scheme'
+              ? 'http://ids6.usst.edu.cn/authserver/login?ticket=ST-secret'
+              : 'https://tyrzfw.chaoxing.com/auth3/usst/cas/index?ticket=ST-secret';
+          final target = switch (change) {
+            'host' => 'https://passport2.chaoxing.com/landing',
+            'port' => 'https://tyrzfw.chaoxing.com:8443/landing',
+            'scheme' => 'https://ids6.usst.edu.cn/landing',
+            _ => 'https://tyrzfw.chaoxing.com/landing',
+          };
+          final requests = <RequestOptions>[];
+          final dio = Dio(
+            BaseOptions(
+              responseType: ResponseType.plain,
+              validateStatus: (_) => true,
+              headers: {'Referer': 'https://ids6.usst.edu.cn/?ticket=BASE-secret'},
+            ),
+          )..httpClientAdapter = _ProbeAdapter((r) async {
+              requests.add(r);
+              if (requests.length == 1) return redirect(sensitive);
+              if (requests.length == 2) return redirect(target, js: js);
+              return ResponseBody.fromString('done', 200);
+            });
+          await ChaoxingSso.login(
+            CasClient(),
+            forceEntry: true,
+            dioOverride: dio,
+          );
+          expect(requests, hasLength(3));
+          expect(requests.map((r) => r.followRedirects), everyElement(isFalse));
+          expect(requests.first.headers['Referer'], isNull);
+          expect(requests[1].uri.toString(), sensitive);
+          expect(requests.last.uri.toString(), target);
+          expect(
+            requests.last.headers['Referer'],
+            change == 'same-origin' ? sensitive : isNull,
+          );
+        });
+      }
+    }
+
+    test('相对 HTTP/JS 跳转保持同 origin，并返回官方域 Cookie', () async {
+      final requests = <RequestOptions>[];
+      final dio = Dio(
+        BaseOptions(
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+        ),
+      )..httpClientAdapter = _ProbeAdapter((r) async {
+          requests.add(r);
+          if (requests.length == 1) {
+            return redirect('/auth3/usst/cas/index?ticket=ST-secret');
+          }
+          if (requests.length == 2) return redirect('/home', js: true);
+          return ResponseBody.fromString('done', 200, headers: {
+            'set-cookie': ['_uid=u1; Domain=.chaoxing.com; Path=/'],
+          });
+        });
+      final cookies = await ChaoxingSso.login(
+        CasClient(),
+        forceEntry: true,
+        dioOverride: dio,
+      );
+      expect(cookies.single.name, '_uid');
+      expect(cookies.single.value, 'u1');
+      expect(requests, hasLength(3));
+      expect(requests[1].headers['Referer'], ChaoxingSso.entryUrl);
+      expect(requests.last.uri.path, '/home');
+      expect(requests.last.headers['Referer'], contains('ticket=ST-secret'));
+    });
+  });
+
   test('能解析超星「跳转中」页里的 CAS 地址', () {
     // 真实响应的片段（2026-10-28 抓取）
     const html =
@@ -414,5 +719,20 @@ class _CooldownJwglAuth extends _RecoverableJwglAuth {
   Future<bool> ensureSession() async {
     ensureCalls++;
     return false;
+  }
+}
+
+class _ProbeAdapter implements HttpClientAdapter {
+  _ProbeAdapter(this.handler);
+  final Future<ResponseBody> Function(RequestOptions) handler;
+  bool closed = false;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) => handler(options);
+
+  @override
+  void close({bool force = false}) {
+    closed = true;
   }
 }

@@ -24,36 +24,62 @@ class WebCookieBridge {
     final targets = urls ?? chaoxingUrls;
     try {
       final manager = AppWebViewEnv.cookieManager();
-      final out = <CasCookie>[];
-      final seen = <String>{};
+      final sources = <({String url, List<Cookie> cookies})>[];
       for (final target in targets) {
         final cookies = await manager.getCookies(url: WebUri(target));
-        final fallbackDomain = cookieDomain(target);
-        for (final c in cookies) {
-          final name = c.name.trim();
-          if (name.isEmpty) continue;
-          // 同名 cookie 只在第一次出现时保留（chaoxing 各子域值通常一致）
-          if (!seen.add(name)) continue;
-          final rawDomain = c.domain?.trim() ?? '';
-          final domain = rawDomain.isNotEmpty ? rawDomain : fallbackDomain;
-          final path = (c.path?.trim().isNotEmpty ?? false)
-              ? c.path!.trim()
-              : '/';
-          out.add(
-            CasCookie(
-              name: name,
-              value: '${c.value ?? ''}',
-              domain: domain,
-              path: path,
-            ),
-          );
-        }
+        sources.add((url: target, cookies: cookies));
       }
-      return out;
+      return normalizeAndDedupe(sources);
     } catch (e) {
       debugPrint('[web_cookies] 读取 cookie 失败: $e');
       return const <CasCookie>[];
     }
+  }
+
+  /// 保留 WebView 的真实作用域，只合并同名、同域、同路径的 cookie。
+  @visibleForTesting
+  static List<CasCookie> normalizeAndDedupe(
+    List<({String url, List<Cookie> cookies})> sources,
+  ) {
+    final out = <(String, String, String), CasCookie>{};
+    final now = DateTime.now();
+    final realDomains = <(String, String, String)>{};
+    final domainPattern = RegExp(
+      r'^\.?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$',
+    );
+    for (final source in sources) {
+      for (final c in source.cookies) {
+        final name = c.name.trim();
+        if (name.isEmpty) continue;
+        final expiresDate = c.expiresDate;
+        final expiresAt = expiresDate != null && expiresDate > 0
+            ? DateTime.fromMillisecondsSinceEpoch(expiresDate, isUtc: true)
+            : null;
+        if (expiresAt != null && !expiresAt.isAfter(now)) continue;
+        final rawDomain = c.domain?.trim().toLowerCase() ?? '';
+        final domain = rawDomain.isEmpty ? cookieDomain(source.url) : rawDomain;
+        if (domain.length > 254 || !domainPattern.hasMatch(domain)) continue;
+        final rawPath = c.path ?? '';
+        final path = rawPath.startsWith('/') ? rawPath : '/';
+        final bare = domain.startsWith('.') ? domain.substring(1) : domain;
+        final key = (name, bare, path);
+        // 相同作用域优先使用真实 domain，避免先读到的回退值抢占元数据。
+        if (out.containsKey(key) &&
+            (rawDomain.isEmpty || realDomains.contains(key))) {
+          continue;
+        }
+        out[key] = CasCookie(
+          name: name,
+          value: '${c.value ?? ''}',
+          domain: domain,
+          path: path,
+          secure: c.isSecure == true,
+          expiresAt: expiresAt,
+        );
+        if (rawDomain.isNotEmpty) realDomains.add(key);
+      }
+    }
+    return out.values.toList();
   }
 
   /// 退出登录时清 WebView 的会话：**cookie + localStorage/sessionStorage**。
@@ -99,6 +125,7 @@ class WebCookieBridge {
     final seen = <String>{};
     var count = 0;
     for (final c in cookies) {
+      if (c.expiresAt != null && !c.expiresAt!.isAfter(DateTime.now())) continue;
       final bare = c.domain.replaceFirst(RegExp(r'^\.'), '').toLowerCase();
       if (bare.isEmpty) continue;
       if (bare != site && !bare.endsWith('.$site')) continue;
@@ -112,7 +139,8 @@ class WebCookieBridge {
           value: c.value,
           path: path,
           domain: c.domain.startsWith('.') ? c.domain : null,
-          isSecure: true,
+          isSecure: c.secure,
+          expiresDate: c.expiresAt?.millisecondsSinceEpoch,
         );
         count++;
       } catch (e) {
@@ -123,24 +151,30 @@ class WebCookieBridge {
   }
 
   /// 生成注入计划：把 [cookies] 里**与目标同站**的 cookie 转成
-  /// `(url, Set-Cookie 串)`，供单测验证同站隔离与父域规则。
-  static List<({String url, String cookie})> buildInjection(
+  /// `(url, Set-Cookie 串, expiresDate)`，供单测验证同站隔离与父域规则。
+  static List<({String url, String cookie, int? expiresDate})> buildInjection(
     List<CasCookie> cookies,
     String targetUrl,
   ) {
     final targetUri = Uri.tryParse(targetUrl);
     if (targetUri == null ||
         (targetUri.scheme != 'http' && targetUri.scheme != 'https')) {
-      return const <({String url, String cookie})>[];
+      return const <({String url, String cookie, int? expiresDate})>[];
     }
     final targetHost = targetUri.host.toLowerCase();
-    if (targetHost.isEmpty) return const <({String url, String cookie})>[];
+    if (targetHost.isEmpty) {
+      return const <({String url, String cookie, int? expiresDate})>[];
+    }
     final site = siteOf(targetHost);
-    if (site.isEmpty) return const <({String url, String cookie})>[];
+    if (site.isEmpty) {
+      return const <({String url, String cookie, int? expiresDate})>[];
+    }
 
-    final out = <({String url, String cookie})>[];
+    final out = <({String url, String cookie, int? expiresDate})>[];
     final seen = <String>{};
+    final now = DateTime.now();
     for (final c in cookies) {
+      if (c.expiresAt != null && !c.expiresAt!.isAfter(now)) continue;
       final bare = c.domain.replaceFirst(RegExp(r'^\.'), '').toLowerCase();
       if (bare.isEmpty) continue;
       if (bare != site && !bare.endsWith('.$site')) continue;
@@ -153,8 +187,12 @@ class WebCookieBridge {
       if (c.domain.startsWith('.')) {
         buffer.write('; Domain=${c.domain}');
       }
-      buffer.write('; Secure');
-      out.add((url: 'https://$bare/', cookie: buffer.toString()));
+      if (c.secure) buffer.write('; Secure');
+      out.add((
+        url: 'https://$bare/',
+        cookie: buffer.toString(),
+        expiresDate: c.expiresAt?.millisecondsSinceEpoch,
+      ));
     }
     return out;
   }

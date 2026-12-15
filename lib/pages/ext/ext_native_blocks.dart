@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
@@ -11,6 +13,7 @@ import '../../widgets/app_notice.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_pressable.dart';
 import '../../widgets/app_search_field.dart';
+import '../../widgets/app_slider.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_tile.dart';
@@ -1253,9 +1256,64 @@ class _SectionGroupWidget extends StatefulWidget {
   State<_SectionGroupWidget> createState() => _SectionGroupWidgetState();
 }
 
+class _PendingSliderCommit {
+  _PendingSliderCommit({
+    required this.target,
+    required this.origin,
+    required this.timer,
+  });
+
+  final double target;
+  final double origin;
+  final Timer timer;
+}
+
 class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
   final Map<String, GlobalKey> _selectKeys = <String, GlobalKey>{};
+  final Map<String, double> _sliderDrafts = <String, double>{};
+  final Map<String, _PendingSliderCommit> _sliderPending =
+      <String, _PendingSliderCommit>{};
   String? _openSelectId;
+
+  @override
+  void didUpdateWidget(covariant _SectionGroupWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final sliderIds = widget.block.items
+        .where((item) => item.kind == ExtNativeGroupItemKind.slider)
+        .map((item) => item.id)
+        .toSet();
+    _sliderDrafts.removeWhere((id, _) => !sliderIds.contains(id));
+    _sliderPending.removeWhere((id, pending) {
+      if (!sliderIds.contains(id)) {
+        pending.timer.cancel();
+        return true;
+      }
+      final rawValue = widget.block.items
+          .firstWhere(
+            (item) => item.kind == ExtNativeGroupItemKind.slider && item.id == id,
+          )
+          .value;
+      final newVal = rawValue is num && rawValue.isFinite
+          ? rawValue.toDouble()
+          : null;
+      if (newVal != null &&
+          ((newVal - pending.target).abs() <= 1e-9 ||
+              (newVal - pending.origin).abs() > 1e-9)) {
+        pending.timer.cancel();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final pending in _sliderPending.values) {
+      pending.timer.cancel();
+    }
+    _sliderPending.clear();
+    super.dispose();
+  }
 
   GlobalKey _keyFor(String id) =>
       _selectKeys.putIfAbsent(id, () => GlobalKey());
@@ -1305,6 +1363,115 @@ class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
   Widget _buildRow(AppPalette p, ExtNativeGroupItem item) {
     final icon = item.icon != null ? extNativeIcon(item.icon) : null;
     switch (item.kind) {
+      case ExtNativeGroupItemKind.slider:
+        final min = item.min ?? 0.0;
+        final max = (item.max != null && item.max! > min)
+            ? item.max!
+            : (min + 100.0);
+        final step = (item.step != null && item.step! > 0) ? item.step! : null;
+        double snap(double value) {
+          final snapped = step == null
+              ? value
+              : min + ((value - min) / step).round() * step;
+          return snapped.clamp(min, max).toDouble();
+        }
+
+        final rawValue = item.value;
+        final initialValue = rawValue is num && rawValue.isFinite
+            ? rawValue.toDouble()
+            : min;
+        final draft = _sliderDrafts[item.id];
+        final pending = _sliderPending[item.id];
+        final value = (draft ?? pending?.target ?? initialValue)
+            .clamp(min, max)
+            .toDouble();
+        final snapped = snap(value);
+        final numericText = snapped == snapped.roundToDouble()
+            ? snapped.toInt().toString()
+            : snapped.toString();
+        final displayValue =
+            draft == null && pending == null && item.valueText != null
+            ? item.valueText!
+            : '$numericText${item.unit ?? ''}';
+        final enabled = !item.disabled && !item.busy;
+        return Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppTile(
+                icon: icon,
+                title: item.title,
+                subtitle: item.subtitle,
+                busy: item.busy,
+                trailing: Text(
+                  displayValue,
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    fontFeatures: AppType.numeric,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+              AppSliderRow(
+                value: value,
+                min: min,
+                max: max,
+                onChanged: enabled
+                    ? (v) => setState(() {
+                        _sliderPending.remove(item.id)?.timer.cancel();
+                        _sliderDrafts[item.id] = v;
+                      })
+                    : null,
+                onChangeEnd: enabled
+                    ? (v) {
+                        final snapped = snap(v);
+                        setState(() {
+                          _sliderDrafts.remove(item.id);
+                          _sliderPending.remove(item.id)?.timer.cancel();
+                          if ((snapped - initialValue).abs() > 1e-9) {
+                            _sliderPending[item.id] = _PendingSliderCommit(
+                              target: snapped,
+                              origin: initialValue,
+                              timer: Timer(const Duration(milliseconds: 1500), () {
+                                if (!mounted) return;
+                                setState(() => _sliderPending.remove(item.id));
+                              }),
+                            );
+                          }
+                        });
+                        widget.onAction(
+                          item.id,
+                          value: snapped,
+                          payload: item.payload,
+                        );
+                      }
+                    : null,
+              ),
+              if (item.minLabel != null || item.maxLabel != null)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      item.minLabel ?? '',
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textMuted,
+                      ),
+                    ),
+                    Text(
+                      item.maxLabel ?? '',
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+
       case ExtNativeGroupItemKind.switchItem:
         final checked = item.value == true;
         return AppTile(

@@ -97,6 +97,34 @@ class _Client extends CasClient {
   }
 }
 
+class _BudgetClient extends _Client {
+  final checking = Completer<bool>();
+  final silentlyLoggingIn = Completer<bool>();
+  int silentCalls = 0;
+  int loginCalls = 0;
+  int cancellations = 0;
+
+  @override
+  Future<bool> checkSession() => checking.future;
+
+  @override
+  Future<bool> silentLogin() {
+    silentCalls++;
+    return silentlyLoggingIn.future;
+  }
+
+  @override
+  Future<void> login(String username, String password) async {
+    loginCalls++;
+  }
+
+  @override
+  void cancelAuthentication() {
+    cancellations++;
+    super.cancelAuthentication();
+  }
+}
+
 StoredSession _session({String? password}) => StoredSession(
   cookies: const [
     CasCookie(
@@ -112,6 +140,128 @@ StoredSession _session({String? password}) => StoredSession(
 );
 
 void main() {
+  test('冷启动预读的会话只消费一次，恢复失败重试必须重新读盘', () async {
+    final store = _PersistedStore(_session());
+    var valid = false;
+    final auth = JwglAuth.forTesting(store,
+        clientFactory: (_) => _Client(valid: valid));
+    addTearDown(auth.dispose);
+    await auth.preloadSavedAccount();
+    expect(auth.savedUsername, 'A');
+    expect(store.reads, 1);
+    await auth.restore();
+    expect(store.reads, 1);
+    expect(auth.isLoggedIn, isFalse);
+    valid = true;
+    await auth.restore();
+    expect(store.reads, 2);
+    expect(auth.isLoggedIn, isTrue);
+  });
+
+  test('预读后登出不能恢复缓存的旧账号', () async {
+    final store = _PersistedStore(_session());
+    var clients = 0;
+    final auth = JwglAuth.forTesting(store, clientFactory: (_) {
+      clients++;
+      return _Client(valid: true);
+    });
+    addTearDown(auth.dispose);
+    await auth.preloadSavedAccount();
+    await auth.logout();
+    await auth.restore();
+    expect(auth.activeAccount, isEmpty);
+    expect(auth.isLoggedIn, isFalse);
+    expect(clients, 0);
+    expect(await auth.loadLocalSession(), isNull);
+    expect(store.reads, 2);
+  });
+
+  for (final adopt in [false, true]) {
+    test('预读后${adopt ? 'adopt' : 'login'}换号不能复用旧账号缓存', () async {
+      final store = _PersistedStore(_session());
+      final client = _Client(valid: true);
+      final auth = JwglAuth.forTesting(store, clientFactory: (_) => client);
+      addTearDown(auth.dispose);
+      await auth.preloadSavedAccount();
+      final generation = auth.generation;
+      if (adopt) {
+        await auth.adopt(client, 'B', 'new-password');
+      } else {
+        await auth.login('B', 'new-password');
+      }
+      await auth.restore();
+      expect(auth.generation, greaterThan(generation));
+      expect(auth.activeAccount, 'B');
+      expect(auth.client, same(client));
+      final local = await auth.loadLocalSession();
+      expect(local!.username, 'B');
+      expect(local.password, 'new-password');
+      expect(store.reads, 2);
+    });
+  }
+
+  for (final switchAccount in [false, true]) {
+    test('预读未完成时${switchAccount ? '换号' : '登出'}，迟到结果不能回填缓存或身份', () async {
+      final store = _Store();
+      final auth = JwglAuth.forTesting(store);
+      addTearDown(auth.dispose);
+      final preload = auth.preloadSavedAccount();
+      await Future<void>.delayed(Duration.zero);
+      if (switchAccount) {
+        await auth.adopt(_Client(valid: true), 'B', 'new-password');
+      } else {
+        await auth.logout();
+      }
+      store.result.complete(_session());
+      await preload;
+      await auth.restore();
+      expect(auth.activeAccount, switchAccount ? 'B' : '');
+      expect(auth.isLoggedIn, switchAccount);
+      expect(store.reads, 1);
+    });
+  }
+
+  testWidgets('预读仍限时 500ms，迟到会话不会作为缓存复用', (tester) async {
+    final store = _Store();
+    final auth = JwglAuth.forTesting(store,
+        clientFactory: (_) => _Client(valid: true));
+    addTearDown(auth.dispose);
+    var finished = false;
+    final preload = auth.preloadSavedAccount().then((_) => finished = true);
+    await tester.pump(const Duration(milliseconds: 499));
+    expect(finished, isFalse);
+    await tester.pump(const Duration(milliseconds: 1));
+    await preload;
+    expect(auth.activeAccount, isEmpty);
+    store.result.complete(_session());
+    await tester.pump();
+    expect(auth.activeAccount, isEmpty);
+    await auth.restore();
+    expect(store.reads, 2);
+    expect(auth.activeAccount, 'A');
+  });
+
+  test('恢复各阶段共享剩余预算，超时取消认证且不再密码登录', () async {
+    final store = _PersistedStore(_session(password: 'remembered'));
+    final client = _BudgetClient();
+    final auth = JwglAuth.forTesting(store,
+        clientFactory: (_) => client,
+        recoveryTimeout: const Duration(milliseconds: 150));
+    addTearDown(auth.dispose);
+    final restoring = auth.restore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    client.checking.complete(false);
+    await restoring;
+    expect(client.silentCalls, 1);
+    expect(client.cancellations, 1);
+    expect(client.loginCalls, 0);
+    expect(auth.isLoggedIn, isFalse);
+    expect(auth.savedUsername, 'A');
+    client.silentlyLoggingIn.complete(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.loginCalls, 0);
+  });
+
   test('离校冷启动网络失败保留本地身份和会话，联网后可重试恢复', () async {
     final stored = _session();
     final store = _PersistedStore(stored);

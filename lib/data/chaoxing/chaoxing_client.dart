@@ -604,15 +604,27 @@ class ChaoxingClient {
   }
 
   /// 检查当前 cookie 是否仍有效。
+  /// 最近一次探测因网络或服务异常无法判断，调用方应保留本地凭证。
+  bool sessionCheckInconclusive = false;
+
   Future<bool> checkSession() async {
+    sessionCheckInconclusive = false;
     try {
       final response = await _send(Uri.parse('https://i.chaoxing.com/base'));
       final body = (response.data as String?) ?? '';
       final url = response.realUri.toString();
+      final rejected = response.statusCode == 401 ||
+          response.statusCode == 403 ||
+          url.contains('passport2') ||
+          body.contains('用户登录');
+      sessionCheckInconclusive = response.statusCode != 200 && !rejected;
       return response.statusCode == 200 &&
           !url.contains('passport2') &&
           !body.contains('用户登录');
-    } catch (_) {
+    } catch (e) {
+      sessionCheckInconclusive = !(e is DioException &&
+          (e.response?.statusCode == 401 || e.response?.statusCode == 403));
+      debugPrint('[ChaoxingClient] 会话探测失败: ${e.runtimeType}');
       return false;
     }
   }

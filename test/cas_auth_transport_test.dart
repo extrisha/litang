@@ -76,6 +76,142 @@ CasClient _client(
 );
 
 void main() {
+  for (final target in [
+    'https://other.example/landing?ticket=secret',
+    'http://source.example/landing?ticket=secret',
+    'https://source.example:8443/landing?ticket=secret',
+  ]) {
+    test('跨源跳转剥离敏感头：$target', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.path == '/start') {
+          return _redirect('/same?code=private');
+        }
+        if (request.uri.path == '/same') {
+          expect(request.headers['aUtHoRiZaTiOn'], 'Bearer private');
+          expect(request.headers['pRoXy-AuThOrIzAtIoN'], 'proxy-private');
+          return _redirect(target);
+        }
+        expect(
+          request.headers.keys.map((key) => key.toLowerCase()),
+          isNot(contains(anyOf('authorization', 'proxy-authorization', 'referer'))),
+        );
+        return _html('ok');
+      });
+      await _client(transport).getApi(
+        Uri.parse('https://source.example/start'),
+        headers: {
+          'aUtHoRiZaTiOn': 'Bearer private',
+          'pRoXy-AuThOrIzAtIoN': 'proxy-private',
+          'rEfErEr': 'https://source.example/private?code=private',
+        },
+      );
+      expect(transport.requests, hasLength(3));
+    });
+  }
+
+  for (final target in [
+    'https://evil.example/authserver/login',
+    'https://ids6.usst.edu.cn.evil.example/authserver/login',
+    'https://ids6.usst.edu.cn:8443/authserver/login',
+    'https://private@ids6.usst.edu.cn/authserver/login',
+  ]) {
+    test('login 拒绝非预期凭据目标：$target', () async {
+      final transport = _Transport((request, body, cancelled) =>
+          request.uri.toString() == CasClient.entryUrl
+              ? _redirect(target)
+              : _html(_form));
+      await expectLater(
+        _client(transport).login('student', 'private'),
+        throwsA(isA<CasLoginException>()),
+      );
+      expect(transport.requests.every((r) => r.method == 'GET'), isTrue);
+    });
+  }
+
+  for (final host in [
+    'ids6-443.webvpn.usst.edu.cn',
+    'ids6.webvpn.usst.edu.cn',
+    'cas-443.webvpn.usst.edu.cn',
+    'cas.webvpn.usst.edu.cn',
+  ]) {
+    test('loginAt 放行学校 WebVPN CAS 代理：$host', () async {
+      final target = 'https://$host/authserver/login';
+      final transport = _Transport((request, body, cancelled) {
+        if (request.uri.host == 'webvpn.usst.edu.cn') {
+          return _redirect(target);
+        }
+        if (request.method == 'GET') return _html(_form);
+        expect(request.uri.toString(), target);
+        expect(Uri.splitQueryString(body)['password'], 'private');
+        return _html('ok');
+      });
+      final result = await _client(transport).loginAt(
+        Uri.parse('https://webvpn.usst.edu.cn/authserver/login'),
+        'student',
+        'private',
+      );
+      expect(result.body, 'ok');
+      expect(transport.requests.where((r) => r.method == 'POST'), hasLength(1));
+    });
+  }
+
+  for (final target in [
+    'https://evil.webvpn.usst.edu.cn/authserver/login',
+    'https://ids6-443.webvpn.usst.edu.cn:8443/authserver/login',
+    'https://private@ids6-443.webvpn.usst.edu.cn/authserver/login',
+    'https://ids6-443.webvpn.usst.edu.cn/other/login',
+  ]) {
+    test('loginAt 拒绝非白名单或不安全的 WebVPN 目标：$target', () async {
+      final transport = _Transport((request, body, cancelled) =>
+          request.uri.host == 'webvpn.usst.edu.cn'
+              ? _redirect(target)
+              : _html(_form));
+      await expectLater(
+        _client(transport).loginAt(
+          Uri.parse('https://webvpn.usst.edu.cn/authserver/login'),
+          'student',
+          'private',
+        ),
+        throwsA(isA<CasLoginException>()),
+      );
+      expect(transport.requests.every((r) => r.method == 'GET'), isTrue);
+    });
+  }
+
+  test('loginAt 拒绝跳向外站的登录表单', () async {
+    final transport = _Transport((request, body, cancelled) =>
+        request.uri.host == 'webvpn.usst.edu.cn'
+            ? _redirect('https://evil.example/authserver/login')
+            : _html(_form));
+    await expectLater(
+      _client(transport).loginAt(
+        Uri.parse('https://webvpn.usst.edu.cn/authserver/login'),
+        'student',
+        'private',
+      ),
+      throwsA(isA<CasLoginException>()),
+    );
+    expect(transport.requests.every((r) => r.method == 'GET'), isTrue);
+  });
+
+  for (final entry in [
+    'https://webvpn.usst.edu.cn/authserver/login',
+    'https://webvpn.usst.edu.cn/https/encoded-school/authserver/login',
+    'https://test.example/custom/login',
+  ]) {
+    test('loginAt 兼容显式入口及 WebVPN：$entry', () async {
+      final transport = _Transport((request, body, cancelled) {
+        if (request.method == 'GET') return _html(_form);
+        expect(Uri.splitQueryString(body)['password'], 'private');
+        return _html('ok');
+      });
+      final result = await _client(transport).loginAt(
+        Uri.parse(entry), 'student', 'private',
+      );
+      expect(result.body, 'ok');
+    });
+  }
+
   test('真实Dio传输保留跨域跳转cookie并提交CAS表单', () async {
     final transport = _Transport((request, body, cancelled) {
       expect(request.followRedirects, isFalse);

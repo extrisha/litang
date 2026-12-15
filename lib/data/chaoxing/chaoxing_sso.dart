@@ -49,8 +49,11 @@ class ChaoxingSso {
   static Future<List<CasCookie>> login(
     CasClient cas, {
     bool forceEntry = false,
+    void Function()? onEntryAttempt,
+    Dio? dioOverride,
   }) async {
-    final dio = ApiClient.scoped(
+    final ownsDio = dioOverride == null;
+    final dio = dioOverride ?? ApiClient.scoped(
       followRedirects: false,
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(seconds: 30),
@@ -67,7 +70,7 @@ class ChaoxingSso {
       for (final start in starts) {
         final local = CasCookieJar();
         try {
-          await _follow(dio, cas, local, start);
+          await _follow(dio, cas, local, start, onEntryAttempt: onEntryAttempt);
         } catch (e) {
           debugPrint(
             '[ChaoxingSSO] 跳转链异常 (${start.host}${start.path}): '
@@ -82,7 +85,7 @@ class ChaoxingSso {
         }
       }
     } finally {
-      dio.close(force: true);
+      if (ownsDio) dio.close(force: true);
     }
 
     return const <CasCookie>[];
@@ -98,27 +101,48 @@ class ChaoxingSso {
   /// 给登录 UI 判断：没有 CASTGC 时隐藏 WebView 也换不到 SSO。
   static bool hasCastgc(CasClient? cas) => cas != null && _hasCastgc(cas);
 
+  /// SSO 只访问学校与超星官方域；学校旧入口兼容 HTTP。
+  @visibleForTesting
+  static bool isAllowedHopUri(Uri uri) {
+    if (uri.userInfo.isNotEmpty) return false;
+    final host = uri.host.toLowerCase();
+    final school = host == 'usst.edu.cn' || host.endsWith('.usst.edu.cn');
+    if (uri.scheme == 'http') return school;
+    if (uri.scheme != 'https') return false;
+    return school ||
+        const ['chaoxing.com', 'xuexi365.com', 'superlib.net'].any(
+          (domain) => host == domain || host.endsWith('.$domain'),
+        );
+  }
+
   static Future<void> _follow(
     Dio dio,
     CasClient cas,
     CasCookieJar local,
-    Uri start,
-  ) async {
+    Uri start, {
+    void Function()? onEntryAttempt,
+  }) async {
     var current = start;
     var method = 'GET';
     String? body;
     String? referer;
     for (var hop = 0; hop < 10; hop++) {
+      if (!isAllowedHopUri(current)) break;
+      if (current.host == 'tyrzfw.chaoxing.com' &&
+          current.path == '/auth3/usst/cas/init') {
+        onEntryAttempt?.call();
+      }
       final cookie = _mergeCookie(cas.jar, local, current);
       final response = await dio.requestUri<dynamic>(
         current,
         data: body,
         options: Options(
           method: method,
+          followRedirects: false,
           extra: const <String, dynamic>{'skipRetry': true},
-          headers: <String, String>{
+          headers: <String, dynamic>{
             if (cookie.isNotEmpty) 'Cookie': cookie,
-            'Referer': ?referer,
+            'Referer': referer,
           },
         ),
       );
@@ -131,8 +155,10 @@ class ChaoxingSso {
 
       // 1) 常规重定向
       if (status >= 300 && status < 400 && location != null) {
-        referer = current.toString();
-        current = current.resolve(location);
+        final target = current.resolve(location);
+        if (!isAllowedHopUri(target)) break;
+        referer = current.origin == target.origin ? current.toString() : null;
+        current = target;
         if (status == 303) {
           method = 'GET';
           body = null;
@@ -145,8 +171,10 @@ class ChaoxingSso {
       // 2) 超星用 JS 跳转（`window.location = "..."`），必须自己解析
       final jsTarget = _jsRedirect(html);
       if (jsTarget != null) {
-        referer = current.toString();
-        current = current.resolve(jsTarget);
+        final target = current.resolve(jsTarget);
+        if (!isAllowedHopUri(target)) break;
+        referer = current.origin == target.origin ? current.toString() : null;
+        current = target;
         continue;
       }
 

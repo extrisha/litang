@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:project_usst/data/auth/cas_client.dart';
@@ -60,6 +63,80 @@ void main() {
   });
 
   group('CasCookieJar', () {
+    test('旧 JSON 保持原样，新增元数据往返后仍保留', () {
+      final legacy = <String, String>{
+        'name': 'sid',
+        'value': 'saved',
+        'domain': 'example.com',
+        'path': '/',
+      };
+      final old = CasCookie.fromJson(legacy);
+      expect(old.expiresAt, isNull);
+      expect(old.secure, isFalse);
+      expect(old.toJson(), legacy);
+
+      final expiresAt = DateTime.utc(2030, 1, 1);
+      final cookie = CasCookie.fromJson({
+        ...legacy,
+        'expiresAt': expiresAt.toIso8601String(),
+        'secure': true,
+      });
+      final restored = CasCookie.fromJson(
+        jsonDecode(jsonEncode(cookie.toJson())) as Map<String, dynamic>,
+      );
+      expect(restored.expiresAt, expiresAt);
+      expect(restored.secure, isTrue);
+    });
+
+    test('Max-Age 优先于 Expires，与属性顺序无关', () {
+      final uri = Uri.parse('https://example.com/');
+      for (final attributes in [
+        'Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+        'Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=3600',
+      ]) {
+        final jar = CasCookieJar();
+        final before = DateTime.now();
+        jar.absorbSetCookie(uri, 'sid=live; $attributes');
+        final after = DateTime.now();
+        expect(jar.headerFor(uri), 'sid=live');
+        final expiry = jar.cookies.single.expiresAt!;
+        expect(expiry.isBefore(before.add(const Duration(hours: 1))), isFalse);
+        expect(expiry.isAfter(after.add(const Duration(hours: 1))), isFalse);
+        jar.absorbSetCookie(uri,
+            'sid=deleted; Max-Age=0; Expires=Tue, 01 Jan 2030 00:00:00 GMT');
+        expect(jar.headerFor(uri), isNull);
+      }
+    });
+
+    test('未来 Max-Age / Expires 到期后请求头与 WebView 导出均过滤', () async {
+      final jar = CasCookieJar();
+      final uri = Uri.parse('https://example.com/');
+      final expiresAt = DateTime.now().toUtc().add(const Duration(seconds: 2));
+      jar.absorbSetCookie(uri, 'age=live; Max-Age=1');
+      jar.absorbSetCookie(uri, 'date=live; Expires=${HttpDate.format(expiresAt)}');
+      expect(jar.headerFor(uri), contains('age=live'));
+      expect(jar.headerFor(uri), contains('date=live'));
+      expect(jar.cookies.last.expiresAt,
+          HttpDate.parse(HttpDate.format(expiresAt)));
+      // 模拟持久化后重新载入，过期时间不能在反序列化时重新计时。
+      final restored = CasCookieJar()
+        ..cookies.addAll(jar.cookies.map((c) => CasCookie.fromJson(c.toJson())));
+      await Future<void>.delayed(const Duration(milliseconds: 2100));
+      expect(restored.headerFor(uri), isNull);
+      expect(restored.cookiesForHost(uri.host), isEmpty);
+    });
+
+    test('Secure 忽略大小写且只向 HTTPS 发送，普通 Cookie 仍可走 HTTP', () {
+      final jar = CasCookieJar();
+      final https = Uri.parse('https://example.com/');
+      jar.absorbSetCookie(https, 'private=secret; sEcUrE');
+      jar.absorbSetCookie(https, 'plain=public');
+      expect(jar.cookies.first.secure, isTrue);
+      expect(jar.headerFor(https), 'private=secret; plain=public');
+      expect(jar.headerFor(Uri.parse('http://example.com/')), 'plain=public');
+      expect(jar.headerFor(Uri.parse('ws://example.com/')), 'plain=public');
+    });
+
     test('按 path 区分同名 cookie', () {
       final jar = CasCookieJar();
       jar.absorbSetCookie(

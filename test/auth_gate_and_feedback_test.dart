@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/app_exception.dart';
+import 'package:project_usst/data/auth/auth_session_coordinator.dart';
+import 'package:project_usst/data/auth/cas_client.dart';
+import 'package:project_usst/data/auth/jwgl_auth.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
 import 'package:project_usst/data/jwc/space_booking_api.dart';
 import 'package:project_usst/pages/chaoxing_course_detail_page.dart';
+import 'package:project_usst/pages/login_page.dart';
 import 'package:project_usst/pages/space/space_booking_page.dart';
 import 'package:project_usst/pages/space/space_room_detail_page.dart';
 import 'package:project_usst/widgets/app_alert.dart';
@@ -113,6 +118,93 @@ class _FakeSpaceBookingApi extends SpaceBookingApi {
 }
 
 void main() {
+  group('openAuthLogin 账号隔离清理', () {
+    const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    const switchSteps = [
+      '成绩',
+      '学业',
+      '课表',
+      '排名',
+      '学工',
+      '畅课',
+      '电费',
+      '提醒',
+      '超星',
+      'ExtHost',
+    ];
+
+    setUp(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => null);
+      await JwglAuth.instance.logout();
+    });
+
+    tearDown(() async {
+      AuthSessionCoordinator.cleanupOverrides = null;
+      await JwglAuth.instance.logout();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    for (final gate in [AuthGate.jwgl, AuthGate.tron]) {
+      for (final scenario in [
+        (current: 'B', result: true, expected: switchSteps),
+        (current: 'A', result: true, expected: ['成绩', '学业', 'ExtHost']),
+        (current: 'A', result: false, expected: <String>[]),
+        (current: '', result: true, expected: <String>[]),
+      ]) {
+        testWidgets('$gate 从 A 到 ${scenario.current}，登录页返回 ${scenario.result}',
+            (tester) async {
+          final calls = <String>[];
+          AuthSessionCoordinator.cleanupOverrides = {
+            for (final label in switchSteps)
+              label: () async {
+                calls.add(label);
+                if (label == '学工') throw StateError('cleanup failed');
+              },
+          };
+          await JwglAuth.instance.adopt(CasClient(), 'A', '', remember: false);
+          bool? result;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () async {
+                      result = await openAuthLogin(context, gate);
+                    },
+                    child: const Text('打开登录'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text('打开登录'));
+          await tester.pumpAndSettle();
+          expect(find.byType(LoginPage), findsOneWidget);
+
+          if (scenario.current.isEmpty) {
+            await JwglAuth.instance.logout();
+          } else {
+            await JwglAuth.instance.adopt(
+              CasClient(),
+              scenario.current,
+              '',
+              remember: false,
+            );
+          }
+          Navigator.of(tester.element(find.byType(LoginPage)))
+              .pop(scenario.result);
+          await tester.pumpAndSettle();
+
+          expect(calls, scenario.expected);
+          expect(result, scenario.current.isNotEmpty);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
   group('AuthGate 与 AppException.messageOf', () {
     test('AuthGate.parse 准确识别三大系统认证文案，非认证文案返回 null', () {
       expect(AuthGate.parse(AuthGate.jwgl.message), AuthGate.jwgl);
