@@ -13,6 +13,7 @@ import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/pages/today/widgets/schedule_grid.dart';
 import 'package:project_usst/pages/today_page.dart';
+import 'package:project_usst/widgets/filter_panel.dart';
 
 const _account = '2400000001';
 const _history = '2025-2026 第2学期';
@@ -69,7 +70,7 @@ CourseSnapshot _schedule({required bool current}) => CourseSnapshot(
   xqm: current ? '3' : '12',
   termLabel: current ? _current : _history,
   updatedAt: DateTime.now(),
-  currentWeek: current ? 3 : null,
+  currentWeek: current ? 27 : null,
   courses: [
     Course(
       name: current ? '当前课程' : '历史课程',
@@ -121,10 +122,15 @@ void main() {
   testWidgets('切换缓存学期关闭本周与今天高亮，一键返回默认学期当前周', (tester) async {
     final auth = await _mount(tester);
     final before = CourseRepository.changes.value;
-    final week = _grid(tester).currentWeek;
+    final current = _grid(tester);
+    expect(current.weekCount, 20);
+    expect(current.currentWeek, 20);
+    expect(current.displayedWeek, 20);
+    final week = current.currentWeek;
     await _pick(tester, _history);
     expect(auth.client.requests, isEmpty);
     final grid = _grid(tester);
+    expect(grid.weekCount, 20);
     expect(grid.displayedWeek, 1);
     expect(grid.currentWeek, -1);
     expect(grid.pageOf(1).courses.single.name, '历史课程');
@@ -135,6 +141,12 @@ void main() {
     await tester.tap(find.byTooltip('选择周次'));
     await tester.pumpAndSettle();
     expect(find.textContaining('（本周）'), findsNothing);
+    // 面板按需构建，直接检查全部选项，覆盖屏幕外的周次。
+    final panel = tester.widget<FilterPanel>(find.byType(FilterPanel));
+    final labels = panel.items.map((item) => item.label);
+    expect(labels, hasLength(20));
+    expect(labels.last, '第20周');
+    expect(labels, isNot(contains('第21周')));
     await tester.tap(find.text('第2周'));
     await tester.pumpAndSettle();
     expect(_grid(tester).displayedWeek, 2);

@@ -275,7 +275,8 @@ class _TodayPageState extends State<TodayPage>
         _syncing = false;
         _syncFailed = false;
         _weekMenuOpen = false;
-        _selectedWeek = CalendarService.instance.currentWeek ?? 1;
+        _selectedWeek = (CalendarService.instance.currentWeek ?? 1)
+            .clamp(1, _maxWeek);
       });
       if (account.isNotEmpty) _loadCacheAndRefresh(silent: true);
     } else if (!_isViewingCurrentTerm || _pendingTermRequest != null) {
@@ -320,10 +321,10 @@ class _TodayPageState extends State<TodayPage>
       _currentSnapshot = cached;
       _resolvingCache = false;
       if (_isViewingCurrentTerm && wasCurrent) {
-        _selectedWeek =
-            CalendarService.instance.currentWeek ??
-            cached.currentWeek ??
-            _selectedWeek;
+        _selectedWeek = (CalendarService.instance.currentWeek ??
+                cached.currentWeek ??
+                _selectedWeek)
+            .clamp(1, _maxWeek);
       }
     });
   }
@@ -374,7 +375,9 @@ class _TodayPageState extends State<TodayPage>
           _selectedWeek;
       setState(() {
         _currentSnapshot = cached;
-        if (_isViewingCurrentTerm) _selectedWeek = week;
+        if (_isViewingCurrentTerm) {
+          _selectedWeek = week.clamp(1, _maxWeek);
+        }
         _resolvingCache = false;
       });
     } else if (_resolvingCache) {
@@ -429,10 +432,10 @@ class _TodayPageState extends State<TodayPage>
           _currentSnapshot = fresh;
           _resolvingCache = false;
           if (_isViewingCurrentTerm) {
-            _selectedWeek =
-                CalendarService.instance.currentWeek ??
-                fresh.currentWeek ??
-                _selectedWeek;
+            _selectedWeek = (CalendarService.instance.currentWeek ??
+                    fresh.currentWeek ??
+                    _selectedWeek)
+                .clamp(1, _maxWeek);
           }
           _syncFailed = false;
           _syncing = false;
@@ -610,7 +613,7 @@ class _TodayPageState extends State<TodayPage>
       _jumpDirection = 0;
       _viewingTerm = term;
       _viewingSnapshot = snapshot;
-      _selectedWeek = term == null ? _currentWeek : 1;
+      _selectedWeek = (term == null ? _currentWeek : 1).clamp(1, _maxWeek);
     });
   }
 
@@ -686,31 +689,19 @@ class _TodayPageState extends State<TodayPage>
     }
   }
 
-  ({int totalWeeks, DateTime week1Monday})? get _viewingCalendar {
+  DateTime? get _viewingWeek1Monday {
     final calendar = CalendarService.instance.calendar;
     if (calendar == null || _viewingTerm == null) return null;
     for (final term in calendar.terms) {
       if (_calendarOption(term.id) == _viewingTerm) {
-        return (totalWeeks: term.totalWeeks, week1Monday: term.week1Monday);
+        return term.week1Monday;
       }
     }
     return null;
   }
 
-  int get _maxWeek {
-    if (_isViewingCurrentTerm) {
-      return math.max(20, CalendarService.instance.currentTerm?.totalWeeks ?? 20);
-    }
-    final calendar = _viewingCalendar;
-    if (calendar != null) return calendar.totalWeeks;
-    var maxWeek = 20;
-    for (final course in _viewingSnapshot?.courses ?? const <Course>[]) {
-      for (final week in course.weeks ?? const <int>[]) {
-        maxWeek = math.max(maxWeek, week);
-      }
-    }
-    return maxWeek;
-  }
+  static const int _maxWeekCount = 20;
+  int get _maxWeek => _maxWeekCount;
 
   bool _onKeyEvent(KeyEvent event) {
     if (!mounted || event is! KeyDownEvent) return false;
@@ -748,7 +739,7 @@ class _TodayPageState extends State<TodayPage>
       setState(() {
         _jumpFromWeek = null;
         _jumpDirection = 0;
-        _selectedWeek = week;
+        _selectedWeek = week.clamp(1, _maxWeek);
       });
       return;
     }
@@ -758,7 +749,7 @@ class _TodayPageState extends State<TodayPage>
     setState(() {
       _jumpFromWeek = prev;
       _jumpDirection = week > prev ? 1 : -1;
-      _selectedWeek = week;
+      _selectedWeek = week.clamp(1, _maxWeek);
     });
     _jumpController.forward(from: 0);
   }
@@ -767,12 +758,13 @@ class _TodayPageState extends State<TodayPage>
   void _onPageChanged(int index) => _goWeek(index + 1);
 
   int get _currentWeek =>
-      CalendarService.instance.currentWeek ?? _currentSnapshot?.currentWeek ?? 1;
+      (CalendarService.instance.currentWeek ?? _currentSnapshot?.currentWeek ?? 1)
+          .clamp(1, _maxWeek);
 
   DateTime? _dateForDay(int week, int dayIndex) {
     final monday = _isViewingCurrentTerm
         ? CalendarService.instance.currentTerm?.week1Monday
-        : _viewingCalendar?.week1Monday;
+        : _viewingWeek1Monday;
     return monday?.add(Duration(days: (week - 1) * 7 + dayIndex));
   }
 
