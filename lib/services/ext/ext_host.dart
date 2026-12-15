@@ -51,7 +51,7 @@ class ExtNativeHostDelegate {
 }
 
 /// 外置扩展运行时宿主：
-/// - 冷启动加载并二次验签已安装的 `.ltplug`
+/// - 冷启动加载并解析已安装的 `.ltplug`
 /// - 管理启用中且含 `workerHtml` 的 `HeadlessInAppWebView` 生命周期
 /// - 协调 `worker` ↔ `ui` 内存总线与同步扩展钩子（`invokeHook`）
 class ExtHost {
@@ -87,13 +87,14 @@ class ExtHost {
   bool _lastAuthLoggedIn = false;
   String _lastAuthStudentId = '';
   Future<void>? _bootstrapping;
-  Map<String, String>? _trustedKeysOverride;
+  Future<void> _permissionQueue = Future<void>.value();
 
   @visibleForTesting
   void Function(String pluginId, String event, Map<String, dynamic> data)?
   debugEventObserver;
 
   late final ExtBridge bridge = ExtBridge(
+    isPermissionGrantedOverride: isPermissionGranted,
     busPostOverride: _deliverBusMessage,
     timerSetOverride: _setPluginTimer,
     timerClearOverride: _clearPluginTimer,
@@ -119,12 +120,9 @@ class ExtHost {
   int? timerIntervalOf(String pluginId) => _timerIntervals[pluginId];
 
   @visibleForTesting
-  void setTrustedKeysOverride(Map<String, String>? keys) {
-    _trustedKeysOverride = keys;
-  }
-
-  @visibleForTesting
   Future<void> debugReset() async {
+    // ignore: invalid_use_of_visible_for_testing_member
+    ExtStore.instance.debugReset();
     if (_authListening) {
       JwglAuth.instance.removeListener(_onJwglAuthChanged);
       _authListening = false;
@@ -156,7 +154,6 @@ class ExtHost {
     _lastAuthLoggedIn = false;
     _lastAuthStudentId = '';
     _bootstrapping = null;
-    _trustedKeysOverride = null;
     ExtSsoHelper.clearCachedCookies();
   }
 
@@ -185,9 +182,7 @@ class ExtHost {
         _lastAuthStudentId = JwglAuth.instance.activeAccount;
         JwglAuth.instance.addListener(_onJwglAuthChanged);
       }
-      final loaded = await ExtStore.instance.loadAll(
-        trustedKeys: _trustedKeysOverride,
-      );
+      final loaded = await ExtStore.instance.loadAll();
       records.value = List<ExtRecord>.unmodifiable(loaded);
       _bootstrapped = true;
 
@@ -207,10 +202,13 @@ class ExtHost {
     }
   }
 
-  Future<ExtInstallResult> installFromJsonWithResult(String rawJson) async {
+  Future<ExtInstallResult> installFromJsonWithResult(
+    String rawJson, {
+    Set<ExtPermission>? grantedHighRiskPermissions,
+  }) async {
     final result = await ExtStore.instance.installWithResult(
       rawJson,
-      trustedKeys: _trustedKeysOverride,
+      grantedHighRiskPermissions: grantedHighRiskPermissions,
     );
     final record = result.record;
     final next = List<ExtRecord>.of(records.value)
@@ -242,6 +240,41 @@ class ExtHost {
   Future<ExtRecord> installFromJson(String rawJson) async {
     final result = await installFromJsonWithResult(rawJson);
     return result.record;
+  }
+
+  bool isPermissionGranted(String pluginId, ExtPermission permission) =>
+      findRecord(pluginId)?.isPermissionGranted(permission) ?? false;
+
+  Future<void> setHighRiskPermission(
+    String id,
+    ExtPermission permission,
+    bool granted,
+  ) {
+    // 连续切换不同开关时，在上次写入完成后再读取授权集。
+    final update = _permissionQueue.then((_) async {
+      final record = findRecord(id);
+      if (record == null ||
+          !permission.isHighRisk ||
+          !record.package.hasPermission(permission)) {
+        return;
+      }
+      final next = record.grantedHighRiskPermissions.toSet();
+      if (granted) {
+        next.add(permission);
+      } else {
+        next.remove(permission);
+      }
+      await ExtStore.instance.setHighRiskPermissions(id, next);
+      records.value = List<ExtRecord>.unmodifiable([
+        for (final current in records.value)
+          if (current.id == id)
+            current.copyWith(grantedHighRiskPermissions: Set.unmodifiable(next))
+          else
+            current,
+      ]);
+    });
+    _permissionQueue = update.catchError((Object _) {});
+    return update;
   }
 
   Future<void> setEnabled(String id, bool enabled) async {

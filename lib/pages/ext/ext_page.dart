@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_palette.dart';
 import '../../app_skin.dart';
@@ -12,6 +13,7 @@ import '../../app_tokens.dart';
 import '../../data/app_appearance.dart';
 import '../../data/app_exception.dart';
 import '../../data/ext/ext_models.dart';
+import '../../data/ext/ext_verifier.dart';
 import '../../services/ext/ext_host.dart';
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_layout.dart';
@@ -23,7 +25,7 @@ import '../../widgets/app_tile.dart';
 import '../../widgets/app_toast.dart';
 import 'ext_view_page.dart';
 
-/// 扩展管理页：导入 `.ltplug` 签名扩展包、查看权限、启停与卸载。
+/// 扩展管理页：导入 `.ltplug` 或 JSON 扩展包、查看权限、启停与卸载。
 class ExtPage extends StatefulWidget {
   const ExtPage({super.key});
 
@@ -60,11 +62,12 @@ class _ExtPageState extends State<ExtPage> {
               ],
       );
       if (file == null) return;
+      if (await file.length() > kExtMaxPackageBytes) {
+        throw const ExtException.parse('扩展包体积超出 2 MB 上限');
+      }
       final bytes = await file.readAsBytes();
       final raw = utf8.decode(bytes);
-      final result = await ExtHost.instance.installFromJsonWithResult(raw);
-      if (!mounted) return;
-      AppToast.show(context, _installToastMessage(result));
+      await _confirmInstall(raw);
     } on AppException catch (e) {
       if (mounted) AppToast.show(context, e.message);
     } catch (_) {
@@ -79,14 +82,12 @@ class _ExtPageState extends State<ExtPage> {
     setState(() => _importing = true);
     try {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final raw = data?.text?.trim() ?? '';
-      if (raw.isEmpty) {
+      final raw = data?.text ?? '';
+      if (raw.trim().isEmpty) {
         if (mounted) AppToast.show(context, '剪贴板为空，请先复制扩展包 JSON 内容');
         return;
       }
-      final result = await ExtHost.instance.installFromJsonWithResult(raw);
-      if (!mounted) return;
-      AppToast.show(context, _installToastMessage(result));
+      await _confirmInstall(raw);
     } on AppException catch (e) {
       if (mounted) AppToast.show(context, e.message);
     } catch (_) {
@@ -110,29 +111,214 @@ class _ExtPageState extends State<ExtPage> {
     );
   }
 
-  Future<void> _showDetails(ExtRecord record) async {
-    final pkg = record.package;
-    final permText = pkg.permissions.isEmpty
-        ? '无特殊权限'
-        : pkg.permissions.map((p) => '• ${p.label}（${p.code}）').join('\n');
-    final uiModeLabel = pkg.isTheme
-        ? '主题皮肤'
-        : (pkg.isNativeUi ? '原生声明式' : '沙箱网页');
-    final remove = await showAppDialog<bool>(
+  static const _disclaimer =
+      '第三方或自定义扩展由来源方与使用者自行负责，理堂开发者不对其内容、安全性或合规性背书。';
+
+  Future<void> _showHelp() async {
+    final open = await showAppDialog<bool>(
       context: context,
       builder: (_) => AppAlertDialog<bool>(
-        title: '${pkg.name} v${pkg.version}',
-        message:
-            '${pkg.description.isEmpty ? '无描述信息' : pkg.description}\n\n'
-            '标识：${pkg.id}\n'
-            '渲染模式：$uiModeLabel\n'
-            '签名密钥：${pkg.keyId}\n'
-            '声明权限：\n$permText',
+        title: '扩展说明与开发文档',
+        message: '可从文件或剪贴板导入无签名 .ltplug 扩展包或纯 JSON。请先核实来源。\n\n'
+            '沙箱网页在隔离环境中运行，原生声明式扩展由理堂绘制界面，主题皮肤只调整配色。\n\n'
+            '高敏权限默认关闭，可在详情中逐项开启或撤销。更新时保留仍声明的授权，新增权限默认关闭。\n\n'
+            '$_disclaimer',
         actions: const <AppAlertAction<bool>>[
           AppAlertAction<bool>(label: '关闭', result: false),
-          AppAlertAction<bool>(label: '卸载', result: true, destructive: true),
+          AppAlertAction<bool>(label: '开发文档', result: true),
         ],
       ),
+    );
+    if (open != true) return;
+    try {
+      if (await launchUrl(
+        Uri.parse(kExtDocsUrl),
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {
+      // 系统可能没有可用的外部浏览器。
+    }
+    if (mounted) AppToast.show(context, '无法打开开发文档，请访问 $kExtDocsUrl');
+  }
+
+  Widget _helpButton() => TextButton(
+    onPressed: _showHelp,
+    child: const Text('查看扩展说明与开发文档'),
+  );
+
+  Future<void> _confirmInstall(String raw) async {
+    final pkg = ExtVerifier.verifyAndParse(raw);
+    final host = ExtHost.instance;
+    await host.bootstrap();
+    if (!mounted) return;
+    final previous = host.findRecord(pkg.id);
+    final selected = pkg.highRiskPermissions.intersection(
+      previous?.grantedHighRiskPermissions ?? const <ExtPermission>{},
+    );
+    final confirmed = await _packageDialog(
+      pkg,
+      selected,
+      confirmLabel: previous == null ? '确认安装' : '确认更新',
+    );
+    if (confirmed != true || !mounted) return;
+    final result = await host.installFromJsonWithResult(
+      raw,
+      grantedHighRiskPermissions: selected,
+    );
+    if (mounted) AppToast.show(context, _installToastMessage(result));
+  }
+
+  Future<bool?> _packageDialog(
+    ExtPackage pkg,
+    Set<ExtPermission> selected, {
+    String? confirmLabel,
+  }) {
+    final details = confirmLabel == null;
+    final ordinary = pkg.permissions.where((p) => !p.isHighRisk);
+    final mode = pkg.isTheme
+        ? '主题皮肤'
+        : (pkg.isNativeUi ? '原生声明式' : '沙箱网页');
+    final sensitive = pkg.highRiskPermissions;
+    var saving = false;
+    return showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) {
+          final p = context.palette;
+          Future<void> toggle(ExtPermission permission, bool value) async {
+            if (details) {
+              refresh(() => saving = true);
+              try {
+                await ExtHost.instance.setHighRiskPermission(
+                  pkg.id,
+                  permission,
+                  value,
+                );
+              } catch (_) {
+                if (context.mounted) AppToast.show(context, '保存权限失败');
+                return;
+              } finally {
+                if (context.mounted) refresh(() => saving = false);
+              }
+              if (!context.mounted) return;
+            }
+            refresh(() {
+              if (value) {
+                selected.add(permission);
+              } else {
+                selected.remove(permission);
+              }
+            });
+          }
+
+          return Dialog(
+            backgroundColor: p.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${pkg.name} v${pkg.version}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.headline,
+                      color: p.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('标识：${pkg.id}\n渲染模式：$mode'),
+                          Text(
+                            pkg.description.isEmpty ? '无描述信息' : pkg.description,
+                          ),
+                          if (pkg.allowedHosts.isNotEmpty)
+                            Text('允许域名：${pkg.allowedHosts.join('、')}'),
+                          const SizedBox(height: AppSpace.md),
+                          Text(ordinary.isEmpty ? '普通权限：无' : '普通权限'),
+                          for (final permission in ordinary)
+                            Text('• ${permission.label}（${permission.code}）'),
+                          if (sensitive.isNotEmpty) ...[
+                            const SizedBox(height: AppSpace.md),
+                            Text(
+                              '高敏权限默认关闭。开启后可能共享身份、网络数据或位置，请仅授权可信扩展。',
+                              style: TextStyle(
+                                color: p.usstRedText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            for (final permission in sensitive)
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  '${permission.label}（${permission.code}）',
+                                ),
+                                subtitle: Text(permission.description),
+                                value: selected.contains(permission),
+                                onChanged: saving
+                                    ? null
+                                    : (v) => toggle(permission, v),
+                              ),
+                          ],
+                          if (!details) ...[
+                            const SizedBox(height: AppSpace.md),
+                            Text(
+                              _disclaimer,
+                              style: TextStyle(
+                                fontSize: AppType.footnote,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: Text(details ? '关闭' : '取消'),
+                      ),
+                      TextButton(
+                        onPressed: saving
+                            ? null
+                            : () => Navigator.of(dialogContext).pop(true),
+                        child: Text(
+                          confirmLabel ?? '卸载',
+                          style: TextStyle(color: p.usstRedText),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showDetails(ExtRecord record) async {
+    final pkg = record.package;
+    final remove = await _packageDialog(
+      pkg,
+      record.grantedHighRiskPermissions.toSet(),
     );
     if (remove == true && mounted) {
       if (AppAppearance.instance.skinId.value == extSkinId(record.id)) {
@@ -179,6 +365,11 @@ class _ExtPageState extends State<ExtPage> {
       appBar: AppBar(
         title: const Text('扩展'),
         actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.help_outline_rounded),
+            tooltip: '扩展说明与开发文档',
+            onPressed: _showHelp,
+          ),
           IconButton(
             icon: const Icon(Icons.content_paste_go_outlined),
             tooltip: '从剪贴板导入',
@@ -230,7 +421,7 @@ class _ExtPageState extends State<ExtPage> {
                         horizontal: AppSpace.xs,
                       ),
                       child: Text(
-                        '扩展仅可读取自身声明的受控能力，无法访问教务密码或原始会话 Cookie；点击右侧开关可随时停用。',
+                        '点击详情可单独管理高敏权限。右侧开关可停用整个扩展。',
                         style: TextStyle(
                           fontSize: AppType.caption1,
                           color: p.textSecondary,
@@ -238,6 +429,7 @@ class _ExtPageState extends State<ExtPage> {
                         ),
                       ),
                     ),
+                    _helpButton(),
                   ],
                 ],
               );
@@ -270,7 +462,7 @@ class _ExtPageState extends State<ExtPage> {
                 ),
                 const SizedBox(height: AppSpace.xs),
                 Text(
-                  '支持导入经开发者公钥验签的 .ltplug 扩展包；安装后将在本地保留，不随应用更新丢失。',
+                  '可导入 .ltplug 扩展包或纯 JSON。请核实来源，高敏权限默认关闭。',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.footnote,
@@ -289,6 +481,7 @@ class _ExtPageState extends State<ExtPage> {
                   onPressed: _importing ? null : _importFromClipboard,
                   child: const Text('从剪贴板导入'),
                 ),
+                _helpButton(),
               ],
             ),
           ),
@@ -309,7 +502,7 @@ class _ExtPageState extends State<ExtPage> {
       case ExtInstallOutcome.reinstalled:
         return '已覆盖安装「${pkg.name}」v${pkg.version}（内容已更新）';
       case ExtInstallOutcome.unchanged:
-        return '「${pkg.name}」v${pkg.version} 已是当前版本，无需重复导入';
+        return '「${pkg.name}」v${pkg.version} 已是当前版本，权限设置已保存';
     }
   }
 

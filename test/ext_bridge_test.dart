@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -126,6 +127,50 @@ void main() {
     );
     expect(fromUi['ok'], isTrue);
     expect(fromUi['data'], 'qr_data');
+  });
+
+  test('宿主桥接实时检查四项授权，定位允许后可撤销', () async {
+    final host = ExtHost.instance;
+    final record = await ExtStore.instance.install(jsonEncode({
+      'schemaVersion': 1,
+      'id': 'demo.bridge',
+      'name': '授权测试',
+      'version': '1',
+      'uiHtml': '<html></html>',
+      'permissions': ['auth:sso', 'web:auth', 'net:fetch', 'location'],
+    }));
+    host.records.value = [record];
+    for (final method in [
+      'auth.exchangeSso',
+      'web.openAuthFlow',
+      'net.fetch',
+      'location.getCurrent',
+    ]) {
+      final result = await host.bridge.handleCall(
+        record.package,
+        ExtEndpointSource.ui,
+        method,
+        const <String, dynamic>{},
+      );
+      expect(result['code'], 'permission_denied');
+    }
+    final bridge = ExtBridge(
+      isPermissionGrantedOverride: host.isPermissionGranted,
+      locationOverride: (_) async => const RadarLocationResult.ok(
+        DeviceLocation(latitude: 31.29, longitude: 121.55, accuracy: 10),
+      ),
+    );
+    for (final granted in [true, false]) {
+      await host.setHighRiskPermission(record.id, ExtPermission.location, granted);
+      final result = await bridge.handleCall(
+        record.package,
+        ExtEndpointSource.worker,
+        'location.getCurrent',
+        const <String, dynamic>{'prompt': false},
+      );
+      expect(result['ok'], granted);
+      expect(host.isPermissionGranted(record.id, ExtPermission.authSso), isFalse);
+    }
   });
 
   test('location.getCurrent 正常返回坐标', () async {

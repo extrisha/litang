@@ -132,6 +132,7 @@ class ExtBridge {
   ExtBridge({
     ExtStore? store,
     Dio? httpClient,
+    this.isPermissionGrantedOverride,
     this.locationOverride,
     this.notifyOverride,
     this.cancelNotifyOverride,
@@ -164,6 +165,8 @@ class ExtBridge {
   }) : _store = store ?? ExtStore.instance,
        _httpClient = httpClient ?? ApiClient.dio;
 
+  final bool Function(String pluginId, ExtPermission permission)?
+      isPermissionGrantedOverride;
   final ExtStore _store;
   final Dio _httpClient;
   final ExtLocationFn? locationOverride;
@@ -435,6 +438,13 @@ class ExtBridge {
       throw _BridgeDeniedException(
         'permission_denied',
         '扩展未声明权限：${permission.code}',
+      );
+    }
+    if (permission.isHighRisk &&
+        isPermissionGrantedOverride?.call(pkg.id, permission) == false) {
+      throw _BridgeDeniedException(
+        'permission_denied',
+        '高敏权限未开启，请在扩展详情中授权：${permission.code}',
       );
     }
   }

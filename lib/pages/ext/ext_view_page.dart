@@ -44,6 +44,7 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   Object? _lastThemeSignature;
 
   late final ExtBridge _bridge = ExtBridge(
+    isPermissionGrantedOverride: ExtHost.instance.isPermissionGranted,
     scanQrOverride: _scanQr,
     openBrowserOverride: _openBrowser,
     webAuthOverride: _openWebAuth,

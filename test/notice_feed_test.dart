@@ -277,7 +277,8 @@ void main() {
         isFalse,
       );
       // 排在最前面的必须是最近一周内的
-      final recent = DateTime.now().subtract(const Duration(days: 8));
+      final anchor = feed.fetchedAt ?? DateTime.now();
+      final recent = anchor.subtract(const Duration(days: 8));
       expect(ranked.first.publishedAt!.isAfter(recent), isTrue);
       // 竞赛类必须存在（这次补漏的核心）
       expect(ranked.where((n) => n.kind == '竞赛').length, greaterThan(20));

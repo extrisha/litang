@@ -12,8 +12,8 @@ import 'ext_verifier.dart';
 /// 已安装 `.ltplug` 扩展与插件隔离 KV 存储的本地持久化管理器。
 ///
 /// 目录结构（`<appSupport>/ext/`）：
-/// - `<id>.ltplug`：已验签的原始信封（每次读取都会再次验签）
-/// - `state.json`：启停状态与安装时间
+/// - `<id>.ltplug`：原始扩展包
+/// - `state.json`：启停状态、安装时间与高敏权限授权
 /// - `kv/<id>.json`：插件隔离的全局/账号 KV 数据
 class ExtStore {
   ExtStore._();
@@ -32,6 +32,12 @@ class ExtStore {
 
   final Map<String, Future<void>> _kvQueues = <String, Future<void>>{};
   Future<void> _stateQueue = Future<void>.value();
+
+  @visibleForTesting
+  void debugReset() {
+    _stateQueue = Future<void>.value();
+    _kvQueues.clear();
+  }
 
   Future<Directory> _baseDir() async {
     final override = directoryOverride;
@@ -79,7 +85,13 @@ class ExtStore {
         final installedAt =
             DateTime.tryParse('${value['installedAt'] ?? ''}') ??
             DateTime.fromMillisecondsSinceEpoch(0);
+        final codes = value['grantedHighRiskPermissions'];
         out[entry.key.toString()] = _PersistedState(
+          grantedHighRiskPermissions: <ExtPermission>{
+            if (codes is List)
+              for (final p in ExtPermission.highRiskPermissions)
+                if (codes.contains(p.code)) p,
+          },
           enabled: enabled,
           installedAt: installedAt,
         );
@@ -101,18 +113,18 @@ class ExtStore {
       for (final entry in states.entries)
         entry.key: <String, dynamic>{
           'enabled': entry.value.enabled,
+          'grantedHighRiskPermissions': [
+            for (final p in entry.value.grantedHighRiskPermissions) p.code,
+          ],
           'installedAt': entry.value.installedAt.toIso8601String(),
         },
     };
     await tmp.writeAsString(jsonEncode(jsonMap), flush: true);
-    if (await file.exists()) {
-      await file.delete();
-    }
     await tmp.rename(file.path);
   }
 
-  /// 读取并重新验签所有已安装扩展；篡改或验签失败的包将被跳过。
-  Future<List<ExtRecord>> loadAll({Map<String, String>? trustedKeys}) {
+  /// 加载结构有效的扩展，仅恢复当前仍声明的授权。
+  Future<List<ExtRecord>> loadAll() {
     return _serializeState(() async {
       final base = await _baseDir();
       final stateMap = await _readStateMap(base);
@@ -125,17 +137,23 @@ class ExtStore {
         if (!name.endsWith('.ltplug')) continue;
         try {
           final raw = await entity.readAsString();
-          final pkg = ExtVerifier.verifyAndParse(raw, trustedKeys: trustedKeys);
+          final pkg = ExtVerifier.verifyAndParse(raw);
+          if (name != '${pkg.id}.ltplug') continue;
           final saved = stateMap[pkg.id];
           records.add(
             ExtRecord(
               package: pkg,
+              grantedHighRiskPermissions: Set.unmodifiable(
+                pkg.highRiskPermissions.intersection(
+                  saved?.grantedHighRiskPermissions ?? const <ExtPermission>{},
+                ),
+              ),
               enabled: saved?.enabled ?? true,
               installedAt: saved?.installedAt ?? (await entity.stat()).modified,
             ),
           );
         } catch (e) {
-          debugPrint('[ext] 跳过无效或未通过验签的扩展 $name: $e');
+          debugPrint('[ext] 跳过无效的扩展 $name: $e');
         }
       }
 
@@ -144,16 +162,16 @@ class ExtStore {
     });
   }
 
-  /// 验签并安装（或覆盖升级）`.ltplug` 扩展包，返回版本校验与覆盖结果。
+  /// 安装（或覆盖升级）`.ltplug` 扩展包，返回版本校验与覆盖结果。
   ///
   /// - 同一扩展 ID 不同版本：直接覆盖并保留原启停状态；
-  /// - 同一版本且 SHA-256 指纹完全一致：跳过落盘并返回 [ExtInstallOutcome.unchanged]；
+  /// - 同一版本且 SHA-256 指纹完全一致：仅按需更新授权并返回 [ExtInstallOutcome.unchanged]；
   /// - 同一版本但内容指纹不同：直接覆盖并标记为 [ExtInstallOutcome.reinstalled]。
   Future<ExtInstallResult> installWithResult(
     String rawJson, {
-    Map<String, String>? trustedKeys,
+    Set<ExtPermission>? grantedHighRiskPermissions,
   }) {
-    final pkg = ExtVerifier.verifyAndParse(rawJson, trustedKeys: trustedKeys);
+    final pkg = ExtVerifier.verifyAndParse(rawJson);
     return _serializeState(() async {
       final base = await _baseDir();
       final target = File(
@@ -165,15 +183,21 @@ class ExtStore {
       ExtPackage? existing;
       if (await target.exists()) {
         try {
-          existing = ExtVerifier.verifyAndParse(
-            await target.readAsString(),
-            trustedKeys: trustedKeys,
-          );
+          existing = ExtVerifier.verifyAndParse(await target.readAsString());
+          if (existing.id != pkg.id) existing = null;
         } catch (_) {
           existing = null;
         }
       }
 
+      final retained = existing?.highRiskPermissions.intersection(
+        previous?.grantedHighRiskPermissions ?? const <ExtPermission>{},
+      );
+      final grants = Set<ExtPermission>.unmodifiable(
+        pkg.highRiskPermissions.intersection(
+          grantedHighRiskPermissions ?? retained ?? const <ExtPermission>{},
+        ),
+      );
       late final ExtInstallOutcome outcome;
       String? previousVersion;
       if (existing == null) {
@@ -186,40 +210,35 @@ class ExtStore {
         } else if (cmp < 0) {
           outcome = ExtInstallOutcome.downgraded;
         } else if (pkg.sha256Fingerprint == existing.sha256Fingerprint) {
-          final existingRecord = ExtRecord(
-            package: existing,
-            enabled: previous?.enabled ?? true,
-            installedAt:
-                previous?.installedAt ?? (await target.stat()).modified,
-          );
-          return ExtInstallResult(
-            record: existingRecord,
-            outcome: ExtInstallOutcome.unchanged,
-            previousVersion: existing.version,
-          );
+          outcome = ExtInstallOutcome.unchanged;
         } else {
           outcome = ExtInstallOutcome.reinstalled;
         }
       }
 
-      final tmp = File('${target.path}.tmp');
-      await tmp.writeAsString(rawJson, flush: true);
-      if (await target.exists()) {
-        await target.delete();
+      final unchanged = outcome == ExtInstallOutcome.unchanged;
+      if (!unchanged) {
+        final tmp = File('${target.path}.tmp');
+        await tmp.writeAsString(rawJson, flush: true);
+        await tmp.rename(target.path);
       }
-      await tmp.rename(target.path);
-
-      final now = DateTime.now();
       final record = ExtRecord(
         package: pkg,
         enabled: previous?.enabled ?? true,
-        installedAt: now,
+        installedAt: unchanged
+            ? previous?.installedAt ?? (await target.stat()).modified
+            : DateTime.now(),
+        grantedHighRiskPermissions: grants,
       );
-      stateMap[pkg.id] = _PersistedState(
-        enabled: record.enabled,
-        installedAt: now,
-      );
-      await _writeStateMap(base, stateMap);
+      if (!unchanged ||
+          !setEquals(previous?.grantedHighRiskPermissions, grants)) {
+        stateMap[pkg.id] = _PersistedState(
+          enabled: record.enabled,
+          installedAt: record.installedAt,
+          grantedHighRiskPermissions: grants,
+        );
+        await _writeStateMap(base, stateMap);
+      }
       return ExtInstallResult(
         record: record,
         outcome: outcome,
@@ -228,12 +247,15 @@ class ExtStore {
     });
   }
 
-  /// 验签并安装（或覆盖升级）`.ltplug` 扩展包，升级时保留原启停状态。
+  /// 安装（或覆盖升级）`.ltplug` 扩展包，升级时保留原启停状态。
   Future<ExtRecord> install(
     String rawJson, {
-    Map<String, String>? trustedKeys,
+    Set<ExtPermission>? grantedHighRiskPermissions,
   }) async {
-    final result = await installWithResult(rawJson, trustedKeys: trustedKeys);
+    final result = await installWithResult(
+      rawJson,
+      grantedHighRiskPermissions: grantedHighRiskPermissions,
+    );
     return result.record;
   }
 
@@ -246,8 +268,30 @@ class ExtStore {
       stateMap[id] = _PersistedState(
         enabled: enabled,
         installedAt: prev?.installedAt ?? DateTime.now(),
+        grantedHighRiskPermissions:
+            prev?.grantedHighRiskPermissions ?? const <ExtPermission>{},
       );
       await _writeStateMap(base, stateMap);
+    });
+  }
+
+  Future<void> setHighRiskPermissions(String id, Set<ExtPermission> granted) {
+    return _serializeState(() async {
+      if (!ExtPackage.idPattern.hasMatch(id)) {
+        throw const ExtException.parse('扩展包 ID 格式不合法');
+      }
+      final base = await _baseDir();
+      final file = File('${base.path}${Platform.pathSeparator}$id.ltplug');
+      final pkg = ExtVerifier.verifyAndParse(await file.readAsString());
+      if (pkg.id != id) throw const ExtException.parse('扩展包 ID 不匹配');
+      final states = await _readStateMap(base);
+      final prev = states[id];
+      states[id] = _PersistedState(
+        enabled: prev?.enabled ?? true,
+        installedAt: prev?.installedAt ?? (await file.stat()).modified,
+        grantedHighRiskPermissions: pkg.highRiskPermissions.intersection(granted),
+      );
+      await _writeStateMap(base, states);
     });
   }
 
@@ -506,7 +550,13 @@ class ExtStore {
 }
 
 class _PersistedState {
-  const _PersistedState({required this.enabled, required this.installedAt});
+  const _PersistedState({
+    required this.enabled,
+    required this.installedAt,
+    required this.grantedHighRiskPermissions,
+  });
+
+  final Set<ExtPermission> grantedHighRiskPermissions;
 
   final bool enabled;
   final DateTime installedAt;

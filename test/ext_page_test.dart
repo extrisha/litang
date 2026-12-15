@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
@@ -48,6 +50,101 @@ void main() {
       installedAt: DateTime(2026, 1, 1),
     );
   }
+
+  testWidgets('空状态和工具栏均可打开扩展说明', (tester) async {
+    await tester.runAsync(() => ExtHost.instance.bootstrap());
+    await tester.pumpWidget(const MaterialApp(home: ExtPage()));
+    for (final entry in [
+      find.byTooltip('扩展说明与开发文档'),
+      find.text('查看扩展说明与开发文档'),
+    ]) {
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('无签名 .ltplug'), findsOneWidget);
+      expect(find.text('开发文档'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('剪贴板导入先确认，更新保留旧授权并关闭新增权限', (tester) async {
+    final host = ExtHost.instance;
+    await tester.runAsync(() => host.bootstrap());
+    var updating = false;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method != 'Clipboard.getData') return null;
+      return {
+        'text': jsonEncode({
+          'schemaVersion': 1,
+          'id': 'demo.page',
+          'name': '导入测试',
+          'version': updating ? '2' : '1',
+          'uiHtml': '<html></html>',
+          'allowedHosts': ['api.example.com'],
+          'permissions': ['storage', 'location', if (updating) 'net:fetch'],
+        }),
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(const MaterialApp(home: ExtPage()));
+    Future<void> startImport() async {
+      await tester.tap(find.byTooltip('从剪贴板导入'));
+      await tester.pumpAndSettle();
+    }
+
+    await startImport();
+    expect(find.text('确认安装'), findsOneWidget);
+    expect(find.textContaining('api.example.com'), findsOneWidget);
+    final tiles = find.byType(SwitchListTile);
+    expect(tester.widget<SwitchListTile>(tiles).value, isFalse);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(host.records.value, isEmpty);
+
+    await startImport();
+    await tester.ensureVisible(tiles);
+    await tester.tap(tiles);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(tiles).value, isTrue);
+    await tester.tap(find.text('确认安装'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 50 && host.records.value.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(host.isPermissionGranted('demo.page', ExtPermission.location), isTrue);
+    updating = true;
+    await startImport();
+    expect(find.text('确认更新'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(tiles.first).value, isTrue);
+    expect(tester.widget<SwitchListTile>(tiles.last).value, isFalse);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('详情与卸载'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(tiles).value, isTrue);
+    await tester.ensureVisible(tiles);
+    await tester.tap(tiles);
+    await tester.pump();
+    for (var i = 0; i < 50; i++) {
+      if (!host.isPermissionGranted('demo.page', ExtPermission.location)) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(tiles).value, isFalse);
+    expect(host.isPermissionGranted('demo.page', ExtPermission.location), isFalse);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('点击开关与详情按钮不会误触发进入扩展内页', (tester) async {
     await tester.runAsync(() => ExtHost.instance.bootstrap());

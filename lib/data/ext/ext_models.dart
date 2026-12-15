@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../app_exception.dart';
 import 'ext_theme_spec.dart';
 
+const String kExtDocsUrl = 'https://docs.sawayaka516.top';
+
 /// 宿主当前支持的扩展协议版本。
 const int kExtHostApiVersion = 5;
 
@@ -68,7 +70,7 @@ const Set<String> kExtAllowedSlotIcons = <String>{
   'qr_code',
 };
 
-/// 扩展包加载、验签或运行时异常。
+/// 扩展包加载、解析或运行时异常。
 class ExtException extends AppException {
   const ExtException(super.failure, super.message, [super.cause]);
 
@@ -122,6 +124,15 @@ enum ExtPermission {
     description: '打开隔离的内置网页完成授权并返回回调链接',
   );
 
+  static const Set<ExtPermission> highRiskPermissions = <ExtPermission>{
+    authSso,
+    webAuth,
+    netFetch,
+    location,
+  };
+
+  bool get isHighRisk => highRiskPermissions.contains(this);
+
   const ExtPermission({
     required this.code,
     required this.label,
@@ -170,7 +181,7 @@ class ExtNavSlot {
   }
 }
 
-/// 已验签并解析完成的 `.ltplug` 扩展包。
+/// 已解析的 `.ltplug` 扩展包。
 @immutable
 class ExtPackage {
   const ExtPackage({
@@ -179,7 +190,7 @@ class ExtPackage {
     required this.name,
     required this.version,
     required this.minHostApi,
-    required this.keyId,
+    this.keyId = 'local',
     required this.description,
     required this.permissions,
     required this.hooks,
@@ -225,6 +236,9 @@ class ExtPackage {
   bool get isTheme => uiMode == ExtUiMode.theme && themeSpec != null;
   bool get hasWebUi => uiHtml != null && uiHtml!.trim().isNotEmpty;
   bool get hasUi => isTheme ? false : (isNativeUi ? hasWorker : hasWebUi);
+
+  Set<ExtPermission> get highRiskPermissions =>
+      permissions.where((p) => p.isHighRisk).toSet();
 
   bool hasPermission(ExtPermission permission) =>
       permissions.contains(permission);
@@ -418,23 +432,33 @@ class ExtRecord {
     required this.package,
     required this.enabled,
     required this.installedAt,
+    this.grantedHighRiskPermissions = const <ExtPermission>{},
   });
 
   final ExtPackage package;
   final bool enabled;
   final DateTime installedAt;
 
+  final Set<ExtPermission> grantedHighRiskPermissions;
+
   String get id => package.id;
+
+  bool isPermissionGranted(ExtPermission permission) =>
+      package.hasPermission(permission) &&
+      (!permission.isHighRisk || grantedHighRiskPermissions.contains(permission));
 
   ExtRecord copyWith({
     ExtPackage? package,
     bool? enabled,
     DateTime? installedAt,
+    Set<ExtPermission>? grantedHighRiskPermissions,
   }) {
     return ExtRecord(
       package: package ?? this.package,
       enabled: enabled ?? this.enabled,
       installedAt: installedAt ?? this.installedAt,
+      grantedHighRiskPermissions:
+          grantedHighRiskPermissions ?? this.grantedHighRiskPermissions,
     );
   }
 }
