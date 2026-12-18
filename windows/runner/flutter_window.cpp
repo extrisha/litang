@@ -39,6 +39,8 @@ bool FlutterWindow::OnCreate() {
   }
 
   taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+  activate_instance_msg_ =
+      ::RegisterWindowMessageW(kActivateInstanceMessageName);
 
   RECT frame = GetClientArea();
 
@@ -307,6 +309,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       AddTrayIcon(hwnd);
     }
     return 0;
+  }
+
+  if (activate_instance_msg_ != 0 && message == activate_instance_msg_) {
+    RestoreFromTray(hwnd);
+    return 1;
   }
 
   switch (message) {

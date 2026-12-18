@@ -11,6 +11,9 @@
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
+inline constexpr wchar_t kActivateInstanceMessageName[] =
+    L"LiTang_ActivateInstance_8E9A7A4C";
+
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
@@ -45,6 +48,7 @@ class FlutterWindow : public Win32Window {
   bool tray_icon_added_ = false;
   bool force_quit_ = false;
   UINT taskbar_created_msg_ = 0;
+  UINT activate_instance_msg_ = 0;
   HICON tray_icon_ = nullptr;
 };
 

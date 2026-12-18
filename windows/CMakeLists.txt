@@ -74,6 +74,7 @@ endif()
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+include(cmake/patch_windows_plugins.cmake)
 
 # Build and bundle Rust pdf_trim library (litang_pdf_trim.dll)
 set(PDF_TRIM_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/../native/pdf_trim/Cargo.toml")
@@ -125,6 +126,16 @@ install(FILES "${PDF_TRIM_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 if(PLUGIN_BUNDLED_LIBRARIES)
   install(FILES "${PLUGIN_BUNDLED_LIBRARIES}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_NO_WARNINGS TRUE)
+include(InstallRequiredSystemLibraries)
+if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+  install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    CONFIGURATIONS Profile;Release
     COMPONENT Runtime)
 endif()
 

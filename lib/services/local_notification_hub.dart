@@ -47,6 +47,33 @@ class LocalNotificationHub {
           defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.windows);
 
+  /// 根据系统 UTC 偏移量推导合法的 IANA 时区名（绕过 Windows `icu.dll` 依赖）。
+  @visibleForTesting
+  static String resolveWindowsTimezoneName(Duration utcOffset) {
+    if (utcOffset == const Duration(hours: 8)) {
+      return 'Asia/Shanghai';
+    }
+    if (utcOffset == Duration.zero) {
+      return 'UTC';
+    }
+    final totalMinutes = utcOffset.inMinutes;
+    if (totalMinutes % 60 == 0) {
+      final hours = totalMinutes ~/ 60;
+      if (hours >= -12 && hours <= 14) {
+        final posix = hours > 0 ? 'Etc/GMT-$hours' : 'Etc/GMT+${-hours}';
+        if (tz.timeZoneDatabase.locations.containsKey(posix)) {
+          return posix;
+        }
+      }
+    }
+    for (final entry in tz.timeZoneDatabase.locations.entries) {
+      if (entry.value.currentTimeZone.offset == utcOffset) {
+        return entry.key;
+      }
+    }
+    return 'Asia/Shanghai';
+  }
+
   void registerTapHandler(void Function(String? payload) handler) {
     _onTap = handler;
     final pending = _pendingLaunchPayload;
@@ -86,11 +113,16 @@ class LocalNotificationHub {
   Future<bool> _init({required bool requestExactAlarms}) async {
     try {
       tz_data.initializeTimeZones();
-      try {
-        final info = await FlutterTimezone.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(info.identifier));
-      } catch (_) {
-        tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        final tzName = resolveWindowsTimezoneName(DateTime.now().timeZoneOffset);
+        tz.setLocalLocation(tz.getLocation(tzName));
+      } else {
+        try {
+          final info = await FlutterTimezone.getLocalTimezone();
+          tz.setLocalLocation(tz.getLocation(info.identifier));
+        } catch (_) {
+          tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
+        }
       }
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -101,11 +133,15 @@ class LocalNotificationHub {
         ),
         windows: windowsInit,
       );
-      await plugin.initialize(
+      final ok = await plugin.initialize(
         settings: settings,
         onDidReceiveNotificationResponse: (response) =>
             _onTap?.call(response.payload),
       );
+      if (ok == false) {
+        _unavailable = true;
+        return false;
+      }
       try {
         final launch = await plugin.getNotificationAppLaunchDetails();
         if (launch?.didNotificationLaunchApp ?? false) {

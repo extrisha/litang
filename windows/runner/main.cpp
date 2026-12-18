@@ -4,9 +4,152 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <csignal>
+#include <cstdlib>
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <exception>
 
 #include "flutter_window.h"
 #include "utils.h"
+
+namespace {
+
+void AppendCrashLogLine(const char* line) {
+  if (line == nullptr || line[0] == '\0') return;
+  wchar_t local_app_data[MAX_PATH]{};
+  DWORD env_len = ::GetEnvironmentVariableW(
+      L"LOCALAPPDATA", local_app_data, MAX_PATH);
+  if (env_len == 0 || env_len >= MAX_PATH - 32) return;
+  wchar_t dir_path[MAX_PATH]{};
+  wchar_t log_path[MAX_PATH]{};
+  int dir_n = std::swprintf(dir_path, MAX_PATH, L"%ls\\LiTang", local_app_data);
+  int log_n = std::swprintf(
+      log_path, MAX_PATH, L"%ls\\LiTang\\crash.log", local_app_data);
+  if (dir_n <= 0 || log_n <= 0) return;
+  ::CreateDirectoryW(dir_path, nullptr);
+  HANDLE file = ::CreateFileW(
+      log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  DWORD written = 0;
+  const size_t len = std::strlen(line);
+  if (len > 0) {
+    ::WriteFile(file, line, static_cast<DWORD>(len), &written, nullptr);
+  }
+  ::CloseHandle(file);
+}
+
+LONG WINAPI WriteCrashLogFilter(EXCEPTION_POINTERS* info) {
+  SYSTEMTIME st{};
+  ::GetSystemTime(&st);
+  const DWORD code = (info != nullptr && info->ExceptionRecord != nullptr)
+                         ? info->ExceptionRecord->ExceptionCode
+                         : 0;
+  void* addr = (info != nullptr && info->ExceptionRecord != nullptr)
+                   ? info->ExceptionRecord->ExceptionAddress
+                   : nullptr;
+  HMODULE mod = nullptr;
+  wchar_t mod_path_w[MAX_PATH]{};
+  char mod_path[MAX_PATH * 3]{};
+  uintptr_t rva = 0;
+  if (addr != nullptr &&
+      ::GetModuleHandleExW(
+          GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+          reinterpret_cast<LPCWSTR>(addr), &mod) &&
+      mod != nullptr) {
+    DWORD mod_len = ::GetModuleFileNameW(mod, mod_path_w, MAX_PATH);
+    if (mod_len > 0 && mod_len < MAX_PATH) {
+      ::WideCharToMultiByte(CP_UTF8, 0, mod_path_w,
+                            static_cast<int>(mod_len), mod_path,
+                            static_cast<int>(sizeof(mod_path) - 1),
+                            nullptr, nullptr);
+    }
+    rva = reinterpret_cast<uintptr_t>(addr) -
+          reinterpret_cast<uintptr_t>(mod);
+  }
+  if (mod_path[0] == '\0') {
+    std::snprintf(mod_path, sizeof(mod_path), "<unknown>");
+  }
+  char line[1024]{};
+  int n = std::snprintf(
+      line, sizeof(line),
+      "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ code=0x%08lX addr=0x%p "
+      "rva=0x%llX module=%s\r\n",
+      static_cast<unsigned>(st.wYear), static_cast<unsigned>(st.wMonth),
+      static_cast<unsigned>(st.wDay), static_cast<unsigned>(st.wHour),
+      static_cast<unsigned>(st.wMinute), static_cast<unsigned>(st.wSecond),
+      static_cast<unsigned>(st.wMilliseconds),
+      static_cast<unsigned long>(code), addr,
+      static_cast<unsigned long long>(rva), mod_path);
+  if (n > 0) {
+    AppendCrashLogLine(line);
+  }
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+
+[[noreturn]] void CrashTerminateHandler() {
+  SYSTEMTIME st{};
+  ::GetSystemTime(&st);
+  char line[256]{};
+  int n = std::snprintf(
+      line, sizeof(line),
+      "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ reason=std::terminate\r\n",
+      static_cast<unsigned>(st.wYear), static_cast<unsigned>(st.wMonth),
+      static_cast<unsigned>(st.wDay), static_cast<unsigned>(st.wHour),
+      static_cast<unsigned>(st.wMinute), static_cast<unsigned>(st.wSecond),
+      static_cast<unsigned>(st.wMilliseconds));
+  if (n > 0) {
+    AppendCrashLogLine(line);
+  }
+  std::abort();
+}
+
+void CrashInvalidParameterHandler(const wchar_t* expression,
+                                  const wchar_t* function,
+                                  const wchar_t* file,
+                                  unsigned int line_no,
+                                  uintptr_t reserved) {
+  (void)expression;
+  (void)function;
+  (void)file;
+  (void)reserved;
+  SYSTEMTIME st{};
+  ::GetSystemTime(&st);
+  char line[256]{};
+  int n = std::snprintf(
+      line, sizeof(line),
+      "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ reason=invalid_parameter line=%u\r\n",
+      static_cast<unsigned>(st.wYear), static_cast<unsigned>(st.wMonth),
+      static_cast<unsigned>(st.wDay), static_cast<unsigned>(st.wHour),
+      static_cast<unsigned>(st.wMinute), static_cast<unsigned>(st.wSecond),
+      static_cast<unsigned>(st.wMilliseconds), line_no);
+  if (n > 0) {
+    AppendCrashLogLine(line);
+  }
+  std::abort();
+}
+
+void CrashAbortSignalHandler(int signal_code) {
+  SYSTEMTIME st{};
+  ::GetSystemTime(&st);
+  char line[256]{};
+  int n = std::snprintf(
+      line, sizeof(line),
+      "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ reason=SIGABRT signal=%d\r\n",
+      static_cast<unsigned>(st.wYear), static_cast<unsigned>(st.wMonth),
+      static_cast<unsigned>(st.wDay), static_cast<unsigned>(st.wHour),
+      static_cast<unsigned>(st.wMinute), static_cast<unsigned>(st.wSecond),
+      static_cast<unsigned>(st.wMilliseconds), signal_code);
+  if (n > 0) {
+    AppendCrashLogLine(line);
+  }
+  std::signal(SIGABRT, SIG_DFL);
+}
+
+}  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -14,16 +157,45 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       nullptr, TRUE, L"Local\\LiTang_SingleInstance_8E9A7A4C");
   if (instance_mutex != nullptr &&
       ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"\u7406\u5802");
-    if (existing != nullptr) {
-      if (::IsIconic(existing)) {
-        ::ShowWindow(existing, SW_RESTORE);
+    HWND existing = nullptr;
+    for (int attempt = 0; attempt < 6; ++attempt) {
+      existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"\u7406\u5802");
+      if (existing != nullptr) {
+        break;
       }
-      ::SetForegroundWindow(existing);
+      ::Sleep(40);
+    }
+    if (existing != nullptr) {
+      DWORD existing_pid = 0;
+      ::GetWindowThreadProcessId(existing, &existing_pid);
+      if (existing_pid != 0) {
+        ::AllowSetForegroundWindow(existing_pid);
+      }
+      const UINT activate_msg =
+          ::RegisterWindowMessageW(kActivateInstanceMessageName);
+      DWORD_PTR handled = 0;
+      const BOOL sent =
+          activate_msg != 0 &&
+          ::SendMessageTimeoutW(existing, activate_msg, 0, 0, SMTO_ABORTIFHUNG,
+                                1000, &handled) != 0;
+      if (!sent || handled == 0) {
+        if (!::IsWindowVisible(existing)) {
+          ::ShowWindowAsync(existing, SW_SHOW);
+        }
+        if (::IsIconic(existing)) {
+          ::ShowWindowAsync(existing, SW_RESTORE);
+        }
+        ::SetForegroundWindow(existing);
+      }
     }
     ::CloseHandle(instance_mutex);
     return EXIT_SUCCESS;
   }
+
+  ::SetUnhandledExceptionFilter(WriteCrashLogFilter);
+  std::set_terminate(CrashTerminateHandler);
+  ::_set_invalid_parameter_handler(CrashInvalidParameterHandler);
+  std::signal(SIGABRT, CrashAbortSignalHandler);
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
