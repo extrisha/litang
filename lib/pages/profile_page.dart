@@ -461,7 +461,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 ],
                 // 退出放在整页最底部：不占用户卡右侧空间，班级信息才能完整显示；
                 // 也符合 iOS「危险操作放列表末尾」的惯例
-                if (_auth.isLoggedIn || _auth.activeAccount.isNotEmpty) ...<Widget>[
+                if (_auth.isLoggedIn ||
+                    _auth.activeAccount.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpace.xxl),
                   ProfileLogoutButton(onPressed: _confirmLogout),
                 ],

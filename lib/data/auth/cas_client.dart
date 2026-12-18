@@ -299,8 +299,11 @@ class CasCookieJar {
   List<CasCookie> cookiesForHost(String host) {
     final now = DateTime.now();
     return cookies
-        .where((c) => c.matchesHost(host) &&
-            (c.expiresAt == null || c.expiresAt!.isAfter(now)))
+        .where(
+          (c) =>
+              c.matchesHost(host) &&
+              (c.expiresAt == null || c.expiresAt!.isAfter(now)),
+        )
         .toList();
   }
 
@@ -310,10 +313,13 @@ class CasCookieJar {
     final path = uri.path.isEmpty ? '/' : uri.path;
     final matched =
         cookies
-            .where((c) => c.matchesHost(uri.host) &&
-                c.matchesPath(path) &&
-                (c.expiresAt == null || c.expiresAt!.isAfter(now)) &&
-                (!c.secure || uri.scheme.toLowerCase() == 'https'))
+            .where(
+              (c) =>
+                  c.matchesHost(uri.host) &&
+                  c.matchesPath(path) &&
+                  (c.expiresAt == null || c.expiresAt!.isAfter(now)) &&
+                  (!c.secure || uri.scheme.toLowerCase() == 'https'),
+            )
             .toList()
           ..sort((a, b) => b.path.length.compareTo(a.path.length));
     final seen = <String>{};
@@ -1234,11 +1240,13 @@ class CasClient {
         final next = upgradeCasUrl(current.resolve(location));
         final crossOrigin = !_sameOrigin(current, next);
         if (crossOrigin) {
-          currentExtraHeaders.removeWhere((name, _) => const {
-            'authorization',
-            'proxy-authorization',
-            'referer',
-          }.contains(name.toLowerCase()));
+          currentExtraHeaders.removeWhere(
+            (name, _) => const {
+              'authorization',
+              'proxy-authorization',
+              'referer',
+            }.contains(name.toLowerCase()),
+          );
         }
         current = next;
         currentMethod = 'GET';

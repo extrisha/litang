@@ -140,7 +140,9 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(home: LoginPage(auth: auth, client: client)),
+      MaterialApp(
+        home: LoginPage(auth: auth, client: client),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '学号'), 'B');
@@ -194,7 +196,9 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(home: LoginPage(auth: auth, client: client)),
+      MaterialApp(
+        home: LoginPage(auth: auth, client: client),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '学号'), 'B');

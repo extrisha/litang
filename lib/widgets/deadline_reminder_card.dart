@@ -7,7 +7,7 @@ import '../services/reminder_service.dart';
 import 'app_surfaces.dart';
 import 'app_toast.dart';
 
-/// 作业详情页共用的「截止前提醒我」开关卡片（一网畅学 / 学习通共用）。
+/// 作业/考试详情共用的提醒开关卡片（一网畅学 / 学习通 / 教务考试共用）。
 ///
 /// 加载中（`_on == null`）时开关保持关闭且禁用，避免未读出真实状态前误显示为「已开启」。
 class DeadlineReminderCard extends StatefulWidget {
@@ -16,6 +16,10 @@ class DeadlineReminderCard extends StatefulWidget {
     required this.reminderKey,
     required this.subtitle,
     required this.onSchedule,
+    this.title = '截止前提醒我',
+    this.enabledToast = '已开启截止提醒',
+    this.disabledToast = '已关闭截止提醒',
+    this.bordered = false,
     this.loadEnabled,
     this.saveEnabled,
   });
@@ -23,6 +27,10 @@ class DeadlineReminderCard extends StatefulWidget {
   final String reminderKey;
   final String subtitle;
   final Future<void> Function() onSchedule;
+  final String title;
+  final String enabledToast;
+  final String disabledToast;
+  final bool bordered;
   final Future<bool> Function(String key)? loadEnabled;
   final Future<void> Function(String key, bool value)? saveEnabled;
 
@@ -85,7 +93,7 @@ class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
       return;
     }
     if (!mounted || !_toggleGuard.isCurrent(token)) return;
-    AppToast.show(context, value ? '已开启截止提醒' : '已关闭截止提醒');
+    AppToast.show(context, value ? widget.enabledToast : widget.disabledToast);
   }
 
   @override
@@ -93,6 +101,7 @@ class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
     final p = context.palette;
     final on = _on;
     return AppCard(
+      bordered: widget.bordered,
       // SwitchListTile 自带行内边距，卡片再给 16 会双重内缩
       padding: EdgeInsets.zero,
       child: SwitchListTile.adaptive(
@@ -101,9 +110,9 @@ class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
-        title: const Text(
-          '截止前提醒我',
-          style: TextStyle(fontSize: AppType.subhead),
+        title: Text(
+          widget.title,
+          style: const TextStyle(fontSize: AppType.subhead),
         ),
         subtitle: Text(
           widget.subtitle,

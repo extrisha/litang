@@ -111,15 +111,15 @@ class _ExtPageState extends State<ExtPage> {
     );
   }
 
-  static const _disclaimer =
-      '第三方或自定义扩展由来源方与使用者自行负责，理堂开发者不对其内容、安全性或合规性背书。';
+  static const _disclaimer = '第三方或自定义扩展由来源方与使用者自行负责，理堂开发者不对其内容、安全性或合规性背书。';
 
   Future<void> _showHelp() async {
     final open = await showAppDialog<bool>(
       context: context,
       builder: (_) => AppAlertDialog<bool>(
         title: '扩展说明与开发文档',
-        message: '可从文件或剪贴板导入无签名 .ltplug 扩展包或纯 JSON。请先核实来源。\n\n'
+        message:
+            '可从文件或剪贴板导入无签名 .ltplug 扩展包或纯 JSON。请先核实来源。\n\n'
             '沙箱网页在隔离环境中运行，原生声明式扩展由理堂绘制界面，主题皮肤只调整配色。\n\n'
             '高敏权限默认关闭，可在详情中逐项开启或撤销。更新时保留仍声明的授权，新增权限默认关闭。\n\n'
             '$_disclaimer',
@@ -143,10 +143,8 @@ class _ExtPageState extends State<ExtPage> {
     if (mounted) AppToast.show(context, '无法打开开发文档，请访问 $kExtDocsUrl');
   }
 
-  Widget _helpButton() => TextButton(
-    onPressed: _showHelp,
-    child: const Text('查看扩展说明与开发文档'),
-  );
+  Widget _helpButton() =>
+      TextButton(onPressed: _showHelp, child: const Text('查看扩展说明与开发文档'));
 
   Future<void> _confirmInstall(String raw) async {
     final pkg = ExtVerifier.verifyAndParse(raw);
@@ -177,9 +175,7 @@ class _ExtPageState extends State<ExtPage> {
   }) {
     final details = confirmLabel == null;
     final ordinary = pkg.permissions.where((p) => !p.isHighRisk);
-    final mode = pkg.isTheme
-        ? '主题皮肤'
-        : (pkg.isNativeUi ? '原生声明式' : '沙箱网页');
+    final mode = pkg.isTheme ? '主题皮肤' : (pkg.isNativeUi ? '原生声明式' : '沙箱网页');
     final sensitive = pkg.highRiskPermissions;
     var saving = false;
     return showAppDialog<bool>(

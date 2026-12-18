@@ -24,11 +24,15 @@ import '../data/campus_places.dart';
 import '../data/ext/ext_models.dart';
 import '../data/jwc/course_repository.dart';
 import '../data/jwc/course_api.dart';
+import '../data/jwc/exam_repository.dart';
+import '../data/jwc/exam_schedule.dart';
 import '../data/jwc/jwgl_schedule.dart';
+import '../data/lms/todo_api.dart';
 import '../data/map_focus.dart';
 import '../data/models.dart';
 import '../services/ext/ext_host.dart';
 import '../widgets/app_motion.dart';
+import '../widgets/exam_detail_sheet.dart';
 import '../widgets/filter_panel.dart';
 import '../widgets/app_routes.dart';
 import 'map_page.dart';
@@ -112,6 +116,12 @@ class _TodayPageState extends State<TodayPage>
   /// 最近一次同步是否失败（包含静默同步），用于区分「没课」和「取不到」
   bool _syncFailed = false;
 
+  /// 当前查看学期的教务考试列表及按周索引的课表映射。
+  List<LmsExam> _exams = const <LmsExam>[];
+  Map<int, List<ScheduledExam>> _examsByWeek =
+      const <int, List<ScheduledExam>>{};
+  int _examGeneration = 0;
+
   /// 主题色映射缓存：按**周次**分桶。
   ///
   /// 左右滑动时相邻两页会同时构建，若只缓存「当前周」这一格，两页会互相把
@@ -151,6 +161,7 @@ class _TodayPageState extends State<TodayPage>
       });
     _auth.addListener(_onAuthChanged);
     CourseRepository.changes.addListener(_onCoursesChanged);
+    ExamRepository.changes.addListener(_onExamsChanged);
     CalendarService.instance.notifier.addListener(_onCalendarChanged);
     _sessionClient = _auth.client;
     final account = _auth.activeAccount;
@@ -233,6 +244,7 @@ class _TodayPageState extends State<TodayPage>
     WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_onAuthChanged);
     CourseRepository.changes.removeListener(_onCoursesChanged);
+    ExamRepository.changes.removeListener(_onExamsChanged);
     CalendarService.instance.notifier.removeListener(_onCalendarChanged);
     super.dispose();
   }
@@ -241,6 +253,7 @@ class _TodayPageState extends State<TodayPage>
     if (!mounted) return;
     final week = CalendarService.instance.currentWeek;
     setState(() {
+      _rebuildExamScheduleState();
       if (!_isViewingCurrentTerm) {
         _selectedWeek = _selectedWeek.clamp(1, _maxWeek);
       } else if (week != null && _selectedWeek == _currentWeek) {
@@ -258,11 +271,14 @@ class _TodayPageState extends State<TodayPage>
     if (_account != account) {
       _localGeneration++;
       _scheduleGeneration++;
+      _examGeneration++;
       setState(() {
         _account = account;
         _currentSnapshot = null;
         _viewingTerm = null;
         _viewingSnapshot = null;
+        _exams = const <LmsExam>[];
+        _examsByWeek = const <int, List<ScheduledExam>>{};
         _termOptions = const [];
         _cachedTerms = const [];
         _termMenuOpen = false;
@@ -275,8 +291,10 @@ class _TodayPageState extends State<TodayPage>
         _syncing = false;
         _syncFailed = false;
         _weekMenuOpen = false;
-        _selectedWeek = (CalendarService.instance.currentWeek ?? 1)
-            .clamp(1, _maxWeek);
+        _selectedWeek = (CalendarService.instance.currentWeek ?? 1).clamp(
+          1,
+          _maxWeek,
+        );
       });
       if (account.isNotEmpty) _loadCacheAndRefresh(silent: true);
     } else if (!_isViewingCurrentTerm || _pendingTermRequest != null) {
@@ -321,10 +339,11 @@ class _TodayPageState extends State<TodayPage>
       _currentSnapshot = cached;
       _resolvingCache = false;
       if (_isViewingCurrentTerm && wasCurrent) {
-        _selectedWeek = (CalendarService.instance.currentWeek ??
-                cached.currentWeek ??
-                _selectedWeek)
-            .clamp(1, _maxWeek);
+        _selectedWeek =
+            (CalendarService.instance.currentWeek ??
+                    cached.currentWeek ??
+                    _selectedWeek)
+                .clamp(1, _maxWeek);
       }
     });
   }
@@ -386,8 +405,10 @@ class _TodayPageState extends State<TodayPage>
     if (onlyIfStale &&
         cached != null &&
         DateTime.now().difference(cached.updatedAt) < CourseRepository.ttl) {
+      unawaited(_loadExamCacheAndMaybeRefresh(account));
       return;
     }
+    unawaited(_loadExamCacheAndMaybeRefresh(account));
     if (!_isCurrent(scheduleGen, account)) return;
     await _refresh(silent: silent, generation: scheduleGen);
   }
@@ -418,7 +439,9 @@ class _TodayPageState extends State<TodayPage>
         }
         if (!silent) {
           _showToast(
-            _currentSnapshot == null ? AuthGate.jwgl.message : '暂时无法连接教务系统，已保留本地课表',
+            _currentSnapshot == null
+                ? AuthGate.jwgl.message
+                : '暂时无法连接教务系统，已保留本地课表',
           );
         }
         return;
@@ -432,15 +455,17 @@ class _TodayPageState extends State<TodayPage>
           _currentSnapshot = fresh;
           _resolvingCache = false;
           if (_isViewingCurrentTerm) {
-            _selectedWeek = (CalendarService.instance.currentWeek ??
-                    fresh.currentWeek ??
-                    _selectedWeek)
-                .clamp(1, _maxWeek);
+            _selectedWeek =
+                (CalendarService.instance.currentWeek ??
+                        fresh.currentWeek ??
+                        _selectedWeek)
+                    .clamp(1, _maxWeek);
           }
           _syncFailed = false;
           _syncing = false;
         });
         unawaited(_refreshTerms(client, account, requestGeneration));
+        unawaited(_loadExamCacheAndMaybeRefresh(account, forceRefresh: true));
         if (!silent) {
           _showToast('课表同步完成');
         }
@@ -613,8 +638,14 @@ class _TodayPageState extends State<TodayPage>
       _jumpDirection = 0;
       _viewingTerm = term;
       _viewingSnapshot = snapshot;
+      _exams = const <LmsExam>[];
+      _examsByWeek = const <int, List<ScheduledExam>>{};
       _selectedWeek = (term == null ? _currentWeek : 1).clamp(1, _maxWeek);
     });
+    final account = _account;
+    if (account != null && account.isNotEmpty) {
+      unawaited(_loadExamCacheAndMaybeRefresh(account));
+    }
   }
 
   void _backToCurrentTerm() {
@@ -631,7 +662,8 @@ class _TodayPageState extends State<TodayPage>
     if (account == null || account.isEmpty) return;
     final generation = ++_termRequestGeneration;
     _pendingTermRequest = generation;
-    bool valid() => mounted &&
+    bool valid() =>
+        mounted &&
         generation == _termRequestGeneration &&
         account == _account &&
         (_auth.activeAccount.isEmpty || _auth.activeAccount == account);
@@ -648,7 +680,8 @@ class _TodayPageState extends State<TodayPage>
         if (cached != null) {
           _displayTerm(term, cached);
           if (!_auth.isLoggedIn ||
-              DateTime.now().difference(cached.updatedAt) < CourseRepository.ttl) {
+              DateTime.now().difference(cached.updatedAt) <
+                  CourseRepository.ttl) {
             return;
           }
           silent = true;
@@ -680,9 +713,11 @@ class _TodayPageState extends State<TodayPage>
       if (refresh) _showToast('课表同步完成');
     } catch (error) {
       if (valid() && !silent) {
-        _showToast(refresh
-            ? AppException.messageOf(error, fallback: '课表更新失败，已保留本地课表')
-            : unavailable);
+        _showToast(
+          refresh
+              ? AppException.messageOf(error, fallback: '课表更新失败，已保留本地课表')
+              : unavailable,
+        );
       }
     } finally {
       if (_pendingTermRequest == generation) _pendingTermRequest = null;
@@ -700,8 +735,159 @@ class _TodayPageState extends State<TodayPage>
     return null;
   }
 
+  DateTime? get _activeWeek1Monday => _isViewingCurrentTerm
+      ? CalendarService.instance.currentTerm?.week1Monday
+      : _viewingWeek1Monday;
+
+  CourseTermOption get _activeExamTerm => _viewingTerm ?? _currentTerm;
+
+  String get _activeExamTermId {
+    final t = _activeExamTerm;
+    final fromCodes = LmsApi.termIdFromCodes(t.xnm, t.xqm);
+    if (fromCodes.isNotEmpty) return fromCodes;
+    return CalendarService.instance.termId;
+  }
+
+  int get _calendarMaxWeek {
+    final cal = CalendarService.instance.calendar;
+    final total = _isViewingCurrentTerm
+        ? CalendarService.instance.currentTerm?.totalWeeks
+        : cal?.terms
+              .where((term) => _calendarOption(term.id) == _viewingTerm)
+              .firstOrNull
+              ?.totalWeeks;
+    if (total != null && total > _maxWeekCount) {
+      return total.clamp(_maxWeekCount, 24);
+    }
+    return 24;
+  }
+
+  void _rebuildExamScheduleState() {
+    final monday = _activeWeek1Monday;
+    if (monday == null || _exams.isEmpty) {
+      _examsByWeek = const <int, List<ScheduledExam>>{};
+      return;
+    }
+    final mapped = mapExamsToSchedule(
+      _exams,
+      week1Monday: monday,
+      maxWeek: _calendarMaxWeek,
+    );
+    final grouped = <int, List<ScheduledExam>>{};
+    for (final item in mapped) {
+      (grouped[item.week] ??= <ScheduledExam>[]).add(item);
+    }
+    _examsByWeek = grouped;
+  }
+
+  void _onExamsChanged() {
+    if (!mounted) return;
+    final account = _account;
+    if (account == null || account.isEmpty) return;
+    unawaited(_loadExamCacheOnly(account));
+  }
+
+  Future<void> _loadExamCacheOnly(String account) async {
+    final termId = _activeExamTermId;
+    if (termId.isEmpty) return;
+    final gen = ++_examGeneration;
+    try {
+      final cached = await ExamRepository.loadCache(
+        termId: termId,
+        username: account,
+      );
+      if (!mounted ||
+          gen != _examGeneration ||
+          account != _account ||
+          termId != _activeExamTermId ||
+          cached == null) {
+        return;
+      }
+      setState(() {
+        _exams = cached;
+        _rebuildExamScheduleState();
+        _selectedWeek = _selectedWeek.clamp(1, _maxWeek);
+      });
+    } catch (e) {
+      debugPrint('[today] 读取考试缓存失败: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _loadExamCacheAndMaybeRefresh(
+    String account, {
+    bool forceRefresh = false,
+  }) async {
+    final term = _activeExamTerm;
+    final termId = _activeExamTermId;
+    if (termId.isEmpty) return;
+    final gen = ++_examGeneration;
+    final isCurrentTerm = _isViewingCurrentTerm;
+    ({List<LmsExam> items, DateTime savedAt})? cachedEntry;
+    try {
+      cachedEntry = await ExamRepository.loadCacheEntry(
+        termId: termId,
+        username: account,
+      );
+      if (!mounted ||
+          gen != _examGeneration ||
+          account != _account ||
+          termId != _activeExamTermId) {
+        return;
+      }
+      if (cachedEntry != null) {
+        setState(() {
+          _exams = cachedEntry!.items;
+          _rebuildExamScheduleState();
+          _selectedWeek = _selectedWeek.clamp(1, _maxWeek);
+        });
+      }
+    } catch (e) {
+      debugPrint('[today] 读取考试缓存失败: ${e.runtimeType}');
+    }
+
+    final client = _auth.client;
+    if (!_auth.isLoggedIn || client == null) return;
+    final stale =
+        forceRefresh ||
+        cachedEntry == null ||
+        DateTime.now().difference(cachedEntry.savedAt) >= ExamRepository.ttl;
+    if (!stale) return;
+
+    try {
+      final fresh = await ExamRepository.refresh(
+        client,
+        termId: termId,
+        xnm: term.xnm,
+        xqm: term.xqm,
+        auth: _auth,
+        allowReauth: false,
+        syncReminders: isCurrentTerm,
+      );
+      if (!mounted ||
+          gen != _examGeneration ||
+          account != _account ||
+          termId != _activeExamTermId) {
+        return;
+      }
+      setState(() {
+        _exams = fresh;
+        _rebuildExamScheduleState();
+        _selectedWeek = _selectedWeek.clamp(1, _maxWeek);
+      });
+    } catch (e) {
+      // 有意的局部降级：考试拉取失败不影响课表显示与离线体验
+      debugPrint('[today] 静默同步考试失败: ${e.runtimeType}');
+    }
+  }
+
   static const int _maxWeekCount = 20;
-  int get _maxWeek => _maxWeekCount;
+  int get _maxWeek {
+    var maxW = _maxWeekCount;
+    for (final w in _examsByWeek.keys) {
+      if (w > maxW) maxW = w;
+    }
+    return maxW;
+  }
 
   bool _onKeyEvent(KeyEvent event) {
     if (!mounted || event is! KeyDownEvent) return false;
@@ -758,7 +944,9 @@ class _TodayPageState extends State<TodayPage>
   void _onPageChanged(int index) => _goWeek(index + 1);
 
   int get _currentWeek =>
-      (CalendarService.instance.currentWeek ?? _currentSnapshot?.currentWeek ?? 1)
+      (CalendarService.instance.currentWeek ??
+              _currentSnapshot?.currentWeek ??
+              1)
           .clamp(1, _maxWeek);
 
   DateTime? _dateForDay(int week, int dayIndex) {
@@ -796,17 +984,31 @@ class _TodayPageState extends State<TodayPage>
 
   void _showToast(String msg) => AppToast.show(context, msg);
 
-  void _locateCourseOnMap(Course course) {
+  void _locateRoomOnMap(String room) {
     if (!kMapFeatureEnabled) {
       _showToast('校园地图升级维护中，暂未开放');
       return;
     }
-    final place = placeForRoom(course.room);
+    final place = placeForRoom(room);
     if (place == null) {
-      _showToast('未在校园地图找到【${course.room}】对应楼栋');
+      _showToast('未在校园地图找到【$room】对应楼栋');
       return;
     }
     MapFocus.focus(place);
+  }
+
+  void _locateCourseOnMap(Course course) => _locateRoomOnMap(course.room);
+
+  void _locateExamOnMap(ScheduledExam item) => _locateRoomOnMap(item.exam.room);
+
+  void _showExamDetailModal(ScheduledExam item) {
+    showExamDetailModal(
+      context,
+      exam: item.exam,
+      onLocateOnMap: item.exam.room.isEmpty
+          ? null
+          : () => _locateExamOnMap(item),
+    );
   }
 
   void _showCourseDetailModal(Course course) {
@@ -864,7 +1066,8 @@ class _TodayPageState extends State<TodayPage>
                           ? _openTermMenu
                           : null,
                       onBackToCurrentTerm: _backToCurrentTerm,
-                      termLabel: _viewingTerm?.label ??
+                      termLabel:
+                          _viewingTerm?.label ??
                           (CalendarService.instance.termLabel.isNotEmpty
                               ? CalendarService.instance.termLabel
                               : (_currentSnapshot?.termLabel ?? '本学期')),
@@ -922,9 +1125,7 @@ class _TodayPageState extends State<TodayPage>
           for (var week = 1; week <= _maxWeek; week++)
             FilterOption(
               value: '$week',
-              label: _isViewingCurrentTerm && week == _currentWeek
-                  ? '第$week周（本周）'
-                  : '第$week周',
+              label: _weekOptionLabel(week),
               selected: week == _selectedWeek,
             ),
         ],
@@ -961,12 +1162,26 @@ class _TodayPageState extends State<TodayPage>
           : _selectTerm(_viewingTerm!, refresh: true),
       onCourseTap: _showCourseDetailModal,
       onCourseLongPress: _locateCourseOnMap,
+      onExamTap: _showExamDetailModal,
+      onExamLongPress: _locateExamOnMap,
       jumpAnimation: _jumpController,
       jumpFromWeek: _jumpFromWeek,
       jumpDirection: _jumpDirection,
       periodWidth: _periodWidth,
       headerHeight: _headerHeight,
     );
+  }
+
+  String _weekOptionLabel(int week) {
+    final examCount = _examsByWeek[week]?.length ?? 0;
+    final isCur = _isViewingCurrentTerm && week == _currentWeek;
+    if (examCount > 0 && isCur) {
+      return '第$week周（本周 · $examCount场考试）';
+    }
+    if (examCount > 0) {
+      return '第$week周 · $examCount场考试';
+    }
+    return isCur ? '第$week周（本周）' : '第$week周';
   }
 
   /// 某一周的课表数据（`PageView` 只对实际构建的页调用）。
@@ -977,6 +1192,7 @@ class _TodayPageState extends State<TodayPage>
     return WeekPage(
       week: week,
       courses: courses,
+      exams: _examsByWeek[week] ?? const <ScheduledExam>[],
       themeMap: _themeMapFor(_activeSnapshot, week),
       isCurrentWeek: _isViewingCurrentTerm && week == _currentWeek,
     );

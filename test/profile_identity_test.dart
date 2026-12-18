@@ -162,13 +162,17 @@ void main() {
   });
 
   for (final failCleanup in [false, true]) {
-    testWidgets('离线保存账号可显式退出${failCleanup ? '且单项清理失败不阻断后续' : ''}',
-        (tester) async {
+    testWidgets('离线保存账号可显式退出${failCleanup ? '且单项清理失败不阻断后续' : ''}', (
+      tester,
+    ) async {
       await SessionStore().save(CasClient(), username: 'A');
       await CourseRepository.save(_snapshot('离线姓名'), username: 'A');
       final auth = failCleanup
           ? _FailingLogoutAuth(SessionStore())
-          : JwglAuth.forTesting(SessionStore(), clientFactory: (_) => _Client());
+          : JwglAuth.forTesting(
+              SessionStore(),
+              clientFactory: (_) => _Client(),
+            );
       await _mount(tester, auth);
       expect(auth.isLoggedIn, isFalse);
       expect(auth.activeAccount, 'A');
@@ -177,26 +181,26 @@ void main() {
       final chaoxingDeleted = Completer<void>();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        final args = (call.arguments as Map).cast<String, dynamic>();
-        final key = args['key'] as String;
-        switch (call.method) {
-          case 'read':
-            return stored[key];
-          case 'write':
-            stored[key] = args['value'] as String;
-            return null;
-          case 'delete':
-            deleted.add(key);
-            stored.remove(key);
-            if (key == 'usst_chaoxing_session_v2' &&
-                !chaoxingDeleted.isCompleted) {
-              chaoxingDeleted.complete();
+            final args = (call.arguments as Map).cast<String, dynamic>();
+            final key = args['key'] as String;
+            switch (call.method) {
+              case 'read':
+                return stored[key];
+              case 'write':
+                stored[key] = args['value'] as String;
+                return null;
+              case 'delete':
+                deleted.add(key);
+                stored.remove(key);
+                if (key == 'usst_chaoxing_session_v2' &&
+                    !chaoxingDeleted.isCompleted) {
+                  chaoxingDeleted.complete();
+                }
+                return null;
+              default:
+                throw StateError('Unexpected storage call: ${call.method}');
             }
-            return null;
-          default:
-            throw StateError('Unexpected storage call: ${call.method}');
-        }
-      });
+          });
       final button = find.byType(ProfileLogoutButton);
       await tester.ensureVisible(button);
       await tester.tap(button);
@@ -446,7 +450,7 @@ void main() {
 
 class _FailingLogoutAuth extends JwglAuth {
   _FailingLogoutAuth(super.store)
-      : super.forTesting(clientFactory: (_) => _Client());
+    : super.forTesting(clientFactory: (_) => _Client());
 
   @override
   Future<void> logout() async {

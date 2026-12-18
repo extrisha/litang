@@ -211,7 +211,8 @@ class CourseApi {
     final years = <String>{};
     final terms = <String>{};
     for (final select in selects.allMatches(html)) {
-      final names = attributes.allMatches(select[1]!)
+      final names = attributes
+          .allMatches(select[1]!)
           .where((m) => m[1]!.toLowerCase() != 'value')
           .map(value);
       final year = names.contains('xnm');
@@ -219,7 +220,8 @@ class CourseApi {
       final valid = year ? RegExp(r'^\d{4}$') : RegExp(r'^\d+$');
       for (final option in options.allMatches(select[2]!)) {
         for (final attr in attributes.allMatches(option[1]!)) {
-          if (attr[1]!.toLowerCase() == 'value' && valid.hasMatch(value(attr))) {
+          if (attr[1]!.toLowerCase() == 'value' &&
+              valid.hasMatch(value(attr))) {
             (year ? years : terms).add(value(attr));
           }
         }
@@ -242,10 +244,11 @@ class CourseApi {
   }
 
   Future<CourseSnapshot> fetchTerm(String xnm, String xqm) async {
-    final snapshot = await _query(
-      {'xnm': xnm, 'xqm': xqm, 'kzlx': 'ck'},
-      explicit: true,
-    );
+    final snapshot = await _query({
+      'xnm': xnm,
+      'xqm': xqm,
+      'kzlx': 'ck',
+    }, explicit: true);
     if (snapshot == null || snapshot.xnm != xnm || snapshot.xqm != xqm) {
       throw const AppException(AppFailure.parse, '未获取到所选学期的课表');
     }
@@ -422,9 +425,12 @@ class CourseApi {
     final xqm = field('XQM');
     final xnmc = xsxx['XNMC']?.toString() ?? '';
     final xqmmc = xsxx['XQMMC']?.toString() ?? '';
-    final termLabel = requested != null && (xnmc.trim().isEmpty || xqmmc.isEmpty)
+    final termLabel =
+        requested != null && (xnmc.trim().isEmpty || xqmmc.isEmpty)
         ? CourseTermOption.formatTermLabel(xnm, xqm)
-        : xnmc.isEmpty ? '当前学期' : '$xnmc 第$xqmmc学期';
+        : xnmc.isEmpty
+        ? '当前学期'
+        : '$xnmc 第$xqmmc学期';
 
     final courses = <Course>[];
     final seen = <String>{};

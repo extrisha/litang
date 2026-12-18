@@ -17,7 +17,12 @@ void main() {
         .join();
     expect(privacy, isNot(contains('公钥验签')));
     expect(privacy, contains('默认关闭'));
-    for (final permission in ['auth:sso', 'web:auth', 'net:fetch', 'location']) {
+    for (final permission in [
+      'auth:sso',
+      'web:auth',
+      'net:fetch',
+      'location',
+    ]) {
       expect(privacy, contains(permission));
     }
 

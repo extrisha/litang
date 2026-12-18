@@ -575,9 +575,7 @@ void main() {
       stubUser: '20250001',
     );
     final dio = _testDio((_) async {
-      return _redirect(
-        'http://app.usst.edu.cn:80/sso/callback?ticket=ST-1',
-      );
+      return _redirect('http://app.usst.edu.cn:80/sso/callback?ticket=ST-1');
     });
 
     final res = await ExtSsoHelper.exchangeSso(
@@ -588,10 +586,7 @@ void main() {
       jwgl: auth,
     );
     expect(res.matched, isTrue);
-    expect(
-      res.callbackUrl,
-      'https://app.usst.edu.cn/sso/callback?ticket=ST-1',
-    );
+    expect(res.callbackUrl, 'https://app.usst.edu.cn/sso/callback?ticket=ST-1');
   });
 
   test('exchangeSso 优先匹配 id="casLoginForm" 表单并支持 HTML 跳转回调', () async {
@@ -738,7 +733,8 @@ void main() {
           req.uri.path.endsWith('/oauth2.0/callbackAuthorize')) {
         return _html(consentHtml);
       }
-      if (req.method == 'POST' && req.uri.path.endsWith('/oauth2.0/returnCode')) {
+      if (req.method == 'POST' &&
+          req.uri.path.endsWith('/oauth2.0/returnCode')) {
         consentPostUri = req.uri;
         consentPostCookie = req.headers['cookie']?.toString();
         consentPostReferer = req.headers['referer']?.toString();
@@ -813,7 +809,8 @@ void main() {
           req.uri.path.endsWith('/oauth2.0/callbackAuthorize')) {
         return _html(consentHtml);
       }
-      if (req.method == 'POST' && req.uri.path.endsWith('/oauth2.0/returnCode')) {
+      if (req.method == 'POST' &&
+          req.uri.path.endsWith('/oauth2.0/returnCode')) {
         consentPosted = true;
         return _redirect('https://api.example.com/cb?code=SECOND123');
       }
@@ -917,7 +914,8 @@ void main() {
           '<input type="hidden" name="scope" value="basic"/></form>',
         );
       }
-      if (req.method == 'POST' && req.uri.path.endsWith('/oauth2.0/returnCode')) {
+      if (req.method == 'POST' &&
+          req.uri.path.endsWith('/oauth2.0/returnCode')) {
         loopPostCount++;
         return _redirect(
           'https://ids6.usst.edu.cn/authserver/oauth2.0/callbackAuthorize',
@@ -1102,7 +1100,9 @@ void main() {
     const prefix = 'https://api.example.com/callback?state=expected&scope=a';
     expect(
       ExtSsoHelper.matchesCallbackPrefix(
-        Uri.parse('https://api.example.com/callback?code=1&scope=a&state=expected'),
+        Uri.parse(
+          'https://api.example.com/callback?code=1&scope=a&state=expected',
+        ),
         prefix,
       ),
       isTrue,
@@ -1121,7 +1121,10 @@ void main() {
       );
     }
     expect(
-      ExtSsoHelper.matchesCallbackPrefix(Uri.parse('about:blank'), 'about:blank'),
+      ExtSsoHelper.matchesCallbackPrefix(
+        Uri.parse('about:blank'),
+        'about:blank',
+      ),
       isTrue,
     );
     expect(
@@ -1229,10 +1232,12 @@ void main() {
     final client = _StubCasClient();
     final auth = _SessionJwglAuth(sessionClient: client);
     final first = await exchangeWith(
-      _testDio((_) async => _redirect(
-        'https://api.example.com/cb?code=CURRENT',
-        cookie: 'CASTGC=TGT-CURRENT; Path=/authserver/; HttpOnly',
-      )),
+      _testDio(
+        (_) async => _redirect(
+          'https://api.example.com/cb?code=CURRENT',
+          cookie: 'CASTGC=TGT-CURRENT; Path=/authserver/; HttpOnly',
+        ),
+      ),
       auth,
     );
     expect(first.matched, isTrue);
@@ -1281,11 +1286,8 @@ void main() {
       }),
       auth,
     );
-    final results = await Future.wait([
-      slow,
-      expired,
-      next,
-    ]).timeout(const Duration(seconds: 2));
+    final results = await Future.wait([slow, expired, next])
+        .timeout(const Duration(seconds: 2));
     await cancelled.future.timeout(const Duration(seconds: 1));
     for (final result in results.take(2)) {
       expect(result.matched, isFalse);
@@ -1467,7 +1469,8 @@ void main() {
           'captcha' => path.endsWith('/needCaptcha.html'),
           'cas_post' => req.method == 'POST' && path.endsWith('/login'),
           'second_hop' => path.endsWith('/callbackAuthorize'),
-          'oauth_consent' => req.method == 'POST' && path.endsWith('/returnCode'),
+          'oauth_consent' =>
+            req.method == 'POST' && path.endsWith('/returnCode'),
           _ => false,
         };
         if (isStalled) {

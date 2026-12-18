@@ -40,13 +40,20 @@ void main() {
     for (final raw in [
       payload,
       jsonEncode({'format': 'ltplug', 'payload': payload}),
-      jsonEncode({'format': 'ltplug', 'payload': jsonDecode(payload), 'keyId': ' '}),
+      jsonEncode({
+        'format': 'ltplug',
+        'payload': jsonDecode(payload),
+        'keyId': ' ',
+      }),
     ]) {
       final pkg = ExtVerifier.verifyAndParse(raw);
       expect(pkg.id, 'com.litang.ext.test');
       expect(pkg.keyId, 'local');
       expect(pkg.rawEnvelopeJson, raw);
-      expect(pkg.sha256Fingerprint, sha256.convert(utf8.encode(raw)).toString());
+      expect(
+        pkg.sha256Fingerprint,
+        sha256.convert(utf8.encode(raw)).toString(),
+      );
     }
     legacy['signature'] = 'ignored';
     expect(ExtVerifier.verifyAndParse(jsonEncode(legacy)).keyId, _testKeyId);
@@ -60,7 +67,10 @@ void main() {
       '{"format":"ltplug","payload":[]}',
       '{"schemaVersion":1,"id":"abc","name":"a","version":"1","uiHtml":"a","permissions":["bad"]}',
     ]) {
-      expect(() => ExtVerifier.verifyAndParse(raw), throwsA(isA<ExtException>()));
+      expect(
+        () => ExtVerifier.verifyAndParse(raw),
+        throwsA(isA<ExtException>()),
+      );
     }
   });
 

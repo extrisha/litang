@@ -50,6 +50,16 @@ class LifeCache {
     String termId = '',
   }) => _readList(_examsKeyFor(username, termId), LmsExam.fromCacheJson);
 
+  static Future<({List<LmsExam> items, DateTime savedAt})?> readExamsEntry({
+    String username = '',
+    String termId = '',
+  }) async {
+    final entry = await CacheStore.read(_examsKeyFor(username, termId));
+    final items = _parseList(entry?.data, LmsExam.fromCacheJson);
+    if (entry == null || items == null) return null;
+    return (items: items, savedAt: entry.savedAt);
+  }
+
   static Future<void> writeExams(
     List<LmsExam> items, {
     String username = '',
@@ -74,12 +84,10 @@ class LifeCache {
 
   // ------------------------------------------------------------------ 内部
 
-  static Future<List<T>?> _readList<T>(
-    String key,
+  static List<T>? _parseList<T>(
+    Object? data,
     T? Function(Map<String, dynamic>) parse,
-  ) async {
-    final entry = await CacheStore.read(key);
-    final data = entry?.data;
+  ) {
     if (data is! List) {
       return null;
     }
@@ -94,6 +102,14 @@ class LifeCache {
       }
     }
     return items;
+  }
+
+  static Future<List<T>?> _readList<T>(
+    String key,
+    T? Function(Map<String, dynamic>) parse,
+  ) async {
+    final entry = await CacheStore.read(key);
+    return _parseList(entry?.data, parse);
   }
 
   static Future<void> _writeList(

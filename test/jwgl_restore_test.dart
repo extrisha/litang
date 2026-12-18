@@ -143,8 +143,10 @@ void main() {
   test('冷启动预读的会话只消费一次，恢复失败重试必须重新读盘', () async {
     final store = _PersistedStore(_session());
     var valid = false;
-    final auth = JwglAuth.forTesting(store,
-        clientFactory: (_) => _Client(valid: valid));
+    final auth = JwglAuth.forTesting(
+      store,
+      clientFactory: (_) => _Client(valid: valid),
+    );
     addTearDown(auth.dispose);
     await auth.preloadSavedAccount();
     expect(auth.savedUsername, 'A');
@@ -161,10 +163,13 @@ void main() {
   test('预读后登出不能恢复缓存的旧账号', () async {
     final store = _PersistedStore(_session());
     var clients = 0;
-    final auth = JwglAuth.forTesting(store, clientFactory: (_) {
-      clients++;
-      return _Client(valid: true);
-    });
+    final auth = JwglAuth.forTesting(
+      store,
+      clientFactory: (_) {
+        clients++;
+        return _Client(valid: true);
+      },
+    );
     addTearDown(auth.dispose);
     await auth.preloadSavedAccount();
     await auth.logout();
@@ -223,8 +228,10 @@ void main() {
 
   testWidgets('预读仍限时 500ms，迟到会话不会作为缓存复用', (tester) async {
     final store = _Store();
-    final auth = JwglAuth.forTesting(store,
-        clientFactory: (_) => _Client(valid: true));
+    final auth = JwglAuth.forTesting(
+      store,
+      clientFactory: (_) => _Client(valid: true),
+    );
     addTearDown(auth.dispose);
     var finished = false;
     final preload = auth.preloadSavedAccount().then((_) => finished = true);
@@ -244,9 +251,11 @@ void main() {
   test('恢复各阶段共享剩余预算，超时取消认证且不再密码登录', () async {
     final store = _PersistedStore(_session(password: 'remembered'));
     final client = _BudgetClient();
-    final auth = JwglAuth.forTesting(store,
-        clientFactory: (_) => client,
-        recoveryTimeout: const Duration(milliseconds: 150));
+    final auth = JwglAuth.forTesting(
+      store,
+      clientFactory: (_) => client,
+      recoveryTimeout: const Duration(milliseconds: 150),
+    );
     addTearDown(auth.dispose);
     final restoring = auth.restore();
     await Future<void>.delayed(const Duration(milliseconds: 50));

@@ -613,7 +613,8 @@ class ChaoxingClient {
       final response = await _send(Uri.parse('https://i.chaoxing.com/base'));
       final body = (response.data as String?) ?? '';
       final url = response.realUri.toString();
-      final rejected = response.statusCode == 401 ||
+      final rejected =
+          response.statusCode == 401 ||
           response.statusCode == 403 ||
           url.contains('passport2') ||
           body.contains('用户登录');
@@ -622,8 +623,9 @@ class ChaoxingClient {
           !url.contains('passport2') &&
           !body.contains('用户登录');
     } catch (e) {
-      sessionCheckInconclusive = !(e is DioException &&
-          (e.response?.statusCode == 401 || e.response?.statusCode == 403));
+      sessionCheckInconclusive =
+          !(e is DioException &&
+              (e.response?.statusCode == 401 || e.response?.statusCode == 403));
       debugPrint('[ChaoxingClient] 会话探测失败: ${e.runtimeType}');
       return false;
     }
@@ -768,11 +770,7 @@ class ChaoxingClient {
           '';
       if (title.isEmpty) continue;
       final teacher =
-          _courseTeacherPattern
-              .firstMatch(body)
-              ?.group(1)
-              ?.trim() ??
-          '';
+          _courseTeacherPattern.firstMatch(body)?.group(1)?.trim() ?? '';
       courses.add(
         ChaoxingCourse(
           courseId: match.group(1)!,
@@ -1423,20 +1421,10 @@ class ChaoxingClient {
           : '';
 
       if (title.isEmpty) {
-        title =
-            _workTitlePattern
-                .firstMatch(body)
-                ?.group(1)
-                ?.trim() ??
-            '作业';
+        title = _workTitlePattern.firstMatch(body)?.group(1)?.trim() ?? '作业';
       }
       if (status.isEmpty) {
-        status =
-            _workStatusPattern
-                .firstMatch(body)
-                ?.group(1)
-                ?.trim() ??
-            '';
+        status = _workStatusPattern.firstMatch(body)?.group(1)?.trim() ?? '';
       }
       final timeText =
           _workTimePattern
@@ -1537,7 +1525,9 @@ class ChaoxingClient {
                 .replaceAll(_questionNumberPattern, '')
                 .replaceAll(_whitespacePattern, ' ')
                 .trim()
-          : _decodeHtmlText(qtContent).replaceAll(_whitespacePattern, ' ').trim();
+          : _decodeHtmlText(qtContent)
+                .replaceAll(_whitespacePattern, ' ')
+                .trim();
       if (text.isNotEmpty) {
         questions.add(
           ChaoxingQuestion(

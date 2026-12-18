@@ -25,7 +25,12 @@ void main() {
           ],
         ),
       ]);
-      expect(cookies.map((c) => c.name), ['secure', 'session', 'zero', 'negative']);
+      expect(cookies.map((c) => c.name), [
+        'secure',
+        'session',
+        'zero',
+        'negative',
+      ]);
       expect(cookies.first.secure, isTrue);
       expect(cookies.first.expiresAt?.millisecondsSinceEpoch, expiresDate);
       expect(cookies.first.expiresAt?.isUtc, isTrue);
@@ -76,15 +81,12 @@ void main() {
           ],
         ),
       ]);
-      expect(
-        cookies.map((c) => (c.value, c.domain, c.path)),
-        [
-          ('root', '.chaoxing.com', '/'),
-          ('course', '.chaoxing.com', '/course'),
-          ('host', 'i.chaoxing.com', '/'),
-          ('passport', 'passport2.chaoxing.com', '/'),
-        ],
-      );
+      expect(cookies.map((c) => (c.value, c.domain, c.path)), [
+        ('root', '.chaoxing.com', '/'),
+        ('course', '.chaoxing.com', '/course'),
+        ('host', 'i.chaoxing.com', '/'),
+        ('passport', 'passport2.chaoxing.com', '/'),
+      ]);
       final plan = WebCookieBridge.buildInjection(
         cookies,
         'https://i.chaoxing.com/',

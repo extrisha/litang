@@ -119,7 +119,9 @@ class _FakeSpaceBookingApi extends SpaceBookingApi {
 
 void main() {
   group('openAuthLogin 账号隔离清理', () {
-    const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    const channel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
     const switchSteps = [
       '成绩',
       '学业',
@@ -153,54 +155,61 @@ void main() {
         (current: 'A', result: false, expected: <String>[]),
         (current: '', result: true, expected: <String>[]),
       ]) {
-        testWidgets('$gate 从 A 到 ${scenario.current}，登录页返回 ${scenario.result}',
-            (tester) async {
-          final calls = <String>[];
-          AuthSessionCoordinator.cleanupOverrides = {
-            for (final label in switchSteps)
-              label: () async {
-                calls.add(label);
-                if (label == '学工') throw StateError('cleanup failed');
-              },
-          };
-          await JwglAuth.instance.adopt(CasClient(), 'A', '', remember: false);
-          bool? result;
-          await tester.pumpWidget(
-            MaterialApp(
-              home: Builder(
-                builder: (context) => Scaffold(
-                  body: TextButton(
-                    onPressed: () async {
-                      result = await openAuthLogin(context, gate);
-                    },
-                    child: const Text('打开登录'),
-                  ),
-                ),
-              ),
-            ),
-          );
-          await tester.tap(find.text('打开登录'));
-          await tester.pumpAndSettle();
-          expect(find.byType(LoginPage), findsOneWidget);
-
-          if (scenario.current.isEmpty) {
-            await JwglAuth.instance.logout();
-          } else {
+        testWidgets(
+          '$gate 从 A 到 ${scenario.current}，登录页返回 ${scenario.result}',
+          (tester) async {
+            final calls = <String>[];
+            AuthSessionCoordinator.cleanupOverrides = {
+              for (final label in switchSteps)
+                label: () async {
+                  calls.add(label);
+                  if (label == '学工') throw StateError('cleanup failed');
+                },
+            };
             await JwglAuth.instance.adopt(
               CasClient(),
-              scenario.current,
+              'A',
               '',
               remember: false,
             );
-          }
-          Navigator.of(tester.element(find.byType(LoginPage)))
-              .pop(scenario.result);
-          await tester.pumpAndSettle();
+            bool? result;
+            await tester.pumpWidget(
+              MaterialApp(
+                home: Builder(
+                  builder: (context) => Scaffold(
+                    body: TextButton(
+                      onPressed: () async {
+                        result = await openAuthLogin(context, gate);
+                      },
+                      child: const Text('打开登录'),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.tap(find.text('打开登录'));
+            await tester.pumpAndSettle();
+            expect(find.byType(LoginPage), findsOneWidget);
 
-          expect(calls, scenario.expected);
-          expect(result, scenario.current.isNotEmpty);
-          expect(tester.takeException(), isNull);
-        });
+            if (scenario.current.isEmpty) {
+              await JwglAuth.instance.logout();
+            } else {
+              await JwglAuth.instance.adopt(
+                CasClient(),
+                scenario.current,
+                '',
+                remember: false,
+              );
+            }
+            Navigator.of(tester.element(find.byType(LoginPage)))
+                .pop(scenario.result);
+            await tester.pumpAndSettle();
+
+            expect(calls, scenario.expected);
+            expect(result, scenario.current.isNotEmpty);
+            expect(tester.takeException(), isNull);
+          },
+        );
       }
     }
   });

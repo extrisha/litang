@@ -208,9 +208,7 @@ VoidCallback? _actionOnTap(
 Widget _buildTags(Iterable<String> tags) => Wrap(
   spacing: AppSpace.tight,
   runSpacing: AppSpace.xs,
-  children: <Widget>[
-    for (final tag in tags) AppTag(tag, dense: true),
-  ],
+  children: <Widget>[for (final tag in tags) AppTag(tag, dense: true)],
 );
 
 Widget _buildNumericBadge(String label, Color fg, Color bg) =>
@@ -1290,7 +1288,8 @@ class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
       }
       final rawValue = widget.block.items
           .firstWhere(
-            (item) => item.kind == ExtNativeGroupItemKind.slider && item.id == id,
+            (item) =>
+                item.kind == ExtNativeGroupItemKind.slider && item.id == id,
           )
           .value;
       final newVal = rawValue is num && rawValue.isFinite
@@ -1433,10 +1432,15 @@ class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
                             _sliderPending[item.id] = _PendingSliderCommit(
                               target: snapped,
                               origin: initialValue,
-                              timer: Timer(const Duration(milliseconds: 1500), () {
-                                if (!mounted) return;
-                                setState(() => _sliderPending.remove(item.id));
-                              }),
+                              timer: Timer(
+                                const Duration(milliseconds: 1500),
+                                () {
+                                  if (!mounted) return;
+                                  setState(
+                                    () => _sliderPending.remove(item.id),
+                                  );
+                                },
+                              ),
                             );
                           }
                         });

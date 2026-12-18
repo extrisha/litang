@@ -652,12 +652,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
     }
     if (filterBar != null) {
       addSection(
-        _buildFilterBar(
-          context,
-          p,
-          filterBar,
-          showReset: !resetOnSegmentedRow,
-        ),
+        _buildFilterBar(context, p, filterBar, showReset: !resetOnSegmentedRow),
       );
     }
 

@@ -17,13 +17,16 @@ import 'widgets/app_motion.dart';
 import 'widgets/app_navigator_observer.dart';
 import 'widgets/app_pressable.dart';
 import 'widgets/app_routes.dart';
+import 'widgets/app_toast.dart';
 import 'widgets/desktop_title_bar.dart';
+import 'widgets/exam_detail_sheet.dart';
 import 'widgets/legal_documents.dart';
 import 'data/auth/jwgl_auth.dart';
 import 'data/app_appearance.dart';
 import 'data/attachment_cache.dart';
 import 'data/cache_store.dart';
 import 'data/calendar/calendar_service.dart';
+import 'data/campus_places.dart';
 import 'data/chaoxing/chaoxing_client.dart';
 import 'data/desktop_window_prefs.dart';
 import 'data/ext/ext_models.dart';
@@ -233,10 +236,7 @@ class _CampusAppState extends State<CampusApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       locale: const Locale('zh', 'CN'),
-      supportedLocales: const <Locale>[
-        Locale('zh', 'CN'),
-        Locale('en', 'US'),
-      ],
+      supportedLocales: const <Locale>[Locale('zh', 'CN'), Locale('en', 'US')],
       builder: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
           ? (context, child) =>
                 DesktopWindowFrame(child: child ?? const SizedBox.shrink())
@@ -575,7 +575,7 @@ class _RootScaffoldState extends State<RootScaffold>
     _selectSection(3);
   }
 
-  /// 点了提醒通知：直接跳到对应作业详情。
+  /// 点了提醒通知：直接跳到对应作业详情或弹出考试详情。
   void _onReminderTap() {
     final target = ReminderService.pendingTarget.value;
     if (target == null || !mounted) return;
@@ -585,6 +585,30 @@ class _RootScaffoldState extends State<RootScaffold>
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if ('${target['kind']}' == 'exam') {
+        final exam = LmsExam.fromCacheJson(target);
+        if (exam == null) return;
+        _popOverlaysToRoot();
+        showExamDetailModal(
+          context,
+          exam: exam,
+          onLocateOnMap: exam.room.isEmpty
+              ? null
+              : () {
+                  if (!kMapFeatureEnabled) {
+                    AppToast.show(context, '校园地图升级维护中，暂未开放');
+                    return;
+                  }
+                  final place = placeForRoom(exam.room);
+                  if (place == null) {
+                    AppToast.show(context, '未在校园地图找到【${exam.room}】对应楼栋');
+                    return;
+                  }
+                  MapFocus.focus(place);
+                },
+        );
+        return;
+      }
       final page = _pageForReminder(target);
       if (page == null) return;
       _contentNavigator.push(appRoute<void>((_) => page));

@@ -53,13 +53,15 @@ class ChaoxingSso {
     Dio? dioOverride,
   }) async {
     final ownsDio = dioOverride == null;
-    final dio = dioOverride ?? ApiClient.scoped(
-      followRedirects: false,
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 30),
-      responseType: ResponseType.plain,
-      headers: <String, String>{'User-Agent': _ua},
-    );
+    final dio =
+        dioOverride ??
+        ApiClient.scoped(
+          followRedirects: false,
+          connectTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 30),
+          responseType: ResponseType.plain,
+          headers: <String, String>{'User-Agent': _ua},
+        );
 
     try {
       // 有 CASTGC 时先走 ids6；失败再回退到 tyrzfw 入口页。
@@ -110,9 +112,11 @@ class ChaoxingSso {
     if (uri.scheme == 'http') return school;
     if (uri.scheme != 'https') return false;
     return school ||
-        const ['chaoxing.com', 'xuexi365.com', 'superlib.net'].any(
-          (domain) => host == domain || host.endsWith('.$domain'),
-        );
+        const [
+          'chaoxing.com',
+          'xuexi365.com',
+          'superlib.net',
+        ].any((domain) => host == domain || host.endsWith('.$domain'));
   }
 
   static Future<void> _follow(

@@ -113,7 +113,10 @@ void main() {
     expect(upgraded.enabled, isFalse);
     final duplicate = await store.installWithResult(
       update,
-      grantedHighRiskPermissions: {ExtPermission.authSso, ExtPermission.netFetch},
+      grantedHighRiskPermissions: {
+        ExtPermission.authSso,
+        ExtPermission.netFetch,
+      },
     );
     expect(duplicate.outcome, ExtInstallOutcome.unchanged);
     expect((await store.loadAll()).single.grantedHighRiskPermissions, {

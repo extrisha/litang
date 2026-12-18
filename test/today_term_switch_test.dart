@@ -98,7 +98,10 @@ Future<_Auth> _mount(WidgetTester tester) async {
   );
   final auth = _Auth();
   await tester.pumpWidget(
-    MaterialApp(theme: AppTheme.light(), home: TodayPage(auth: auth)),
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: TodayPage(auth: auth),
+    ),
   );
   await tester.pumpAndSettle();
   return auth;
@@ -198,11 +201,15 @@ void main() {
     await _grid(tester).onRefresh();
     await tester.pumpAndSettle();
     expect(auth.client.requests.single, {
-      'xnm': '2025', 'xqm': '12', 'kzlx': 'ck',
+      'xnm': '2025',
+      'xqm': '12',
+      'kzlx': 'ck',
     });
     expect(_grid(tester).pageOf(1).courses, isEmpty);
     final cached = await CourseRepository.loadTermCache(
-      '2025', '12', username: _account,
+      '2025',
+      '12',
+      username: _account,
     );
     expect(cached!.courses, isEmpty);
     final active = await CourseRepository.loadCache(username: _account);

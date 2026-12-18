@@ -166,7 +166,7 @@ class ExtBridge {
        _httpClient = httpClient ?? ApiClient.dio;
 
   final bool Function(String pluginId, ExtPermission permission)?
-      isPermissionGrantedOverride;
+  isPermissionGrantedOverride;
   final ExtStore _store;
   final Dio _httpClient;
   final ExtLocationFn? locationOverride;

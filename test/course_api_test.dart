@@ -45,7 +45,12 @@ void main() {
     ''';
     final terms = CourseApi.parseTermOptions(html);
     expect(terms.map((t) => t.id), [
-      '2026_16', '2026_12', '2026_3', '2025_16', '2025_12', '2025_3',
+      '2026_16',
+      '2026_12',
+      '2026_3',
+      '2025_16',
+      '2025_12',
+      '2025_3',
     ]);
     expect(CourseApi.parseTermOptions(''), isEmpty);
     expect(await CourseApi(_TermClient(html)).fetchTermOptions(), terms);
@@ -68,8 +73,10 @@ void main() {
     expect(result.xqm, '12');
     expect(result.termLabel, '2025-2026 第2学期');
     expect(result.courses, isEmpty);
-    expect((await CourseApi(_TermClient(_sample)).fetchTerm('2026', '3'))
-        .courses, hasLength(2));
+    expect(
+      (await CourseApi(_TermClient(_sample)).fetchTerm('2026', '3')).courses,
+      hasLength(2),
+    );
     await expectLater(
       CourseApi(_TermClient('{}')).fetchTerm('2025', '12'),
       throwsException,

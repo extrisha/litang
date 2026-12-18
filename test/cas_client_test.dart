@@ -102,8 +102,10 @@ void main() {
         final expiry = jar.cookies.single.expiresAt!;
         expect(expiry.isBefore(before.add(const Duration(hours: 1))), isFalse);
         expect(expiry.isAfter(after.add(const Duration(hours: 1))), isFalse);
-        jar.absorbSetCookie(uri,
-            'sid=deleted; Max-Age=0; Expires=Tue, 01 Jan 2030 00:00:00 GMT');
+        jar.absorbSetCookie(
+          uri,
+          'sid=deleted; Max-Age=0; Expires=Tue, 01 Jan 2030 00:00:00 GMT',
+        );
         expect(jar.headerFor(uri), isNull);
       }
     });
@@ -113,14 +115,21 @@ void main() {
       final uri = Uri.parse('https://example.com/');
       final expiresAt = DateTime.now().toUtc().add(const Duration(seconds: 2));
       jar.absorbSetCookie(uri, 'age=live; Max-Age=1');
-      jar.absorbSetCookie(uri, 'date=live; Expires=${HttpDate.format(expiresAt)}');
+      jar.absorbSetCookie(
+        uri,
+        'date=live; Expires=${HttpDate.format(expiresAt)}',
+      );
       expect(jar.headerFor(uri), contains('age=live'));
       expect(jar.headerFor(uri), contains('date=live'));
-      expect(jar.cookies.last.expiresAt,
-          HttpDate.parse(HttpDate.format(expiresAt)));
+      expect(
+        jar.cookies.last.expiresAt,
+        HttpDate.parse(HttpDate.format(expiresAt)),
+      );
       // 模拟持久化后重新载入，过期时间不能在反序列化时重新计时。
       final restored = CasCookieJar()
-        ..cookies.addAll(jar.cookies.map((c) => CasCookie.fromJson(c.toJson())));
+        ..cookies.addAll(
+          jar.cookies.map((c) => CasCookie.fromJson(c.toJson())),
+        );
       await Future<void>.delayed(const Duration(milliseconds: 2100));
       expect(restored.headerFor(uri), isNull);
       expect(restored.cookiesForHost(uri.host), isEmpty);

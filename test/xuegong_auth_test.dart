@@ -97,8 +97,9 @@ void main() {
   );
 
   for (final viaWebVpn in [false, true]) {
-    testWidgets('${viaWebVpn ? 'WebVPN' : '直连'}探测超时取消底层请求且拒绝迟到 Cookie',
-        (tester) async {
+    testWidgets('${viaWebVpn ? 'WebVPN' : '直连'}探测超时取消底层请求且拒绝迟到 Cookie', (
+      tester,
+    ) async {
       final adapter = _ProbeAdapter();
       final dio = Dio()..httpClientAdapter = adapter;
       final client = CasClient(dio: dio);
@@ -128,9 +129,15 @@ void main() {
       expect(adapter.cancelled, expectedHosts);
       expect(adapter.tokens.every((token) => token!.isCancelled), isTrue);
       for (final response in adapter.responses) {
-        response.complete(ResponseBody.fromString('学生主页', 200, headers: {
-          'set-cookie': ['sid=late; Path=/'],
-        }));
+        response.complete(
+          ResponseBody.fromString(
+            '学生主页',
+            200,
+            headers: {
+              'set-cookie': ['sid=late; Path=/'],
+            },
+          ),
+        );
       }
       await tester.pump(Duration.zero);
       expect(client.jar.cookies, isEmpty);
@@ -139,7 +146,9 @@ void main() {
   }
 
   group('学工持久化并发', () {
-    const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    const channel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
     const key = 'usst_xuegong_session_v2';
     final disk = <String, String>{};
     Completer<void>? readGate;
@@ -155,28 +164,28 @@ void main() {
       writeStarted = null;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        final args = (call.arguments as Map).cast<String, dynamic>();
-        final storageKey = args['key'] as String;
-        switch (call.method) {
-          case 'read':
-            final value = disk[storageKey];
-            if (storageKey == key && readGate != null) {
-              readStarted!.complete();
-              await readGate!.future;
+            final args = (call.arguments as Map).cast<String, dynamic>();
+            final storageKey = args['key'] as String;
+            switch (call.method) {
+              case 'read':
+                final value = disk[storageKey];
+                if (storageKey == key && readGate != null) {
+                  readStarted!.complete();
+                  await readGate!.future;
+                }
+                return value;
+              case 'write':
+                writeStarted?.complete();
+                if (writeGate != null) await writeGate!.future;
+                disk[storageKey] = args['value'] as String;
+                return null;
+              case 'delete':
+                disk.remove(storageKey);
+                return null;
+              default:
+                throw StateError('Unexpected storage call: ${call.method}');
             }
-            return value;
-          case 'write':
-            writeStarted?.complete();
-            if (writeGate != null) await writeGate!.future;
-            disk[storageKey] = args['value'] as String;
-            return null;
-          case 'delete':
-            disk.remove(storageKey);
-            return null;
-          default:
-            throw StateError('Unexpected storage call: ${call.method}');
-        }
-      });
+          });
     });
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -187,14 +196,26 @@ void main() {
       test('并发读盘${clearDuringRead ? '遇到 clear 不恢复旧值' : '共享在途恢复'}', () async {
         disk[key] = jsonEncode({
           'username': stored.username,
-          'cookies': [const CasCookie(name: 'sid', value: 'local',
-              domain: XuegongAuth.host, path: '/').toJson()],
+          'cookies': [
+            const CasCookie(
+              name: 'sid',
+              value: 'local',
+              domain: XuegongAuth.host,
+              path: '/',
+            ).toJson(),
+          ],
         });
-        final auth = JwglAuth.forTesting(_MemStore(stored),
-            clientFactory: (_) => _StubCasClient((_) async => throw UnimplementedError()));
+        final auth = JwglAuth.forTesting(
+          _MemStore(stored),
+          clientFactory: (_) =>
+              _StubCasClient((_) async => throw UnimplementedError()),
+        );
         addTearDown(auth.dispose);
         await auth.restore();
-        final xuegong = XuegongAuth.forTesting(jwglOverride: auth, useStorage: true);
+        final xuegong = XuegongAuth.forTesting(
+          jwglOverride: auth,
+          useStorage: true,
+        );
         readGate = Completer<void>();
         readStarted = Completer<void>();
         final first = xuegong.loadCookies();
@@ -223,15 +244,30 @@ void main() {
     test('clear 排在在途写入之后，不能被旧保存复活', () async {
       late _StubCasClient client;
       client = _StubCasClient((uri) async {
-        client.jar.cookies.add(const CasCookie(name: 'sid', value: 'old',
-            domain: XuegongAuth.host, path: '/'));
-        return Response<String>(requestOptions: RequestOptions(path: uri.toString()),
-            statusCode: 200, data: '学生主页');
+        client.jar.cookies.add(
+          const CasCookie(
+            name: 'sid',
+            value: 'old',
+            domain: XuegongAuth.host,
+            path: '/',
+          ),
+        );
+        return Response<String>(
+          requestOptions: RequestOptions(path: uri.toString()),
+          statusCode: 200,
+          data: '学生主页',
+        );
       });
-      final auth = JwglAuth.forTesting(_MemStore(stored), clientFactory: (_) => client);
+      final auth = JwglAuth.forTesting(
+        _MemStore(stored),
+        clientFactory: (_) => client,
+      );
       addTearDown(auth.dispose);
       await auth.restore();
-      final xuegong = XuegongAuth.forTesting(jwglOverride: auth, useStorage: true);
+      final xuegong = XuegongAuth.forTesting(
+        jwglOverride: auth,
+        useStorage: true,
+      );
       writeGate = Completer<void>();
       writeStarted = Completer<void>();
       final login = xuegong.ensureLoggedIn();
@@ -246,18 +282,34 @@ void main() {
   });
 
   test('明确未授权且 ensureSession 命中旧客户端时强制刷新主会话', () async {
-    final first = _StubCasClient((uri) async => Response<String>(
+    final first = _StubCasClient(
+      (uri) async => Response<String>(
         requestOptions: RequestOptions(path: uri.toString()),
-        statusCode: 200, data: 'WeLinkLogOn'));
+        statusCode: 200,
+        data: 'WeLinkLogOn',
+      ),
+    );
     late _StubCasClient refreshed;
     refreshed = _StubCasClient((uri) async {
-      refreshed.jar.cookies.add(const CasCookie(name: 'sid', value: 'fresh',
-          domain: XuegongAuth.host, path: '/'));
-      return Response<String>(requestOptions: RequestOptions(path: uri.toString()),
-          statusCode: 200, data: '学生主页');
+      refreshed.jar.cookies.add(
+        const CasCookie(
+          name: 'sid',
+          value: 'fresh',
+          domain: XuegongAuth.host,
+          path: '/',
+        ),
+      );
+      return Response<String>(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+        data: '学生主页',
+      );
     });
-    final auth = _CachedJwglAuth(_MemStore(stored),
-        clientFactory: (_) => first, refreshedClient: refreshed);
+    final auth = _CachedJwglAuth(
+      _MemStore(stored),
+      clientFactory: (_) => first,
+      refreshedClient: refreshed,
+    );
     addTearDown(auth.dispose);
     await auth.restore();
     final xuegong = XuegongAuth.forTesting(jwglOverride: auth);
@@ -603,7 +655,11 @@ class _DormFakeAdapter implements HttpClientAdapter {
 }
 
 class _CachedJwglAuth extends _TestJwglAuth {
-  _CachedJwglAuth(super.store, {required super.refreshedClient, super.clientFactory});
+  _CachedJwglAuth(
+    super.store, {
+    required super.refreshedClient,
+    super.clientFactory,
+  });
   int reauthCalls = 0;
   bool forcedPassword = false;
 

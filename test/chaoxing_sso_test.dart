@@ -82,14 +82,16 @@ class _RecoverableJwglAuth extends JwglAuth {
 void main() {
   for (final succeeds in [true, false]) {
     test('login ${succeeds ? '成功' : '失败'}后不关闭外部 dioOverride', () async {
-      final adapter = _ProbeAdapter((_) async => ResponseBody.fromString(
-        '',
-        200,
-        headers: <String, List<String>>{
-          if (succeeds)
-            'set-cookie': ['_uid=external; Domain=.chaoxing.com; Path=/'],
-        },
-      ));
+      final adapter = _ProbeAdapter(
+        (_) async => ResponseBody.fromString(
+          '',
+          200,
+          headers: <String, List<String>>{
+            if (succeeds)
+              'set-cookie': ['_uid=external; Domain=.chaoxing.com; Path=/'],
+          },
+        ),
+      );
       final dio = Dio()..httpClientAdapter = adapter;
       addTearDown(() => dio.close(force: true));
       final cookies = await ChaoxingSso.login(
@@ -103,30 +105,48 @@ void main() {
     });
   }
 
-  const cookie = CasCookie(name: '_uid', value: 'u1',
-      domain: '.chaoxing.com', path: '/');
+  const cookie = CasCookie(
+    name: '_uid',
+    value: 'u1',
+    domain: '.chaoxing.com',
+    path: '/',
+  );
 
-  ChaoxingClient probeClient(List<CasCookie> cookies,
-      Future<ResponseBody> Function(RequestOptions) handler) {
-    final dio = Dio(BaseOptions(responseType: ResponseType.plain,
-        validateStatus: (_) => true))..httpClientAdapter = _ProbeAdapter(handler);
+  ChaoxingClient probeClient(
+    List<CasCookie> cookies,
+    Future<ResponseBody> Function(RequestOptions) handler,
+  ) {
+    final dio = Dio(
+      BaseOptions(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    )..httpClientAdapter = _ProbeAdapter(handler);
     addTearDown(() => dio.close(force: true));
     return ChaoxingClient(initialCookies: cookies, dio: dio);
   }
 
   test('离线 restore 保留持久化凭证，恢复网络后可重试', () async {
-    final store = _MemChaoxingStore()..stored = ChaoxingStoredSession(
-        cookies: [cookie], savedAt: DateTime.now());
+    final store = _MemChaoxingStore()
+      ..stored = ChaoxingStoredSession(
+        cookies: [cookie],
+        savedAt: DateTime.now(),
+      );
     var offline = true;
     final jwgl = JwglAuth.forTesting(_MemStore(null));
-    final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+    final cx = ChaoxingAuth.forTesting(
+      store: store,
+      jwgl: jwgl,
       clientFactory: (cookies) => probeClient(cookies, (r) async {
         if (offline) {
           throw DioException.connectionTimeout(
-            timeout: const Duration(seconds: 1), requestOptions: r);
+            timeout: const Duration(seconds: 1),
+            requestOptions: r,
+          );
         }
         return ResponseBody.fromString('个人空间', 200);
-      }));
+      }),
+    );
     addTearDown(cx.dispose);
     addTearDown(jwgl.dispose);
     await cx.restore();
@@ -142,17 +162,22 @@ void main() {
       final store = _MemChaoxingStore();
       final jwgl = JwglAuth.forTesting(_MemStore(null));
       var checks = 0;
-      final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+      final cx = ChaoxingAuth.forTesting(
+        store: store,
+        jwgl: jwgl,
         sessionTtl: Duration.zero,
         clientFactory: (cookies) => probeClient(cookies, (r) async {
           checks++;
           if (checks == 1) return ResponseBody.fromString('个人空间', 200);
           if (offline) {
-            throw DioException.connectionError(requestOptions: r,
-              reason: 'offline');
+            throw DioException.connectionError(
+              requestOptions: r,
+              reason: 'offline',
+            );
           }
           return ResponseBody.fromString('用户登录', 200);
-        }));
+        }),
+      );
       addTearDown(cx.dispose);
       addTearDown(jwgl.dispose);
       expect(await cx.loginWithCookies([cookie]), isTrue);
@@ -172,10 +197,15 @@ void main() {
     final gate = Completer<void>();
     final store = _GatedChaoxingStore(started, gate);
     final jwgl = JwglAuth.forTesting(_MemStore(null));
-    final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+    final cx = ChaoxingAuth.forTesting(
+      store: store,
+      jwgl: jwgl,
       clearWebCookies: () async {},
-      clientFactory: (cookies) => probeClient(cookies,
-          (_) async => ResponseBody.fromString('个人空间', 200)));
+      clientFactory: (cookies) => probeClient(
+        cookies,
+        (_) async => ResponseBody.fromString('个人空间', 200),
+      ),
+    );
     addTearDown(cx.dispose);
     addTearDown(jwgl.dispose);
     final login = cx.loginWithCookies([cookie]);
@@ -194,12 +224,15 @@ void main() {
     await jwgl.adopt(_StubCasClient('a'), 'A', '', remember: false);
     final started = Completer<void>();
     final gate = Completer<void>();
-    final cx = ChaoxingAuth.forTesting(store: store, jwgl: jwgl,
+    final cx = ChaoxingAuth.forTesting(
+      store: store,
+      jwgl: jwgl,
       clientFactory: (cookies) => probeClient(cookies, (_) async {
         started.complete();
         await gate.future;
         return ResponseBody.fromString('个人空间', 200);
-      }));
+      }),
+    );
     addTearDown(cx.dispose);
     addTearDown(jwgl.dispose);
     final login = cx.loginWithCookies([cookie]);
@@ -218,16 +251,28 @@ void main() {
     addTearDown(cx.dispose);
     addTearDown(jwgl.dispose);
     var entries = 0;
-    final dio = Dio(BaseOptions(responseType: ResponseType.plain,
-        validateStatus: (_) => true))..httpClientAdapter = _ProbeAdapter((r) async {
-      expect(r.uri.toString(), ChaoxingSso.entryUrl);
-      entries++;
-      return ResponseBody.fromString('incomplete', 200, headers: {
-        'set-cookie': ['_uid=u1; Domain=.chaoxing.com; Path=/'],
-      });
-    });
-    expect(await cx.loginWithCas(ssoDio: dio, cookieLogin: (_) async => false),
-        isFalse);
+    final dio =
+        Dio(
+            BaseOptions(
+              responseType: ResponseType.plain,
+              validateStatus: (_) => true,
+            ),
+          )
+          ..httpClientAdapter = _ProbeAdapter((r) async {
+            expect(r.uri.toString(), ChaoxingSso.entryUrl);
+            entries++;
+            return ResponseBody.fromString(
+              'incomplete',
+              200,
+              headers: {
+                'set-cookie': ['_uid=u1; Domain=.chaoxing.com; Path=/'],
+              },
+            );
+          });
+    expect(
+      await cx.loginWithCas(ssoDio: dio, cookieLogin: (_) async => false),
+      isFalse,
+    );
     expect(entries, 1);
     expect(jwgl.reauthCalls, 1);
   });
@@ -238,9 +283,13 @@ void main() {
             '<script>window.location = "$target";</script>',
             200,
           )
-        : ResponseBody.fromString('', 302, headers: {
-            'location': [target],
-          });
+        : ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': [target],
+            },
+          );
 
     test('官方 HTTPS 域与学校 HTTP 入口仍允许', () {
       for (final domain in [
@@ -289,15 +338,17 @@ void main() {
       ]) {
         test('${js ? 'JS' : 'HTTP'} 非法跳转中止且不请求目标：$target', () async {
           final requests = <RequestOptions>[];
-          final dio = Dio(
-            BaseOptions(
-              responseType: ResponseType.plain,
-              validateStatus: (_) => true,
-            ),
-          )..httpClientAdapter = _ProbeAdapter((r) async {
-              requests.add(r);
-              return redirect(target, js: js);
-            });
+          final dio =
+              Dio(
+                  BaseOptions(
+                    responseType: ResponseType.plain,
+                    validateStatus: (_) => true,
+                  ),
+                )
+                ..httpClientAdapter = _ProbeAdapter((r) async {
+                  requests.add(r);
+                  return redirect(target, js: js);
+                });
           final cookies = await ChaoxingSso.login(
             CasClient(),
             forceEntry: true,
@@ -321,18 +372,22 @@ void main() {
             _ => 'https://tyrzfw.chaoxing.com/landing',
           };
           final requests = <RequestOptions>[];
-          final dio = Dio(
-            BaseOptions(
-              responseType: ResponseType.plain,
-              validateStatus: (_) => true,
-              headers: {'Referer': 'https://ids6.usst.edu.cn/?ticket=BASE-secret'},
-            ),
-          )..httpClientAdapter = _ProbeAdapter((r) async {
-              requests.add(r);
-              if (requests.length == 1) return redirect(sensitive);
-              if (requests.length == 2) return redirect(target, js: js);
-              return ResponseBody.fromString('done', 200);
-            });
+          final dio =
+              Dio(
+                  BaseOptions(
+                    responseType: ResponseType.plain,
+                    validateStatus: (_) => true,
+                    headers: {
+                      'Referer': 'https://ids6.usst.edu.cn/?ticket=BASE-secret',
+                    },
+                  ),
+                )
+                ..httpClientAdapter = _ProbeAdapter((r) async {
+                  requests.add(r);
+                  if (requests.length == 1) return redirect(sensitive);
+                  if (requests.length == 2) return redirect(target, js: js);
+                  return ResponseBody.fromString('done', 200);
+                });
           await ChaoxingSso.login(
             CasClient(),
             forceEntry: true,
@@ -353,21 +408,27 @@ void main() {
 
     test('相对 HTTP/JS 跳转保持同 origin，并返回官方域 Cookie', () async {
       final requests = <RequestOptions>[];
-      final dio = Dio(
-        BaseOptions(
-          responseType: ResponseType.plain,
-          validateStatus: (_) => true,
-        ),
-      )..httpClientAdapter = _ProbeAdapter((r) async {
-          requests.add(r);
-          if (requests.length == 1) {
-            return redirect('/auth3/usst/cas/index?ticket=ST-secret');
-          }
-          if (requests.length == 2) return redirect('/home', js: true);
-          return ResponseBody.fromString('done', 200, headers: {
-            'set-cookie': ['_uid=u1; Domain=.chaoxing.com; Path=/'],
-          });
-        });
+      final dio =
+          Dio(
+              BaseOptions(
+                responseType: ResponseType.plain,
+                validateStatus: (_) => true,
+              ),
+            )
+            ..httpClientAdapter = _ProbeAdapter((r) async {
+              requests.add(r);
+              if (requests.length == 1) {
+                return redirect('/auth3/usst/cas/index?ticket=ST-secret');
+              }
+              if (requests.length == 2) return redirect('/home', js: true);
+              return ResponseBody.fromString(
+                'done',
+                200,
+                headers: {
+                  'set-cookie': ['_uid=u1; Domain=.chaoxing.com; Path=/'],
+                },
+              );
+            });
       final cookies = await ChaoxingSso.login(
         CasClient(),
         forceEntry: true,
@@ -728,8 +789,11 @@ class _ProbeAdapter implements HttpClientAdapter {
   bool closed = false;
 
   @override
-  Future<ResponseBody> fetch(RequestOptions options,
-      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) => handler(options);
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) => handler(options);
 
   @override
   void close({bool force = false}) {

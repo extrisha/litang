@@ -217,8 +217,10 @@ void main() {
       teacher: '李老师',
     );
 
+    DateTime fixedNow() => DateTime(2026, 1, 1, 9, 0);
+
     testWidgets('没有考试：整卡不占位', (tester) async {
-      await host(tester, const LifeExamCard(exams: <LmsExam>[]));
+      await host(tester, LifeExamCard(exams: const <LmsExam>[], now: fixedNow));
       expect(find.text('考试安排'), findsNothing);
       expect(find.textContaining('暂无考试'), findsNothing);
     });
@@ -231,6 +233,7 @@ void main() {
           exams: const <LmsExam>[],
           error: '考试安排拉取失败：网络中断',
           onRetry: () => retried++,
+          now: fixedNow,
         ),
       );
 
@@ -245,9 +248,10 @@ void main() {
     testWidgets('有旧数据时刷新失败：照常显示，并注明是上次结果', (tester) async {
       await host(
         tester,
-        const LifeExamCard(
-          exams: <LmsExam>[examA, examB],
+        LifeExamCard(
+          exams: const <LmsExam>[examA, examB],
           error: '考试安排拉取失败：网络中断',
+          now: fixedNow,
         ),
       );
 
@@ -256,17 +260,24 @@ void main() {
       expect(find.textContaining('下面是上次的结果'), findsOneWidget);
     });
 
-    testWidgets('正常：场数在标题旁，时间待公布用警示色', (tester) async {
-      await host(tester, const LifeExamCard(exams: <LmsExam>[examA, examB]));
+    testWidgets('正常：场数在标题旁，时间待公布用警示色，显示临考倒计时', (tester) async {
+      await host(
+        tester,
+        LifeExamCard(exams: const <LmsExam>[examA, examB], now: fixedNow),
+      );
       expect(find.text('考试安排'), findsOneWidget);
       expect(find.text('2 场'), findsOneWidget);
       expect(find.text('高等数学'), findsOneWidget);
+      expect(find.text('7 天后'), findsOneWidget);
       expect(find.textContaining('时间待公布'), findsOneWidget);
     });
 
     testWidgets('每行要给出「哪一场 · 在哪 · 找谁」', (tester) async {
-      await host(tester, const LifeExamCard(exams: <LmsExam>[examA]));
-      // 考试名称 / 考场 / 老师（以前解析了却不显示）
+      await host(
+        tester,
+        LifeExamCard(exams: const <LmsExam>[examA], now: fixedNow),
+      );
+      // 考试名称 / 考场 / 老师
       expect(find.textContaining('期末考试'), findsOneWidget);
       expect(find.textContaining('一教 302'), findsOneWidget);
       expect(find.textContaining('张老师'), findsOneWidget);
@@ -277,8 +288,9 @@ void main() {
     testWidgets('按考试时间升序，未公布的排最后', (tester) async {
       await host(
         tester,
-        const LifeExamCard(
-          exams: <LmsExam>[
+        LifeExamCard(
+          now: fixedNow,
+          exams: const <LmsExam>[
             // 未公布时间的那场（examB）即使先给，也要排到后面
             examB,
             LmsExam(
@@ -298,6 +310,56 @@ void main() {
       final english = tester.getRect(find.text('大学英语')).top;
       expect(gao, lessThan(xian), reason: '1 月 8 日应排在 1 月 20 日之前');
       expect(english, greaterThan(xian), reason: '时间未公布排最后');
+    });
+
+    testWidgets('已结束考试自动隐藏，未考场次保留座位号', (tester) async {
+      await host(
+        tester,
+        LifeExamCard(
+          now: () => DateTime(2026, 1, 10, 12, 0),
+          exams: const <LmsExam>[
+            examA, // 2026-01-08 09:00 已结束
+            LmsExam(
+              courseName: '大学物理',
+              examName: '期末考试',
+              termLabel: '2026-1',
+              timeText: '2026-01-12 09:00~11:00',
+              location: '二教 202',
+              teacher: '赵老师',
+              seatNumber: '12',
+            ),
+          ],
+        ),
+      );
+      expect(find.text('1 场'), findsOneWidget);
+      expect(find.text('高等数学'), findsNothing);
+      expect(find.text('大学物理'), findsOneWidget);
+      expect(find.textContaining('二教 202 · 12号座'), findsOneWidget);
+    });
+
+    testWidgets('全部考试结束且无错时整卡不占位', (tester) async {
+      await host(
+        tester,
+        LifeExamCard(
+          now: () => DateTime(2026, 1, 20, 12, 0),
+          exams: const <LmsExam>[examA],
+        ),
+      );
+      expect(find.text('考试安排'), findsNothing);
+    });
+
+    testWidgets('点击考试条目触发回调', (tester) async {
+      LmsExam? tapped;
+      await host(
+        tester,
+        LifeExamCard(
+          now: fixedNow,
+          exams: const <LmsExam>[examA],
+          onTapExam: (exam) => tapped = exam,
+        ),
+      );
+      await tester.tap(find.text('高等数学'));
+      expect(tapped?.courseName, '高等数学');
     });
   });
 

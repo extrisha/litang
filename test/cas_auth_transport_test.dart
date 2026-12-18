@@ -93,7 +93,9 @@ void main() {
         }
         expect(
           request.headers.keys.map((key) => key.toLowerCase()),
-          isNot(contains(anyOf('authorization', 'proxy-authorization', 'referer'))),
+          isNot(
+            contains(anyOf('authorization', 'proxy-authorization', 'referer')),
+          ),
         );
         return _html('ok');
       });
@@ -116,10 +118,12 @@ void main() {
     'https://private@ids6.usst.edu.cn/authserver/login',
   ]) {
     test('login 拒绝非预期凭据目标：$target', () async {
-      final transport = _Transport((request, body, cancelled) =>
-          request.uri.toString() == CasClient.entryUrl
-              ? _redirect(target)
-              : _html(_form));
+      final transport = _Transport(
+        (request, body, cancelled) =>
+            request.uri.toString() == CasClient.entryUrl
+            ? _redirect(target)
+            : _html(_form),
+      );
       await expectLater(
         _client(transport).login('student', 'private'),
         throwsA(isA<CasLoginException>()),
@@ -162,10 +166,11 @@ void main() {
     'https://ids6-443.webvpn.usst.edu.cn/other/login',
   ]) {
     test('loginAt 拒绝非白名单或不安全的 WebVPN 目标：$target', () async {
-      final transport = _Transport((request, body, cancelled) =>
-          request.uri.host == 'webvpn.usst.edu.cn'
-              ? _redirect(target)
-              : _html(_form));
+      final transport = _Transport(
+        (request, body, cancelled) => request.uri.host == 'webvpn.usst.edu.cn'
+            ? _redirect(target)
+            : _html(_form),
+      );
       await expectLater(
         _client(transport).loginAt(
           Uri.parse('https://webvpn.usst.edu.cn/authserver/login'),
@@ -179,10 +184,11 @@ void main() {
   }
 
   test('loginAt 拒绝跳向外站的登录表单', () async {
-    final transport = _Transport((request, body, cancelled) =>
-        request.uri.host == 'webvpn.usst.edu.cn'
-            ? _redirect('https://evil.example/authserver/login')
-            : _html(_form));
+    final transport = _Transport(
+      (request, body, cancelled) => request.uri.host == 'webvpn.usst.edu.cn'
+          ? _redirect('https://evil.example/authserver/login')
+          : _html(_form),
+    );
     await expectLater(
       _client(transport).loginAt(
         Uri.parse('https://webvpn.usst.edu.cn/authserver/login'),
@@ -205,9 +211,8 @@ void main() {
         expect(Uri.splitQueryString(body)['password'], 'private');
         return _html('ok');
       });
-      final result = await _client(transport).loginAt(
-        Uri.parse(entry), 'student', 'private',
-      );
+      final result = await _client(transport)
+          .loginAt(Uri.parse(entry), 'student', 'private');
       expect(result.body, 'ok');
     });
   }

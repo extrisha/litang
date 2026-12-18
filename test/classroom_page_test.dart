@@ -209,7 +209,14 @@ void main() {
       sameDayFresh = nextDay.subtract(const Duration(microseconds: 1));
     }
     expect(repo2.isStale(now: sameDayFresh), isFalse);
-    final nextDayCheck = DateTime(saved.year, saved.month, saved.day + 1, 0, 0, 1);
+    final nextDayCheck = DateTime(
+      saved.year,
+      saved.month,
+      saved.day + 1,
+      0,
+      0,
+      1,
+    );
     expect(repo2.isStale(now: nextDayCheck), isTrue);
     expect(repo2.isStale(now: saved.add(const Duration(hours: 25))), isTrue);
   });

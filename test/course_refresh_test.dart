@@ -151,7 +151,10 @@ void main() {
       xnm: '2026',
       xqm: '3',
     );
-    expect((await CourseRepository.loadCache(username: 'A'))!.courses, isNotEmpty);
+    expect(
+      (await CourseRepository.loadCache(username: 'A'))!.courses,
+      isNotEmpty,
+    );
     for (final year in ['2027', '2028']) {
       await CourseRepository.save(
         CourseSnapshot.fromJson({...oldSchedule.toJson(), 'xnm': year}),
@@ -159,7 +162,11 @@ void main() {
       );
     }
     CacheStore.clearMemory();
-    final history = await CourseRepository.loadTermCache('2026', '3', username: 'A');
+    final history = await CourseRepository.loadTermCache(
+      '2026',
+      '3',
+      username: 'A',
+    );
     expect(history!.courses.single.name, '离线高等数学');
   });
 

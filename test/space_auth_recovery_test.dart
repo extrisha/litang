@@ -87,10 +87,8 @@ void main() {
     'rooms': (api) => api.fetchRooms(),
     'profile': (api) => api.fetchUserProfile(),
     'purposes': (api) => api.fetchPurposes(),
-    'detail': (api) => api.fetchRoomReservationDetail(
-      roomId: 'room-a',
-      date: '2026-12-09',
-    ),
+    'detail': (api) =>
+        api.fetchRoomReservationDetail(roomId: 'room-a', date: '2026-12-09'),
     'current': (api) => api.fetchCurrentReservations(),
     'history': (api) => api.fetchReservationHistory(),
     'search': (api) => api.searchUser('member-a'),
@@ -116,26 +114,40 @@ void main() {
           dio.httpClientAdapter = _SpaceTransport((request) async {
             final path = request.uri.path;
             if (path.endsWith('/authorize')) {
-              return ResponseBody.fromString('', 302, headers: {
-                'location': ['https://libspace.usst.edu.cn/student/studentIndex?code=$account'],
-              });
+              return ResponseBody.fromString(
+                '',
+                302,
+                headers: {
+                  'location': [
+                    'https://libspace.usst.edu.cn/student/studentIndex?code=$account',
+                  ],
+                },
+              );
             }
             if (path == '/student/studentIndex') {
               return ResponseBody.fromString('<html>ok</html>', 200);
             }
             if (path.endsWith('/accessToken')) {
               tokenCalls[account] = tokenCalls[account]! + 1;
-              if (account == 'A' && duringRecovery && tokenCalls[account] == 2) {
+              if (account == 'A' &&
+                  duringRecovery &&
+                  tokenCalls[account] == 2) {
                 started.complete();
                 await release.future;
               }
-              return ResponseBody.fromString(jsonEncode({
-                'accessToken': 'token-$account-${tokenCalls[account]}',
-                'expires': 7200,
-              }), 200);
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'accessToken': 'token-$account-${tokenCalls[account]}',
+                  'expires': 7200,
+                }),
+                200,
+              );
             }
             if (path == '/api/oauth/v1/user') {
-              return ResponseBody.fromString(jsonEncode({'userId': account}), 200);
+              return ResponseBody.fromString(
+                jsonEncode({'userId': account}),
+                200,
+              );
             }
             requests[account]!.add(request);
             if (account == 'A') {
@@ -157,13 +169,15 @@ void main() {
         await auth.adopt(firstClient, 'A', 'secret');
         final api = SpaceBookingApi(firstClient, auth);
         expect(await api.login(), isTrue);
-        final operation = entry.value(api).then<Object?>(
-          (result) => result,
-          onError: (Object error) {
-            if (error is SpaceBookingException) return error;
-            throw error;
-          },
-        );
+        final operation = entry
+            .value(api)
+            .then<Object?>(
+              (result) => result,
+              onError: (Object error) {
+                if (error is SpaceBookingException) return error;
+                throw error;
+              },
+            );
         await started.future;
         expect(requests['A'], hasLength(1));
         if (entry.key == 'submit') {
@@ -178,7 +192,11 @@ void main() {
         if (entry.key == 'submit') {
           expect(
             result,
-            isA<ReservationResult>().having((r) => r.success, 'success', isFalse),
+            isA<ReservationResult>().having(
+              (r) => r.success,
+              'success',
+              isFalse,
+            ),
           );
         }
         expect(requests['A'], hasLength(1));
@@ -199,27 +217,39 @@ void main() {
     dio.httpClientAdapter = _SpaceTransport((request) {
       final path = request.uri.path;
       if (path.endsWith('/authorize')) {
-        return ResponseBody.fromString('', 302, headers: {
-          'location': ['https://libspace.usst.edu.cn/student/studentIndex?code=fresh'],
-        });
+        return ResponseBody.fromString(
+          '',
+          302,
+          headers: {
+            'location': [
+              'https://libspace.usst.edu.cn/student/studentIndex?code=fresh',
+            ],
+          },
+        );
       }
       if (path == '/student/studentIndex') {
         return ResponseBody.fromString('<html>ok</html>', 200);
       }
       if (path.endsWith('/accessToken')) {
         tokenCalls++;
-        return ResponseBody.fromString(jsonEncode({
-          'accessToken': 'token-$tokenCalls',
-          'expires': 7200,
-        }), 200);
+        return ResponseBody.fromString(
+          jsonEncode({'accessToken': 'token-$tokenCalls', 'expires': 7200}),
+          200,
+        );
       }
       if (path == '/api/oauth/v1/user') {
         return ResponseBody.fromString('{"userId":"A"}', 200);
       }
       submissions.add(request);
       return submissions.length == 1
-          ? ResponseBody.fromString('{"code":401,"message":"token invalid"}', 401)
-          : ResponseBody.fromString('{"code":200,"data":{"id":"reserved"}}', 200);
+          ? ResponseBody.fromString(
+              '{"code":401,"message":"token invalid"}',
+              401,
+            )
+          : ResponseBody.fromString(
+              '{"code":200,"data":{"id":"reserved"}}',
+              200,
+            );
     });
     final auth = JwglAuth.forTesting(_MemSessionStore(null));
     addTearDown(auth.dispose);
@@ -265,11 +295,15 @@ void main() {
       addTearDown(() => dio.close(force: true));
       dio.httpClientAdapter = _SpaceTransport((request) {
         if (request.uri.path.contains('/authorize')) {
-          return ResponseBody.fromString('', 302, headers: {
-            'location': [
-              'https://libspace.usst.edu.cn/student/studentIndex?code=once',
-            ],
-          });
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': [
+                'https://libspace.usst.edu.cn/student/studentIndex?code=once',
+              ],
+            },
+          );
         }
         if (request.uri.path.contains('/accessToken')) {
           tokenCalls++;
@@ -297,9 +331,12 @@ void main() {
       calls++;
       return ResponseBody.fromString('', calls == 3 ? 200 : 503);
     });
-    expect((await CasClient(dio: dio).getApi(
-      Uri.parse('https://libspace.usst.edu.cn/read'),
-    )).statusCode, 200);
+    expect(
+      (await CasClient(dio: dio)
+              .getApi(Uri.parse('https://libspace.usst.edu.cn/read')))
+          .statusCode,
+      200,
+    );
     expect(calls, 3);
   });
 
@@ -313,16 +350,21 @@ void main() {
     for (final status in [400, 200]) {
       final dio = Dio();
       addTearDown(() => dio.close(force: true));
-      dio.httpClientAdapter = _SpaceTransport((_) =>
-          ResponseBody.fromString('private-token-identity', status));
+      dio.httpClientAdapter = _SpaceTransport(
+        (_) => ResponseBody.fromString('private-token-identity', status),
+      );
       final api = SpaceBookingApi(CasClient(dio: dio))
         ..accessToken = 'token'
         ..tokenObtainedAt = DateTime.now();
       await expectLater(
         api.fetchRooms(),
-        throwsA(isA<SpaceBookingException>().having(
-          (e) => e.message, 'message', isNot(contains('private-token-identity')),
-        )),
+        throwsA(
+          isA<SpaceBookingException>().having(
+            (e) => e.message,
+            'message',
+            isNot(contains('private-token-identity')),
+          ),
+        ),
       );
     }
     expect(logs.join('\n'), isNot(contains('private-token-identity')));
@@ -566,9 +608,15 @@ class _IdentityClient extends CasClient {
       tokenCalls++;
       if (!tokenStarted.isCompleted) tokenStarted.complete();
       await tokenGate?.future;
-      final payload = base64Url.encode(utf8.encode(jsonEncode({
-        'sub': {'uid': account},
-      }))).replaceAll('=', '');
+      final payload = base64Url
+          .encode(
+            utf8.encode(
+              jsonEncode({
+                'sub': {'uid': account},
+              }),
+            ),
+          )
+          .replaceAll('=', '');
       data = {'accessToken': 'header.$payload.signature', 'expires': 7200};
     } else if (uri.path.contains('/mRooms')) {
       status = headers?['Authorization'] == 'old' ? 401 : 200;

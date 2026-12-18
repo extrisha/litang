@@ -92,12 +92,13 @@ class JwglAuth extends ChangeNotifier {
   Future<void> _enqueueWrite(Future<void> Function() write) {
     final previous = _writes;
     late final Future<void> pending;
-    pending = (previous == null
-            ? Future<void>.sync(write)
-            : previous.then((_) => write()))
-        .whenComplete(() {
-          if (identical(_writes, pending)) _writes = null;
-        });
+    pending =
+        (previous == null
+                ? Future<void>.sync(write)
+                : previous.then((_) => write()))
+            .whenComplete(() {
+              if (identical(_writes, pending)) _writes = null;
+            });
     _writes = pending;
     return pending;
   }
@@ -246,10 +247,7 @@ class JwglAuth extends ChangeNotifier {
         if (pending != null) await pending;
         if (generation != _generation) return null;
         return _store.load();
-      })().timeout(
-        const Duration(milliseconds: 500),
-        onTimeout: () => null,
-      );
+      })().timeout(const Duration(milliseconds: 500), onTimeout: () => null);
     } catch (_) {
       return;
     }
@@ -322,10 +320,7 @@ class JwglAuth extends ChangeNotifier {
     final generation = _generation;
     late final Future<void> operation;
     operation = _restoreInner()
-        .timeout(
-          recoveryTimeout,
-          onTimeout: () => _restoreTimedOut(generation),
-        )
+        .timeout(recoveryTimeout, onTimeout: () => _restoreTimedOut(generation))
         .whenComplete(() {
           if (identical(_restoreInFlight, operation)) _restoreInFlight = null;
         });
@@ -357,7 +352,8 @@ class JwglAuth extends ChangeNotifier {
         if (pending != null) await withinBudget(() => pending);
         if (generation != _generation) return;
         final cached = _preloadedSession;
-        final reuse = cached != null &&
+        final reuse =
+            cached != null &&
             _preloadedGeneration == generation &&
             (_preloadedUntil?.isAfter(DateTime.now()) ?? false);
         _clearPreloadedSession();

@@ -144,7 +144,11 @@ void main() {
     calls.clear();
     auth.activeAccount = 'B';
     auth.generation++;
-    await _onLoginSucceeded(previousAccount: 'A', currentAccount: 'B', auth: auth);
+    await _onLoginSucceeded(
+      previousAccount: 'A',
+      currentAccount: 'B',
+      auth: auth,
+    );
     expect(calls, _switchSteps);
     gate.complete();
     await oldLogout;

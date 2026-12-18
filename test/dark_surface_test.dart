@@ -194,8 +194,9 @@ void main() {
               onRetry: _noop,
               onSign: (_) {},
             ),
-            const LifeExamCard(
-              exams: <LmsExam>[
+            LifeExamCard(
+              now: () => DateTime(2026, 1, 1),
+              exams: const <LmsExam>[
                 LmsExam(
                   courseName: '线性代数',
                   examName: '期末考试',

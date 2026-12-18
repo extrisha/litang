@@ -15,22 +15,24 @@ import 'local_notification_hub.dart';
 
 import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/calendar/calendar_service.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
 import '../data/chaoxing/chaoxing_client.dart';
+import '../data/life_cache.dart';
 import '../data/lms/homework_api.dart';
 import '../data/lms/todo_api.dart';
 import '../data/lms/tronclass_auth.dart';
 
-/// 作业 DDL 的本地提醒（考试不提醒，考试时间大家自己会盯）。
+/// 作业 DDL 与教务考试日程的本地提醒。
 ///
-/// 两个来源：
-///   - 一网畅学 `/api/todos`：绝对截止时间；
+/// 三个来源：
+///   - 一网畅学 `/api/todos`：作业前 1 天 / 前 2 小时；
 ///   - 学习通作业列表：只有「剩余 91 小时 40 分钟」这种相对文本，
-///     按拉取时刻换算成绝对时间。
+///     按拉取时刻换算成绝对时间；
+///   - 教务考试安排：考试前 1 天 / 前 1 小时。
 ///
-/// 每个作业按「截止前 1 天 / 前 2 小时」各排一个通知，通知 id 由作业 key
-/// 稳定哈希得到，所以重复同步只会覆盖、不会堆叠；已提交或已消失的作业
-/// 会把旧的提醒取消掉。
+/// 通知 id 由 key 稳定哈希得到，重复同步只会覆盖、不会堆叠；已提交、已结束
+/// 或已消失的条目会把旧提醒取消掉。
 class ReminderService {
   ReminderService._();
 
@@ -40,12 +42,22 @@ class ReminderService {
   static const String _channelName = '作业截止提醒';
   static const String _channelDesc = '作业快截止时提醒';
 
+  static const String _examChannelId = 'litang_exam';
+  static const String _examChannelName = '考试日程提醒';
+  static const String _examChannelDesc = '考试前 1 天与前 1 小时提醒';
+
   static const String _tronPrefix = 'tron:';
   static const String _cxPrefix = 'cx:';
+  static const String _examPrefix = 'exam:';
 
   static const List<Duration> _offsets = <Duration>[
     Duration(days: 1),
     Duration(hours: 2),
+  ];
+
+  static const List<Duration> _examOffsets = <Duration>[
+    Duration(days: 1),
+    Duration(hours: 1),
   ];
 
   FlutterLocalNotificationsPlugin get _plugin =>
@@ -136,6 +148,22 @@ class ReminderService {
     'taskUrl': work.taskUrl,
   };
 
+  /// 为单场教务考试生成跨进程稳定的提醒 key。
+  static String examKey(LmsExam exam) {
+    final raw = '${exam.courseName}|${exam.examName}|${exam.timeText}';
+    var hash = 0x811c9dc5;
+    for (final unit in raw.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    return '$_examPrefix${hash.toRadixString(16)}';
+  }
+
+  Map<String, dynamic> _examPayload(LmsExam exam) => <String, dynamic>{
+    'kind': 'exam',
+    ...exam.toCacheJson(),
+  };
+
   // ------------------------------------------------------------ 一网畅学作业
 
   /// [submittedActivityIds] 是「我已经交过的活动 id」，这些不再提醒。
@@ -190,6 +218,23 @@ class ReminderService {
       final todos = await LmsApi(client).fetchTodos();
       final submitted = await fetchSubmittedIds(client, todos);
       await syncHomework(todos: todos, submittedActivityIds: submitted);
+
+      // 教务考试日程：失败不影响作业提醒
+      try {
+        final calTermId = CalendarService.instance.termId;
+        final termId = calTermId.isNotEmpty
+            ? calTermId
+            : CalendarService.fallbackTermId();
+        final exams = await LmsApi(client).fetchExams(termId: termId);
+        await syncExams(exams);
+        await LifeCache.writeExams(
+          exams,
+          username: jwgl.savedUsername,
+          termId: termId,
+        );
+      } catch (e) {
+        debugPrint('[reminders] 后台同步考试提醒失败: ${e.runtimeType}');
+      }
 
       // 学习通作业：只有登录过才拉，失败不影响上面的结果
       try {
@@ -286,6 +331,71 @@ class ReminderService {
         }
       });
 
+  // -------------------------------------------------------------- 教务考试
+
+  String _examBody(LmsExam exam) {
+    final place = exam.roomWithSeat;
+    final detail = place.isEmpty ? exam.timeText : '${exam.timeText} · $place';
+    return '${exam.courseName}\n$detail';
+  }
+
+  /// 同步教务考试本地提醒（考前 1 天与前 1 小时）。
+  Future<void> syncExams(List<LmsExam> exams) => _serialized(() async {
+    if (!await _ensureReady()) return;
+    try {
+      final now = tz.TZDateTime.now(tz.local);
+      final wallClock = DateTime.now();
+      final keys = Set<String>.of(await _loadKeys());
+      final fresh = <String>{};
+
+      for (final exam in exams) {
+        if (exam.timePending || !exam.hasClockTime) continue;
+        final startAt = exam.startAt;
+        if (startAt == null || !startAt.isAfter(wallClock)) continue;
+        final key = examKey(exam);
+        if (keys.contains(_offKey(key))) continue;
+        fresh.add(key);
+        await _schedule(
+          key: key,
+          deadline: startAt,
+          title: '考试提醒',
+          body: _examBody(exam),
+          now: now,
+          offsets: _examOffsets,
+          details: _examDetails(),
+          extraPayload: _examPayload(exam),
+        );
+      }
+
+      await _reconcile(keys, fresh, _examPrefix);
+    } catch (e) {
+      debugPrint('[reminders] 同步考试提醒失败: ${e.runtimeType}');
+    }
+  });
+
+  /// 单独排一场考试的提醒（详情弹窗打开开关时用）。
+  Future<void> scheduleExamOne(LmsExam exam) => _serialized(() async {
+    if (!await _ensureReady()) return;
+    if (exam.timePending || !exam.hasClockTime) return;
+    final startAt = exam.startAt;
+    if (startAt == null || !startAt.isAfter(DateTime.now())) return;
+    final key = examKey(exam);
+    await _schedule(
+      key: key,
+      deadline: startAt,
+      title: '考试提醒',
+      body: _examBody(exam),
+      now: tz.TZDateTime.now(tz.local),
+      offsets: _examOffsets,
+      details: _examDetails(),
+      extraPayload: _examPayload(exam),
+    );
+    final keys = Set<String>.of(await _loadKeys())
+      ..remove(_offKey(key))
+      ..add(key);
+    await _saveKeys(keys);
+  });
+
   // ------------------------------------------------------ 单条开关 / 手动排
 
   /// 这个作业是否开着提醒（默认开）。
@@ -354,7 +464,9 @@ class ReminderService {
     final keys = Set<String>.of(await _loadKeys());
     if (LocalNotificationHub.isSupported && await _ensureReady()) {
       for (final key in keys) {
-        if (key.startsWith(_tronPrefix) || key.startsWith(_cxPrefix)) {
+        if (key.startsWith(_tronPrefix) ||
+            key.startsWith(_cxPrefix) ||
+            key.startsWith(_examPrefix)) {
           await _cancelKey(key);
         }
       }
@@ -400,12 +512,15 @@ class ReminderService {
     required String title,
     required String body,
     required tz.TZDateTime now,
+    List<Duration> offsets = _offsets,
+    NotificationDetails? details,
     Map<String, dynamic> extraPayload = const <String, dynamic>{},
   }) async {
-    for (var slot = 0; slot < _offsets.length; slot++) {
+    final effectiveDetails = details ?? _details();
+    for (var slot = 0; slot < offsets.length; slot++) {
       final id = _idFor(key, slot);
       final fireAt = tz.TZDateTime.from(
-        deadline.subtract(_offsets[slot]),
+        deadline.subtract(offsets[slot]),
         tz.local,
       );
       if (!fireAt.isAfter(now)) {
@@ -415,7 +530,6 @@ class ReminderService {
         } catch (_) {}
         continue;
       }
-      final details = _details();
       final payload = jsonEncode(<String, dynamic>{
         'key': key,
         ...extraPayload,
@@ -424,7 +538,7 @@ class ReminderService {
         await _plugin.zonedSchedule(
           id: id,
           scheduledDate: fireAt,
-          notificationDetails: details,
+          notificationDetails: effectiveDetails,
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           title: title,
           body: body,
@@ -436,7 +550,7 @@ class ReminderService {
           await _plugin.zonedSchedule(
             id: id,
             scheduledDate: fireAt,
-            notificationDetails: details,
+            notificationDetails: effectiveDetails,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             title: title,
             body: body,
@@ -450,7 +564,10 @@ class ReminderService {
   }
 
   Future<void> _cancelKey(String key) async {
-    for (var slot = 0; slot < _offsets.length; slot++) {
+    final slots = _offsets.length > _examOffsets.length
+        ? _offsets.length
+        : _examOffsets.length;
+    for (var slot = 0; slot < slots; slot++) {
       try {
         await _plugin.cancel(id: _idFor(key, slot));
       } catch (_) {}
@@ -463,6 +580,20 @@ class ReminderService {
         _channelId,
         _channelName,
         channelDescription: _channelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: DarwinNotificationDetails(),
+      windows: WindowsNotificationDetails(),
+    );
+  }
+
+  NotificationDetails _examDetails() {
+    return const NotificationDetails(
+      android: AndroidNotificationDetails(
+        _examChannelId,
+        _examChannelName,
+        channelDescription: _examChannelDesc,
         importance: Importance.high,
         priority: Priority.high,
       ),

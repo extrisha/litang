@@ -445,7 +445,8 @@ class ExtRecord {
 
   bool isPermissionGranted(ExtPermission permission) =>
       package.hasPermission(permission) &&
-      (!permission.isHighRisk || grantedHighRiskPermissions.contains(permission));
+      (!permission.isHighRisk ||
+          grantedHighRiskPermissions.contains(permission));
 
   ExtRecord copyWith({
     ExtPackage? package,

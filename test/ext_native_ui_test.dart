@@ -147,7 +147,8 @@ void main() {
     expect(find.byType(AppSliderRow), findsOneWidget);
     expect(tester.widget<Slider>(find.byType(Slider)).divisions, isNull);
 
-    AppSliderRow row() => tester.widget<AppSliderRow>(find.byType(AppSliderRow));
+    AppSliderRow row() =>
+        tester.widget<AppSliderRow>(find.byType(AppSliderRow));
     row().onChanged!(38);
     await tester.pump();
     expect(row().value, 38);
@@ -208,7 +209,8 @@ void main() {
       ),
     );
 
-    AppSliderRow row() => tester.widget<AppSliderRow>(find.byType(AppSliderRow));
+    AppSliderRow row() =>
+        tester.widget<AppSliderRow>(find.byType(AppSliderRow));
     row().onChanged!(38);
     await tester.pump();
     row().onChangeEnd!(38);

@@ -87,7 +87,9 @@ void main() {
         }),
       };
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     await tester.pumpWidget(const MaterialApp(home: ExtPage()));
     Future<void> startImport() async {
       await tester.tap(find.byTooltip('从剪贴板导入'));
@@ -117,7 +119,10 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
-    expect(host.isPermissionGranted('demo.page', ExtPermission.location), isTrue);
+    expect(
+      host.isPermissionGranted('demo.page', ExtPermission.location),
+      isTrue,
+    );
     updating = true;
     await startImport();
     expect(find.text('确认更新'), findsOneWidget);
@@ -141,7 +146,10 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(tiles).value, isFalse);
-    expect(host.isPermissionGranted('demo.page', ExtPermission.location), isFalse);
+    expect(
+      host.isPermissionGranted('demo.page', ExtPermission.location),
+      isFalse,
+    );
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
   });

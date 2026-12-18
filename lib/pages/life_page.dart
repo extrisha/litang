@@ -6,10 +6,12 @@ import '../app_palette.dart';
 import '../app_theme.dart';
 import '../app_tokens.dart';
 import '../data/auth/jwgl_auth.dart';
+import '../data/campus_places.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/chaoxing/chaoxing_course_detail.dart';
 import '../data/ext/ext_models.dart';
 import '../data/lms/todo_api.dart';
+import '../data/map_focus.dart';
 import '../services/ext/ext_host.dart';
 import 'ext/ext_native_view.dart';
 import '../widgets/app_layout.dart';
@@ -18,10 +20,12 @@ import '../widgets/app_routes.dart';
 import '../widgets/app_scroll_list.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/auth_gate.dart';
+import '../widgets/exam_detail_sheet.dart';
 import 'chaoxing_course_detail_page.dart';
 import 'chaoxing_exam_detail_page.dart';
 import 'chaoxing_login_page.dart';
 import 'course_detail_page.dart';
+import 'map_page.dart';
 import 'life/life_actions.dart';
 import 'life/life_controller.dart';
 import 'life/widgets/dorm_electricity_card.dart';
@@ -125,6 +129,27 @@ class _LifePageState extends State<LifePage> {
     }
   }
 
+  void _openExamDetail(LmsExam exam) {
+    showExamDetailModal(
+      context,
+      exam: exam,
+      onLocateOnMap: exam.room.isEmpty
+          ? null
+          : () {
+              if (!kMapFeatureEnabled) {
+                AppToast.show(context, '校园地图升级维护中，暂未开放');
+                return;
+              }
+              final place = placeForRoom(exam.room);
+              if (place == null) {
+                AppToast.show(context, '未在校园地图找到【${exam.room}】对应楼栋');
+                return;
+              }
+              MapFocus.focus(place);
+            },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -147,12 +172,14 @@ class _LifePageState extends State<LifePage> {
                 onSign: _actions.dispatchSign,
               )
             : null;
+        final visibleExams = LifeExamCard.visibleExams(_controller.exams);
         final hasExam =
-            _controller.exams.isNotEmpty || _controller.examsError != null;
+            visibleExams.isNotEmpty || _controller.examsError != null;
         final examCard = hasExam
             ? LifeExamCard(
                 exams: _controller.exams,
                 error: _controller.examsError,
+                onTapExam: _openExamDetail,
                 // 只刷考试这一块：整页重刷会把别的卡也转一遍
                 onRetry: () => _controller.refreshSlice(LifeSlice.exams),
               )

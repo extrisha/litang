@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app_palette.dart';
+import '../../../app_skin.dart';
 import '../../../app_theme.dart';
 import '../../../app_tokens.dart';
 import '../../../data/models.dart';
 import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_refresh.dart';
+import '../../../data/jwc/exam_schedule.dart';
 import '../../../data/jwc/jwgl_schedule.dart';
 import '../models/course_theme.dart';
 
@@ -26,12 +28,16 @@ class WeekPage {
     required this.courses,
     required this.themeMap,
     required this.isCurrentWeek,
+    this.exams = const <ScheduledExam>[],
   });
 
   final int week;
 
   /// 该周生效的课程（已按 `activeInWeek` 过滤）。
   final List<Course> courses;
+
+  /// 该周映射进课表网格的考试安排。
+  final List<ScheduledExam> exams;
 
   final Map<String, CourseTheme> themeMap;
 
@@ -56,6 +62,8 @@ class ScheduleGrid extends StatelessWidget {
     required this.onRefresh,
     required this.onCourseTap,
     required this.onCourseLongPress,
+    this.onExamTap,
+    this.onExamLongPress,
     this.jumpAnimation,
     this.jumpFromWeek,
     this.jumpDirection = 0,
@@ -85,6 +93,8 @@ class ScheduleGrid extends StatelessWidget {
   final RefreshCallback onRefresh;
   final void Function(Course course) onCourseTap;
   final void Function(Course course) onCourseLongPress;
+  final void Function(ScheduledExam exam)? onExamTap;
+  final void Function(ScheduledExam exam)? onExamLongPress;
   final double periodWidth;
   final double headerHeight;
 
@@ -125,9 +135,14 @@ class ScheduleGrid extends StatelessWidget {
   /// 某周周六有课就为那一页展开周六。列数变化不会让整表跳动——
   /// `dayWidth = (可用宽 - 节次列) / 列数`，一页的总宽度恒等于
   /// `可用宽 - 节次列`，变的只是列宽。
-  static List<int> visibleDaysOf(List<Course> courses) {
-    final hasSat = courses.any((c) => c.day == 5);
-    final hasSun = courses.any((c) => c.day == 6);
+  static List<int> visibleDaysOf(
+    List<Course> courses, {
+    List<ScheduledExam> exams = const <ScheduledExam>[],
+  }) {
+    final hasSat =
+        courses.any((c) => c.day == 5) || exams.any((e) => e.day == 5);
+    final hasSun =
+        courses.any((c) => c.day == 6) || exams.any((e) => e.day == 6);
     return <int>[
       if (hasSun) 6, // 周日置于周一左侧
       0,
@@ -246,7 +261,11 @@ class ScheduleGrid extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     // 表头固定不动，但它的列集合要跟"当前显示的那一页"一致，
     // 否则列宽对不上。
-    final visibleDays = visibleDaysOf(pageOf(displayedWeek).courses);
+    final displayedPage = pageOf(displayedWeek);
+    final visibleDays = visibleDaysOf(
+      displayedPage.courses,
+      exams: displayedPage.exams,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -459,8 +478,8 @@ class ScheduleGrid extends StatelessWidget {
     required Brightness brightness,
   }) {
     final p = context.palette;
-    // 每一页按**自己这周**的周末课决定列集合
-    final pageDays = visibleDaysOf(page.courses);
+    // 每一页按**自己这周**的周末课/周末考试决定列集合
+    final pageDays = visibleDaysOf(page.courses, exams: page.exams);
     final pageDayWidth = (availableWidth - columnWidth) / pageDays.length;
     // 只有本周页才画「当前节次」红带与今天列高亮
     final pageActive = page.isCurrentWeek ? activePeriod : null;
@@ -491,6 +510,16 @@ class ScheduleGrid extends StatelessWidget {
               pageDays.indexOf(course.day),
               page.themeMap[course.name] ??
                   themeForCourse(course.name, brightness: brightness),
+              brightness,
+            ),
+        for (final examItem in page.exams)
+          if (pageDays.contains(examItem.day))
+            _buildExamCard(
+              context,
+              examItem,
+              pageDayWidth,
+              rowHeight,
+              pageDays.indexOf(examItem.day),
               brightness,
             ),
       ],
@@ -854,6 +883,190 @@ class ScheduleGrid extends StatelessWidget {
                             ),
                         ],
                       ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExamCard(
+    BuildContext context,
+    ScheduledExam item,
+    double dayWidth,
+    double rowHeight,
+    int colIndex,
+    Brightness brightness,
+  ) {
+    final p = context.palette;
+    final role = context.skin.roleOf(AppAccentRole.exam);
+    final bg = role?.bg ?? p.warningBg;
+    final border = role?.border ?? p.warningBorder;
+    final accent = role?.fg ?? p.warning;
+    final titleColor = role?.fg ?? p.warningText;
+    final subColor = p.textSecondary;
+
+    final cardHeight = rowHeight * item.span - 3.5;
+    final compact = item.span <= 1;
+    final dark = brightness == Brightness.dark;
+    final radius = BorderRadius.circular(AppRadius.sm);
+    final roomText = item.exam.roomWithSeat;
+    final dayLabel = item.day >= 0 && item.day < dayNames.length
+        ? '周${dayNames[item.day]}'
+        : '';
+    final semanticParts = <String>[
+      '考试',
+      if (dayLabel.isNotEmpty) dayLabel,
+      item.exam.courseName,
+      if (item.clockRange.isNotEmpty) item.clockRange,
+      if (roomText.isNotEmpty) roomText,
+    ];
+
+    return Positioned(
+      left: colIndex * dayWidth + 1.5,
+      top: item.start * rowHeight + 1.5,
+      width: dayWidth - 3.0,
+      height: cardHeight,
+      child: Semantics(
+        label: semanticParts.join('，'),
+        child: AppPressable(
+          borderRadius: radius,
+          onTap: onExamTap == null
+              ? null
+              : () {
+                  unawaited(HapticFeedback.lightImpact());
+                  onExamTap!(item);
+                },
+          onLongPress: onExamLongPress == null
+              ? null
+              : () {
+                  unawaited(HapticFeedback.mediumImpact());
+                  onExamLongPress!(item);
+                },
+          builder: (context, pressed) {
+            final scaler = MediaQuery.textScalerOf(context);
+            final titleSize = compact ? AppType.micro : AppType.caption2;
+            final titleLine = scaler.scale(titleSize) * AppType.lineTight;
+            final metaLine = scaler.scale(AppType.micro) * AppType.lineTight;
+            final innerHeight = math.max(0.0, cardHeight - 6.0);
+            final hasTime = item.clockRange.isNotEmpty;
+            final hasRoom = roomText.isNotEmpty;
+            final showTime = hasTime && innerHeight >= titleLine + metaLine + 2;
+            final showRoom =
+                hasRoom &&
+                innerHeight >= titleLine + metaLine * (showTime ? 2 : 1) + 4;
+
+            return Container(
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: radius,
+                border: Border.all(color: border, width: 0.9),
+                boxShadow: AppShadow.tileGlow(accent, dark: dark),
+              ),
+              child: PressScaleContent(
+                pressed: pressed,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Container(
+                      width: 2.5,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(AppRadius.sm),
+                          bottomLeft: Radius.circular(AppRadius.sm),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3.0,
+                          vertical: 3.0,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                '考 · ${item.exam.courseName}',
+                                maxLines: compact ? 1 : 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: titleSize,
+                                  height: AppType.lineTight,
+                                  fontWeight: FontWeight.w700,
+                                  color: titleColor,
+                                ),
+                              ),
+                            ),
+                            if (showTime || showRoom)
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  if (showTime) ...<Widget>[
+                                    Row(
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.schedule_rounded,
+                                          size: 8.5,
+                                          color: titleColor,
+                                        ),
+                                        const SizedBox(width: 1),
+                                        Expanded(
+                                          child: Text(
+                                            item.clockRange,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: AppType.micro,
+                                              height: AppType.lineTight,
+                                              fontWeight: FontWeight.w700,
+                                              color: titleColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (showRoom) const SizedBox(height: 1.5),
+                                  ],
+                                  if (showRoom)
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.location_on_rounded,
+                                          size: 8.5,
+                                          color: subColor,
+                                        ),
+                                        const SizedBox(width: 1),
+                                        Expanded(
+                                          child: Text(
+                                            roomText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: AppType.micro,
+                                              height: AppType.lineTight,
+                                              fontWeight: FontWeight.w600,
+                                              color: subColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

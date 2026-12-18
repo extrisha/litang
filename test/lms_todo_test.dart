@@ -1,6 +1,23 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:project_usst/data/auth/cas_client.dart';
 import 'package:project_usst/data/lms/todo_api.dart';
+
+class _CapturingCasClient extends CasClient {
+  Map<String, String>? lastPostData;
+  String responseBody = '{"items":[]}';
+
+  @override
+  Future<Response<String>> getJson(Uri uri, {Map<String, String>? data}) async {
+    lastPostData = data;
+    return Response<String>(
+      requestOptions: RequestOptions(path: uri.toString()),
+      statusCode: 200,
+      data: responseBody,
+    );
+  }
+}
 
 void main() {
   group('LmsApi.parseTodos', () {
@@ -128,13 +145,77 @@ void main() {
       expect(pending.timePending, isTrue);
     });
 
-    test('学期 id 拆成教务要的 xnm/xqm；拆不出来就不限学期', () {
-      expect(LmsApi.splitTerm('2025-2026-1'), (xn: '2025-2026', xq: '1'));
-      expect(LmsApi.splitTerm('2025-2026-2'), (xn: '2025-2026', xq: '2'));
+    test('学期 id 拆成教务要的 xnm/xqm 编码；拆不出来就不限学期', () {
+      expect(LmsApi.splitTerm('2025-2026-1'), (xn: '2025', xq: '3'));
+      expect(LmsApi.splitTerm('2025-2026-2'), (xn: '2025', xq: '12'));
+      expect(LmsApi.splitTerm('2026-2027-3'), (xn: '2026', xq: '16'));
+      expect(LmsApi.splitTerm('2026_3'), (xn: '2026', xq: '3'));
+      expect(LmsApi.splitTerm('2026-12'), (xn: '2026', xq: '12'));
       // 拿不到/格式不对：给空串，让请求退化成"不限学期"，而不是查不到
       expect(LmsApi.splitTerm(''), (xn: '', xq: ''));
       expect(LmsApi.splitTerm('2025-2026学年 第一学期'), (xn: '', xq: ''));
       expect(LmsApi.splitTerm('2025-2026-'), (xn: '', xq: ''));
+    });
+
+    test('termIdFromCodes 将正方编码转回标准学期 id', () {
+      expect(LmsApi.termIdFromCodes('2026', '3'), '2026-2027-1');
+      expect(LmsApi.termIdFromCodes('2026', '12'), '2026-2027-2');
+      expect(LmsApi.termIdFromCodes('2026', '16'), '2026-2027-3');
+      expect(LmsApi.termIdFromCodes('', '3'), '');
+      expect(LmsApi.termIdFromCodes('2026', '99'), '');
+    });
+
+    test('cdmc 优先于 jxdd，且解析座位号/校区/考试方式并支持缓存往返', () {
+      final list = LmsApi.parseExams(
+        '{"items":[{"kcmc":"数据结构","ksmc":"期末考试",'
+        '"cdmc":"一教101;一教102","jxdd":"原教室202","zwh":"18",'
+        '"cdxqmc":"军工路校区","ksfs":"闭卷","kssj":"2027-01-12(08:30-10:30)"}]}',
+      );
+      final exam = list.single;
+      expect(exam.room, '一教101');
+      expect(exam.seatNumber, '18');
+      expect(exam.campus, '军工路校区');
+      expect(exam.examMode, '闭卷');
+      expect(exam.roomWithSeat, '一教101 · 18号座');
+
+      final restored = LmsExam.fromCacheJson(exam.toCacheJson())!;
+      expect(restored.seatNumber, '18');
+      expect(restored.campus, '军工路校区');
+      expect(restored.examMode, '闭卷');
+    });
+
+    test('parseTimeRange 支持括号/波浪线/单位数/纯日期等多种正方格式', () {
+      final bracket = LmsExam.parseTimeRange('2027-01-12(08:30-10:30)');
+      expect(bracket, isNotNull);
+      expect(bracket!.start, DateTime(2027, 1, 12, 8, 30));
+      expect(bracket.end, DateTime(2027, 1, 12, 10, 30));
+      expect(bracket.hasClockTime, isTrue);
+
+      final tilde = LmsExam.parseTimeRange('2027-1-5（8:30~10:30）');
+      expect(tilde, isNotNull);
+      expect(tilde!.start, DateTime(2027, 1, 5, 8, 30));
+      expect(tilde.end, DateTime(2027, 1, 5, 10, 30));
+
+      final dateOnly = LmsExam.parseTimeRange('2027-01-12');
+      expect(dateOnly, isNotNull);
+      expect(dateOnly!.start, DateTime(2027, 1, 12));
+      expect(dateOnly.end, isNull);
+      expect(dateOnly.hasClockTime, isFalse);
+
+      expect(LmsExam.parseTimeRange('未放开不可查'), isNull);
+      expect(LmsExam.parseTimeRange('2027-02-30(08:30-10:30)'), isNull);
+    });
+
+    test('fetchExams 实际发送给教务的 xnm/xqm 为正方编码', () async {
+      final client = _CapturingCasClient()
+        ..responseBody =
+            '{"items":[{"kcmc":"高等数学","kssj":"2027-01-12(08:30-10:30)","cdmc":"一教101"}]}';
+      final api = LmsApi(client);
+      final list = await api.fetchExams(termId: '2026-2027-1');
+      expect(client.lastPostData?['xnm'], '2026');
+      expect(client.lastPostData?['xqm'], '3');
+      expect(list.single.courseName, '高等数学');
+      expect(list.single.clockRangeText, '08:30-10:30');
     });
   });
 }

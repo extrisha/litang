@@ -201,7 +201,9 @@ class ExtSsoHelper {
         }
         if (type == 'checkbox' || type == 'radio') {
           if (!attrs.containsKey('checked')) continue;
-          final val = attrs.containsKey('value') ? (attrs['value'] ?? '') : 'on';
+          final val = attrs.containsKey('value')
+              ? (attrs['value'] ?? '')
+              : 'on';
           fields.add(MapEntry<String, String>(name, val));
           continue;
         }
@@ -763,8 +765,7 @@ class ExtSsoHelper {
                   contentType: Headers.formUrlEncodedContentType,
                   extra: const <String, dynamic>{'skipRetry': true},
                   headers: <String, String>{
-                    'Accept':
-                        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
                     'Accept-Language': 'zh-CN,zh;q=0.9',
                     'Origin': origin,
                     'Referer': current.toString(),

@@ -139,6 +139,9 @@ class LmsExam {
     required this.timeText,
     required this.location,
     required this.teacher,
+    this.seatNumber = '',
+    this.campus = '',
+    this.examMode = '',
   });
 
   final String courseName;
@@ -147,23 +150,159 @@ class LmsExam {
   final String timeText;
   final String location;
   final String teacher;
+  final String seatNumber;
+  final String campus;
+  final String examMode;
 
   /// 是否还没公布考试时间（教务会给「未放开不可查」这种文案）
   bool get timePending => timeText.isEmpty || timeText.contains('未放开');
 
-  /// 考场（`jxdd` 可能给「申图205;申图205」，只留第一个）
+  /// 考场（`cdmc` 或 `jxdd` 可能给「申图205;申图205」，只留第一个）
   String get room => location;
 
+  /// 考场与座位号拼接文本。
+  String get roomWithSeat {
+    if (room.isNotEmpty && seatNumber.isNotEmpty) {
+      return '$room · $seatNumber号座';
+    }
+    return room.isNotEmpty
+        ? room
+        : (seatNumber.isNotEmpty ? '$seatNumber号座' : '');
+  }
+
+  /// 解析考试时间范围，支持：
+  /// - `2027-01-12(08:30-10:30)` / `2027-01-12（08:30~10:30）`
+  /// - `2026-01-10 09:00~11:00` / `2026-01-10 09:00-11:00` / `09:00至11:00`
+  /// - `2027-1-5(8:30-10:30)`
+  /// - `2027-01-12 08:30 - 2027-01-12 10:30`
+  /// - 单时刻 `2026-01-08 09:00` 或纯日期 `2027-01-12`
+  static ({DateTime start, DateTime? end, bool hasClockTime})? parseTimeRange(
+    String raw,
+  ) {
+    final text = raw.trim();
+    if (text.isEmpty || text.contains('未放开')) {
+      return null;
+    }
+    final dateMatches = RegExp(r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})')
+        .allMatches(text)
+        .toList();
+    if (dateMatches.isEmpty) {
+      return null;
+    }
+    DateTime? buildDate(RegExpMatch m, int hour, int minute) {
+      final year = int.tryParse(m.group(1)!);
+      final month = int.tryParse(m.group(2)!);
+      final day = int.tryParse(m.group(3)!);
+      if (year == null || month == null || day == null) return null;
+      if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+      if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+      final dt = DateTime(year, month, day, hour, minute);
+      if (dt.year != year || dt.month != month || dt.day != day) return null;
+      return dt;
+    }
+
+    final firstDate = dateMatches.first;
+    final afterFirst = text.substring(firstDate.end);
+    final timeMatches = RegExp(r'(\d{1,2})[:：](\d{2})')
+        .allMatches(afterFirst)
+        .toList();
+
+    if (timeMatches.isEmpty) {
+      final start = buildDate(firstDate, 0, 0);
+      if (start == null) return null;
+      return (start: start, end: null, hasClockTime: false);
+    }
+
+    final sh = int.tryParse(timeMatches[0].group(1)!);
+    final sm = int.tryParse(timeMatches[0].group(2)!);
+    if (sh == null || sm == null) return null;
+    final start = buildDate(firstDate, sh, sm);
+    if (start == null) return null;
+
+    DateTime? end;
+    if (timeMatches.length >= 2) {
+      final eh = int.tryParse(timeMatches[1].group(1)!);
+      final em = int.tryParse(timeMatches[1].group(2)!);
+      if (eh != null && em != null) {
+        final endDateMatch = dateMatches.length >= 2
+            ? dateMatches[1]
+            : firstDate;
+        final candidate = buildDate(endDateMatch, eh, em);
+        if (candidate != null && !candidate.isBefore(start)) {
+          end = candidate;
+        }
+      }
+    }
+    return (start: start, end: end, hasClockTime: true);
+  }
+
   /// 考试开始时间；没公布/格式不认识时为 null。
-  ///
-  /// 教务给的 `kssj` 形如 `2026-01-10 09:00~11:00`，也有纯文本的
-  /// 「未放开不可查」。这里只取前半段的日期时间，用来排序。
-  DateTime? get startAt {
-    if (timePending) return null;
-    final match = RegExp(r'(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2})?)')
-        .firstMatch(timeText);
-    if (match == null) return null;
-    return DateTime.tryParse(match.group(1)!.replaceFirst(' ', 'T'));
+  DateTime? get startAt => parseTimeRange(timeText)?.start;
+
+  /// 考试结束时间；没公布或未包含结束时刻时为 null。
+  DateTime? get endAt => parseTimeRange(timeText)?.end;
+
+  /// 是否包含具体时分。
+  bool get hasClockTime => parseTimeRange(timeText)?.hasClockTime ?? false;
+
+  /// 精确考试时刻文本，例如 `08:30-10:30` 或 `09:00`；无具体时刻返回空串。
+  String get clockRangeText {
+    final parsed = parseTimeRange(timeText);
+    if (parsed == null || !parsed.hasClockTime) return '';
+    String fmt(DateTime dt) =>
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final startStr = fmt(parsed.start);
+    final end = parsed.end;
+    if (end == null) return startStr;
+    return '$startStr-${fmt(end)}';
+  }
+
+  /// 用于判断进行中/已结束的有效结束时间。
+  DateTime? get effectiveEndAt {
+    final parsed = parseTimeRange(timeText);
+    if (parsed == null) return null;
+    if (parsed.end != null) return parsed.end;
+    if (parsed.hasClockTime) {
+      return parsed.start.add(const Duration(hours: 2));
+    }
+    return DateTime(
+      parsed.start.year,
+      parsed.start.month,
+      parsed.start.day,
+      23,
+      59,
+      59,
+    );
+  }
+
+  bool isOngoing({DateTime? now}) {
+    final parsed = parseTimeRange(timeText);
+    if (parsed == null || !parsed.hasClockTime) return false;
+    final end = effectiveEndAt;
+    if (end == null) return false;
+    final t = now ?? DateTime.now();
+    return !t.isBefore(parsed.start) && !t.isAfter(end);
+  }
+
+  bool isFinished({DateTime? now}) {
+    final end = effectiveEndAt;
+    if (end == null) return false;
+    return (now ?? DateTime.now()).isAfter(end);
+  }
+
+  static String _cleanLocation(Object? raw) {
+    var value = (raw ?? '').toString().trim();
+    if (value.isEmpty || value.contains('未放开')) return '';
+    if (value.contains(';')) {
+      value = value.split(';').first.trim();
+    }
+    return value;
+  }
+
+  static String _cleanOptional(Object? raw) {
+    final value = (raw ?? '').toString().trim();
+    if (value.isEmpty || value.contains('未放开')) return '';
+    return value;
   }
 
   static LmsExam? fromJson(Map<String, dynamic> json) {
@@ -173,10 +312,9 @@ class LmsExam {
     }
     final xnmc = (json['xnmc'] ?? '').toString().trim();
     final xqmmc = (json['xqmmc'] ?? '').toString().trim();
-    var location = (json['jxdd'] ?? '').toString().trim();
-    if (location.contains(';')) {
-      location = location.split(';').first.trim();
-    }
+    final cdmc = _cleanLocation(json['cdmc']);
+    final jxdd = _cleanLocation(json['jxdd']);
+    final location = cdmc.isNotEmpty ? cdmc : jxdd;
     return LmsExam(
       courseName: course,
       examName: (json['ksmc'] ?? '').toString().trim(),
@@ -188,6 +326,9 @@ class LmsExam {
       timeText: (json['kssj'] ?? '').toString().trim(),
       location: location,
       teacher: (json['jsxx'] ?? '').toString().trim(),
+      seatNumber: _cleanOptional(json['zwh']),
+      campus: _cleanOptional(json['cdxqmc']),
+      examMode: _cleanOptional(json['ksfs']),
     );
   }
 
@@ -199,6 +340,9 @@ class LmsExam {
     'timeText': timeText,
     'location': location,
     'teacher': teacher,
+    if (seatNumber.isNotEmpty) 'seatNumber': seatNumber,
+    if (campus.isNotEmpty) 'campus': campus,
+    if (examMode.isNotEmpty) 'examMode': examMode,
   };
 
   static LmsExam? fromCacheJson(Map<String, dynamic> json) {
@@ -213,6 +357,9 @@ class LmsExam {
       timeText: (json['timeText'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       teacher: (json['teacher'] ?? '').toString(),
+      seatNumber: (json['seatNumber'] ?? '').toString(),
+      campus: (json['campus'] ?? '').toString(),
+      examMode: (json['examMode'] ?? '').toString(),
     );
   }
 }
@@ -346,10 +493,27 @@ class LmsApi {
 
   /// 考试安排（教务）。
   ///
-  /// [termId] 形如 `2025-2026-1`：给了就**只查这一学期**（排考记录动辄几学期
-  /// 混在一起，拉回来再前端过滤纯属浪费）。拆不出来时退化成不限学期。
-  Future<List<LmsExam>> fetchExams({String termId = ''}) async {
-    final (:xn, :xq) = splitTerm(termId);
+  /// [termId] 形如 `2025-2026-1`：会转成正方教务要求的 `xnm='2025'` /
+  /// `xqm='3'`（第1学期 `'3'`、第2学期 `'12'`、第3学期 `'16'`）；
+  /// 也可直接传入显式 [xnm] 与 [xqm]。拆不出来时退化成不限学期。
+  Future<List<LmsExam>> fetchExams({
+    String termId = '',
+    String? xnm,
+    String? xqm,
+  }) async {
+    final String xn;
+    final String xq;
+    if (xnm != null &&
+        xnm.trim().isNotEmpty &&
+        xqm != null &&
+        xqm.trim().isNotEmpty) {
+      xn = xnm.trim();
+      xq = xqm.trim();
+    } else {
+      final split = splitTerm(termId);
+      xn = split.xn;
+      xq = split.xq;
+    }
     final Response<dynamic> resp;
     try {
       resp = await client.getJson(
@@ -370,18 +534,42 @@ class LmsApi {
     return _parseExamItems(_responseList(resp, 'items', '考试安排'));
   }
 
-  /// `2025-2026-1` → `(xn: '2025-2026', xq: '1')`。
+  /// `2025-2026-1` → `(xn: '2025', xq: '3')`；也兼容 `'2025_3'` / `'2025-12'`。
   ///
+  /// 正方教务 `xnm` 要求 4 位起始学年，`xqm` 要求 `'3'`(第1学期)/`'12'`(第2学期)/`'16'`(第3学期)。
   /// 拆不出来（空串、格式不对）时返回空串，表示"不限学期"——宁可多查，
   /// 也不要因为学期格式变了就一场考试都查不到。
   static ({String xn, String xq}) splitTerm(String termId) {
     final id = termId.trim();
-    final idx = id.lastIndexOf('-');
-    if (idx <= 0 || idx == id.length - 1) return (xn: '', xq: '');
-    final xn = id.substring(0, idx);
-    final xq = id.substring(idx + 1);
-    if (!RegExp(r'^\d{4}-\d{4}$').hasMatch(xn)) return (xn: '', xq: '');
-    return (xn: xn, xq: xq);
+    if (id.isEmpty) return (xn: '', xq: '');
+
+    final coded = RegExp(r'^(\d{4})[-_](3|12|16)$').firstMatch(id);
+    if (coded != null) {
+      return (xn: coded.group(1)!, xq: coded.group(2)!);
+    }
+
+    final standard = RegExp(r'^(\d{4})-\d{4}-([123])$').firstMatch(id);
+    if (standard != null) {
+      const codes = <String, String>{'1': '3', '2': '12', '3': '16'};
+      return (xn: standard.group(1)!, xq: codes[standard.group(2)!]!);
+    }
+
+    return (xn: '', xq: '');
+  }
+
+  /// 将正方学年/学期编码（如 `'2026'`, `'3'`）转回标准校历 `termId`（`'2026-2027-1'`）。
+  static String termIdFromCodes(String xnm, String xqm) {
+    final year = xnm.trim();
+    final term = xqm.trim();
+    if (!RegExp(r'^\d{4}$').hasMatch(year)) return '';
+    final termNum = switch (term) {
+      '3' => '1',
+      '12' => '2',
+      '16' => '3',
+      _ => '',
+    };
+    if (termNum.isEmpty) return '';
+    return '$year-${int.parse(year) + 1}-$termNum';
   }
 
   static void _checkStatus(Response<dynamic> response, String label) {

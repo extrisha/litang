@@ -225,7 +225,8 @@ class XuegongAuth {
       }
       if (auth.activeAccount != account) return false;
       if (identical(auth.client, initialClient)) {
-        return await auth.reauthenticate(forcePassword: true)
+        return await auth
+            .reauthenticate(forcePassword: true)
             .timeout(const Duration(seconds: 12));
       }
       return true;
@@ -245,8 +246,10 @@ class XuegongAuth {
     });
     try {
       final resp = await Future.any<Response<String>>([
-        client.getHtml(Uri.parse('https://$host/default.aspx'),
-            cancelToken: cancelToken),
+        client.getHtml(
+          Uri.parse('https://$host/default.aspx'),
+          cancelToken: cancelToken,
+        ),
         cancelToken.whenCancel.then<Response<String>>((error) => throw error),
       ]);
       if (gen != _generation || _auth.activeAccount != expectedUser) {

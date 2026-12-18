@@ -12,6 +12,7 @@ import '../../data/chaoxing/chaoxing_client.dart';
 import '../../data/course_name.dart';
 import '../../data/jwc/course_api.dart';
 import '../../data/jwc/course_repository.dart';
+import '../../data/jwc/exam_repository.dart';
 import '../../data/life_cache.dart';
 import '../../data/lms/rollcall_api.dart';
 import '../../data/lms/todo_api.dart';
@@ -82,6 +83,7 @@ class LifeController extends ChangeNotifier {
 
     _lastAuthStudentId = _auth.studentId;
     _auth.addListener(_onAuthChanged);
+    ExamRepository.changes.addListener(_onExamsChanged);
   }
 
   final JwglAuth _auth;
@@ -115,6 +117,7 @@ class LifeController extends ChangeNotifier {
   String? _todosError;
   String? _examsError;
   String _currentTerm = '';
+  String _snapshotTermId = '';
 
   final Set<String> _timetableNames = <String>{};
   final Map<String, String> _timetableTeachers = <String, String>{};
@@ -160,6 +163,33 @@ class LifeController extends ChangeNotifier {
 
   void _onChildChanged() {
     _notify();
+  }
+
+  void _onExamsChanged() {
+    if (_disposed) return;
+    final account = _auth.activeAccount;
+    if (account.isEmpty) return;
+    final termId = _lifeTermId;
+    final authGen = _auth.generation;
+    unawaited(
+      ExamRepository.loadCache(termId: termId, username: account).then((
+        cached,
+      ) {
+        if (_disposed ||
+            cached == null ||
+            _auth.generation != authGen ||
+            (_auth.activeAccount.isNotEmpty &&
+                _auth.activeAccount != account)) {
+          return;
+        }
+        if (listEquals(_exams, cached)) {
+          return;
+        }
+        _exams = cached;
+        _examsError = null;
+        _notify();
+      }),
+    );
   }
 
   void _notify() {
@@ -232,6 +262,7 @@ class LifeController extends ChangeNotifier {
     _exams = const <LmsExam>[];
     _examsError = null;
     _todosError = null;
+    _snapshotTermId = '';
     _loading = false;
     _authError = null;
     _tronclassError = null;
@@ -556,17 +587,35 @@ class LifeController extends ChangeNotifier {
           unawaited(LifeCache.writeTodos(list, username: user));
         case LifeSlice.exams:
           final termId = _lifeTermId;
-          final list =
-              await (_fetchExamsOverride?.call(client, termId) ??
-                  LmsApi(client).fetchExams(termId: termId));
-          if (!isCurrent()) {
-            return false;
+          final override = _fetchExamsOverride;
+          final List<LmsExam> list;
+          if (override != null) {
+            list = await override(client, termId);
+            if (!isCurrent()) {
+              return false;
+            }
+            _exams = list;
+            _examsError = null;
+            _notify();
+            unawaited(
+              LifeCache.writeExams(list, username: user, termId: termId),
+            );
+            ExamRepository.notifyChanged();
+          } else {
+            list = await ExamRepository.refresh(
+              client,
+              termId: termId,
+              auth: _auth,
+              allowReauth: true,
+              syncReminders: true,
+            );
+            if (!isCurrent()) {
+              return false;
+            }
+            _exams = list;
+            _examsError = null;
+            _notify();
           }
-          _exams = list;
-          _examsError = null;
-          _notify();
-          // 缓存写未过滤的全量：学期一换，过滤后的缓存里就没有可用数据了
-          unawaited(LifeCache.writeExams(list, username: user, termId: termId));
       }
       return true;
     } catch (e) {
@@ -701,6 +750,7 @@ class LifeController extends ChangeNotifier {
     if (snapshot == null) {
       return;
     }
+    _snapshotTermId = LmsApi.termIdFromCodes(snapshot.xnm, snapshot.xqm);
     _currentTerm =
         CalendarService.instance.currentTerm?.id ??
         (snapshot.termLabel.isNotEmpty ? snapshot.termLabel : _currentTerm);
@@ -720,6 +770,9 @@ class LifeController extends ChangeNotifier {
   }
 
   String get _lifeTermId {
+    if (_snapshotTermId.isNotEmpty) {
+      return _snapshotTermId;
+    }
     final id = CalendarService.instance.termId;
     if (id.isNotEmpty) {
       return id;
@@ -768,6 +821,7 @@ class LifeController extends ChangeNotifier {
     _rollcallsGuard.invalidate();
     _todosGuard.invalidate();
     _examsGuard.invalidate();
+    ExamRepository.changes.removeListener(_onExamsChanged);
     _auth.removeListener(_onAuthChanged);
     chaoxing
       ..removeListener(_onChildChanged)

@@ -3,33 +3,29 @@ import 'package:flutter/material.dart';
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
 import '../../../app_tokens.dart';
+import '../../../data/jwc/exam_schedule.dart';
 import '../../../data/lms/todo_api.dart';
 import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_notice.dart';
+import '../../../widgets/app_pressable.dart';
 import '../../../widgets/app_surfaces.dart';
 import '../../../widgets/async_state.dart';
 
 /// 考试安排卡片（教务处：期中 / 期末这类排考）。
 ///
-/// 一学期就那么几场，直接铺开（以前是固定 `height: 150` 的内嵌 `ListView`：
-/// 文字放大就裁，还在整页滚动里再套一层滚动）。
-///
 /// 显示规则：
-///   * **有考试才出现**——没考试就整块不占位（排考通常学期后半才录入，
-///     学期初挂一张空卡只是噪音）；
-///   * 拉取失败**而且**没有旧数据 → 卡片出现并给重试（「取不到」不能装成
-///     「没有」，否则用户以为这学期不考试）；
+///   * **自动隐藏已结束场次**，只保留待考 / 进行中 / 时间待公布；
+///   * **没有待考场次且无错时不占位**（学期初或全部考完后不留空白卡）；
+///   * 拉取失败**而且**没有可用数据时 → 卡片出现并给重试；
 ///   * 有旧数据时刷新失败 → 照常显示，上面补一条「下面是上次的结果」。
-///
-/// 动效走全站同一套：状态切换用 [MotionSwitcher] 交叉淡化（和
-/// `AsyncStateView` 一样），时长/曲线都来自 [AppMotion]，系统开了「移除动画」
-/// 时自动退化成硬切。
 class LifeExamCard extends StatelessWidget {
   const LifeExamCard({
     super.key,
     required this.exams,
     this.error,
     this.onRetry,
+    this.onTapExam,
+    this.now,
   });
 
   final List<LmsExam> exams;
@@ -37,25 +33,37 @@ class LifeExamCard extends StatelessWidget {
   /// 最近一次拉取失败的原因（有旧数据时也会传）
   final String? error;
   final VoidCallback? onRetry;
+  final void Function(LmsExam exam)? onTapExam;
+
+  /// 仅供测试注入当前时间。
+  final DateTime Function()? now;
+
+  /// 过滤掉已结束场次，并按开考时间升序排列（时间未公布排最后）。
+  static List<LmsExam> visibleExams(List<LmsExam> exams, {DateTime? now}) {
+    final currentNow = now ?? DateTime.now();
+    final active = exams.where((e) => !e.isFinished(now: currentNow)).toList();
+    active.sort((a, b) {
+      final sa = a.startAt;
+      final sb = b.startAt;
+      if (sa == null && sb == null) return 0;
+      if (sa == null) return 1;
+      if (sb == null) return -1;
+      return sa.compareTo(sb);
+    });
+    return active;
+  }
 
   @override
   Widget build(BuildContext context) {
-    // 没考试就不占位（失败且有旧数据的走下面那一支）
-    if (exams.isEmpty && error == null) {
+    final currentNow = now?.call() ?? DateTime.now();
+    final visible = visibleExams(exams, now: currentNow);
+
+    // 没待考场次且无错就不占位（失败且有待考数据的走下面那一支）
+    if (visible.isEmpty && error == null) {
       return const SizedBox.shrink();
     }
-    // 按考试时间升序，时间没公布的排在最后（它们没法比较先后）
-    final sorted = <LmsExam>[...exams]
-      ..sort((a, b) {
-        final sa = a.startAt;
-        final sb = b.startAt;
-        if (sa == null && sb == null) return 0;
-        if (sa == null) return 1;
-        if (sb == null) return -1;
-        return sa.compareTo(sb);
-      });
 
-    final body = exams.isEmpty
+    final body = visible.isEmpty
         // 没有数据 + 失败：和「待办」「签到」一样交给 AsyncStateView
         ? Center(
             child: AsyncStateView(
@@ -77,19 +85,19 @@ class LifeExamCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: AppSpace.snug),
-              for (var i = 0; i < sorted.length; i++) ...<Widget>[
+              for (var i = 0; i < visible.length; i++) ...<Widget>[
                 if (i > 0) const SizedBox(height: AppSpace.sm),
-                _examTile(context, sorted[i]),
+                _examTile(context, visible[i], currentNow),
               ],
             ],
           );
 
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.md,
+      padding: const EdgeInsets.only(
+        left: AppSpace.lg,
+        top: AppSpace.lg,
+        right: AppSpace.lg,
+        bottom: AppSpace.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,13 +106,13 @@ class LifeExamCard extends StatelessWidget {
             '考试安排',
             icon: Icons.event_note_outlined,
             iconRole: AppAccentRole.exam,
-            count: exams.isEmpty ? null : '${exams.length} 场',
+            count: visible.isEmpty ? null : '${visible.length} 场',
           ),
           // 错误 → 数据 的切换是淡入淡出，不是"啪"地换一块
           MotionSwitcher(
             child: KeyedSubtree(
               key: ValueKey<String>(
-                exams.isEmpty ? 'error' : 'list:${exams.length}',
+                visible.isEmpty ? 'error' : 'list:${visible.length}',
               ),
               child: body,
             ),
@@ -114,22 +122,26 @@ class LifeExamCard extends StatelessWidget {
     );
   }
 
-  /// 一条考试：课程名 + 右侧考试时间；下面一行是「考试名称 · 考场 · 老师」。
-  ///
-  /// 之前 `examName`（ksmc，例如「2025-2026-2学期期末考试」）和 `teacher`
-  /// （jsxx）解析了却**从来没显示**，用户只能看到课程名和时间——不知道是哪一场、
-  /// 也不知道找谁。时间移到右侧：它是这张卡里最该被一眼看到的东西。
-  Widget _examTile(BuildContext context, LmsExam exam) {
+  Widget _examTile(BuildContext context, LmsExam exam, DateTime currentNow) {
     final p = context.palette;
-    // 第二行：哪一场 · 在哪 · 找谁。教务没给考试名称时用学期兜底，
-    // 免得这一行只剩「一教 302 · 张老师」看不出这是哪场考试。
+    final role = context.skin.roleOf(AppAccentRole.exam);
+    final countdown = examCountdownOf(exam, now: currentNow);
+    final showCountdownTag = countdown.urgency != ExamUrgency.pending;
+    final (tagColor, tagBg) = switch (countdown.urgency) {
+      ExamUrgency.ongoing || ExamUrgency.today => (p.danger, p.dangerBg),
+      ExamUrgency.tomorrow || ExamUrgency.soon => (p.warningText, p.warningBg),
+      _ => (role?.fg ?? p.usstRedText, role?.bg ?? p.redTintBg),
+    };
+
+    // 第二行：哪一场 · 在哪（含座位号） · 找谁。教务没给考试名称时用学期兜底。
     final label = exam.examName.isNotEmpty ? exam.examName : exam.termLabel;
     final detail = <String>[
       if (label.isNotEmpty) label,
-      if (exam.location.isNotEmpty) exam.room,
+      if (exam.roomWithSeat.isNotEmpty) exam.roomWithSeat,
       if (exam.teacher.isNotEmpty) exam.teacher,
     ];
-    return Container(
+
+    final tile = Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.md,
         vertical: AppSpace.md,
@@ -170,20 +182,47 @@ class LifeExamCard extends StatelessWidget {
               ),
             ],
           ),
-          if (detail.isNotEmpty) ...<Widget>[
+          if (showCountdownTag || detail.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.xs),
-            Text(
-              detail.join(' · '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppType.caption1,
-                color: p.textSecondary,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                if (showCountdownTag) ...<Widget>[
+                  AppTag(
+                    countdown.label,
+                    color: tagColor,
+                    background: tagBg,
+                    dense: true,
+                  ),
+                  if (detail.isNotEmpty) const SizedBox(width: AppSpace.sm),
+                ],
+                if (detail.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      detail.join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ],
         ],
       ),
+    );
+
+    final onTap = onTapExam;
+    if (onTap == null) {
+      return tile;
+    }
+    return AppPressable(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: () => onTap(exam),
+      child: tile,
     );
   }
 }

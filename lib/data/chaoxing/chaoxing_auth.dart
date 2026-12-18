@@ -94,7 +94,8 @@ class ChaoxingAuth extends ChangeNotifier {
   }) : _store = store ?? ChaoxingSessionStore(),
        _jwgl = jwgl ?? JwglAuth.instance,
        _clearWebCookies = clearWebCookies ?? WebCookieBridge.clear,
-       _clientFactory = clientFactory ??
+       _clientFactory =
+           clientFactory ??
            ((cookies) => ChaoxingClient(initialCookies: cookies)),
        _ttl = sessionTtl;
 
@@ -173,7 +174,9 @@ class ChaoxingAuth extends ChangeNotifier {
     _restored = true;
     _checkedAt = DateTime.now();
     _boundUser = resolvedOwner;
-    final snapshot = ChaoxingClient(initialCookies: List.of(client.jar.cookies));
+    final snapshot = ChaoxingClient(
+      initialCookies: List.of(client.jar.cookies),
+    );
     await _persist(() async {
       if (!_isCurrent(gen, activeUser)) return;
       await _store.save(snapshot, boundUser: resolvedOwner ?? '');
@@ -294,8 +297,8 @@ class ChaoxingAuth extends ChangeNotifier {
     Future<bool> runCookieLogin(List<CasCookie> cookies) => cookieLogin != null
         ? cookieLogin(cookies)
         : loginWithCookies(cookies, boundUser: expectedUser);
-    bool isCurrent() => _isCurrent(gen, bindingAccount) &&
-        auth.activeAccount == expectedUser;
+    bool isCurrent() =>
+        _isCurrent(gen, bindingAccount) && auth.activeAccount == expectedUser;
 
     try {
       Future<bool> trySso(CasClient cas) async {
@@ -370,8 +373,7 @@ class ChaoxingAuth extends ChangeNotifier {
     final client = _client;
     if (client != null) {
       final checkedAt = _checkedAt;
-      if (checkedAt != null &&
-          DateTime.now().difference(checkedAt) < _ttl) {
+      if (checkedAt != null && DateTime.now().difference(checkedAt) < _ttl) {
         return true;
       }
       final snapshot = _cookieSnapshot(client.jar.cookies);

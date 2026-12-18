@@ -146,7 +146,10 @@ class CourseRepository {
   }
 
   static Iterable<String> _termKeys(Map index) =>
-      _terms(index).values.whereType<Map>().map((m) => m['key']).whereType<String>();
+      _terms(index).values
+          .whereType<Map>()
+          .map((m) => m['key'])
+          .whereType<String>();
 
   // 所有索引更新共用账号写队列，避免同时拉取列表与课表时丢字段。
   static Future<bool> _updateIndex(
@@ -216,17 +219,22 @@ class CourseRepository {
   }
 
   static List<CourseTermOption> _decodeOptions(Iterable<dynamic> values) =>
-      values.whereType<Map>()
+      values
+          .whereType<Map>()
           .map((m) => CourseTermOption.fromJson(m.cast<String, dynamic>()))
           .whereType<CourseTermOption>()
           .toList();
 
-  static Future<List<CourseTermOption>> loadCachedTerms({String? username}) async {
+  static Future<List<CourseTermOption>> loadCachedTerms({
+    String? username,
+  }) async {
     return _decodeOptions(_terms(await _loadIndex(username)).values)
       ..sort(CourseTermOption.compareDesc);
   }
 
-  static Future<List<CourseTermOption>> loadTermOptions({String? username}) async {
+  static Future<List<CourseTermOption>> loadTermOptions({
+    String? username,
+  }) async {
     final values = (await _loadIndex(username))['termOptions'];
     return values is List ? _decodeOptions(values) : [];
   }
