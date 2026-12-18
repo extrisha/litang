@@ -1,21 +1,21 @@
 {
-  "version": "1.0.0",
-  "versionCode": 110,
+  "version": "1.0.1",
+  "versionCode": 111,
   "minVersionCode": 0,
-  "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关，并附开发文档入口（docs.sawayaka516.top）；② 新增「今日」页往期学期课表切换与多学期独立缓存隔离，周数统一限制为 20 周，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
-  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/app-release.apk",
-  "apk_gitee": "https://dl.sawayaka516.top/1.0.0/app-release.apk",
-  "sha256": "15844c9cae7cf5810366726c3f518cacbb192ffc32db866a435268587f931915",
+  "notes": "① 修复 Windows 端冷启动闪退（ucrtbase.dll 0xc0000409）与托盘单实例唤醒失灵：为通知/安全存储/时区原生插件增加异常隔离防护，随包附带 VC++ 运行库，并新增 %LOCALAPPDATA%\\LiTang\\crash.log 崩溃日志；② 内置 Catppuccin（Latte / Mocha）多强调色主题扩展，首次启动自动预装并可在「外观 → 界面风格」或「扩展」页一键切换（支持停用或卸载）；③ 新增今日课表页考试日程展示与详情弹窗，完善教务/学习通认证恢复与本地提醒同步。",
+  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.1/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/1.0.1/app-release.apk",
+  "sha256": "1ec1d1630e6b01b60013aed76282d842ee0f313f6e9cc9510ae456841f0a7173",
   "windows": {
-    "version": "1.0.0",
-    "versionCode": 110,
+    "version": "1.0.1",
+    "versionCode": 111,
     "minVersionCode": 0,
-    "notes": "① 扩展体系全面开放：移除官方私钥验签门禁，支持自由导入无签名 .ltplug 或纯 JSON 扩展包，新增安装前权限与免责确认弹窗、四项高敏权限（auth:sso / web:auth / net:fetch / location）按扩展独立开关，并附开发文档入口（docs.sawayaka516.top）；② 新增「今日」页往期学期课表切换与多学期独立缓存隔离，周数统一限制为 20 周，一键回到本学期且不影响桌面小组件与课程提醒；③ 引入统一认证会话清理协调器，全面加固多端登录态恢复、研讨空间与扩展原生积木稳定性。",
-    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/litang-windows-x64-setup.exe",
-    "setup_cdn": "https://dl.sawayaka516.top/1.0.0/litang-windows-x64-setup.exe",
-    "setup_sha256": "5c3a317c57175180ab61aaf585e557af06ef4dd0e38b89fd10728810a32d82c7",
-    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.0/litang-windows-x64-portable.zip",
-    "portable_cdn": "https://dl.sawayaka516.top/1.0.0/litang-windows-x64-portable.zip",
-    "portable_sha256": "749c22a8955a2f4ac4a7e5d5c340cf91674f1a97bd5829aed8500a171cbb6893"
+    "notes": "① 修复 Windows 端冷启动闪退（ucrtbase.dll 0xc0000409）与托盘单实例唤醒失灵：为通知/安全存储/时区原生插件增加异常隔离防护，随包附带 VC++ 运行库，并新增 %LOCALAPPDATA%\\LiTang\\crash.log 崩溃日志；② 内置 Catppuccin（Latte / Mocha）多强调色主题扩展，首次启动自动预装并可在「外观 → 界面风格」或「扩展」页一键切换（支持停用或卸载）；③ 新增今日课表页考试日程展示与详情弹窗，完善教务/学习通认证恢复与本地提醒同步。",
+    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.1/litang-windows-x64-setup.exe",
+    "setup_cdn": "https://dl.sawayaka516.top/1.0.1/litang-windows-x64-setup.exe",
+    "setup_sha256": "25bb27d9729c205c243f38d10bd3c1dc74e5a9e8c822760fdcec0f8e85259456",
+    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.1/litang-windows-x64-portable.zip",
+    "portable_cdn": "https://dl.sawayaka516.top/1.0.1/litang-windows-x64-portable.zip",
+    "portable_sha256": "68636488f5896a8c9089e14d08da620e04fb7e30d1e814fd62c417f35e085282"
   }
 }
