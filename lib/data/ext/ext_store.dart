@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -22,8 +23,21 @@ class ExtStore {
 
   static const String _secureKeyPrefix = 'ext_secure_kv_v1_';
 
+  /// 随应用内置并在首次启动自动预装的扩展清单。
+  static const List<({String id, String assetPath})> bundledExtensions =
+      <({String id, String assetPath})>[
+        (
+          id: 'com.litang.theme.catppuccin',
+          assetPath: 'assets/extensions/com.litang.theme.catppuccin.ltplug',
+        ),
+      ];
+
   @visibleForTesting
   static Future<Directory> Function()? directoryOverride;
+
+  @visibleForTesting
+  static Future<List<({String id, String rawJson})>> Function()?
+  bundledExtensionsLoaderOverride;
 
   @visibleForTesting
   static Map<String, String>? secureStorageOverride;
@@ -31,11 +45,11 @@ class ExtStore {
   static const FlutterSecureStorage _secureStorage = kDefaultSecureStorage;
 
   final Map<String, Future<void>> _kvQueues = <String, Future<void>>{};
-  Future<void> _stateQueue = Future<void>.value();
+  Future<void>? _stateQueue;
 
   @visibleForTesting
   void debugReset() {
-    _stateQueue = Future<void>.value();
+    _stateQueue = null;
     _kvQueues.clear();
   }
 
@@ -59,8 +73,15 @@ class ExtStore {
   }
 
   Future<T> _serializeState<T>(Future<T> Function() action) {
-    final next = _stateQueue.then((_) => action(), onError: (_) => action());
-    _stateQueue = next.then((_) {}, onError: (_) {});
+    final previous = _stateQueue;
+    final next = previous == null
+        ? Future<T>.sync(action)
+        : previous.then((_) => action(), onError: (_) => action());
+    late final Future<void> tail;
+    tail = next.then<void>((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_stateQueue, tail)) _stateQueue = null;
+    });
+    _stateQueue = tail;
     return next;
   }
 
@@ -121,6 +142,88 @@ class ExtStore {
     };
     await tmp.writeAsString(jsonEncode(jsonMap), flush: true);
     await tmp.rename(file.path);
+  }
+
+  /// 首次启动预装内置扩展；用户已手动安装或卸载过的扩展不覆盖、不复活。
+  Future<void> seedBundledExtensions() {
+    final loaderOverride = bundledExtensionsLoaderOverride;
+    if (loaderOverride == null && directoryOverride != null) {
+      return Future<void>.value();
+    }
+    return _serializeState(() async {
+      final base = await _baseDir();
+      final seededFile = File(
+        '${base.path}${Platform.pathSeparator}bundled_seeded.json',
+      );
+      final seeded = <String, String>{};
+      if (await seededFile.exists()) {
+        try {
+          final decoded = jsonDecode(await seededFile.readAsString());
+          if (decoded is Map) {
+            for (final entry in decoded.entries) {
+              seeded[entry.key.toString()] = '${entry.value ?? ''}';
+            }
+          }
+        } catch (_) {
+          // 标记文件损坏时按未预装处理，后面仅补写缺失的内置包
+        }
+      }
+
+      final items = <({String id, String rawJson})>[];
+      if (loaderOverride != null) {
+        items.addAll(await loaderOverride());
+      } else {
+        for (final entry in bundledExtensions) {
+          try {
+            final rawJson = await rootBundle.loadString(entry.assetPath);
+            items.add((id: entry.id, rawJson: rawJson));
+          } catch (e) {
+            debugPrint('[ext] 读取内置扩展失败 ${entry.id}: ${e.runtimeType}');
+          }
+        }
+      }
+      if (items.isEmpty) return;
+
+      Map<String, _PersistedState>? stateMap;
+      var stateChanged = false;
+      var seededChanged = false;
+
+      for (final item in items) {
+        if (seeded.containsKey(item.id)) continue;
+        try {
+          final pkg = ExtVerifier.verifyAndParse(item.rawJson);
+          if (pkg.id != item.id) continue;
+          final target = File(
+            '${base.path}${Platform.pathSeparator}${pkg.id}.ltplug',
+          );
+          if (!await target.exists()) {
+            final tmp = File('${target.path}.tmp');
+            await tmp.writeAsString(item.rawJson, flush: true);
+            await tmp.rename(target.path);
+            stateMap ??= await _readStateMap(base);
+            stateMap[pkg.id] = _PersistedState(
+              enabled: true,
+              installedAt: DateTime.now(),
+              grantedHighRiskPermissions: const <ExtPermission>{},
+            );
+            stateChanged = true;
+          }
+          seeded[item.id] = pkg.version;
+          seededChanged = true;
+        } catch (e) {
+          debugPrint('[ext] 预装内置扩展失败 ${item.id}: ${e.runtimeType}');
+        }
+      }
+
+      if (stateChanged && stateMap != null) {
+        await _writeStateMap(base, stateMap);
+      }
+      if (seededChanged) {
+        final tmp = File('${seededFile.path}.tmp');
+        await tmp.writeAsString(jsonEncode(seeded), flush: true);
+        await tmp.rename(seededFile.path);
+      }
+    });
   }
 
   /// 加载结构有效的扩展，仅恢复当前仍声明的授权。
@@ -289,7 +392,9 @@ class ExtStore {
       states[id] = _PersistedState(
         enabled: prev?.enabled ?? true,
         installedAt: prev?.installedAt ?? (await file.stat()).modified,
-        grantedHighRiskPermissions: pkg.highRiskPermissions.intersection(granted),
+        grantedHighRiskPermissions: pkg.highRiskPermissions.intersection(
+          granted,
+        ),
       );
       await _writeStateMap(base, states);
     });

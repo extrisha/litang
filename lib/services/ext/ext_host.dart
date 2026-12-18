@@ -182,6 +182,7 @@ class ExtHost {
         _lastAuthStudentId = JwglAuth.instance.activeAccount;
         JwglAuth.instance.addListener(_onJwglAuthChanged);
       }
+      await ExtStore.instance.seedBundledExtensions();
       final loaded = await ExtStore.instance.loadAll();
       records.value = List<ExtRecord>.unmodifiable(loaded);
       _bootstrapped = true;
