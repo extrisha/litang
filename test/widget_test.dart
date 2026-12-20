@@ -184,8 +184,8 @@ void main() {
       }
 
       // 初始都没选
-      expect(chipColor('学院'), Colors.white);
-      expect(chipColor('全部'), Colors.white);
+      expect(chipColor('学院'), AppPalette.light.surfaceMuted);
+      expect(chipColor('全部'), AppPalette.light.surfaceMuted);
 
       // 选学院 → 只有学院那块变（选中色 = redTintBg，全站 chip 统一这一档）
       await tester.tap(find.text('学院'));
@@ -193,7 +193,7 @@ void main() {
       await tester.tap(find.text('A学院').last);
       await tester.pumpAndSettle();
       expect(chipColor('A学院'), AppPalette.light.redTintBg);
-      expect(chipColor('全部'), Colors.white);
+      expect(chipColor('全部'), AppPalette.light.surfaceMuted);
 
       // 再选类型 → 两块都亮（它们是叠加关系，不是二选一）
       await tester.tap(find.text('全部'));

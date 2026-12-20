@@ -99,9 +99,7 @@ class ExtPluginIcon extends StatelessWidget {
         icon.kind == ExtPackageIconKind.emoji &&
         icon.emoji != null) {
       final bg = enabled ? (roleColors?.bg ?? p.surfaceMuted) : p.surfaceMuted;
-      final border = enabled
-          ? (roleColors?.border ?? p.border)
-          : p.border;
+      final border = enabled ? (roleColors?.border ?? p.border) : p.border;
       final box = Container(
         width: size,
         height: size,
@@ -117,7 +115,10 @@ class ExtPluginIcon extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpace.xs),
             child: Text(
               icon.emoji!,
-              style: TextStyle(fontSize: size * 0.56, height: 1.0),
+              style: const TextStyle(
+                fontSize: AppType.title2,
+                height: AppType.lineSingle,
+              ),
             ),
           ),
         ),
@@ -125,8 +126,8 @@ class ExtPluginIcon extends StatelessWidget {
       return enabled ? box : Opacity(opacity: 0.5, child: box);
     }
 
-    final symbol = icon?.kind == ExtPackageIconKind.symbol &&
-            icon?.symbolName != null
+    final symbol =
+        icon?.kind == ExtPackageIconKind.symbol && icon?.symbolName != null
         ? extPackageSymbolIcon(icon!.symbolName!)
         : (package.isTheme
               ? Icons.palette_outlined

@@ -416,8 +416,9 @@ class SpaceBookingApi {
           'Accept': 'application/json;charset=UTF-8',
         },
       );
-      if (!_isCurrentSession(generation) || accessToken != usedToken)
+      if (!_isCurrentSession(generation) || accessToken != usedToken) {
         return null;
+      }
       if (_isUnauthorized(resp)) {
         if (await _reauthenticateAfterReject(
               usedToken,
@@ -441,8 +442,9 @@ class SpaceBookingApi {
         }
       }
 
-      if (!_isCurrentSession(generation) || accessToken != usedToken)
+      if (!_isCurrentSession(generation) || accessToken != usedToken) {
         return null;
+      }
 
       if (resp.statusCode == 200 && resp.data != null) {
         final dynamic json = jsonDecode(resp.data!);

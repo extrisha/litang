@@ -125,8 +125,9 @@ class WebCookieBridge {
     final seen = <String>{};
     var count = 0;
     for (final c in cookies) {
-      if (c.expiresAt != null && !c.expiresAt!.isAfter(DateTime.now()))
+      if (c.expiresAt != null && !c.expiresAt!.isAfter(DateTime.now())) {
         continue;
+      }
       final bare = c.domain.replaceFirst(RegExp(r'^\.'), '').toLowerCase();
       if (bare.isEmpty) continue;
       if (bare != site && !bare.endsWith('.$site')) continue;
