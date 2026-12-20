@@ -20,7 +20,7 @@ String? parseExtSkinPluginId(String skinId) {
 
 /// 多强调色皮肤中的功能域语义角色。
 ///
-/// 默认皮肤使用统一的品牌色。启用多强调色主题插件时，各功能域按角色取用强调色。
+/// 启用多强调色皮肤（含理堂默认方案 A 及主题插件）时，各功能域按角色取用强调色。
 enum AppAccentRole {
   navNotice,
   navLife,
@@ -82,19 +82,245 @@ class AppSkin extends ThemeExtension<AppSkin> {
   final List<CourseTheme>? coursePalettes;
   final List<Color> previewSwatches;
 
-  static const AppSkin standard = AppSkin(
+  /// 浅色默认皮肤（方案 A：学院红锚定 · 鲜明多色域 + 细描边 + 彩色导航胶囊）。
+  static const AppSkin standardLight = AppSkin(
     id: kDefaultSkinId,
     name: '理堂默认',
-    usesMultiAccent: false,
-    cardBordered: false,
-    navPillIndicator: false,
+    usesMultiAccent: true,
+    cardBordered: true,
+    navPillIndicator: true,
     searchFilled: false,
-    roleAccents: <AppAccentRole, AppRoleColors>{},
+    roleAccents: <AppAccentRole, AppRoleColors>{
+      AppAccentRole.navNotice: AppRoleColors(
+        fg: Color(0xFF1D56C6),
+        bg: Color(0xFFE8F0FE),
+        border: Color(0xFFC0D6FB),
+      ),
+      AppAccentRole.navLife: AppRoleColors(
+        fg: Color(0xFF0A6C63),
+        bg: Color(0xFFE3F6F3),
+        border: Color(0xFFB3E5DE),
+      ),
+      AppAccentRole.navToday: AppRoleColors(
+        fg: Color(0xFFB51A2A),
+        bg: Color(0xFFFDECEF),
+        border: Color(0xFFF8C2CB),
+      ),
+      AppAccentRole.navMap: AppRoleColors(
+        fg: Color(0xFF126E3E),
+        bg: Color(0xFFE5F7EE),
+        border: Color(0xFFB3E6CC),
+      ),
+      AppAccentRole.navProfile: AppRoleColors(
+        fg: Color(0xFF9E4800),
+        bg: Color(0xFFFEF1E2),
+        border: Color(0xFFFAD1A8),
+      ),
+      AppAccentRole.space: AppRoleColors(
+        fg: Color(0xFF006A80),
+        bg: Color(0xFFE4F5F9),
+        border: Color(0xFFB5E1EC),
+      ),
+      AppAccentRole.classroom: AppRoleColors(
+        fg: Color(0xFF1D56C6),
+        bg: Color(0xFFE8F0FE),
+        border: Color(0xFFC0D6FB),
+      ),
+      AppAccentRole.rollcall: AppRoleColors(
+        fg: Color(0xFFB51A2A),
+        bg: Color(0xFFFDECEF),
+        border: Color(0xFFF8C2CB),
+      ),
+      AppAccentRole.exam: AppRoleColors(
+        fg: Color(0xFF9E4800),
+        bg: Color(0xFFFEF1E2),
+        border: Color(0xFFFAD1A8),
+      ),
+      AppAccentRole.todo: AppRoleColors(
+        fg: Color(0xFF6D28D9),
+        bg: Color(0xFFF2ECFE),
+        border: Color(0xFFD9C4FA),
+      ),
+      AppAccentRole.course: AppRoleColors(
+        fg: Color(0xFF1D56C6),
+        bg: Color(0xFFE8F0FE),
+        border: Color(0xFFC0D6FB),
+      ),
+      AppAccentRole.dorm: AppRoleColors(
+        fg: Color(0xFF0A6C63),
+        bg: Color(0xFFE3F6F3),
+        border: Color(0xFFB3E5DE),
+      ),
+      AppAccentRole.grades: AppRoleColors(
+        fg: Color(0xFF6D28D9),
+        bg: Color(0xFFF2ECFE),
+        border: Color(0xFFD9C4FA),
+      ),
+      AppAccentRole.academic: AppRoleColors(
+        fg: Color(0xFF1D56C6),
+        bg: Color(0xFFE8F0FE),
+        border: Color(0xFFC0D6FB),
+      ),
+      AppAccentRole.rank: AppRoleColors(
+        fg: Color(0xFF9A4D00),
+        bg: Color(0xFFFEF5DF),
+        border: Color(0xFFF6DB99),
+      ),
+      AppAccentRole.sport: AppRoleColors(
+        fg: Color(0xFF126E3E),
+        bg: Color(0xFFE5F7EE),
+        border: Color(0xFFB3E6CC),
+      ),
+      AppAccentRole.xuegong: AppRoleColors(
+        fg: Color(0xFF0A6C63),
+        bg: Color(0xFFE3F6F3),
+        border: Color(0xFFB3E5DE),
+      ),
+      AppAccentRole.jwgl: AppRoleColors(
+        fg: Color(0xFF9E4800),
+        bg: Color(0xFFFEF1E2),
+        border: Color(0xFFFAD1A8),
+      ),
+      AppAccentRole.scheduleToday: AppRoleColors(
+        fg: Color(0xFFB51A2A),
+        bg: Color(0xFFFDECEF),
+        border: Color(0xFFF8C2CB),
+      ),
+    },
     coursePalettes: null,
-    previewSwatches: <Color>[],
+    previewSwatches: <Color>[
+      Color(0xFFC41E2E),
+      Color(0xFF1D56C6),
+      Color(0xFF0A6C63),
+      Color(0xFF6D28D9),
+      Color(0xFF126E3E),
+      Color(0xFF9E4800),
+    ],
   );
 
-  /// 仅当当前皮肤启用多强调色时返回对应角色色对；默认皮肤返回 `null`。
+  /// 深色默认皮肤（方案 A：深石板蓝黑 + 高对比多色域 + 细描边）。
+  static const AppSkin standardDark = AppSkin(
+    id: kDefaultSkinId,
+    name: '理堂默认',
+    usesMultiAccent: true,
+    cardBordered: true,
+    navPillIndicator: true,
+    searchFilled: false,
+    roleAccents: <AppAccentRole, AppRoleColors>{
+      AppAccentRole.navNotice: AppRoleColors(
+        fg: Color(0xFF6FA6FF),
+        bg: Color(0xFF1E2C47),
+        border: Color(0xFF334E7D),
+      ),
+      AppAccentRole.navLife: AppRoleColors(
+        fg: Color(0xFF47DFCE),
+        bg: Color(0xFF173335),
+        border: Color(0xFF285C5E),
+      ),
+      AppAccentRole.navToday: AppRoleColors(
+        fg: Color(0xFFFF7885),
+        bg: Color(0xFF361E2A),
+        border: Color(0xFF633447),
+      ),
+      AppAccentRole.navMap: AppRoleColors(
+        fg: Color(0xFF5FE0A4),
+        bg: Color(0xFF1A362C),
+        border: Color(0xFF2C5E4D),
+      ),
+      AppAccentRole.navProfile: AppRoleColors(
+        fg: Color(0xFFFFB257),
+        bg: Color(0xFF38281C),
+        border: Color(0xFF66472E),
+      ),
+      AppAccentRole.space: AppRoleColors(
+        fg: Color(0xFF4DD8EE),
+        bg: Color(0xFF18303D),
+        border: Color(0xFF29556B),
+      ),
+      AppAccentRole.classroom: AppRoleColors(
+        fg: Color(0xFF6FA6FF),
+        bg: Color(0xFF1E2C47),
+        border: Color(0xFF334E7D),
+      ),
+      AppAccentRole.rollcall: AppRoleColors(
+        fg: Color(0xFFFF7885),
+        bg: Color(0xFF361E2A),
+        border: Color(0xFF633447),
+      ),
+      AppAccentRole.exam: AppRoleColors(
+        fg: Color(0xFFFFB257),
+        bg: Color(0xFF38281C),
+        border: Color(0xFF66472E),
+      ),
+      AppAccentRole.todo: AppRoleColors(
+        fg: Color(0xFFC096FF),
+        bg: Color(0xFF292244),
+        border: Color(0xFF4B3C7A),
+      ),
+      AppAccentRole.course: AppRoleColors(
+        fg: Color(0xFF6FA6FF),
+        bg: Color(0xFF1E2C47),
+        border: Color(0xFF334E7D),
+      ),
+      AppAccentRole.dorm: AppRoleColors(
+        fg: Color(0xFF47DFCE),
+        bg: Color(0xFF173335),
+        border: Color(0xFF285C5E),
+      ),
+      AppAccentRole.grades: AppRoleColors(
+        fg: Color(0xFFC096FF),
+        bg: Color(0xFF292244),
+        border: Color(0xFF4B3C7A),
+      ),
+      AppAccentRole.academic: AppRoleColors(
+        fg: Color(0xFF6FA6FF),
+        bg: Color(0xFF1E2C47),
+        border: Color(0xFF334E7D),
+      ),
+      AppAccentRole.rank: AppRoleColors(
+        fg: Color(0xFFF7C66E),
+        bg: Color(0xFF362B1A),
+        border: Color(0xFF614C2B),
+      ),
+      AppAccentRole.sport: AppRoleColors(
+        fg: Color(0xFF5FE0A4),
+        bg: Color(0xFF1A362C),
+        border: Color(0xFF2C5E4D),
+      ),
+      AppAccentRole.xuegong: AppRoleColors(
+        fg: Color(0xFF47DFCE),
+        bg: Color(0xFF173335),
+        border: Color(0xFF285C5E),
+      ),
+      AppAccentRole.jwgl: AppRoleColors(
+        fg: Color(0xFFFFB257),
+        bg: Color(0xFF38281C),
+        border: Color(0xFF66472E),
+      ),
+      AppAccentRole.scheduleToday: AppRoleColors(
+        fg: Color(0xFFFF7885),
+        bg: Color(0xFF361E2A),
+        border: Color(0xFF633447),
+      ),
+    },
+    coursePalettes: null,
+    previewSwatches: <Color>[
+      Color(0xFFFF7885),
+      Color(0xFF6FA6FF),
+      Color(0xFF47DFCE),
+      Color(0xFFC096FF),
+      Color(0xFF5FE0A4),
+      Color(0xFFFFB257),
+    ],
+  );
+
+  /// 浅色默认皮肤别名（供未挂载 ThemeExtension 时的安全兜底）。
+  static const AppSkin standard = standardLight;
+
+  static AppSkin standardFor(Brightness brightness) =>
+      brightness == Brightness.dark ? standardDark : standardLight;
+
+  /// 仅当当前皮肤启用多强调色时返回对应角色色对；未启用时返回 `null`。
   AppRoleColors? roleOf(AppAccentRole? role) =>
       usesMultiAccent && role != null ? roleAccents[role] : null;
 
@@ -301,6 +527,24 @@ class AppSkinRegistry {
     final palette = isDark
         ? AppPalette.darkWithAccent(customAccent)
         : AppPalette.lightWithAccent(customAccent);
-    return (palette, AppSkin.standard);
+    var skin = AppSkin.standardFor(brightness);
+    if (customAccent != null) {
+      final brandRole = AppRoleColors(
+        fg: palette.usstRedText,
+        bg: palette.redTintBg,
+        border: palette.usstRed.withValues(alpha: isDark ? 0.45 : 0.28),
+      );
+      skin = skin.copyWith(
+        roleAccents: Map<AppAccentRole, AppRoleColors>.unmodifiable(
+          <AppAccentRole, AppRoleColors>{
+            ...skin.roleAccents,
+            AppAccentRole.navToday: brandRole,
+            AppAccentRole.rollcall: brandRole,
+            AppAccentRole.scheduleToday: brandRole,
+          },
+        ),
+      );
+    }
+    return (palette, skin);
   }
 }

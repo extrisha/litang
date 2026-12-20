@@ -78,7 +78,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.noticeKind,
   });
 
-  // 主色：深色下要提亮一档，#A31C1C 压在 #121214 上对比度不够
+  // 主色：深色下要提亮一档，保证实心按钮托白字 ≥ 4.5:1
   //
   // 用途分工（别混）：**实心底/描边**用它（红底白字看的是白的对比度）。
   final Color usstRed;
@@ -87,11 +87,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
   ///
   /// 为什么必须和 [usstRed] 分开：同一个红色不可能同时满足两件事——
   ///   * 当文字压在深色卡片上，需要够亮（亮度越高对比度越高）；
-  ///   * 当实心底托白字，需要够暗（#E4695F 上的白字只有 3.1:1）。
-  /// 深色下 [usstRed](#D64A44) 作文字只有 3.90:1，不到 AA 4.5；提到 #E4695F 是
-  /// 5.14:1（chip 底 4.42:1），但那个值不能拿去当红底。
-  ///
-  /// 浅色下两者相同：`#A31C1C` 在白底上是 7.66:1，本来就够。
+  ///   * 当实心底托白字，需要够暗。
+  /// 浅色下用略沉半档的 `#B51A2A`，确保在白卡与浅红底上对比度均稳超 5.5:1。
   final Color usstRedText;
 
   // 面
@@ -129,8 +126,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// 分段控件（.tabSwitcher 那一类）选中块的底色。
   ///
-  /// 深色下不能直接用 [card]：轨道是 ill 12% 叠出来的 ≈ #1D1D22，
-  /// 而 card 是 #1E1E20，两者几乎同色，选中态就只剩文字差异了。
+  /// 深色下不能直接用 [card]：需要比轨道与卡片更清晰一层。
   final Color segmentSelected;
 
   /// 轻提示胶囊的底色（两个主题都是深色系，深色下略提亮）
@@ -168,7 +164,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// 浅色：**就是** [AppColors] 的值，直接引用，不复制色值。
   static const AppPalette light = AppPalette(
     usstRed: AppColors.usstRed,
-    usstRedText: AppColors.usstRed,
+    usstRedText: AppColors.usstRedText,
     bg: AppColors.bg,
     card: AppColors.card,
     textPrimary: AppColors.textPrimary,
@@ -190,7 +186,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     pressOverlay: AppColors.pressOverlay,
     shadow: AppColors.pressOverlay,
     segmentSelected: AppColors.card,
-    hud: Color(0xF01C1C1E),
+    hud: Color(0xF0141923),
     success: AppColors.success,
     successText: AppColors.successText,
     successBg: AppColors.successBg,
@@ -212,63 +208,64 @@ class AppPalette extends ThemeExtension<AppPalette> {
     noticeKind: AppColors.noticeKind,
   );
 
-  /// 深色。取值思路：底色用 iOS 的 systemGroupedBackground 系（近黑但不纯黑，
-  /// 让卡片靠"略亮一档"浮起来），文字不做到纯白（#F2F2F4，纯白在 OLED 上刺眼），
-  /// 主色、状态浅底与分类色统一提亮，保证压在卡片上既不糊成一团也满足对比度。
+  /// 深色（方案 A · 深石板蓝黑高对比色板）。
+  ///
+  /// 底色采用深石板蓝黑 `#0F1219`，卡片浮起到 `#191F2B` 并配以克制细描边 `#2B3548`，
+  /// 避免纯灰暗底发闷；主色、状态浅底与分类色均保持亮于卡片一档且满足 WCAG AA（≥ 4.5:1）。
   static const AppPalette dark = AppPalette(
-    usstRed: Color(0xFFCE4540),
-    usstRedText: Color(0xFFE4695F),
-    bg: Color(0xFF121214),
-    card: Color(0xFF1E1E20),
-    textPrimary: Color(0xFFF2F2F4),
-    textSecondary: Color(0xFFA6A6AD),
-    textMuted: Color(0xFF90909A),
-    border: Color(0xFF36363A),
-    borderStrong: Color(0xFF4A4A4F),
-    divider: Color(0xFF2C2C30),
-    surfaceMuted: Color(0xFF2A2A2D),
-    surfaceSubtle: Color(0xFF232326),
-    surfaceFaint: Color(0xFF1A1A1C),
-    redTint: Color(0x21CE4540),
-    redTintBg: Color(0xFF2E1C1C),
-    redWash: Color(0xFF291A1A),
-    fill: Color(0xFF767680),
-    label: Color(0xFFC9C9CF),
-    iconMuted: Color(0xFF9A9AA2),
+    usstRed: Color(0xFFCC2E3E),
+    usstRedText: Color(0xFFFF7885),
+    bg: Color(0xFF0F1219),
+    card: Color(0xFF191F2B),
+    textPrimary: Color(0xFFF1F5FB),
+    textSecondary: Color(0xFFA8B4C8),
+    textMuted: Color(0xFF92A0B8),
+    border: Color(0xFF2B3548),
+    borderStrong: Color(0xFF3D4A63),
+    divider: Color(0xFF242D3E),
+    surfaceMuted: Color(0xFF252E3F),
+    surfaceSubtle: Color(0xFF1F2736),
+    surfaceFaint: Color(0xFF161B26),
+    redTint: Color(0x24CC2E3E),
+    redTintBg: Color(0xFF361E2A),
+    redWash: Color(0xFF2F1B26),
+    fill: Color(0xFF71809C),
+    label: Color(0xFFC9D4E6),
+    iconMuted: Color(0xFF93A1B8),
     scrim: Color(0x66000000),
-    pressOverlay: Color(0x1FFFFFFF),
+    pressOverlay: Color(0x1FF1F5FB),
     shadow: Color(0x66000000),
-    segmentSelected: Color(0xFF2A2A2D),
-    hud: Color(0xF0292A2E),
-    success: Color(0xFF4FA97A),
-    successText: Color(0xFF6FD3A0),
-    successBg: Color(0xFF1D3528),
-    successFaint: Color(0xFF1A2C22),
-    successBorder: Color(0xFF2F5540),
-    successBorderSoft: Color(0xFF37624A),
-    warning: Color(0xFFD9A253),
-    warningText: Color(0xFFEFC07C),
-    warningBg: Color(0xFF342A18),
-    warningFaint: Color(0xFF2C2416),
-    warningBorder: Color(0xFF57452A),
-    danger: Color(0xFFF27458),
-    dangerBg: Color(0xFF351E1E),
-    dangerBorder: Color(0xFF55302F),
-    info: Color(0xFF7E9CF5),
-    infoBg: Color(0xFF1E2640),
-    star: Color(0xFFE2B45E),
-    mapAccent: Color(0xFF5AA0E6),
+    segmentSelected: Color(0xFF2A3447),
+    hud: Color(0xF0222A3A),
+    success: Color(0xFF34C785),
+    successText: Color(0xFF5FE0A4),
+    successBg: Color(0xFF1A382E),
+    successFaint: Color(0xFF183028),
+    successBorder: Color(0xFF2A5C4B),
+    successBorderSoft: Color(0xFF316B57),
+    warning: Color(0xFFE6A23C),
+    warningText: Color(0xFFF7C66E),
+    warningBg: Color(0xFF382B19),
+    warningFaint: Color(0xFF2F2517),
+    warningBorder: Color(0xFF5E4826),
+    danger: Color(0xFFFF7A6B),
+    dangerBg: Color(0xFF3B2024),
+    dangerBorder: Color(0xFF66343B),
+    info: Color(0xFF6FA6FF),
+    infoBg: Color(0xFF1E2C47),
+    star: Color(0xFFF5BE5B),
+    mapAccent: Color(0xFF64A9FF),
     noticeKind: <String, Color>{
-      '竞赛': Color(0xFFFF6B66),
-      '教学': Color(0xFF58A6FF),
-      '通知': Color(0xFFF5A642),
-      '讲座': Color(0xFFA98AE8),
-      '学工': Color(0xFF4FD1C5),
-      '就业': Color(0xFF66C76A),
-      '科研': Color(0xFF7E93F8),
-      '招生': Color(0xFF4DD0E1),
-      '新闻': Color(0xFFA6A6AD),
-      '党群': Color(0xFF9898A2),
+      '竞赛': Color(0xFFFF7885),
+      '教学': Color(0xFF6FA6FF),
+      '通知': Color(0xFFFFB257),
+      '讲座': Color(0xFFC096FF),
+      '学工': Color(0xFF47DFCE),
+      '就业': Color(0xFF5FE0A4),
+      '科研': Color(0xFF8EA2FF),
+      '招生': Color(0xFF4DD8EE),
+      '新闻': Color(0xFFA8B4C8),
+      '党群': Color(0xFFF28CA8),
     },
   );
 

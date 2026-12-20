@@ -19,7 +19,7 @@ extension AppearanceModeTheme on AppearanceMode {
   };
 }
 
-/// 上理红白配色。主色为占位的绛红，后续按校徽实际取色微调。
+/// 方案 A · 学院红锚定高对比配色（冷灰纸底 + 纯白卡片细描边 + 多功能域强调色）。
 ///
 /// ## 谁是颜色的唯一真值
 ///
@@ -39,18 +39,19 @@ extension AppearanceModeTheme on AppearanceMode {
 /// 走「两套常量 + `ThemeExtension`」方案（见 [AppPalette]）：[AppColors]
 /// 作为浅色基准常量，页面代码通过 `context.palette.x` 取当前明暗主题下的颜色。
 class AppColors {
-  static const Color usstRed = Color(0xFFA31C1C);
-  static const Color bg = Color(0xFFF6F6F8);
+  static const Color usstRed = Color(0xFFC41E2E);
+  static const Color usstRedText = Color(0xFFB51A2A);
+  static const Color bg = Color(0xFFECEFF4);
   static const Color card = Colors.white;
-  static const Color textPrimary = Color(0xFF1A1A1A);
+  static const Color textPrimary = Color(0xFF141923);
 
   /// 次要文字（副标题、时间戳、来源）。11pt 是主要用途，所以按 **AA 正文** 的
-  /// 4.5:1 取值，不是只在 18pt 以上才达标的 3:1：白卡 5.07:1、页面底 4.70:1、
-  /// chip 底 4.61:1。原来的 `#8A8A8E` 只有 3.19~3.44:1，11pt 属于不达标。
-  static const Color textSecondary = Color(0xFF6E6E73);
+  /// 4.5:1 取值，不是只在 18pt 以上才达标的 3:1：白卡 6.74:1、页面底 5.83:1、
+  /// chip 底 5.44:1。
+  static const Color textSecondary = Color(0xFF525C6E);
 
-  static const Color border = Color(0xFFE5E7EB);
-  static const Color redTint = Color(0x1FA31C1C); // 12% 红，用于标签底 / 选中态
+  static const Color border = Color(0xFFD3DCE8);
+  static const Color redTint = Color(0x1FC41E2E); // 12% 红，用于标签底 / 选中态
 
   // ---------------------------------------------------------------------------
   // 语义色板
@@ -62,59 +63,57 @@ class AppColors {
   // ---------------------------------------------------------------------------
 
   /// 中性面：浅灰底（列表项、未选中 chip）
-  static const Color surfaceMuted = Color(0xFFF3F4F6);
+  static const Color surfaceMuted = Color(0xFFE2E7F0);
 
   /// 中性面：更浅的卡片/分组底
-  static const Color surfaceSubtle = Color(0xFFF9FAFB);
-  static const Color surfaceFaint = Color(0xFFFAFAFA);
+  static const Color surfaceSubtle = Color(0xFFF4F6FA);
+  static const Color surfaceFaint = Color(0xFFF7F9FC);
 
   /// 分隔线（比 [border] 更淡）
-  static const Color divider = Color(0xFFEDEDED);
+  static const Color divider = Color(0xFFE4E9F1);
 
   /// 边框：比 [border] 深一档
-  static const Color borderStrong = Color(0xFFD1D5DB);
+  static const Color borderStrong = Color(0xFFB8C5D6);
 
   /// 三级文字（占位、弱提示）。
   ///
-  /// 同样按 AA 正文取值（白卡 4.97:1、页面底 4.61:1、chip 底 4.52:1）。它同时是
+  /// 同样按 AA 正文取值（白卡 5.89:1、页面底 5.09:1、chip 底 4.75:1）。它同时是
   /// `inputDecorationTheme.hintStyle` 的颜色，占位文字也是文字，不能只图"淡"。
-  /// 原来的 `#9CA3AF` 只有 2.31~2.54:1，接近"看不见"。
-  static const Color textMuted = Color(0xFF667085);
+  static const Color textMuted = Color(0xFF5A6578);
 
   /// 成功（已完成 / 已提交 / 通过）
-  static const Color success = Color(0xFF2E8B57);
-  static const Color successText = Color(0xFF15803D);
-  static const Color successBg = Color(0xFFDCFCE7);
-  static const Color successBorder = Color(0xFFB7EB8F);
-  static const Color successFaint = Color(0xFFF0FDF4);
-  static const Color successBorderSoft = Color(0xFFBBF7D0);
+  static const Color success = Color(0xFF168A55);
+  static const Color successText = Color(0xFF0F6D42);
+  static const Color successBg = Color(0xFFDEF7EC);
+  static const Color successBorder = Color(0xFF9EE2C4);
+  static const Color successFaint = Color(0xFFECFBF4);
+  static const Color successBorderSoft = Color(0xFFBCEBD6);
 
   /// 警告（须审核 / 即将截止 / 暂离）
   static const Color warning = Color(0xFFD97706);
-  static const Color warningText = Color(0xFF92400E);
-  static const Color warningBg = Color(0xFFFEF3C7);
-  static const Color warningFaint = Color(0xFFFFFBEB);
-  static const Color warningBorder = Color(0xFFFDE68A);
+  static const Color warningText = Color(0xFF9A4D00);
+  static const Color warningBg = Color(0xFFFEF2D6);
+  static const Color warningFaint = Color(0xFFFFF8E8);
+  static const Color warningBorder = Color(0xFFF8D891);
 
   /// 危险 / 错误 / 欠费 / 已截止
   ///
-  /// 取 `#BE3A1A`：色相向橙红偏了约 13°，和品牌红 `#A31C1C`（0°）拉开，避免\r\n  /// "选中/品牌"与"出错"读成同一种红；同时对比度仍达 AA。比 `#DC2626` 好：后者压在 [dangerBg]
-  /// 上只有 3.95:1，而危险标签基本都是 11~13pt 的小字，要按 AA 正文的 4.5:1
-  /// 取值。现在 dangerBg 上 4.51:1、白底 5.51:1。
-  static const Color danger = Color(0xFFBE3A1A);
-  static const Color dangerBg = Color(0xFFFEE2E2);
-  static const Color dangerBorder = Color(0xFFFECACA);
+  /// 取 `#C8231A`：色相向橙红偏移，和品牌茜红 `#C41E2E` 拉开，避免
+  /// "选中/品牌"与"出错"读成同一种红；同时压在 [dangerBg] 与白底上均达 AA。
+  static const Color danger = Color(0xFFC8231A);
+  static const Color dangerBg = Color(0xFFFEE4E2);
+  static const Color dangerBorder = Color(0xFFFBBAB5);
 
   /// 信息 / 中性强调（非上理红的入口色）
-  static const Color info = Color(0xFF3B5BDB);
-  static const Color infoBg = Color(0xFFEFF5FF);
+  static const Color info = Color(0xFF1D56C6);
+  static const Color infoBg = Color(0xFFE8F0FE);
 
   /// 主色浅底：选中态背景
-  static const Color redTintBg = Color(0xFFFEF2F2);
+  static const Color redTintBg = Color(0xFFFDECEF);
 
   /// 淡红洗色：课表「今天这一列」「当前节次」「周次面板选中项」的底色。
   /// 比 [redTint]（12% 红叠加）更浅一档，用在需要整块铺的地方。
-  static const Color redWash = Color(0xFFFFF1F0);
+  static const Color redWash = Color(0xFFFFF1F3);
 
   // ---------------------------------------------------------------------------
   // 系统灰与遮罩
@@ -126,22 +125,22 @@ class AppColors {
   // ---------------------------------------------------------------------------
 
   /// iOS systemFill：搜索框、分段控件轨道这类半透明填充底（常配 alpha 用）
-  static const Color fill = Color(0xFF767680);
+  static const Color fill = Color(0xFF6B768C);
 
   /// iOS label：需要压暗的次要文字/描边（常配 alpha 用）
-  static const Color label = Color(0xFF3C3C43);
+  static const Color label = Color(0xFF333D4F);
 
   /// 次要图标、占位符号（比 [textSecondary] 略冷）
-  static const Color iconMuted = Color(0xFF8E8E93);
+  static const Color iconMuted = Color(0xFF7A869A);
 
-  /// 弹层遮罩：黑 20%，与 `app_overlays.dart` 同一档
-  static const Color scrim = Color(0x33000000);
+  /// 弹层遮罩：深蓝黑 20%，与 `app_overlays.dart` 同一档
+  static const Color scrim = Color(0x330F172A);
 
-  /// 按压/高亮叠加：黑 8%，与主题 `highlightColor` 同一档
-  static const Color pressOverlay = Color(0x14000000);
+  /// 按压/高亮叠加：冷深蓝黑 8%，与主题 `highlightColor` 同一档
+  static const Color pressOverlay = Color(0x14141923);
 
   /// 星级标记（「教务识别到的学院」这类强调项）：比 warning 更暖的金
-  static const Color star = Color(0xFFE0A030);
+  static const Color star = Color(0xFFE09819);
 
   /// 地图的「定位 / 轨迹」蓝。
   ///
@@ -158,16 +157,16 @@ class AppColors {
   /// 8~10 项的同值 Map，改一处就会两处不一致（首页还多「党群」一项）。
   /// 这类"类型色"属于主题，不是数据，所以放在这里而不是 data/。
   static const Map<String, Color> noticeKind = <String, Color>{
-    '竞赛': Color(0xFFC62828),
-    '教学': Color(0xFF1558B0),
-    '通知': Color(0xFFA85200),
-    '讲座': Color(0xFF673AB7),
-    '学工': Color(0xFF006B60),
-    '就业': Color(0xFF1F6F31),
-    '科研': Color(0xFF3949AB),
-    '招生': Color(0xFF006A78),
-    '新闻': Color(0xFF5A5A60),
-    '党群': Color(0xFF525C70),
+    '竞赛': Color(0xFFC41E2E),
+    '教学': Color(0xFF1D56C6),
+    '通知': Color(0xFF9E4800),
+    '讲座': Color(0xFF6D28D9),
+    '学工': Color(0xFF0A6C63),
+    '就业': Color(0xFF126E3E),
+    '科研': Color(0xFF3B4CD6),
+    '招生': Color(0xFF006A80),
+    '新闻': Color(0xFF475569),
+    '党群': Color(0xFF8C3B4E),
   };
 
   /// 绩点档位：颜色收敛在 [AppGrade] 里，不再按 0.5 细分八种色相。
@@ -261,27 +260,26 @@ class AppTheme {
   static ScrollBehavior scrollBehavior() => const _AppScrollBehavior();
 
   /// 浅色主题。等价于 [build] 传 [AppPalette.light]（或自定义 [palette]）。
-  static ThemeData light({
-    AppPalette? palette,
-    AppSkin skin = AppSkin.standard,
-  }) => build(palette ?? AppPalette.light, Brightness.light, skin: skin);
+  static ThemeData light({AppPalette? palette, AppSkin? skin}) => build(
+    palette ?? AppPalette.light,
+    Brightness.light,
+    skin: skin ?? AppSkin.standardLight,
+  );
 
   /// 深色主题。
   ///
   /// 注意：**页面是否真的变深取决于迁移进度**。`AppColors` 仍是浅色常量，
   /// 页面里没换成 `context.palette` 的地方在深色下依然是浅色块；主题层
   /// （框架组件、弹层、卡片壳）已经全部走 palette。
-  static ThemeData dark({
-    AppPalette? palette,
-    AppSkin skin = AppSkin.standard,
-  }) => build(palette ?? AppPalette.dark, Brightness.dark, skin: skin);
+  static ThemeData dark({AppPalette? palette, AppSkin? skin}) => build(
+    palette ?? AppPalette.dark,
+    Brightness.dark,
+    skin: skin ?? AppSkin.standardDark,
+  );
 
   /// 两套主题唯一的区别是 [AppPalette]、[AppSkin] 与 [Brightness]，其余皮肤参数共用。
-  static ThemeData build(
-    AppPalette p,
-    Brightness brightness, {
-    AppSkin skin = AppSkin.standard,
-  }) {
+  static ThemeData build(AppPalette p, Brightness brightness, {AppSkin? skin}) {
+    final effectiveSkin = skin ?? AppSkin.standardFor(brightness);
     final isWindows =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final isApple =
@@ -321,7 +319,7 @@ class AppTheme {
       colorScheme: scheme,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFallback,
-      extensions: <ThemeExtension<dynamic>>[p, skin],
+      extensions: <ThemeExtension<dynamic>>[p, effectiveSkin],
       scaffoldBackgroundColor: p.bg,
       appBarTheme: AppBarTheme(
         // 导航栏和页面**同色**（iOS 的分组页就是这样：栏不单独发白）。
@@ -344,13 +342,15 @@ class AppTheme {
           ),
         ),
       ),
-      // 底部导航：M3 默认的「药丸指示器 + colorScheme 派生色」和全站不是一套。
-      // iOS 的 tab bar 是「选中项整块变品牌色、没有药丸」，这里就按那个来：
-      // 指示器透明、图标/文字取 palette，高度按 iOS 的 49+安全区收窄。
+      // 底部导航：按皮肤决定是否展示彩色胶囊指示器，图标/文字统一取 palette / role。
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: p.card,
-        indicatorColor: skin.navPillIndicator ? p.redTint : Colors.transparent,
-        indicatorShape: skin.navPillIndicator ? const StadiumBorder() : null,
+        indicatorColor: effectiveSkin.navPillIndicator
+            ? p.redTint
+            : Colors.transparent,
+        indicatorShape: effectiveSkin.navPillIndicator
+            ? const StadiumBorder()
+            : null,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         height: 60,

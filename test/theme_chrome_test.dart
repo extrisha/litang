@@ -32,8 +32,8 @@ void main() {
     test('选中/未选中都取色板，不再吃 colorScheme 派生色', () {
       final nav = AppTheme.light().navigationBarTheme;
       expect(nav.backgroundColor, AppColors.card);
-      // iOS 的 tab bar 没有药丸指示器
-      expect(nav.indicatorColor, Colors.transparent);
+      // 方案 A 默认皮肤启用彩色胶囊指示器，兜底取主色浅底
+      expect(nav.indicatorColor, AppPalette.light.redTint);
 
       Color iconColor({required bool selected}) => nav.iconTheme!
           .resolve(
