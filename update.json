@@ -1,21 +1,21 @@
 {
-  "version": "1.0.1",
-  "versionCode": 111,
+  "version": "1.0.2",
+  "versionCode": 112,
   "minVersionCode": 0,
-  "notes": "① 修复 Windows 端冷启动闪退（ucrtbase.dll 0xc0000409）与托盘单实例唤醒失灵：为通知/安全存储/时区原生插件增加异常隔离防护，随包附带 VC++ 运行库，并新增 %LOCALAPPDATA%\\LiTang\\crash.log 崩溃日志；② 内置 Catppuccin（Latte / Mocha）多强调色主题扩展，首次启动自动预装并可在「外观 → 界面风格」或「扩展」页一键切换（支持停用或卸载）；③ 新增今日课表页考试日程展示与详情弹窗，完善教务/学习通认证恢复与本地提醒同步。",
-  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.1/app-release.apk",
-  "apk_gitee": "https://dl.sawayaka516.top/1.0.1/app-release.apk",
-  "sha256": "1ec1d1630e6b01b60013aed76282d842ee0f313f6e9cc9510ae456841f0a7173",
+  "notes": "① 全新默认界面主题升级：深色模式采用高对比深邃炭蓝配色，浅色模式升级为「冰瓷微蓝」配色并统一多强调色语义图标；Windows 桌面端窗口外框与标题栏同步跟随主题配色；② 考试周课表自适应升级：纯考试周自动切换为连续钟表时间轴，动态适配整点/半点及不同考试时长并支持同日重叠分栏，混合周考试卡片改为精确分钟插值定位；③ 扩展宿主升级至 Host API v6：支持插件独立声明自定义图标（图片 / Emoji / 符号）并与导航栏线框槽位图标解耦，WebView 页面同步适配应用深浅色与皮肤主题。",
+  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.2/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/1.0.2/app-release.apk",
+  "sha256": "6ea714110c62dc8612a8d499cd7761242dc00bbd97c5be5100580b2cd0b4fb14",
   "windows": {
-    "version": "1.0.1",
-    "versionCode": 111,
+    "version": "1.0.2",
+    "versionCode": 112,
     "minVersionCode": 0,
-    "notes": "① 修复 Windows 端冷启动闪退（ucrtbase.dll 0xc0000409）与托盘单实例唤醒失灵：为通知/安全存储/时区原生插件增加异常隔离防护，随包附带 VC++ 运行库，并新增 %LOCALAPPDATA%\\LiTang\\crash.log 崩溃日志；② 内置 Catppuccin（Latte / Mocha）多强调色主题扩展，首次启动自动预装并可在「外观 → 界面风格」或「扩展」页一键切换（支持停用或卸载）；③ 新增今日课表页考试日程展示与详情弹窗，完善教务/学习通认证恢复与本地提醒同步。",
-    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.1/litang-windows-x64-setup.exe",
-    "setup_cdn": "https://dl.sawayaka516.top/1.0.1/litang-windows-x64-setup.exe",
-    "setup_sha256": "25bb27d9729c205c243f38d10bd3c1dc74e5a9e8c822760fdcec0f8e85259456",
-    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.1/litang-windows-x64-portable.zip",
-    "portable_cdn": "https://dl.sawayaka516.top/1.0.1/litang-windows-x64-portable.zip",
-    "portable_sha256": "68636488f5896a8c9089e14d08da620e04fb7e30d1e814fd62c417f35e085282"
+    "notes": "① 全新默认界面主题升级：深色模式采用高对比深邃炭蓝配色，浅色模式升级为「冰瓷微蓝」配色并统一多强调色语义图标；Windows 桌面端窗口外框与标题栏同步跟随主题配色；② 考试周课表自适应升级：纯考试周自动切换为连续钟表时间轴，动态适配整点/半点及不同考试时长并支持同日重叠分栏，混合周考试卡片改为精确分钟插值定位；③ 扩展宿主升级至 Host API v6：支持插件独立声明自定义图标（图片 / Emoji / 符号）并与导航栏线框槽位图标解耦，WebView 页面同步适配应用深浅色与皮肤主题。",
+    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.2/litang-windows-x64-setup.exe",
+    "setup_cdn": "https://dl.sawayaka516.top/1.0.2/litang-windows-x64-setup.exe",
+    "setup_sha256": "526c577bd175f649261148613ef741e55f19b401b3e9631e99eacd665b7746ea",
+    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.2/litang-windows-x64-portable.zip",
+    "portable_cdn": "https://dl.sawayaka516.top/1.0.2/litang-windows-x64-portable.zip",
+    "portable_sha256": "faeb83d9dc1cabf40d8d8685b4b1d9e5d4ac55fe5a9a62284cecf81557243cd2"
   }
 }
