@@ -55,6 +55,7 @@ class ScheduleGrid extends StatelessWidget {
     this.pageController,
     required this.onPageChanged,
     required this.activePeriod,
+    this.currentMinute,
     required this.dateForDay,
     required this.displayedWeek,
     required this.currentWeek,
@@ -86,6 +87,9 @@ class ScheduleGrid extends StatelessWidget {
 
   /// 当前节次；只有本周页会用（见 [WeekPage.isCurrentWeek]）。
   final int? activePeriod;
+
+  /// 当前分钟（0 点起算）；仅纯考试周的本周页用来绘制当前时刻指示线。
+  final int? currentMinute;
 
   /// 有课就展示周末列。按**这一页自己**判断（见 [visibleDaysOf]）。
 
@@ -128,6 +132,10 @@ class ScheduleGrid extends StatelessWidget {
     if (parts.length == 1) return parts.first;
     return '${parts.first}等';
   }
+
+  /// 纯考试周：当周没有常规课程且存在考试安排。
+  static bool isExamOnlyWeek(WeekPage page) =>
+      page.courses.isEmpty && page.exams.isNotEmpty;
 
   /// 某一周要展示哪几天。
   ///
@@ -254,6 +262,37 @@ class ScheduleGrid extends StatelessWidget {
     return height.ceilToDouble();
   }
 
+  _ExamAxisMetrics _examAxisMetrics(
+    BuildContext context, {
+    required ExamTimeAxis axis,
+    required double viewportHeight,
+    required Size periodCellSize,
+  }) {
+    final labelSize = _textSize(
+      context,
+      '08:00',
+      const TextStyle(
+        fontSize: AppType.micro,
+        fontWeight: FontWeight.w600,
+        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+      ),
+    );
+    final labelHeight = labelSize.height;
+    final axisInset = math.max(10.0, (labelHeight / 2 + 3.0).ceilToDouble());
+    final minHourHeight = math.max(58.0, periodCellSize.height * 1.15);
+    final maxHourHeight = math.max(minHourHeight, 108.0);
+    final fitHeight =
+        (viewportHeight - 1.0 - axisInset * 2) / math.max(1, axis.hourCount);
+    final hourHeight = fitHeight.clamp(minHourHeight, maxHourHeight);
+    final totalHeight = axisInset * 2 + axis.hourCount * hourHeight;
+    return _ExamAxisMetrics(
+      hourHeight: hourHeight,
+      axisInset: axisInset,
+      totalHeight: totalHeight,
+      labelHeight: labelHeight,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -266,6 +305,10 @@ class ScheduleGrid extends StatelessWidget {
       displayedPage.courses,
       exams: displayedPage.exams,
     );
+    final isExamMode = isExamOnlyWeek(displayedPage);
+    final examAxis = isExamMode
+        ? ExamTimeAxis.fromExams(displayedPage.exams)
+        : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -291,8 +334,17 @@ class ScheduleGrid extends StatelessWidget {
           periodCellSize.height,
         );
 
-        // 总高度刚好等于 13 节课的高度，下滑到底时第 13 节下边线恰好停在导航栏顶端
-        final totalGridHeight = 13 * rowHeight;
+        final examMetrics = examAxis == null
+            ? null
+            : _examAxisMetrics(
+                context,
+                axis: examAxis,
+                viewportHeight: viewportHeight,
+                periodCellSize: periodCellSize,
+              );
+
+        // 纯考试周使用自适应连续时间轴总高度；常规/混合周保持 13 节高度不变。
+        final totalGridHeight = examMetrics?.totalHeight ?? 13 * rowHeight;
 
         return Column(
           children: <Widget>[
@@ -312,7 +364,7 @@ class ScheduleGrid extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    '节次',
+                    isExamMode ? '时间' : '节次',
                     style: TextStyle(
                       fontSize: AppType.caption2,
                       fontWeight: FontWeight.w600,
@@ -329,7 +381,7 @@ class ScheduleGrid extends StatelessWidget {
                   ),
               ],
             ),
-            // 垂直滚动区域：左侧节次列与右侧课程网格同属同一垂直滚动视图，彻底修复节次不同步bug
+            // 垂直滚动区域：左侧轴列与右侧网格同属同一垂直滚动视图，彻底修复不同步 bug
             Expanded(
               child: AppRefreshView(
                 onRefresh: onRefresh,
@@ -338,17 +390,38 @@ class ScheduleGrid extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      // 左侧节次时间列 (随课表整体上下滚动)
+                      // 左侧节次 / 钟表时间轴列 (随课表整体上下滚动)
                       RepaintBoundary(
-                        child: _buildPeriodNumbersColumn(
-                          context,
-                          activePeriod,
-                          rowHeight,
-                          totalGridHeight,
-                          columnWidth,
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.of(context, AppMotion.quick),
+                          switchInCurve: AppMotion.standard,
+                          switchOutCurve: AppMotion.standard,
+                          child: examAxis != null && examMetrics != null
+                              ? _buildExamTimeAxisColumn(
+                                  context,
+                                  key: ValueKey<String>(
+                                    'exam:${examAxis.startMinute}-${examAxis.endMinute}',
+                                  ),
+                                  axis: examAxis,
+                                  metrics: examMetrics,
+                                  columnWidth: columnWidth,
+                                  currentMinute: displayedPage.isCurrentWeek
+                                      ? currentMinute
+                                      : null,
+                                )
+                              : KeyedSubtree(
+                                  key: const ValueKey<String>('period'),
+                                  child: _buildPeriodNumbersColumn(
+                                    context,
+                                    activePeriod,
+                                    rowHeight,
+                                    totalGridHeight,
+                                    columnWidth,
+                                  ),
+                                ),
                         ),
                       ),
-                      // 右侧课程网格：只有这一块左右翻页，节次列与表头不动
+                      // 右侧课程/考试网格：只有这一块左右翻页，左侧轴列与表头不动
                       Semantics(
                         container: true,
                         explicitChildNodes: true,
@@ -359,6 +432,8 @@ class ScheduleGrid extends StatelessWidget {
                           child: _buildPagedGrid(
                             context,
                             availableWidth: availableWidth,
+                            viewportHeight: viewportHeight,
+                            periodCellSize: periodCellSize,
                             columnWidth: columnWidth,
                             rowHeight: rowHeight,
                             brightness: brightness,
@@ -379,6 +454,8 @@ class ScheduleGrid extends StatelessWidget {
   Widget _buildPagedGrid(
     BuildContext context, {
     required double availableWidth,
+    required double viewportHeight,
+    required Size periodCellSize,
     required double columnWidth,
     required double rowHeight,
     required Brightness brightness,
@@ -388,6 +465,8 @@ class ScheduleGrid extends StatelessWidget {
         context,
         page: pageOf(displayedWeek),
         availableWidth: availableWidth,
+        viewportHeight: viewportHeight,
+        periodCellSize: periodCellSize,
         columnWidth: columnWidth,
         rowHeight: rowHeight,
         brightness: brightness,
@@ -408,6 +487,8 @@ class ScheduleGrid extends StatelessWidget {
                 context,
                 page: pageOf(fromWeek),
                 availableWidth: availableWidth,
+                viewportHeight: viewportHeight,
+                periodCellSize: periodCellSize,
                 columnWidth: columnWidth,
                 rowHeight: rowHeight,
                 brightness: brightness,
@@ -473,6 +554,8 @@ class ScheduleGrid extends StatelessWidget {
     BuildContext context, {
     required WeekPage page,
     required double availableWidth,
+    required double viewportHeight,
+    required Size periodCellSize,
     required double columnWidth,
     required double rowHeight,
     required Brightness brightness,
@@ -481,6 +564,84 @@ class ScheduleGrid extends StatelessWidget {
     // 每一页按**自己这周**的周末课/周末考试决定列集合
     final pageDays = visibleDaysOf(page.courses, exams: page.exams);
     final pageDayWidth = (availableWidth - columnWidth) / pageDays.length;
+    final pageExamOnly = isExamOnlyWeek(page);
+
+    // 按星期分桶计算同日重叠考试水平分栏
+    final examsByDay = <int, List<ScheduledExam>>{};
+    for (final exam in page.exams) {
+      if (pageDays.contains(exam.day)) {
+        (examsByDay[exam.day] ??= <ScheduledExam>[]).add(exam);
+      }
+    }
+
+    if (pageExamOnly) {
+      final axis = ExamTimeAxis.fromExams(page.exams);
+      final metrics = _examAxisMetrics(
+        context,
+        axis: axis,
+        viewportHeight: viewportHeight,
+        periodCellSize: periodCellSize,
+      );
+      final pageMinute = page.isCurrentWeek ? currentMinute : null;
+      return SizedBox(
+        width: pageDayWidth * pageDays.length,
+        height: metrics.totalHeight,
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: ExcludeSemantics(
+                child: CustomPaint(
+                  painter: ExamGridPainter(
+                    axis: axis,
+                    visibleDays: pageDays,
+                    isTodayCol: (d) => page.isCurrentWeek && isToday(d),
+                    dayWidth: pageDayWidth,
+                    hourHeight: metrics.hourHeight,
+                    axisInset: metrics.axisInset,
+                    dividerColor: p.divider,
+                    accentColor: p.usstRed,
+                    currentMinute: pageMinute,
+                  ),
+                ),
+              ),
+            ),
+            for (final entry in examsByDay.entries)
+              for (final placement in layoutExamLanes(entry.value))
+                () {
+                  final item = placement.exam;
+                  final colIndex = pageDays.indexOf(item.day);
+                  final subWidth = pageDayWidth / placement.laneCount;
+                  final left =
+                      colIndex * pageDayWidth + placement.lane * subWidth + 1.5;
+                  final width = math.max(24.0, subWidth - 3.0);
+                  final top =
+                      metrics.axisInset +
+                      (item.startMinute - axis.startMinute) /
+                          60.0 *
+                          metrics.hourHeight +
+                      1.5;
+                  final cardHeight = math.max(
+                    36.0,
+                    (item.endMinute - item.startMinute) /
+                            60.0 *
+                            metrics.hourHeight -
+                        3.0,
+                  );
+                  return _buildExamCard(
+                    context,
+                    item,
+                    left: left,
+                    top: top,
+                    width: width,
+                    cardHeight: cardHeight,
+                    brightness: brightness,
+                  );
+                }(),
+          ],
+        ),
+      );
+    }
+
     // 只有本周页才画「当前节次」红带与今天列高亮
     final pageActive = page.isCurrentWeek ? activePeriod : null;
     return Stack(
@@ -512,16 +673,28 @@ class ScheduleGrid extends StatelessWidget {
                   themeForCourse(course.name, brightness: brightness),
               brightness,
             ),
-        for (final examItem in page.exams)
-          if (pageDays.contains(examItem.day))
-            _buildExamCard(
-              context,
-              examItem,
-              pageDayWidth,
-              rowHeight,
-              pageDays.indexOf(examItem.day),
-              brightness,
-            ),
+        for (final entry in examsByDay.entries)
+          for (final placement in layoutExamLanes(entry.value))
+            () {
+              final item = placement.exam;
+              final colIndex = pageDays.indexOf(item.day);
+              final subWidth = pageDayWidth / placement.laneCount;
+              final left =
+                  colIndex * pageDayWidth + placement.lane * subWidth + 1.5;
+              final width = math.max(24.0, subWidth - 3.0);
+              final mapped = examPeriodSpan(item.startMinute, item.endMinute);
+              final top = mapped.startOffset * rowHeight + 1.5;
+              final cardHeight = math.max(34.0, mapped.span * rowHeight - 3.5);
+              return _buildExamCard(
+                context,
+                item,
+                left: left,
+                top: top,
+                width: width,
+                cardHeight: cardHeight,
+                brightness: brightness,
+              );
+            }(),
       ],
     );
   }
@@ -590,6 +763,155 @@ class ScheduleGrid extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildExamTimeAxisColumn(
+    BuildContext context, {
+    Key? key,
+    required ExamTimeAxis axis,
+    required _ExamAxisMetrics metrics,
+    required double columnWidth,
+    required int? currentMinute,
+  }) {
+    final p = context.palette;
+    final examRole = context.skin.roleOf(AppAccentRole.exam);
+    final halfColor = Color.lerp(
+      examRole?.fg ?? p.warningText,
+      p.textSecondary,
+      0.38,
+    )!;
+    final showHalfLabels = metrics.hourHeight >= metrics.labelHeight * 2 + 6.0;
+    final showNowBadge =
+        currentMinute != null &&
+        currentMinute >= axis.startMinute &&
+        currentMinute <= axis.endMinute;
+    final labelBoxHeight = math.max(12.0, metrics.labelHeight + 2.0);
+    final nowY = showNowBadge
+        ? metrics.axisInset +
+              (currentMinute - axis.startMinute) / 60.0 * metrics.hourHeight
+        : -100.0;
+
+    return Container(
+      key: key,
+      width: columnWidth,
+      height: metrics.totalHeight,
+      decoration: BoxDecoration(
+        color: p.bg,
+        border: Border(right: BorderSide(color: p.divider, width: 0.6)),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          for (final minute in axis.hourTicks)
+            () {
+              final y =
+                  metrics.axisInset +
+                  (minute - axis.startMinute) / 60.0 * metrics.hourHeight;
+              if (showNowBadge && (y - nowY).abs() < labelBoxHeight * 0.85) {
+                return const SizedBox.shrink();
+              }
+              return Positioned(
+                left: 0,
+                right: 0,
+                top: y - labelBoxHeight / 2,
+                height: labelBoxHeight,
+                child: Align(
+                  alignment: Alignment.center,
+                  child: Text(
+                    ExamTimeAxis.formatMinute(minute),
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: AppType.micro,
+                      height: AppType.lineSingle,
+                      fontWeight: FontWeight.w600,
+                      color: p.textPrimary,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }(),
+          if (showHalfLabels)
+            for (final minute in axis.accentHalfHourTicks)
+              () {
+                final y =
+                    metrics.axisInset +
+                    (minute - axis.startMinute) / 60.0 * metrics.hourHeight;
+                if (showNowBadge && (y - nowY).abs() < labelBoxHeight * 0.85) {
+                  return const SizedBox.shrink();
+                }
+                return Positioned(
+                  left: 0,
+                  right: 0,
+                  top: y - labelBoxHeight / 2,
+                  height: labelBoxHeight,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      Text(
+                        ExamTimeAxis.formatMinute(minute),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: AppType.micro,
+                          height: AppType.lineSingle,
+                          fontWeight: FontWeight.w500,
+                          color: halfColor,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        child: Container(
+                          width: 3.0,
+                          height: 0.9,
+                          color: halfColor.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }(),
+          if (showNowBadge)
+            Positioned(
+              left: 1.5,
+              right: 1.5,
+              top: nowY - labelBoxHeight / 2,
+              height: labelBoxHeight,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: p.usstRed,
+                  borderRadius: BorderRadius.circular(AppRadius.micro),
+                ),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2.0),
+                      child: Text(
+                        ExamTimeAxis.formatMinute(currentMinute),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: AppType.micro,
+                          height: AppType.lineSingle,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).colorScheme.onPrimary,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -895,12 +1217,13 @@ class ScheduleGrid extends StatelessWidget {
 
   Widget _buildExamCard(
     BuildContext context,
-    ScheduledExam item,
-    double dayWidth,
-    double rowHeight,
-    int colIndex,
-    Brightness brightness,
-  ) {
+    ScheduledExam item, {
+    required double left,
+    required double top,
+    required double width,
+    required double cardHeight,
+    required Brightness brightness,
+  }) {
     final p = context.palette;
     final role = context.skin.roleOf(AppAccentRole.exam);
     final bg = role?.bg ?? p.warningBg;
@@ -909,8 +1232,8 @@ class ScheduleGrid extends StatelessWidget {
     final titleColor = role?.fg ?? p.warningText;
     final subColor = p.textSecondary;
 
-    final cardHeight = rowHeight * item.span - 3.5;
-    final compact = item.span <= 1;
+    final compact = cardHeight < 58.0;
+    final spacious = cardHeight >= 96.0;
     final dark = brightness == Brightness.dark;
     final radius = BorderRadius.circular(AppRadius.sm);
     final roomText = item.exam.roomWithSeat;
@@ -926,9 +1249,9 @@ class ScheduleGrid extends StatelessWidget {
     ];
 
     return Positioned(
-      left: colIndex * dayWidth + 1.5,
-      top: item.start * rowHeight + 1.5,
-      width: dayWidth - 3.0,
+      left: left,
+      top: top,
+      width: width,
       height: cardHeight,
       child: Semantics(
         label: semanticParts.join('，'),
@@ -951,7 +1274,9 @@ class ScheduleGrid extends StatelessWidget {
             final titleSize = compact ? AppType.micro : AppType.caption2;
             final titleLine = scaler.scale(titleSize) * AppType.lineTight;
             final metaLine = scaler.scale(AppType.micro) * AppType.lineTight;
-            final innerHeight = math.max(0.0, cardHeight - 6.0);
+            final padV = spacious ? 4.0 : 3.0;
+            final padH = spacious ? 4.0 : 3.0;
+            final innerHeight = math.max(0.0, cardHeight - padV * 2);
             final hasTime = item.clockRange.isNotEmpty;
             final hasRoom = roomText.isNotEmpty;
             final showTime = hasTime && innerHeight >= titleLine + metaLine + 2;
@@ -983,9 +1308,9 @@ class ScheduleGrid extends StatelessWidget {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 3.0,
-                          vertical: 3.0,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: padH,
+                          vertical: padV,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -994,7 +1319,7 @@ class ScheduleGrid extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 '考 · ${item.exam.courseName}',
-                                maxLines: compact ? 1 : 2,
+                                maxLines: spacious ? 3 : (compact ? 1 : 2),
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: titleSize,
@@ -1075,6 +1400,147 @@ class ScheduleGrid extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _ExamAxisMetrics {
+  const _ExamAxisMetrics({
+    required this.hourHeight,
+    required this.axisInset,
+    required this.totalHeight,
+    required this.labelHeight,
+  });
+
+  final double hourHeight;
+  final double axisInset;
+  final double totalHeight;
+  final double labelHeight;
+}
+
+class ExamGridPainter extends CustomPainter {
+  ExamGridPainter({
+    required this.axis,
+    required this.visibleDays,
+    required this.isTodayCol,
+    required this.dayWidth,
+    required this.hourHeight,
+    required this.axisInset,
+    required this.dividerColor,
+    required this.accentColor,
+    required this.currentMinute,
+  }) : _todayColIndex = GridPainter._findTodayColIndex(visibleDays, isTodayCol);
+
+  final ExamTimeAxis axis;
+  final List<int> visibleDays;
+  final bool Function(int dayIndex) isTodayCol;
+  final double dayWidth;
+  final double hourHeight;
+  final double axisInset;
+  final Color dividerColor;
+  final Color accentColor;
+  final int? currentMinute;
+  final int? _todayColIndex;
+
+  void _drawDashedLine(
+    Canvas canvas,
+    double startX,
+    double endX,
+    double y,
+    Paint paint,
+  ) {
+    const dash = 4.0;
+    const gap = 4.0;
+    var x = startX;
+    while (x < endX) {
+      final segEnd = math.min(x + dash, endX);
+      canvas.drawLine(Offset(x, y), Offset(segEnd, y), paint);
+      x += dash + gap;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final todayCol = _todayColIndex;
+    if (todayCol != null) {
+      final todayBg = Paint()..color = accentColor.withValues(alpha: 0.06);
+      canvas.drawRect(
+        Rect.fromLTWH(todayCol * dayWidth, 0, dayWidth, size.height),
+        todayBg,
+      );
+    }
+
+    final halfPaint = Paint()
+      ..color = dividerColor.withValues(alpha: 0.42)
+      ..strokeWidth = 0.6;
+    final accentHalfPaint = Paint()
+      ..color = dividerColor.withValues(alpha: 0.72)
+      ..strokeWidth = 0.8;
+    for (var m = axis.startMinute + 30; m < axis.endMinute; m += 60) {
+      final y = axisInset + (m - axis.startMinute) / 60.0 * hourHeight;
+      final isAccent = axis.accentHalfHourTicks.contains(m);
+      _drawDashedLine(
+        canvas,
+        0,
+        size.width,
+        y,
+        isAccent ? accentHalfPaint : halfPaint,
+      );
+    }
+
+    final linePaint = Paint()
+      ..color = dividerColor
+      ..strokeWidth = 0.6;
+    final sessionDividerPaint = Paint()
+      ..color = accentColor.withValues(alpha: 0.44)
+      ..strokeWidth = 1.5;
+
+    for (final m in axis.hourTicks) {
+      final y = axisInset + (m - axis.startMinute) / 60.0 * hourHeight;
+      if (axis.sessionDividers.contains(m)) {
+        canvas.drawLine(
+          Offset(0, y),
+          Offset(size.width, y),
+          sessionDividerPaint,
+        );
+      } else {
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
+      }
+    }
+
+    for (var c = 0; c <= visibleDays.length; c++) {
+      final x = c * dayWidth;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), linePaint);
+    }
+
+    final now = currentMinute;
+    if (now != null && now >= axis.startMinute && now <= axis.endMinute) {
+      final nowY = axisInset + (now - axis.startMinute) / 60.0 * hourHeight;
+      final nowPaint = Paint()
+        ..color = accentColor
+        ..strokeWidth = 1.4;
+      canvas.drawLine(Offset(0, nowY), Offset(size.width, nowY), nowPaint);
+      final dotX = todayCol != null ? todayCol * dayWidth : 0.0;
+      canvas.drawCircle(Offset(dotX, nowY), 3.2, Paint()..color = accentColor);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant ExamGridPainter oldDelegate) {
+    return oldDelegate.axis.startMinute != axis.startMinute ||
+        oldDelegate.axis.endMinute != axis.endMinute ||
+        !listEquals(
+          oldDelegate.axis.accentHalfHourTicks,
+          axis.accentHalfHourTicks,
+        ) ||
+        !listEquals(oldDelegate.axis.sessionDividers, axis.sessionDividers) ||
+        oldDelegate._todayColIndex != _todayColIndex ||
+        !listEquals(oldDelegate.visibleDays, visibleDays) ||
+        oldDelegate.dayWidth != dayWidth ||
+        oldDelegate.hourHeight != hourHeight ||
+        oldDelegate.axisInset != axisInset ||
+        oldDelegate.dividerColor != dividerColor ||
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.currentMinute != currentMinute;
   }
 }
 

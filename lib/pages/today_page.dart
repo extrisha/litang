@@ -108,6 +108,7 @@ class _TodayPageState extends State<TodayPage>
   /// `setState(() {})`——一天白重建 1440 次整张课表（含主题色映射和每张卡片）。
   /// 现在只有「当前节次」或「日期」真的变了才重建，一天约 30 次。
   int? _lastActivePeriod;
+  int? _lastExamMinute;
   int _lastDayStamp = 0;
 
   /// 手动同步进行中：用于显示顶部细进度线
@@ -171,6 +172,7 @@ class _TodayPageState extends State<TodayPage>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _isAppResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _lastActivePeriod = _activePeriod();
+    _lastExamMinute = _activeMinute();
     _lastDayStamp = _dayStamp(DateTime.now());
     _syncMinuteTimer();
   }
@@ -183,6 +185,7 @@ class _TodayPageState extends State<TodayPage>
       _isTickerActive = active;
       if (active && _isAppResumed) {
         _lastActivePeriod = _activePeriod();
+        _lastExamMinute = _activeMinute();
         _lastDayStamp = _dayStamp(DateTime.now());
       }
       _syncMinuteTimer();
@@ -203,14 +206,30 @@ class _TodayPageState extends State<TodayPage>
 
   static int _dayStamp(DateTime t) => t.year * 10000 + t.month * 100 + t.day;
 
+  bool _isCurrentExamOnlyWeek() {
+    if (!_isViewingCurrentTerm || _selectedWeek != _currentWeek) return false;
+    final exams = _examsByWeek[_selectedWeek];
+    if (exams == null || exams.isEmpty) return false;
+    final hasCourses = (_activeSnapshot?.courses ?? const <Course>[]).any(
+      (c) => c.activeInWeek(_selectedWeek),
+    );
+    return !hasCourses;
+  }
+
   void _tickClock() {
     if (!mounted) return;
     final now = DateTime.now();
     final period = _activePeriod();
     final stamp = _dayStamp(now);
-    // 什么都没变就不重建，避免无谓的整页刷新
-    if (period == _lastActivePeriod && stamp == _lastDayStamp) return;
+    final examMinute = _isCurrentExamOnlyWeek() ? _activeMinute() : null;
+    // 普通教学周仅在跨节次/跨日时重建；本周纯考试周按分钟推进当前时刻红线
+    if (period == _lastActivePeriod &&
+        stamp == _lastDayStamp &&
+        examMinute == _lastExamMinute) {
+      return;
+    }
     _lastActivePeriod = period;
+    _lastExamMinute = examMinute;
     _lastDayStamp = stamp;
     setState(() {});
   }
@@ -223,6 +242,7 @@ class _TodayPageState extends State<TodayPage>
       _syncMinuteTimer();
       if (mounted && _isTickerActive) {
         _lastActivePeriod = _activePeriod();
+        _lastExamMinute = _activeMinute();
         _lastDayStamp = _dayStamp(DateTime.now());
         setState(() {});
       }
@@ -964,6 +984,12 @@ class _TodayPageState extends State<TodayPage>
     return _isViewingCurrentTerm && (now.weekday - 1) == dayIndex;
   }
 
+  int? _activeMinute() {
+    if (!_isViewingCurrentTerm || _selectedWeek != _currentWeek) return null;
+    final now = DateTime.now();
+    return now.hour * 60 + now.minute;
+  }
+
   int? _activePeriod() {
     // 只有正在看「本周」时才有"当前节次"概念。
     // 原来不判这一条，加上翻页后每一周都会被画上那条红色高亮。
@@ -1152,6 +1178,7 @@ class _TodayPageState extends State<TodayPage>
       pageOf: _pageOf,
       onPageChanged: _onPageChanged,
       activePeriod: _activePeriod(),
+      currentMinute: _activeMinute(),
       // 周末列由每一页按自己那周的课程决定（见 ScheduleGrid.visibleDaysOf）
       displayedWeek: _selectedWeek,
       currentWeek: _isViewingCurrentTerm ? _currentWeek : -1,
