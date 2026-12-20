@@ -446,12 +446,14 @@ class _ProfilePageState extends State<ProfilePage> {
                       ProfileRowTile(
                         icon: Icons.settings_outlined,
                         title: '设置',
+                        role: AppAccentRole.academic,
                         onTap: () => Navigator.of(context)
                             .push(appRoute<void>((_) => const SettingsPage())),
                       ),
                       ProfileRowTile(
                         icon: Icons.info_outline,
                         title: '关于',
+                        role: AppAccentRole.space,
                         onTap: () =>
                             Navigator.of(context)
                                 .push(appRoute<void>((_) => const AboutPage())),

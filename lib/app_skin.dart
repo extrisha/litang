@@ -82,14 +82,14 @@ class AppSkin extends ThemeExtension<AppSkin> {
   final List<CourseTheme>? coursePalettes;
   final List<Color> previewSwatches;
 
-  /// 浅色默认皮肤（方案 A：学院红锚定 · 鲜明多色域 + 细描边 + 彩色导航胶囊）。
+  /// 浅色默认皮肤（方向 1 · 冰瓷微蓝：冷蓝底 + 冰瓷卡 + 细框控件 + 多色域导航胶囊）。
   static const AppSkin standardLight = AppSkin(
     id: kDefaultSkinId,
     name: '理堂默认',
     usesMultiAccent: true,
     cardBordered: true,
     navPillIndicator: true,
-    searchFilled: false,
+    searchFilled: true,
     roleAccents: <AppAccentRole, AppRoleColors>{
       AppAccentRole.navNotice: AppRoleColors(
         fg: Color(0xFF1D56C6),
@@ -102,8 +102,8 @@ class AppSkin extends ThemeExtension<AppSkin> {
         border: Color(0xFFB3E5DE),
       ),
       AppAccentRole.navToday: AppRoleColors(
-        fg: Color(0xFFB51A2A),
-        bg: Color(0xFFFDECEF),
+        fg: Color(0xFFB01828),
+        bg: Color(0xFFFCE9ED),
         border: Color(0xFFF8C2CB),
       ),
       AppAccentRole.navMap: AppRoleColors(
@@ -127,8 +127,8 @@ class AppSkin extends ThemeExtension<AppSkin> {
         border: Color(0xFFC0D6FB),
       ),
       AppAccentRole.rollcall: AppRoleColors(
-        fg: Color(0xFFB51A2A),
-        bg: Color(0xFFFDECEF),
+        fg: Color(0xFFB01828),
+        bg: Color(0xFFFCE9ED),
         border: Color(0xFFF8C2CB),
       ),
       AppAccentRole.exam: AppRoleColors(
@@ -182,8 +182,8 @@ class AppSkin extends ThemeExtension<AppSkin> {
         border: Color(0xFFFAD1A8),
       ),
       AppAccentRole.scheduleToday: AppRoleColors(
-        fg: Color(0xFFB51A2A),
-        bg: Color(0xFFFDECEF),
+        fg: Color(0xFFB01828),
+        bg: Color(0xFFFCE9ED),
         border: Color(0xFFF8C2CB),
       ),
     },
@@ -358,7 +358,9 @@ class AppSkin extends ThemeExtension<AppSkin> {
 }
 
 extension AppSkinContext on BuildContext {
-  AppSkin get skin => Theme.of(this).extension<AppSkin>() ?? AppSkin.standard;
+  AppSkin get skin =>
+      Theme.of(this).extension<AppSkin>() ??
+      AppSkin.standardFor(Theme.of(this).brightness);
 }
 
 /// 将纯数据层的 [ExtThemeSpec] 映射为 UI 层使用的 `(AppPalette, AppSkin)`。

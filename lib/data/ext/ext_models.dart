@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../app_exception.dart';
@@ -6,7 +8,13 @@ import 'ext_theme_spec.dart';
 const String kExtDocsUrl = 'https://docs.sawayaka516.top';
 
 /// 宿主当前支持的扩展协议版本。
-const int kExtHostApiVersion = 5;
+const int kExtHostApiVersion = 6;
+
+/// 插件自定义图片图标解码后的最大字节数（64 KB）。
+const int kExtMaxIconBytes = 64 * 1024;
+
+/// 插件自定义图片图标 Data URI 最大字符长度（96 KB）。
+const int kExtMaxIconDataUriLength = 96 * 1024;
 
 /// 单个 `.ltplug` 文件的最大字节数（2 MB）。
 const int kExtMaxPackageBytes = 2 * 1024 * 1024;
@@ -69,6 +77,198 @@ const Set<String> kExtAllowedSlotIcons = <String>{
   'star',
   'qr_code',
 };
+
+/// 允许插件自身图标（`manifest.icon`）引用的白名单图标名（与导航槽位分离）。
+const Set<String> kExtAllowedPackageIconNames = <String>{
+  ...kExtAllowedSlotIcons,
+  'palette',
+  'school',
+  'calendar',
+  'map',
+  'bolt',
+  'book',
+  'sparkles',
+  'layers',
+  'tune',
+  'widgets',
+  'code',
+  'coffee',
+  'brush',
+};
+
+/// 插件自身图标类型（用于扩展管理页、安装/详情弹窗，不改变主导航槽位线框规范）。
+enum ExtPackageIconKind { image, emoji, symbol }
+
+/// 插件自定义图标纯数据规格（与 `navSlot.icon` 独立声明）。
+///
+/// 支持三种安全形式：
+///   * 本地 PNG / WebP Base64 Data URI（≤ 64 KB，校验魔数头，拒绝 SVG/外链）；
+///   * Emoji / 短字符 + 可选语义角色色；
+///   * 白名单内置图标名 + 可选语义角色色。
+@immutable
+class ExtPackageIcon {
+  const ExtPackageIcon._({
+    required this.kind,
+    this.imageBytes,
+    this.dataUri,
+    this.emoji,
+    this.symbolName,
+    this.role,
+  });
+
+  const ExtPackageIcon.image({
+    required Uint8List bytes,
+    required String dataUri,
+    String? role,
+  }) : this._(
+         kind: ExtPackageIconKind.image,
+         imageBytes: bytes,
+         dataUri: dataUri,
+         role: role,
+       );
+
+  const ExtPackageIcon.emoji({required String emoji, String? role})
+    : this._(kind: ExtPackageIconKind.emoji, emoji: emoji, role: role);
+
+  const ExtPackageIcon.symbol({required String symbolName, String? role})
+    : this._(
+        kind: ExtPackageIconKind.symbol,
+        symbolName: symbolName,
+        role: role,
+      );
+
+  static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
+
+  final ExtPackageIconKind kind;
+  final Uint8List? imageBytes;
+  final String? dataUri;
+  final String? emoji;
+  final String? symbolName;
+  final String? role;
+
+  static bool _isPng(Uint8List b) =>
+      b.length >= 8 &&
+      b[0] == 0x89 &&
+      b[1] == 0x50 &&
+      b[2] == 0x4E &&
+      b[3] == 0x47 &&
+      b[4] == 0x0D &&
+      b[5] == 0x0A &&
+      b[6] == 0x1A &&
+      b[7] == 0x0A;
+
+  static bool _isWebP(Uint8List b) =>
+      b.length >= 12 &&
+      b[0] == 0x52 && // R
+      b[1] == 0x49 && // I
+      b[2] == 0x46 && // F
+      b[3] == 0x46 && // F
+      b[8] == 0x57 && // W
+      b[9] == 0x45 && // E
+      b[10] == 0x42 && // B
+      b[11] == 0x50; // P
+
+  static (Uint8List, String) _decodeSafeImageDataUri(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed.length > kExtMaxIconDataUriLength) {
+      throw const ExtException.parse('扩展图标 Data URI 为空或超过 96 KB 上限');
+    }
+    final isPngMime = trimmed.startsWith('data:image/png;base64,');
+    final isWebpMime = trimmed.startsWith('data:image/webp;base64,');
+    if (!isPngMime && !isWebpMime) {
+      throw const ExtException.parse(
+        '扩展图标仅支持 PNG 或 WebP 的 Base64 Data URI（不支持外链或 SVG）',
+      );
+    }
+    final comma = trimmed.indexOf(',');
+    final b64 = trimmed.substring(comma + 1).replaceAll(RegExp(r'\s+'), '');
+    if (b64.isEmpty) {
+      throw const ExtException.parse('扩展图标 Base64 内容为空');
+    }
+    final Uint8List bytes;
+    try {
+      bytes = base64Decode(b64);
+    } catch (_) {
+      throw const ExtException.parse('扩展图标 Base64 编码损坏');
+    }
+    if (bytes.isEmpty || bytes.length > kExtMaxIconBytes) {
+      throw const ExtException.parse('扩展图标体积须在 1 B ~ 64 KB 之间');
+    }
+    if (isPngMime && !_isPng(bytes)) {
+      throw const ExtException.parse('扩展图标文件头与 PNG 格式不符');
+    }
+    if (isWebpMime && !_isWebP(bytes)) {
+      throw const ExtException.parse('扩展图标文件头与 WebP 格式不符');
+    }
+    return (bytes, trimmed);
+  }
+
+  static String? _parseRole(Object? raw) {
+    if (raw == null) return null;
+    final role = raw.toString().trim();
+    if (role.isEmpty) return null;
+    if (!kExtAllowedThemeRoles.contains(role)) {
+      throw ExtException.parse('不支持的扩展图标语义色角色：$role');
+    }
+    return role;
+  }
+
+  static ExtPackageIcon fromJson(Object? raw) {
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) {
+        throw const ExtException.parse('扩展图标配置不能为空');
+      }
+      if (trimmed.startsWith('data:image/')) {
+        final (bytes, uri) = _decodeSafeImageDataUri(trimmed);
+        return ExtPackageIcon.image(bytes: bytes, dataUri: uri);
+      }
+      if (kExtAllowedPackageIconNames.contains(trimmed)) {
+        return ExtPackageIcon.symbol(symbolName: trimmed);
+      }
+      throw ExtException.parse('不支持的扩展图标名称或格式：$trimmed');
+    }
+
+    if (raw is Map) {
+      final role = _parseRole(raw['role']);
+      final rawDataUri = raw['dataUri'] ?? raw['image'];
+      final rawEmoji = raw['emoji'];
+      final rawName = raw['name'];
+      final provided =
+          (rawDataUri != null ? 1 : 0) +
+          (rawEmoji != null ? 1 : 0) +
+          (rawName != null ? 1 : 0);
+      if (provided != 1) {
+        throw const ExtException.parse(
+          '扩展图标对象须在 dataUri/image、emoji、name 中恰好指定一项',
+        );
+      }
+      if (rawDataUri != null) {
+        if (rawDataUri is! String) {
+          throw const ExtException.parse('扩展图标 dataUri 必须为字符串');
+        }
+        final (bytes, uri) = _decodeSafeImageDataUri(rawDataUri);
+        return ExtPackageIcon.image(bytes: bytes, dataUri: uri, role: role);
+      }
+      if (rawEmoji != null) {
+        final emoji = rawEmoji.toString().trim();
+        if (emoji.isEmpty ||
+            emoji.runes.length > 8 ||
+            _controlChars.hasMatch(emoji)) {
+          throw const ExtException.parse('扩展图标 emoji 须为 1~8 个可见字符');
+        }
+        return ExtPackageIcon.emoji(emoji: emoji, role: role);
+      }
+      final symbolName = rawName.toString().trim();
+      if (!kExtAllowedPackageIconNames.contains(symbolName)) {
+        throw ExtException.parse('不支持的扩展图标名称：$symbolName');
+      }
+      return ExtPackageIcon.symbol(symbolName: symbolName, role: role);
+    }
+
+    throw const ExtException.parse('扩展图标配置格式错误，须为字符串或对象');
+  }
+}
 
 /// 扩展包加载、解析或运行时异常。
 class ExtException extends AppException {
@@ -196,6 +396,7 @@ class ExtPackage {
     required this.hooks,
     this.allowedHosts = const <String>{},
     this.navSlot,
+    this.icon,
     this.uiMode = ExtUiMode.webview,
     this.cardSlots = const <String>{},
     this.themeSpec,
@@ -223,6 +424,7 @@ class ExtPackage {
   final Set<String> hooks;
   final Set<String> allowedHosts;
   final ExtNavSlot? navSlot;
+  final ExtPackageIcon? icon;
   final ExtUiMode uiMode;
   final Set<String> cardSlots;
   final ExtThemeSpec? themeSpec;
@@ -336,6 +538,12 @@ class ExtPackage {
       navSlot = ExtNavSlot.fromJson(rawNavSlot);
     }
 
+    ExtPackageIcon? icon;
+    final rawIcon = map['icon'];
+    if (rawIcon != null) {
+      icon = ExtPackageIcon.fromJson(rawIcon);
+    }
+
     final uiMode = ExtUiMode.parse(map['uiMode']);
 
     final cardSlots = <String>{};
@@ -414,6 +622,7 @@ class ExtPackage {
       hooks: Set<String>.unmodifiable(hooks),
       allowedHosts: Set<String>.unmodifiable(allowedHosts),
       navSlot: navSlot,
+      icon: icon,
       uiMode: uiMode,
       cardSlots: Set<String>.unmodifiable(cardSlots),
       themeSpec: themeSpec,

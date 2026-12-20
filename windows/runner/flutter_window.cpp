@@ -95,6 +95,28 @@ bool FlutterWindow::OnCreate() {
             SetDarkMode(*dark);
           }
           result->Success();
+        } else if (method == "setWindowFrameColors") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args != nullptr) {
+            auto read_color = [&](const char* key) -> std::optional<uint32_t> {
+              auto it = args->find(flutter::EncodableValue(key));
+              if (it == args->end()) return std::nullopt;
+              if (const auto* v32 = std::get_if<int32_t>(&it->second)) {
+                return static_cast<uint32_t>(*v32);
+              }
+              if (const auto* v64 = std::get_if<int64_t>(&it->second)) {
+                return static_cast<uint32_t>(*v64);
+              }
+              return std::nullopt;
+            };
+            const auto border = read_color("borderColor");
+            const auto caption = read_color("captionColor");
+            if (border.has_value() && caption.has_value()) {
+              SetFrameColors(*border, *caption);
+            }
+          }
+          result->Success();
         } else if (method == "bringToFront") {
           BringToFront();
           result->Success();

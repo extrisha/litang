@@ -19,6 +19,12 @@ namespace {
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
@@ -616,6 +622,17 @@ void Win32Window::SetDarkMode(bool dark) {
   BOOL enable_dark_mode = dark ? TRUE : FALSE;
   ::DwmSetWindowAttribute(window_handle_, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
+}
+
+void Win32Window::SetFrameColors(uint32_t border_color_ref,
+                                 uint32_t caption_color_ref) {
+  if (!window_handle_) return;
+  COLORREF border = static_cast<COLORREF>(border_color_ref);
+  COLORREF caption = static_cast<COLORREF>(caption_color_ref);
+  ::DwmSetWindowAttribute(window_handle_, DWMWA_BORDER_COLOR, &border,
+                          sizeof(border));
+  ::DwmSetWindowAttribute(window_handle_, DWMWA_CAPTION_COLOR, &caption,
+                          sizeof(caption));
 }
 
 void Win32Window::BringToFront() {

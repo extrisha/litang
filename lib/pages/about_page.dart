@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import '../build_info.dart';
 import '../widgets/app_layout.dart';
@@ -120,6 +121,7 @@ class _AboutPageState extends State<AboutPage> {
                     icon: Icons.mail_outline,
                     title: kLegalContactEmail,
                     subtitle: '意见反馈与侵权联系',
+                    role: AppAccentRole.academic,
                     onTap: _openMail,
                   ),
                 ],
@@ -131,6 +133,7 @@ class _AboutPageState extends State<AboutPage> {
                     icon: Icons.privacy_tip_outlined,
                     title: '隐私声明',
                     subtitle: '凭据本地加密、权限用途与数据边界',
+                    role: AppAccentRole.dorm,
                     onTap: () =>
                         showLegalDocumentSheet(context, kPrivacyPolicyDoc),
                   ),
@@ -138,6 +141,7 @@ class _AboutPageState extends State<AboutPage> {
                     icon: Icons.description_outlined,
                     title: '免责声明与使用须知',
                     subtitle: '非官方学习声明、数据来源与侵权联系',
+                    role: AppAccentRole.exam,
                     onTap: () =>
                         showLegalDocumentSheet(context, kDisclaimerDoc),
                   ),
@@ -145,6 +149,7 @@ class _AboutPageState extends State<AboutPage> {
                     icon: Icons.gavel_outlined,
                     title: '开源协议与第三方许可',
                     subtitle: 'GNU General Public License v3.0',
+                    role: AppAccentRole.grades,
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: '理堂',
@@ -194,6 +199,7 @@ class _AboutPageState extends State<AboutPage> {
     required IconData icon,
     required String title,
     String? subtitle,
+    AppAccentRole? role,
     Widget? trailing,
     VoidCallback? onTap,
   }) {
@@ -201,6 +207,7 @@ class _AboutPageState extends State<AboutPage> {
       icon: icon,
       title: title,
       subtitle: subtitle,
+      role: role,
       trailing:
           trailing ??
           (onTap != null

@@ -1030,7 +1030,7 @@ class AppDesktopNavRail extends StatelessWidget {
     return Container(
       width: 56,
       decoration: BoxDecoration(
-        color: p.card,
+        color: p.bg,
         border: Border(right: BorderSide(color: p.border, width: 0.6)),
       ),
       child: Column(
@@ -1087,6 +1087,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 5,
             icon: Icons.settings_outlined,
             selectedIcon: Icons.settings,
+            roleColors: skin.roleOf(AppAccentRole.academic),
             onTap: () => onSelected(5),
           ),
           _NavRailItem(
@@ -1094,6 +1095,7 @@ class AppDesktopNavRail extends StatelessWidget {
             selected: index == 6,
             icon: Icons.info_outline,
             selectedIcon: Icons.info,
+            roleColors: skin.roleOf(AppAccentRole.space),
             onTap: () => onSelected(6),
           ),
           const SizedBox(height: AppSpace.sm),
@@ -1127,6 +1129,7 @@ class _NavRailItem extends StatelessWidget {
     final p = context.palette;
     final fg = selected ? (roleColors?.fg ?? p.usstRedText) : p.textSecondary;
     final selectedBg = roleColors?.bg ?? p.redTint;
+    final roleBorder = roleColors?.border;
     final indicatorCol = roleColors?.fg ?? p.usstRed;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
@@ -1158,6 +1161,9 @@ class _NavRailItem extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected ? selectedBg : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppRadius.md),
+                border: selected && roleBorder != null
+                    ? Border.all(color: roleBorder, width: 0.8)
+                    : null,
               ),
               child: customIcon != null
                   ? IconTheme(

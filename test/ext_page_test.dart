@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
 import 'package:project_usst/pages/ext/ext_page.dart';
+import 'package:project_usst/pages/ext/ext_plugin_icon.dart';
 import 'package:project_usst/services/ext/ext_host.dart';
 import 'package:project_usst/services/webview_env.dart';
 
@@ -187,5 +188,43 @@ void main() {
 
     expect(find.text('签到助手 v1.0.1'), findsOneWidget);
     expect(find.byType(ExtPage), findsOneWidget);
+  });
+
+  testWidgets('ExtPage 支持渲染自定义 Emoji 与 PNG 图片插件图标', (tester) async {
+    const validPngDataUri =
+        'data:image/png;base64,'
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    final emojiPayload = jsonEncode(<String, dynamic>{
+      'schemaVersion': 1,
+      'id': 'com.litang.ext.emojiicon',
+      'name': '表情图标扩展',
+      'version': '1.0.0',
+      'minHostApi': 6,
+      'icon': <String, dynamic>{'emoji': '🐱', 'role': 'grades'},
+      'uiHtml': '<html><body>emoji</body></html>',
+    });
+    final pngPayload = jsonEncode(<String, dynamic>{
+      'schemaVersion': 1,
+      'id': 'com.litang.ext.pngicon',
+      'name': '图片图标扩展',
+      'version': '1.0.0',
+      'minHostApi': 6,
+      'icon': validPngDataUri,
+      'uiHtml': '<html><body>png</body></html>',
+    });
+
+    await tester.runAsync(() async {
+      await ExtHost.instance.bootstrap();
+      await ExtHost.instance.installFromJson(emojiPayload);
+      await ExtHost.instance.installFromJson(pngPayload);
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: ExtPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExtPluginIcon), findsNWidgets(2));
+    expect(find.text('🐱'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

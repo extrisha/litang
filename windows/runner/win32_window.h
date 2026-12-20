@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -53,6 +54,9 @@ class Win32Window {
 
   // Updates DWM dark/light frame attribute to match app theme.
   void SetDarkMode(bool dark);
+
+  // Updates Windows 11 DWM outer border & caption color (COLORREF 0x00BBGGRR).
+  void SetFrameColors(uint32_t border_color_ref, uint32_t caption_color_ref);
 
   // Restores (if minimized) and brings the window to foreground.
   void BringToFront();

@@ -160,6 +160,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     icon: Icons.extension_outlined,
                     title: '扩展管理',
                     subtitle: '导入与管理本地扩展包',
+                    role: AppAccentRole.grades,
                     onTap: () =>
                         Navigator.of(context)
                             .push(appRoute<void>((_) => const ExtPage())),
@@ -208,6 +209,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           _tile(
                             icon: Icons.science_outlined,
                             title: '地图采样与定位诊断',
+                            role: AppAccentRole.space,
                             onTap: () => Navigator.of(context).push(
                               appRoute<void>((_) => const InternalModePage()),
                             ),
@@ -231,6 +233,7 @@ class _SettingsPageState extends State<SettingsPage> {
     required IconData icon,
     required String title,
     String? subtitle,
+    AppAccentRole? role,
     Widget? trailing,
     VoidCallback? onTap,
   }) {
@@ -238,6 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
       icon: icon,
       title: title,
       subtitle: subtitle,
+      role: role,
       onTap: onTap,
       trailing:
           trailing ??
@@ -308,6 +312,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _tile(
       icon: Icons.style_outlined,
       title: '界面风格',
+      role: AppAccentRole.todo,
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 168),
         child: KeyedSubtree(
@@ -334,6 +339,7 @@ class _SettingsPageState extends State<SettingsPage> {
       icon: Icons.palette_outlined,
       title: '当前配色色板',
       subtitle: '来自已启用的主题扩展包',
+      role: AppAccentRole.navToday,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -396,6 +402,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _tile(
       icon: Icons.dark_mode_outlined,
       title: '深色模式',
+      role: AppAccentRole.academic,
       trailing: KeyedSubtree(
         key: _appearancePillKey,
         child: AppChoiceChip(
@@ -419,6 +426,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _tile(
       icon: Icons.palette_outlined,
       title: isDark ? '深色主题色' : '浅色主题色',
+      role: AppAccentRole.navToday,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -553,6 +561,7 @@ class _SettingsPageState extends State<SettingsPage> {
     required bool hasData,
     required bool busy,
     required VoidCallback onTap,
+    AppAccentRole? role,
     bool disableWhenEmpty = false,
   }) {
     final p = context.palette;
@@ -561,6 +570,7 @@ class _SettingsPageState extends State<SettingsPage> {
       icon: icon,
       title: title,
       subtitle: subtitle,
+      role: role,
       busy: busy,
       onTap: disabled ? null : onTap,
       trailing: disabled
@@ -578,6 +588,7 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: Icons.folder_outlined,
           title: '课件下载位置',
           subtitle: effective.title,
+          role: AppAccentRole.exam,
           onTap: () async {
             final picked = await showDownloadDestinationSheet(
               context,
@@ -596,6 +607,7 @@ class _SettingsPageState extends State<SettingsPage> {
       icon: Icons.folder_open_outlined,
       title: '打开系统下载目录',
       subtitle: 'Download/理堂/',
+      role: AppAccentRole.rank,
       onTap: () async {
         final ok = await openSystemDownloadsFolder();
         if (!ok && mounted) {
@@ -619,6 +631,7 @@ class _SettingsPageState extends State<SettingsPage> {
           hasData: hasData,
           busy: _transferringDownloads,
           disableWhenEmpty: true,
+          role: AppAccentRole.space,
           onTap: () => _transferDownloads(bytes),
         );
       },
@@ -634,6 +647,7 @@ class _SettingsPageState extends State<SettingsPage> {
         subtitle: '已下载附件：${_formatBytes(bytes, emptyLabel: '暂无文件')}',
         hasData: bytes > 0,
         busy: _clearingDownloads,
+        role: AppAccentRole.dorm,
         onTap: () => _clearDownloads(bytes),
       ),
     );
@@ -650,6 +664,7 @@ class _SettingsPageState extends State<SettingsPage> {
       subtitle: subtitle,
       hasData: (bytes ?? 0) > 0,
       busy: _clearingCache,
+      role: AppAccentRole.sport,
       onTap: _clearCache,
     );
   }
@@ -664,6 +679,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return AppTile(
           icon: Icons.system_update_alt,
           title: '检查更新',
+          role: AppAccentRole.navMap,
           // 检查要等两个镜像各 10 秒超时，期间必须让用户看到"在检查"，
           // 否则点完像没反应（这也是之前误以为"必须长按"的原因之一）
           subtitle: _checkingUpdate ? '正在检查…' : version,

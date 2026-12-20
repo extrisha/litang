@@ -78,9 +78,9 @@ class AppCard extends StatelessWidget {
     // 一层 Material 绕开——那说明问题出在卡片本身）。
     final Color? borderCol =
         borderColor ??
-        (bordered
-            ? palette.divider
-            : (skin.cardBordered ? palette.border : null));
+        (skin.cardBordered
+            ? palette.border
+            : (bordered ? palette.divider : null));
     if (onTap != null || onLongPress != null) {
       // 可点卡片统一走 PressableCard：底色改成 Material 表面（卡片里放 ListTile
       // 才不会有 ink 报错），按下整块柔光 + 内容内收。
@@ -154,11 +154,9 @@ class AppListGroup extends StatelessWidget {
       if (i > 0) rows.add(AppInsetDivider(indent: dividerIndent));
       rows.add(children[i]);
     }
-    final side = bordered
-        ? BorderSide(color: palette.divider)
-        : (skin.cardBordered
-              ? BorderSide(color: palette.border)
-              : BorderSide.none);
+    final side = skin.cardBordered
+        ? BorderSide(color: palette.border)
+        : (bordered ? BorderSide(color: palette.divider) : BorderSide.none);
     return Material(
       color: palette.card,
       shape: RoundedRectangleBorder(

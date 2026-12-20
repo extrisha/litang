@@ -42,13 +42,24 @@ void main() {
     return styles.elementAt(index).style;
   }
 
-  testWidgets('brand：选中是浅红底 + 红边 + 红字，未选是白底细边', (tester) async {
+  testWidgets('brand：选中是浅红底 + 红边 + 红字，浅色未选为天蓝细框，深色未选保持卡片底', (tester) async {
     await tester.pumpWidget(
       host(const AppChoiceChip(label: '全部', selected: false)),
     );
-    expect(deco(tester).color, p.card);
+    expect(deco(tester).color, p.surfaceMuted);
     expect(deco(tester).borderRadius, BorderRadius.circular(AppRadius.md));
     expect(styleOf(tester).color, p.textPrimary);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: Center(child: AppChoiceChip(label: '全部', selected: false)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(deco(tester).color, AppPalette.dark.card);
 
     await tester.pumpWidget(
       host(const AppChoiceChip(label: '全部', selected: true)),

@@ -222,5 +222,89 @@ void main() {
       expect(pkg.hasPermission(ExtPermission.webAuth), isTrue);
       expect(pkg.cardSlots, contains(kExtCardSlotLifeTop));
     });
+
+    test('Host API v6 支持自定义插件图标（PNG/WebP/Emoji/内置图标名）并拒绝危险格式', () {
+      expect(kExtHostApiVersion, 6);
+
+      Map<String, dynamic> validPayload() => <String, dynamic>{
+        'schemaVersion': 1,
+        'id': 'com.litang.ext.icon',
+        'name': '图标示例',
+        'version': '1.0.0',
+        'minHostApi': 6,
+        'uiHtml': '<html></html>',
+      };
+
+      // 合法 1x1 透明 PNG
+      const validPngDataUri =
+          'data:image/png;base64,'
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      // 合法最小 WebP 头 (RIFF + size + WEBP)
+      final webpBytes = <int>[
+        0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00,
+        0x57, 0x45, 0x42, 0x50,
+      ];
+      final validWebpDataUri = 'data:image/webp;base64,${base64Encode(webpBytes)}';
+
+      final pngPkg = parsePayload(
+        validPayload()
+          ..['minHostApi'] = 6
+          ..['icon'] = validPngDataUri,
+      );
+      expect(pngPkg.icon?.kind, ExtPackageIconKind.image);
+      expect(pngPkg.icon?.imageBytes, isNotEmpty);
+
+      final webpPkg = parsePayload(validPayload()..['icon'] = validWebpDataUri);
+      expect(webpPkg.icon?.kind, ExtPackageIconKind.image);
+
+      final emojiPkg = parsePayload(
+        validPayload()..['icon'] = <String, dynamic>{'emoji': '🐱', 'role': 'grades'},
+      );
+      expect(emojiPkg.icon?.kind, ExtPackageIconKind.emoji);
+      expect(emojiPkg.icon?.emoji, '🐱');
+      expect(emojiPkg.icon?.role, 'grades');
+
+      final symPkg = parsePayload(validPayload()..['icon'] = 'palette');
+      expect(symPkg.icon?.kind, ExtPackageIconKind.symbol);
+      expect(symPkg.icon?.symbolName, 'palette');
+
+      final symObjPkg = parsePayload(
+        validPayload()..['icon'] = <String, dynamic>{'name': 'bolt', 'role': 'sport'},
+      );
+      expect(symObjPkg.icon?.kind, ExtPackageIconKind.symbol);
+      expect(symObjPkg.icon?.symbolName, 'bolt');
+      expect(symObjPkg.icon?.role, 'sport');
+
+      // minHostApi 7 拒绝
+      expect(
+        () => parsePayload(validPayload()..['minHostApi'] = 7),
+        throwsA(isA<ExtException>()),
+      );
+
+      // 非法图标均拒绝（SVG / 外链 / 假 PNG 头 / 超限 / 未知角色 / 未知符号 / 冲突字段）
+      final fakePngUri = 'data:image/png;base64,${base64Encode(utf8.encode('not-a-png'))}';
+      final oversizedPng = List<int>.filled(kExtMaxIconBytes + 1, 0)
+        ..setRange(0, 8, const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      final oversizedUri = 'data:image/png;base64,${base64Encode(oversizedPng)}';
+
+      for (final badIcon in <Object?>[
+        'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+        'https://example.com/icon.png',
+        fakePngUri,
+        oversizedUri,
+        'not_in_whitelist',
+        <String, dynamic>{'emoji': '🐱', 'name': 'palette'},
+        <String, dynamic>{'emoji': '🐱', 'role': 'evilRole'},
+        <String, dynamic>{'name': 'evil_icon'},
+        <String, dynamic>{},
+        123,
+      ]) {
+        expect(
+          () => parsePayload(validPayload()..['icon'] = badIcon),
+          throwsA(isA<ExtException>()),
+          reason: '应拒绝非法图标配置: $badIcon',
+        );
+      }
+    });
   });
 }

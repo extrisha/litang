@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/app_palette.dart';
+import 'package:project_usst/app_skin.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/app_appearance.dart';
 import 'package:project_usst/pages/today/models/course_theme.dart';
+import 'package:project_usst/widgets/app_surfaces.dart';
 
 Widget _host(Widget child, {required ThemeData theme}) {
   return MaterialApp(
@@ -381,6 +383,137 @@ void main() {
     test('按 brightness 取不同的色板', () {
       expect(coursePalettesFor(Brightness.light), same(coursePalettes));
       expect(coursePalettesFor(Brightness.dark), same(coursePalettesDark));
+    });
+  });
+
+  group('方案 A 默认皮肤（standardLight / standardDark）', () {
+    test('全部 19 个角色色齐全且满足 WCAG AA (≥ 4.5:1)，深色角色底高于卡片', () {
+      final darkCardLum = AppPalette.dark.card.computeLuminance();
+      for (final (name, palette, skin) in <(String, AppPalette, AppSkin)>[
+        ('standardLight', AppPalette.light, AppSkin.standardLight),
+        ('standardDark', AppPalette.dark, AppSkin.standardDark),
+      ]) {
+        expect(skin.usesMultiAccent, isTrue, reason: '$name 应启用多强调色');
+        expect(skin.cardBordered, isTrue, reason: '$name 应启用卡片细描边');
+        expect(skin.navPillIndicator, isTrue, reason: '$name 应启用导航胶囊指示器');
+        for (final role in AppAccentRole.values) {
+          final colors = skin.roleOf(role);
+          expect(colors, isNotNull, reason: '$name 缺少角色 $role');
+          expect(
+            contrast(colors!.fg, colors.bg),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name $role fg/bg',
+          );
+          expect(
+            contrast(colors.fg, palette.card),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name $role fg/card',
+          );
+          if (identical(skin, AppSkin.standardDark)) {
+            expect(
+              colors.bg.computeLuminance(),
+              greaterThan(darkCardLum),
+              reason: '$name $role bg 亮度应高于深色卡片',
+            );
+          }
+        }
+      }
+    });
+
+    test('自定义主题色联动 navToday / rollcall / scheduleToday 并保持 AA 对比度', () {
+      const seeds = <Color>[
+        Color(0xFFFFFF00), // 极亮黄
+        Color(0xFF00FFFF), // 极亮青
+        Color(0xFF0A1033), // 极暗蓝
+        Color(0xFF2563EB), // 普通蓝
+      ];
+      const anchorRoles = <AppAccentRole>[
+        AppAccentRole.navToday,
+        AppAccentRole.rollcall,
+        AppAccentRole.scheduleToday,
+      ];
+      for (final brightness in Brightness.values) {
+        for (final seed in seeds) {
+          final (palette, skin) = AppSkinRegistry.resolve(
+            skinId: kDefaultSkinId,
+            brightness: brightness,
+            customAccent: seed,
+          );
+          for (final role in anchorRoles) {
+            final colors = skin.roleOf(role)!;
+            expect(colors.fg, palette.usstRedText);
+            expect(colors.bg, palette.redTintBg);
+            expect(
+              contrast(colors.fg, colors.bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '$brightness $seed $role fg/bg',
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('AppCard / AppListGroup 传 bordered: true 时在方案 A 下仍保持 palette.border', (
+      tester,
+    ) async {
+      for (final (name, theme, expected) in <(String, ThemeData, Color)>[
+        ('light', AppTheme.light(), AppPalette.light.border),
+        ('dark', AppTheme.dark(), AppPalette.dark.border),
+      ]) {
+        await tester.pumpWidget(
+          _host(
+            const Column(
+              children: <Widget>[
+                AppCard(bordered: true, child: Text('card')),
+                AppListGroup(bordered: true, children: <Widget>[Text('row')]),
+              ],
+            ),
+            theme: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cardMaterial = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(AppCard),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        final cardShape = cardMaterial.shape as RoundedRectangleBorder;
+        expect(cardShape.side.color, expected, reason: '$name AppCard 描边不应降级');
+
+        final groupMaterial = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(AppListGroup),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        final groupShape = groupMaterial.shape as RoundedRectangleBorder;
+        expect(
+          groupShape.side.color,
+          expected,
+          reason: '$name AppListGroup 描边不应降级',
+        );
+      }
+    });
+
+    testWidgets('未挂载 AppTheme 时，深色 context.skin 兜底为 standardDark', (tester) async {
+      late AppSkin resolved;
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) {
+              resolved = context.skin;
+              return const SizedBox();
+            },
+          ),
+          theme: ThemeData.dark(),
+        ),
+      );
+      expect(resolved, same(AppSkin.standardDark));
     });
   });
 }

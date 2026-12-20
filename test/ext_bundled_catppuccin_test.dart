@@ -48,6 +48,8 @@ void main() {
     expect(rec.id, 'com.litang.theme.catppuccin');
     expect(rec.enabled, isTrue);
     expect(rec.package.isTheme, isTrue);
+    expect(rec.package.icon?.emoji, '🐱');
+    expect(rec.package.icon?.role, 'grades');
     expect(
       ExtHost.instance.activeThemeRecords().map((r) => r.id),
       contains('com.litang.theme.catppuccin'),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import 'app_chevron.dart';
 import 'app_motion.dart';
@@ -120,6 +121,7 @@ class AppChoiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final filledControl = context.skin.searchFilled;
     final quick = AppMotion.of(context, AppMotion.quick);
 
     final (
@@ -132,8 +134,8 @@ class AppChoiceChip extends StatelessWidget {
         selected
             ? (p.redTintBg, p.usstRed, p.usstRedText, FontWeight.w600)
             : (
-                p.card,
-                p.border,
+                filledControl ? p.surfaceMuted : p.card,
+                filledControl ? p.borderStrong : p.border,
                 muted ? p.textMuted : p.textPrimary,
                 FontWeight.w500,
               ),
@@ -145,7 +147,12 @@ class AppChoiceChip extends StatelessWidget {
                 p.successText,
                 FontWeight.w600,
               )
-            : (p.card, p.border, p.textPrimary, FontWeight.w500),
+            : (
+                filledControl ? p.surfaceMuted : p.card,
+                filledControl ? p.borderStrong : p.border,
+                p.textPrimary,
+                FontWeight.w500,
+              ),
       AppChoiceTone.segment =>
         selected
             ? (p.segmentSelected, null, p.textPrimary, FontWeight.w700)

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/app_skin.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/app_motion.dart';
 import 'package:project_usst/widgets/app_tile.dart';
@@ -172,5 +173,21 @@ void main() {
     final tile = tester.widget<ListTile>(find.byType(ListTile));
     expect(tile.onTap, isNull);
     expect(tile.onLongPress, isNull);
+  });
+
+  testWidgets('传入 role 时行前小图标使用皮肤语义色而非默认红', (tester) async {
+    await tester.pumpWidget(
+      host(
+        AppTile(
+          icon: Icons.dark_mode_outlined,
+          title: '深色模式',
+          role: AppAccentRole.academic,
+          onTap: () {},
+        ),
+      ),
+    );
+    final icon = tester.widget<Icon>(find.byIcon(Icons.dark_mode_outlined));
+    expect(icon.color, AppSkin.standardLight.roleOf(AppAccentRole.academic)!.fg);
+    expect(icon.color, isNot(AppColors.usstRedText));
   });
 }

@@ -40,17 +40,17 @@ extension AppearanceModeTheme on AppearanceMode {
 /// 作为浅色基准常量，页面代码通过 `context.palette.x` 取当前明暗主题下的颜色。
 class AppColors {
   static const Color usstRed = Color(0xFFC41E2E);
-  static const Color usstRedText = Color(0xFFB51A2A);
-  static const Color bg = Color(0xFFECEFF4);
-  static const Color card = Colors.white;
-  static const Color textPrimary = Color(0xFF141923);
+  static const Color usstRedText = Color(0xFFB01828);
+  static const Color bg = Color(0xFFE8EEF6);
+  static const Color card = Color(0xFFF8FAFD);
+  static const Color textPrimary = Color(0xFF131B29);
 
   /// 次要文字（副标题、时间戳、来源）。11pt 是主要用途，所以按 **AA 正文** 的
-  /// 4.5:1 取值，不是只在 18pt 以上才达标的 3:1：白卡 6.74:1、页面底 5.83:1、
-  /// chip 底 5.44:1。
-  static const Color textSecondary = Color(0xFF525C6E);
+  /// 4.5:1 取值，不是只在 18pt 以上才达标的 3:1：冰瓷卡 6.88:1、页面底 6.16:1、
+  /// 控件底 6.33:1。
+  static const Color textSecondary = Color(0xFF4A5870);
 
-  static const Color border = Color(0xFFD3DCE8);
+  static const Color border = Color(0xFFD5E0EE);
   static const Color redTint = Color(0x1FC41E2E); // 12% 红，用于标签底 / 选中态
 
   // ---------------------------------------------------------------------------
@@ -62,24 +62,24 @@ class AppColors {
   // 它们是数据不是主题。
   // ---------------------------------------------------------------------------
 
-  /// 中性面：浅灰底（列表项、未选中 chip）
-  static const Color surfaceMuted = Color(0xFFE2E7F0);
+  /// 中性面：冰瓷雾蓝底（未选中 chip、搜索框、次级按钮）
+  static const Color surfaceMuted = Color(0xFFEBF1F9);
 
   /// 中性面：更浅的卡片/分组底
-  static const Color surfaceSubtle = Color(0xFFF4F6FA);
-  static const Color surfaceFaint = Color(0xFFF7F9FC);
+  static const Color surfaceSubtle = Color(0xFFF0F5FB);
+  static const Color surfaceFaint = Color(0xFFF4F8FC);
 
   /// 分隔线（比 [border] 更淡）
-  static const Color divider = Color(0xFFE4E9F1);
+  static const Color divider = Color(0xFFE0E8F3);
 
-  /// 边框：比 [border] 深一档
-  static const Color borderStrong = Color(0xFFB8C5D6);
+  /// 边框：比 [border] 深一档（用于填底控件与搜索框细描边）
+  static const Color borderStrong = Color(0xFFC8D7EA);
 
   /// 三级文字（占位、弱提示）。
   ///
-  /// 同样按 AA 正文取值（白卡 5.89:1、页面底 5.09:1、chip 底 4.75:1）。它同时是
+  /// 同样按 AA 正文取值（冰瓷卡 5.90:1、页面底 5.28:1、控件底 5.43:1）。它同时是
   /// `inputDecorationTheme.hintStyle` 的颜色，占位文字也是文字，不能只图"淡"。
-  static const Color textMuted = Color(0xFF5A6578);
+  static const Color textMuted = Color(0xFF54627A);
 
   /// 成功（已完成 / 已提交 / 通过）
   static const Color success = Color(0xFF168A55);
@@ -109,11 +109,11 @@ class AppColors {
   static const Color infoBg = Color(0xFFE8F0FE);
 
   /// 主色浅底：选中态背景
-  static const Color redTintBg = Color(0xFFFDECEF);
+  static const Color redTintBg = Color(0xFFFCE9ED);
 
   /// 淡红洗色：课表「今天这一列」「当前节次」「周次面板选中项」的底色。
   /// 比 [redTint]（12% 红叠加）更浅一档，用在需要整块铺的地方。
-  static const Color redWash = Color(0xFFFFF1F3);
+  static const Color redWash = Color(0xFFFFF0F3);
 
   // ---------------------------------------------------------------------------
   // 系统灰与遮罩
@@ -600,8 +600,16 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          backgroundColor:
+              brightness == Brightness.light && effectiveSkin.searchFilled
+              ? p.surfaceMuted
+              : null,
           foregroundColor: p.usstRedText,
-          side: BorderSide(color: p.border),
+          side: BorderSide(
+            color: brightness == Brightness.light && effectiveSkin.searchFilled
+                ? p.borderStrong
+                : p.border,
+          ),
           padding: const EdgeInsets.symmetric(
             horizontal: 18,
             vertical: AppSpace.md,

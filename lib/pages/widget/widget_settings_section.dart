@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
+import '../../app_skin.dart';
 import '../../app_tokens.dart';
 import '../../data/widget_appearance.dart';
 import '../../services/widget_settings_store.dart';
@@ -154,6 +155,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
             _dropdownTile(
               icon: Icons.layers_outlined,
               title: '风格',
+              role: AppAccentRole.space,
               pillKey: _stylePillKey,
               label: _styleLabel(_appearance.style),
               open: _pickingStyle,
@@ -162,6 +164,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
             _dropdownTile(
               icon: Icons.contrast_outlined,
               title: '主题',
+              role: AppAccentRole.todo,
               pillKey: _themePillKey,
               label: _themeLabel(_appearance.theme),
               open: _pickingTheme,
@@ -179,6 +182,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
   Widget _dropdownTile({
     required IconData icon,
     required String title,
+    AppAccentRole? role,
     required GlobalKey pillKey,
     required String label,
     required bool open,
@@ -187,6 +191,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
     return AppTile(
       icon: icon,
       title: title,
+      role: role,
       onTap: onTap,
       trailing: KeyedSubtree(
         key: pillKey,
@@ -247,6 +252,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
     return AppTile(
       icon: Icons.view_carousel_outlined,
       title: '默认显示',
+      role: AppAccentRole.academic,
       trailing: AppSegmentedControl<WidgetViewMode>(
         segments: <({WidgetViewMode value, String label})>[
           for (final mode in WidgetViewMode.values)

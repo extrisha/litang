@@ -89,14 +89,18 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     super.didChangeDependencies();
     final brightness = Theme.of(context).brightness;
     final p = context.palette;
+    final skin = context.skin;
     final sig = (
       brightness,
-      context.skin.id,
+      skin.id,
+      skin.searchFilled,
       p.usstRed.toARGB32(),
       p.bg.toARGB32(),
       p.card.toARGB32(),
+      p.surfaceMuted.toARGB32(),
       p.textPrimary.toARGB32(),
       p.border.toARGB32(),
+      p.borderStrong.toARGB32(),
     );
     if (_lastThemeSignature != null && _lastThemeSignature != sig) {
       unawaited(_pushTheme());
@@ -170,21 +174,37 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
 
   Map<String, dynamic> _themePayload(BuildContext context) {
     final p = context.palette;
+    final skin = context.skin;
     String hex(Color color) {
       final rgb = color.toARGB32() & 0x00FFFFFF;
       return '#${rgb.toRadixString(16).padLeft(6, '0')}';
     }
 
     return <String, dynamic>{
+      'hostApiVersion': kExtHostApiVersion,
       'dark': Theme.of(context).brightness == Brightness.dark,
+      'skin': <String, dynamic>{
+        'id': skin.id,
+        'name': skin.name,
+        'usesMultiAccent': skin.usesMultiAccent,
+        'cardBordered': skin.cardBordered,
+        'navPillIndicator': skin.navPillIndicator,
+        'searchFilled': skin.searchFilled,
+      },
       'palette': <String, String>{
         'bg': hex(p.bg),
         'card': hex(p.card),
+        'surfaceMuted': hex(p.surfaceMuted),
+        'surfaceSubtle': hex(p.surfaceSubtle),
         'textPrimary': hex(p.textPrimary),
         'textSecondary': hex(p.textSecondary),
+        'textMuted': hex(p.textMuted),
         'accent': hex(p.usstRed),
         'accentText': hex(p.usstRedText),
+        'accentBg': hex(p.redTintBg),
         'border': hex(p.border),
+        'borderStrong': hex(p.borderStrong),
+        'divider': hex(p.divider),
         'danger': hex(p.danger),
         'success': hex(p.successText),
       },

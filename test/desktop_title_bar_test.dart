@@ -96,6 +96,16 @@ void main() {
       calls.any((c) => c.method == 'setTheme' && c.arguments == true),
       isTrue,
     );
+    expect(
+      calls.any((c) {
+        if (c.method != 'setWindowFrameColors' || c.arguments is! Map) {
+          return false;
+        }
+        final args = c.arguments as Map;
+        return args['borderColor'] is int && args['captionColor'] is int;
+      }),
+      isTrue,
+    );
 
     // 标题栏顶部边缘 y=2 双击应触发 toggleMaximize
     await tester.tapAt(const Offset(120, 2));

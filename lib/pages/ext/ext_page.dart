@@ -23,6 +23,7 @@ import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_tile.dart';
 import '../../widgets/app_toast.dart';
+import 'ext_plugin_icon.dart';
 import 'ext_view_page.dart';
 
 /// 扩展管理页：导入 `.ltplug` 或 JSON 扩展包、查看权限、启停与卸载。
@@ -220,15 +221,23 @@ class _ExtPageState extends State<ExtPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    '${pkg.name} v${pkg.version}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.headline,
-                      color: p.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      ExtPluginIcon(package: pkg, size: 36),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: Text(
+                          '${pkg.name} v${pkg.version}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.headline,
+                            color: p.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpace.md),
                   Flexible(
@@ -519,12 +528,11 @@ class _ExtPageState extends State<ExtPage> {
       children: <Widget>[
         Expanded(
           child: AppTile(
-            icon: pkg.isTheme
-                ? Icons.palette_outlined
-                : pkg.hasUi
-                ? Icons.extension_outlined
-                : Icons.settings_ethernet,
-            iconColor: record.enabled ? p.usstRedText : p.textMuted,
+            leading: ExtPluginIcon(
+              package: pkg,
+              enabled: record.enabled,
+              size: 36,
+            ),
             title: pkg.name,
             subtitle: subtitle,
             trailing: isThemeActive

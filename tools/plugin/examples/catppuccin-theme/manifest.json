@@ -5,6 +5,10 @@
   "minHostApi": 5,
   "uiMode": "theme",
   "description": "Catppuccin Latte（浅色）+ Mocha（深色）多强调色主题皮肤",
+  "icon": {
+    "emoji": "🐱",
+    "role": "grades"
+  },
   "permissions": [],
   "hooks": [],
   "theme": "theme.json"

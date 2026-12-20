@@ -112,10 +112,19 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
   bool _maximized = false;
   bool _windowActive = true;
   bool? _lastDark;
+  int? _lastBorderRef;
+  int? _lastCaptionRef;
   DateTime _lastTapAt = DateTime.fromMillisecondsSinceEpoch(0);
   Offset _lastTapPos = Offset.zero;
   Offset _downPos = Offset.zero;
   bool _dragging = false;
+
+  static int _toColorRef(Color c) {
+    final r = (c.r * 255).round() & 0xFF;
+    final g = (c.g * 255).round() & 0xFF;
+    final b = (c.b * 255).round() & 0xFF;
+    return (b << 16) | (g << 8) | r;
+  }
 
   @override
   void initState() {
@@ -135,6 +144,21 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
       unawaited(
         DesktopTitleBar._channel
             .invokeMethod<void>('setTheme', isDark)
+            .catchError((_) {}),
+      );
+    }
+    final p = context.palette;
+    final borderRef = _toColorRef(isDark ? p.border : p.borderStrong);
+    final captionRef = _toColorRef(p.bg);
+    if (_lastBorderRef != borderRef || _lastCaptionRef != captionRef) {
+      _lastBorderRef = borderRef;
+      _lastCaptionRef = captionRef;
+      unawaited(
+        DesktopTitleBar._channel
+            .invokeMethod<void>('setWindowFrameColors', <String, int>{
+              'borderColor': borderRef,
+              'captionColor': captionRef,
+            })
             .catchError((_) {}),
       );
     }
@@ -264,7 +288,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
   Widget build(BuildContext context) {
     final p = context.palette;
     return Material(
-      color: p.card,
+      color: p.bg,
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.25,
         child: Container(

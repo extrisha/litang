@@ -252,12 +252,14 @@ class ProfileRowTile extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.role,
     this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+  final AppAccentRole? role;
   final VoidCallback? onTap;
 
   @override
@@ -268,6 +270,7 @@ class ProfileRowTile extends StatelessWidget {
       icon: icon,
       title: title,
       subtitle: subtitle,
+      role: role,
       onTap: onTap,
       trailing: Icon(
         Icons.chevron_right,

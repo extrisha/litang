@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_palette.dart';
+import '../app_skin.dart';
 import '../app_tokens.dart';
 import 'app_motion.dart';
 import 'app_pressable.dart';
@@ -21,17 +22,23 @@ class AppTile extends StatelessWidget {
     super.key,
     required this.title,
     this.icon,
+    this.leading,
     this.subtitle,
     this.trailing,
     this.onTap,
     this.onLongPress,
     this.destructive = false,
     this.iconColor,
+    this.role,
     this.busy = false,
   });
 
   final String title;
   final IconData? icon;
+
+  /// 可选自定义左侧组件（优先于 [icon]，如插件自定义图标徽章）。
+  final Widget? leading;
+
   final String? subtitle;
 
   /// 右侧内容（"清理"这种动作按钮、开关、箭头）。它自己也是热区——
@@ -46,15 +53,19 @@ class AppTile extends StatelessWidget {
 
   final Color? iconColor;
 
+  /// 可选的多强调色语义角色：在启用多强调色皮肤时为行前小图标着色。
+  final AppAccentRole? role;
+
   /// 正在执行中：右侧换成菊花，并禁止重复点击
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final roleColor = context.skin.roleOf(role)?.fg;
     final accent = destructive
         ? palette.danger
-        : (iconColor ?? palette.usstRedText);
+        : (iconColor ?? roleColor ?? palette.usstRedText);
     final enabled = (onTap != null || onLongPress != null) && !busy;
 
     return AppPressable(
@@ -68,13 +79,15 @@ class AppTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: ListTile(
             splashColor: Colors.transparent,
-            leading: icon == null
-                ? null
-                : Icon(
-                    icon,
-                    size: 20,
-                    color: enabled ? accent : palette.textMuted,
-                  ),
+            leading:
+                leading ??
+                (icon == null
+                    ? null
+                    : Icon(
+                        icon,
+                        size: 20,
+                        color: enabled ? accent : palette.textMuted,
+                      )),
             title: Text(
               title,
               style: TextStyle(

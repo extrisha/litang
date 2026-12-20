@@ -16,6 +16,57 @@ const ALLOWED_PERMISSIONS = new Set([
   'browser:open',
 ]);
 
+const MAX_ICON_BYTES = 64 * 1024;
+
+function isPngBuffer(buf) {
+  return (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  );
+}
+
+function isWebpBuffer(buf) {
+  return (
+    buf.length >= 12 &&
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  );
+}
+
+function encodeIconFile(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length === 0 || buf.length > MAX_ICON_BYTES) {
+    throw new Error(`扩展图标体积须在 1 B ~ 64 KB 之间（当前 ${buf.length} 字节）`);
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') {
+    if (!isPngBuffer(buf)) {
+      throw new Error(`扩展图标文件头与 PNG 格式不符: ${filePath}`);
+    }
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  }
+  if (ext === '.webp') {
+    if (!isWebpBuffer(buf)) {
+      throw new Error(`扩展图标文件头与 WebP 格式不符: ${filePath}`);
+    }
+    return `data:image/webp;base64,${buf.toString('base64')}`;
+  }
+  throw new Error(`扩展图标仅支持 .png 或 .webp 文件: ${filePath}`);
+}
+
 function parseArgs(argv) {
   const args = {
     manifest: '',
@@ -23,6 +74,7 @@ function parseArgs(argv) {
     worker: '',
     ui: '',
     theme: '',
+    icon: '',
   };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -36,6 +88,8 @@ function parseArgs(argv) {
       args.ui = argv[++i];
     } else if (token === '--theme' && argv[i + 1]) {
       args.theme = argv[++i];
+    } else if (token === '--icon' && argv[i + 1]) {
+      args.icon = argv[++i];
     }
   }
   return args;
@@ -44,7 +98,7 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 if (!args.manifest || !args.out) {
   console.error(
-    '用法: node tools/plugin/pack.mjs --manifest <manifest.json> --out <out.ltplug> [--worker worker.html] [--ui ui.html] [--theme theme.json]',
+    '用法: node tools/plugin/pack.mjs --manifest <manifest.json> --out <out.ltplug> [--worker worker.html] [--ui ui.html] [--theme theme.json] [--icon icon.png]',
   );
   process.exit(1);
 }
@@ -118,6 +172,30 @@ if (args.theme) {
   themeSpec = manifest.theme;
 }
 
+let icon;
+if (args.icon) {
+  const dataUri = encodeIconFile(path.resolve(args.icon));
+  if (manifest.icon && typeof manifest.icon === 'object' && manifest.icon.role) {
+    icon = { dataUri, role: String(manifest.icon.role).trim() };
+  } else {
+    icon = dataUri;
+  }
+} else if (typeof manifest.icon === 'string' && manifest.icon.trim()) {
+  const rawIcon = manifest.icon.trim();
+  if (/\.(png|webp)$/i.test(rawIcon) && !rawIcon.startsWith('data:image/')) {
+    icon = encodeIconFile(path.resolve(manifestDir, rawIcon));
+  } else {
+    icon = rawIcon;
+  }
+} else if (manifest.icon && typeof manifest.icon === 'object') {
+  const obj = { ...manifest.icon };
+  if (typeof obj.file === 'string' && obj.file.trim()) {
+    obj.dataUri = encodeIconFile(path.resolve(manifestDir, obj.file.trim()));
+    delete obj.file;
+  }
+  icon = obj;
+}
+
 const workerHtml = workerPath ? fs.readFileSync(workerPath, 'utf8') : undefined;
 const uiHtml = uiPath ? fs.readFileSync(uiPath, 'utf8') : undefined;
 
@@ -157,6 +235,7 @@ const payloadObj = {
   hooks,
   ...(allowedHosts && allowedHosts.length > 0 ? { allowedHosts } : {}),
   ...(navSlot ? { navSlot } : {}),
+  ...(icon !== undefined ? { icon } : {}),
   ...(uiMode ? { uiMode } : {}),
   ...(cardSlots && cardSlots.length > 0 ? { cardSlots } : {}),
   ...(themeSpec ? { theme: themeSpec } : {}),
