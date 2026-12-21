@@ -1,21 +1,21 @@
 {
-  "version": "1.0.3",
-  "versionCode": 113,
+  "version": "1.0.4",
+  "versionCode": 114,
   "minVersionCode": 0,
-  "notes": "① 扩展宿主升级至 Host API v8（schemaVersion 2）：新增通用卡片容器、指标网格、进度卡片等声明式积木与统一图标注册表，开放首页卡片槽及四个主导航页签重选快捷槽；② 扩展数据接口与安全边界加固：新增账号标识、校历、校园地点、通知缓存与已修课程目录细粒度权限，收紧沙箱 CSP，并在降级、换包重装或新增域名时强制重新确认高敏权限；③ 优化多槽位导航去重、输入框聚焦态防重绘覆盖及内置主题扩展平滑迁移体验。",
-  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.3/app-release.apk",
-  "apk_gitee": "https://dl.sawayaka516.top/1.0.3/app-release.apk",
-  "sha256": "986b82135ab459b1dcb584c5de719e9d74f8c0ebab35ae42de98972b86cf6432",
+  "notes": "① 优化扩展原生卡片排版：支持 panel 单层扁平化容器，融合高亮状态、标题角标与底部操作栏，消除多层卡片套娃视觉冗余；② 扩展输入框新增搜索样式（style: search）与尾随快捷图标按钮，与内置搜索框视觉统一；③ 补充扩展原生 UI 扁平化渲染组件测试与样式守卫验证。",
+  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.4/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/1.0.4/app-release.apk",
+  "sha256": "c1c0549f20dc1154790804bd5563f0d200f06a511c65b25fb712762adbb2eeb0",
   "windows": {
-    "version": "1.0.3",
-    "versionCode": 113,
+    "version": "1.0.4",
+    "versionCode": 114,
     "minVersionCode": 0,
-    "notes": "① 扩展宿主升级至 Host API v8（schemaVersion 2）：新增通用卡片容器、指标网格、进度卡片等声明式积木与统一图标注册表，开放首页卡片槽及四个主导航页签重选快捷槽；② 扩展数据接口与安全边界加固：新增账号标识、校历、校园地点、通知缓存与已修课程目录细粒度权限，收紧沙箱 CSP，并在降级、换包重装或新增域名时强制重新确认高敏权限；③ 优化多槽位导航去重、输入框聚焦态防重绘覆盖及内置主题扩展平滑迁移体验。",
-    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.3/litang-windows-x64-setup.exe",
-    "setup_cdn": "https://dl.sawayaka516.top/1.0.3/litang-windows-x64-setup.exe",
-    "setup_sha256": "f8e78d001907b539bb80f072b942a98e6324278c5b7fd2b894a80de6865b47e3",
-    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.3/litang-windows-x64-portable.zip",
-    "portable_cdn": "https://dl.sawayaka516.top/1.0.3/litang-windows-x64-portable.zip",
-    "portable_sha256": "54f25c857ef71e2855998ac92932f7a1aee6c98d7987514fd17c952342033d00"
+    "notes": "① 优化扩展原生卡片排版：支持 panel 单层扁平化容器，融合高亮状态、标题角标与底部操作栏，消除多层卡片套娃视觉冗余；② 扩展输入框新增搜索样式（style: search）与尾随快捷图标按钮，与内置搜索框视觉统一；③ 补充扩展原生 UI 扁平化渲染组件测试与样式守卫验证。",
+    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.4/litang-windows-x64-setup.exe",
+    "setup_cdn": "https://dl.sawayaka516.top/1.0.4/litang-windows-x64-setup.exe",
+    "setup_sha256": "48d4975cc2e4c8e6396e80ddb36e1fd83d697bd5f836db6ffd5242d98ff6d680",
+    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.4/litang-windows-x64-portable.zip",
+    "portable_cdn": "https://dl.sawayaka516.top/1.0.4/litang-windows-x64-portable.zip",
+    "portable_sha256": "03e56d5bb67beb326ab4763e84524cee1ffe796b72380ef10e3aa66c122aaa71"
   }
 }
