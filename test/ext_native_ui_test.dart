@@ -21,6 +21,7 @@ import 'package:project_usst/widgets/app_data_image.dart';
 import 'package:project_usst/widgets/app_overlays.dart';
 import 'package:project_usst/widgets/app_progress.dart';
 import 'package:project_usst/widgets/app_routes.dart';
+import 'package:project_usst/widgets/app_search_field.dart';
 import 'package:project_usst/widgets/app_segmented_control.dart';
 import 'package:project_usst/widgets/app_slider.dart';
 import 'package:project_usst/widgets/app_surfaces.dart';
@@ -1513,6 +1514,127 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(navObserver.pushCount, 2);
   });
+
+  testWidgets(
+    'panel 扁平渲染仅保留单层 AppCard，支持 highlight、actions、search 样式输入框与尾随图标动作',
+    (tester) async {
+      const png1x1 =
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+      final record = makeNativeRecord(
+        id: 'com.litang.ext.panel.flat',
+        cardSlots: const <String>{kExtCardSlotLifeTop},
+      );
+      ExtHost.instance.records.value = <ExtRecord>[record];
+      final events = <(String, Map<String, dynamic>)>[];
+      ExtHost.instance.debugEventObserver = (_, ev, data) =>
+          events.add((ev, data));
+
+      ExtHost.instance.setNativeUiStateForTesting(
+        record.id,
+        ExtNativeUiState(
+          slots: <String, ExtNativePageSpec>{
+            kExtCardSlotLifeTop: ExtNativePageSpec.fromJson(<String, dynamic>{
+              'blocks': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'type': 'panel',
+                  'title': '快捷面板',
+                  'icon': 'local_library',
+                  'tone': 'accent',
+                  'badge': '正常',
+                  'headerAction': <String, dynamic>{
+                    'id': 'open_panel_detail',
+                    'label': '',
+                    'tooltip': '打开详情',
+                  },
+                  'highlight': <String, dynamic>{
+                    'title': '未预约',
+                    'centered': true,
+                  },
+                  'children': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'type': 'text_field',
+                      'id': 'inline_search',
+                      'style': 'search',
+                      'placeholder': '搜索编号…',
+                      'value': '',
+                      'trailingActive': true,
+                      'trailingAction': <String, dynamic>{
+                        'id': 'toggle_pin',
+                        'icon': 'star',
+                        'tooltip': '常用项',
+                      },
+                    },
+                    <String, dynamic>{
+                      'type': 'image',
+                      'dataUri': png1x1,
+                      'size': 96,
+                      'background': 'light',
+                      'caption': '内嵌预览图',
+                    },
+                    <String, dynamic>{
+                      'type': 'item_card',
+                      'id': 'item_1',
+                      'title': '扁平条目',
+                      'badge': '可用',
+                      'actionId': 'pick_item',
+                    },
+                  ],
+                  'actions': <Map<String, dynamic>>[
+                    <String, dynamic>{'id': 'act_1', 'label': '操作一'},
+                    <String, dynamic>{
+                      'id': 'act_2',
+                      'label': '操作二',
+                      'tone': 'danger',
+                    },
+                  ],
+                },
+              ],
+            }),
+          },
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: ExtSlotCards(slot: kExtCardSlotLifeTop),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 关键视觉断言：外层单卡，内部子积木不再套娃产生第二层 AppCard
+      expect(find.byType(AppCard), findsOneWidget);
+      expect(find.byType(AppSearchField), findsOneWidget);
+      expect(find.text('未预约'), findsOneWidget);
+      expect(find.text('正常'), findsOneWidget);
+      expect(find.text('内嵌预览图'), findsOneWidget);
+      expect(find.text('扁平条目'), findsOneWidget);
+      expect(find.text('操作一'), findsOneWidget);
+      expect(find.text('操作二'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
+      await tester.pump();
+      expect(
+        events.any(
+          (e) => e.$1 == 'ui.action' && e.$2['actionId'] == 'open_panel_detail',
+        ),
+        isTrue,
+      );
+
+      await tester.tap(find.byIcon(Icons.star_outline_rounded));
+      await tester.pump();
+      expect(
+        events.any(
+          (e) => e.$1 == 'ui.action' && e.$2['actionId'] == 'toggle_pin',
+        ),
+        isTrue,
+      );
+    },
+  );
 }
 
 class _PushCounterObserver extends NavigatorObserver {

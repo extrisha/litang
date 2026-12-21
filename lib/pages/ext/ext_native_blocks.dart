@@ -12,6 +12,7 @@ import '../../widgets/app_notice.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_pressable.dart';
 import '../../widgets/app_progress.dart';
+import '../../widgets/app_search_field.dart';
 import '../../widgets/app_slider.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/app_surfaces.dart';
@@ -256,6 +257,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
     required this.block,
     required this.onAction,
     this.inSheet = false,
+    this.inPanel = false,
     this.textFieldControllerFor,
     this.textFieldFocusNodeFor,
     this.onTextFieldChanged,
@@ -266,6 +268,9 @@ class ExtNativeBlockWidget extends StatelessWidget {
 
   /// 是否渲染在白底 Sheet 内；为 true 时卡片/分组自动加 1px 描边以区分层次
   final bool inSheet;
+
+  /// 是否渲染在 `panel` 容器内；为 true 时子积木去外框扁平排布，避免双重套框
+  final bool inPanel;
   final TextEditingController Function(ExtNativeTextFieldBlock field)?
   textFieldControllerFor;
   final FocusNode Function(ExtNativeTextFieldBlock field)?
@@ -280,6 +285,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
           block: b,
           onAction: onAction,
           inSheet: inSheet,
+          inPanel: inPanel,
         );
       case ExtNativePanelBlock b:
         return _PanelWidget(
@@ -301,7 +307,12 @@ class ExtNativeBlockWidget extends StatelessWidget {
       case ExtNativeChipsCardBlock b:
         return _ChipsCardWidget(block: b, onAction: onAction, inSheet: inSheet);
       case ExtNativeItemCardBlock b:
-        return _ItemCardWidget(block: b, onAction: onAction, inSheet: inSheet);
+        return _ItemCardWidget(
+          block: b,
+          onAction: onAction,
+          inSheet: inSheet,
+          inPanel: inPanel,
+        );
       case ExtNativeArticleCardBlock b:
         return _ArticleCardWidget(block: b, inSheet: inSheet);
       case ExtNativeBannerBlock b:
@@ -364,15 +375,18 @@ class ExtNativeBlockWidget extends StatelessWidget {
         return _TextFieldBlockWidget(
           block: b,
           inSheet: inSheet,
+          inPanel: inPanel,
           controller: textFieldControllerFor?.call(b),
           focusNode: textFieldFocusNodeFor?.call(b),
           onChanged: onTextFieldChanged,
+          onAction: onAction,
         );
       case ExtNativeImageBlock b:
         return _ImageBlockWidget(
           block: b,
           onAction: onAction,
           inSheet: inSheet,
+          inPanel: inPanel,
         );
     }
   }
@@ -404,18 +418,20 @@ class _StatusCardWidget extends StatelessWidget {
     required this.block,
     required this.onAction,
     required this.inSheet,
+    this.inPanel = false,
   });
 
   final ExtNativeStatusCardBlock block;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
+  final bool inPanel;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final (fg, bg, _) = extNativeToneColors(p, block.tone);
     final upperBody = Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: inPanel ? EdgeInsets.zero : const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -547,28 +563,31 @@ class _StatusCardWidget extends StatelessWidget {
       ),
     );
 
+    final inner = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (block.cardActionId != null)
+          AppPressable(
+            borderRadius: BorderRadius.circular(
+              inPanel ? AppRadius.md : AppRadius.card,
+            ),
+            onTap: () =>
+                onAction(block.cardActionId!, payload: block.cardActionPayload),
+            child: upperBody,
+          )
+        else
+          upperBody,
+        if (block.actions.isNotEmpty)
+          _StatusCardActionsRow(actions: block.actions, onAction: onAction),
+      ],
+    );
+    if (inPanel) return inner;
+
     return AppCard(
       bordered: inSheet,
       padding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (block.cardActionId != null)
-            AppPressable(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              onTap: () => onAction(
-                block.cardActionId!,
-                payload: block.cardActionPayload,
-              ),
-              child: upperBody,
-            )
-          else
-            upperBody,
-          if (block.actions.isNotEmpty)
-            _StatusCardActionsRow(actions: block.actions, onAction: onAction),
-        ],
-      ),
+      child: inner,
     );
   }
 }
@@ -595,81 +614,140 @@ class _PanelWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final (fg, bg, _) = extNativeToneColors(p, block.tone);
     final hasHeader =
         block.title != null ||
         block.subtitle != null ||
         block.icon != null ||
+        block.badge != null ||
         block.headerAction != null;
+    final hasTopContent = hasHeader || block.highlight != null;
+    final headerAction = block.headerAction;
     return AppCard(
       bordered: inSheet,
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (hasHeader) ...<Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (block.icon != null) ...<Widget>[
-                  AppIconBadge(
-                    icon: extNativeIcon(block.icon),
-                    tone: _iconToneOf(block.tone),
-                    size: 36,
-                  ),
-                  const SizedBox(width: AppSpace.md),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                if (hasHeader)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
-                      if (block.title != null)
-                        Text(
-                          block.title!,
-                          style: TextStyle(
-                            fontSize: AppType.callout,
-                            fontWeight: FontWeight.w700,
-                            color: p.textPrimary,
-                            height: AppType.lineSnug,
-                          ),
+                      if (block.icon != null) ...<Widget>[
+                        AppIconBadge(
+                          icon: extNativeIcon(block.icon),
+                          tone: _iconToneOf(block.tone),
+                          size: 36,
                         ),
-                      if (block.subtitle != null) ...<Widget>[
-                        const SizedBox(height: AppSpace.xxs),
-                        Text(
-                          block.subtitle!,
-                          style: TextStyle(
-                            fontSize: AppType.footnote,
-                            color: p.textSecondary,
-                            height: AppType.lineNormal,
-                          ),
+                        const SizedBox(width: AppSpace.md),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            if (block.title != null || block.badge != null)
+                              Row(
+                                children: <Widget>[
+                                  if (block.title != null)
+                                    Flexible(
+                                      child: Text(
+                                        block.title!,
+                                        style: TextStyle(
+                                          fontSize: AppType.callout,
+                                          fontWeight: FontWeight.w700,
+                                          color: p.textPrimary,
+                                          height: AppType.lineSnug,
+                                        ),
+                                      ),
+                                    ),
+                                  if (block.badge != null) ...<Widget>[
+                                    if (block.title != null)
+                                      const SizedBox(width: AppSpace.sm),
+                                    AppTag(
+                                      block.badge!,
+                                      color: fg,
+                                      background: bg,
+                                      dense: true,
+                                      emphasis: true,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            if (block.subtitle != null) ...<Widget>[
+                              const SizedBox(height: AppSpace.xxs),
+                              Text(
+                                block.subtitle!,
+                                style: TextStyle(
+                                  fontSize: AppType.footnote,
+                                  color: p.textSecondary,
+                                  height: AppType.lineNormal,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
+                      ),
+                      if (headerAction != null) ...<Widget>[
+                        const SizedBox(width: AppSpace.sm),
+                        if (headerAction.label.isNotEmpty)
+                          buildExtNativeActionButton(
+                            context,
+                            headerAction,
+                            onAction,
+                            compact: true,
+                          )
+                        else
+                          AppPressable(
+                            highlight: false,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            tooltip: headerAction.tooltip ?? '打开详情',
+                            tooltipTriggerMode: TooltipTriggerMode.manual,
+                            onTap: _actionOnTap(headerAction, onAction),
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: Icon(
+                                  headerAction.icon == null
+                                      ? Icons.chevron_right_rounded
+                                      : extNativeIcon(headerAction.icon),
+                                  size: 20,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ],
                   ),
-                ),
-                if (block.headerAction != null) ...<Widget>[
-                  const SizedBox(width: AppSpace.sm),
-                  buildExtNativeActionButton(
-                    context,
-                    block.headerAction!,
-                    onAction,
-                    compact: true,
-                  ),
+                if (block.highlight != null)
+                  _StatusCardHighlight(highlight: block.highlight!),
+                if (block.children.isNotEmpty) ...<Widget>[
+                  if (hasTopContent) const SizedBox(height: AppSpace.md),
+                  for (var i = 0; i < block.children.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(height: AppSpace.sm),
+                    ExtNativeBlockWidget(
+                      block: block.children[i],
+                      onAction: onAction,
+                      inSheet: inSheet,
+                      inPanel: true,
+                      textFieldControllerFor: textFieldControllerFor,
+                      textFieldFocusNodeFor: textFieldFocusNodeFor,
+                      onTextFieldChanged: onTextFieldChanged,
+                    ),
+                  ],
                 ],
               ],
             ),
-            const SizedBox(height: AppSpace.md),
-          ],
-          for (var i = 0; i < block.children.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(height: AppSpace.sm),
-            ExtNativeBlockWidget(
-              block: block.children[i],
-              onAction: onAction,
-              inSheet: true,
-              textFieldControllerFor: textFieldControllerFor,
-              textFieldFocusNodeFor: textFieldFocusNodeFor,
-              onTextFieldChanged: onTextFieldChanged,
-            ),
-          ],
+          ),
+          if (block.actions.isNotEmpty)
+            _StatusCardActionsRow(actions: block.actions, onAction: onAction),
         ],
       ),
     );
@@ -1324,11 +1402,13 @@ class _ItemCardWidget extends StatelessWidget {
     required this.block,
     required this.onAction,
     required this.inSheet,
+    this.inPanel = false,
   });
 
   final ExtNativeItemCardBlock block;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
+  final bool inPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -1336,111 +1416,122 @@ class _ItemCardWidget extends StatelessWidget {
     final (badgeFg, badgeBg, _) = extNativeToneColors(p, block.badgeTone);
     final (trailFg, _, _) = extNativeToneColors(p, block.trailingTone);
     final showTrailingIcon = block.trailingIcon != null || block.highlighted;
-    return AppCard(
-      bordered: inSheet,
-      onTap: block.actionId == null
-          ? null
-          : () => onAction(
-              block.actionId!,
-              value: block.id,
-              payload: block.payload ?? <String, dynamic>{'id': block.id},
-            ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      block.title,
-                      style: TextStyle(
-                        fontSize: AppType.callout,
-                        fontWeight: FontWeight.w700,
-                        color: p.textPrimary,
-                        height: AppType.lineSnug,
-                      ),
-                    ),
-                    if (block.subtitle != null) ...<Widget>[
-                      const SizedBox(height: AppSpace.xxs),
-                      Text(
-                        block.subtitle!,
-                        style: TextStyle(
-                          fontSize: AppType.footnote,
-                          color: p.textSecondary,
-                          height: AppType.lineNormal,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (block.badge != null) ...<Widget>[
-                const SizedBox(width: AppSpace.sm),
-                _buildBadge(block.badge!, badgeFg, badgeBg),
-              ],
-              if (block.actionId != null &&
-                  block.meta == null &&
-                  block.footnote == null &&
-                  !showTrailingIcon) ...<Widget>[
-                const SizedBox(width: AppSpace.xs),
-                Icon(Icons.chevron_right, size: 16, color: p.textMuted),
-              ],
-            ],
-          ),
-          if (block.tags.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.sm),
-            _buildTags(block.tags),
-          ],
-          if (block.meta != null ||
-              block.footnote != null ||
-              showTrailingIcon) ...<Widget>[
-            const SizedBox(height: AppSpace.snug),
-            Row(
-              children: <Widget>[
-                if (block.meta != null)
-                  Expanded(
-                    child: Text(
-                      block.meta!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.caption1,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                if (showTrailingIcon) ...<Widget>[
-                  Icon(
-                    extNativeIcon(block.trailingIcon ?? 'bookmark'),
-                    size: 14,
-                    color: block.trailingIcon != null ? trailFg : p.usstRedText,
-                  ),
-                  const SizedBox(width: AppSpace.xs),
-                ],
-                if (block.footnote != null)
+    final tap = block.actionId == null
+        ? null
+        : () => onAction(
+            block.actionId!,
+            value: block.id,
+            payload: block.payload ?? <String, dynamic>{'id': block.id},
+          );
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
                   Text(
-                    block.footnote!,
+                    block.title,
+                    style: TextStyle(
+                      fontSize: AppType.callout,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary,
+                      height: AppType.lineSnug,
+                    ),
+                  ),
+                  if (block.subtitle != null) ...<Widget>[
+                    const SizedBox(height: AppSpace.xxs),
+                    Text(
+                      block.subtitle!,
+                      style: TextStyle(
+                        fontSize: AppType.footnote,
+                        color: p.textSecondary,
+                        height: AppType.lineNormal,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (block.badge != null) ...<Widget>[
+              const SizedBox(width: AppSpace.sm),
+              _buildBadge(block.badge!, badgeFg, badgeBg),
+            ],
+            if (block.actionId != null &&
+                block.meta == null &&
+                block.footnote == null &&
+                !showTrailingIcon) ...<Widget>[
+              const SizedBox(width: AppSpace.xs),
+              Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+            ],
+          ],
+        ),
+        if (block.tags.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpace.sm),
+          _buildTags(block.tags),
+        ],
+        if (block.meta != null ||
+            block.footnote != null ||
+            showTrailingIcon) ...<Widget>[
+          const SizedBox(height: AppSpace.snug),
+          Row(
+            children: <Widget>[
+              if (block.meta != null)
+                Expanded(
+                  child: Text(
+                    block.meta!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppType.caption1,
                       color: p.textSecondary,
                     ),
                   ),
-                if (block.actionId != null) ...<Widget>[
-                  const SizedBox(width: AppSpace.xs),
-                  Icon(Icons.chevron_right, size: 16, color: p.textMuted),
-                ],
+                )
+              else
+                const Spacer(),
+              if (showTrailingIcon) ...<Widget>[
+                Icon(
+                  extNativeIcon(block.trailingIcon ?? 'bookmark'),
+                  size: 14,
+                  color: block.trailingIcon != null ? trailFg : p.usstRedText,
+                ),
+                const SizedBox(width: AppSpace.xs),
               ],
-            ),
-          ],
+              if (block.footnote != null)
+                Text(
+                  block.footnote!,
+                  style: TextStyle(
+                    fontSize: AppType.caption1,
+                    color: p.textSecondary,
+                  ),
+                ),
+              if (block.actionId != null) ...<Widget>[
+                const SizedBox(width: AppSpace.xs),
+                Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+              ],
+            ],
+          ),
         ],
-      ),
+      ],
     );
+    if (inPanel) {
+      final flat = Container(
+        padding: _insetPanelPadding,
+        decoration: _insetPanelDecoration(p),
+        child: content,
+      );
+      if (tap == null) return flat;
+      return AppPressable(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: tap,
+        child: flat,
+      );
+    }
+    return AppCard(bordered: inSheet, onTap: tap, child: content);
   }
 }
 
@@ -1846,16 +1937,20 @@ class _TextFieldBlockWidget extends StatelessWidget {
   const _TextFieldBlockWidget({
     required this.block,
     required this.inSheet,
+    this.inPanel = false,
     this.controller,
     this.focusNode,
     this.onChanged,
+    this.onAction,
   });
 
   final ExtNativeTextFieldBlock block;
   final bool inSheet;
+  final bool inPanel;
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final ExtNativeTextFieldChangedCallback? onChanged;
+  final ExtNativeActionCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1865,49 +1960,101 @@ class _TextFieldBlockWidget extends StatelessWidget {
       borderRadius: borderRadius,
       borderSide: BorderSide(color: p.border),
     );
+    final Widget inputField;
+    if (block.searchStyle && controller != null) {
+      inputField = AppSearchField(
+        controller: controller!,
+        focusNode: focusNode,
+        hintText: block.placeholder.isEmpty ? '搜索' : block.placeholder,
+        autofocus: block.autofocus,
+        onChanged: (value) => onChanged?.call(block.id, value),
+        onClear: () => onChanged?.call(block.id, ''),
+      );
+    } else {
+      inputField = TextField(
+        controller: controller,
+        focusNode: focusNode,
+        autofocus: block.autofocus,
+        maxLines: block.maxLines,
+        cursorColor: p.usstRedText,
+        style: TextStyle(fontSize: AppType.body, color: p.textPrimary),
+        decoration: InputDecoration(
+          hintText: block.placeholder,
+          hintStyle: TextStyle(fontSize: AppType.footnote, color: p.textMuted),
+          filled: true,
+          fillColor: p.surfaceSubtle,
+          contentPadding: _insetPanelPadding,
+          border: border,
+          enabledBorder: border,
+          focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: p.usstRed),
+          ),
+        ),
+        onChanged: (value) => onChanged?.call(block.id, value),
+      );
+    }
+
+    final trailing = block.trailingAction;
+    final inputRow = trailing == null
+        ? inputField
+        : Row(
+            children: <Widget>[
+              Expanded(child: inputField),
+              const SizedBox(width: AppSpace.sm),
+              AppPressable(
+                highlight: false,
+                tooltip:
+                    trailing.tooltip ??
+                    (trailing.label.isNotEmpty ? trailing.label : trailing.id),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                onTap: onAction == null
+                    ? null
+                    : _actionOnTap(trailing, onAction!),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: block.trailingActive ? p.redTintBg : p.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Center(
+                    child: trailing.loading
+                        ? const AppSpinner.inline()
+                        : Icon(
+                            extNativeIcon(trailing.icon),
+                            size: 20,
+                            color: block.trailingActive
+                                ? p.usstRedText
+                                : p.textSecondary,
+                          ),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (block.label != null) ...<Widget>[
+          Text(
+            block.label!,
+            style: TextStyle(
+              fontSize: AppType.footnote,
+              fontWeight: FontWeight.w600,
+              color: p.textSecondary,
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+        ],
+        inputRow,
+      ],
+    );
+    if (inPanel) return body;
     return AppCard(
       bordered: inSheet,
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (block.label != null) ...<Widget>[
-            Text(
-              block.label!,
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                fontWeight: FontWeight.w600,
-                color: p.textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-          ],
-          TextField(
-            controller: controller,
-            focusNode: focusNode,
-            autofocus: block.autofocus,
-            maxLines: block.maxLines,
-            cursorColor: p.usstRedText,
-            style: TextStyle(fontSize: AppType.body, color: p.textPrimary),
-            decoration: InputDecoration(
-              hintText: block.placeholder,
-              hintStyle: TextStyle(
-                fontSize: AppType.footnote,
-                color: p.textMuted,
-              ),
-              filled: true,
-              fillColor: p.surfaceSubtle,
-              contentPadding: _insetPanelPadding,
-              border: border,
-              enabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: BorderSide(color: p.usstRed),
-              ),
-            ),
-            onChanged: (value) => onChanged?.call(block.id, value),
-          ),
-        ],
-      ),
+      child: body,
     );
   }
 }
@@ -1917,11 +2064,13 @@ class _ImageBlockWidget extends StatelessWidget {
     required this.block,
     required this.onAction,
     required this.inSheet,
+    this.inPanel = false,
   });
 
   final ExtNativeImageBlock block;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
+  final bool inPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -1940,24 +2089,23 @@ class _ImageBlockWidget extends StatelessWidget {
     if (block.caption == null) {
       return img;
     }
+    final inner = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        img,
+        const SizedBox(height: AppSpace.md),
+        Text(
+          block.caption!,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: AppType.caption1, color: p.textSecondary),
+        ),
+      ],
+    );
+    if (inPanel) return inner;
     return AppCard(
       bordered: inSheet,
       padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          img,
-          const SizedBox(height: AppSpace.md),
-          Text(
-            block.caption!,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppType.caption1,
-              color: p.textSecondary,
-            ),
-          ),
-        ],
-      ),
+      child: inner,
     );
   }
 }

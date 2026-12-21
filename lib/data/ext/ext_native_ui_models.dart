@@ -537,13 +537,20 @@ sealed class ExtNativeBlock {
             }
           }
         }
-        if (children.isEmpty) return null;
+        final highlight = ExtNativeCardHighlight.tryFromJson(m['highlight']);
+        final actions = ExtNativeAction.parseList(m['actions'], max: 4);
+        if (children.isEmpty && highlight == null && actions.isEmpty) {
+          return null;
+        }
         return ExtNativePanelBlock(
           title: _optStr(m['title']),
           subtitle: _optStr(m['subtitle']),
           icon: _optStr(m['icon']),
           tone: ExtNativeTone.parse(m['tone']),
+          badge: _optStr(m['badge']),
           headerAction: ExtNativeAction.tryFromJson(m['headerAction']),
+          highlight: highlight,
+          actions: actions,
           children: List<ExtNativeBlock>.unmodifiable(children),
         );
 
@@ -692,13 +699,17 @@ sealed class ExtNativeBlock {
         final id = _str(m['id']);
         if (id.isEmpty) return null;
         final rawLines = (m['maxLines'] as num?)?.toInt() ?? 1;
+        final searchStyle = _str(m['style']).toLowerCase() == 'search';
         return ExtNativeTextFieldBlock(
           id: id,
           label: _optStr(m['label']),
           placeholder: _optStr(m['placeholder']) ?? '',
           value: (m['value'] ?? '').toString(),
-          maxLines: rawLines.clamp(1, 6),
+          maxLines: searchStyle ? 1 : rawLines.clamp(1, 6),
           autofocus: m['autofocus'] == true,
+          searchStyle: searchStyle,
+          trailingAction: ExtNativeAction.tryFromJson(m['trailingAction']),
+          trailingActive: m['trailingActive'] == true,
         );
 
       case 'image':
@@ -852,7 +863,10 @@ final class ExtNativePanelBlock extends ExtNativeBlock {
     this.subtitle,
     this.icon,
     this.tone = ExtNativeTone.neutral,
+    this.badge,
     this.headerAction,
+    this.highlight,
+    this.actions = const <ExtNativeAction>[],
     required this.children,
   });
 
@@ -860,7 +874,10 @@ final class ExtNativePanelBlock extends ExtNativeBlock {
   final String? subtitle;
   final String? icon;
   final ExtNativeTone tone;
+  final String? badge;
   final ExtNativeAction? headerAction;
+  final ExtNativeCardHighlight? highlight;
+  final List<ExtNativeAction> actions;
   final List<ExtNativeBlock> children;
 }
 
@@ -1038,6 +1055,9 @@ final class ExtNativeTextFieldBlock extends ExtNativeBlock {
     this.value = '',
     this.maxLines = 1,
     this.autofocus = false,
+    this.searchStyle = false,
+    this.trailingAction,
+    this.trailingActive = false,
   });
 
   final String id;
@@ -1046,6 +1066,9 @@ final class ExtNativeTextFieldBlock extends ExtNativeBlock {
   final String value;
   final int maxLines;
   final bool autofocus;
+  final bool searchStyle;
+  final ExtNativeAction? trailingAction;
+  final bool trailingActive;
 }
 
 final class ExtNativeImageBlock extends ExtNativeBlock {
