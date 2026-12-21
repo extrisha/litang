@@ -1,21 +1,21 @@
 {
-  "version": "1.0.2",
-  "versionCode": 112,
+  "version": "1.0.3",
+  "versionCode": 113,
   "minVersionCode": 0,
-  "notes": "① 全新默认界面主题升级：深色模式采用高对比深邃炭蓝配色，浅色模式升级为「冰瓷微蓝」配色并统一多强调色语义图标；Windows 桌面端窗口外框与标题栏同步跟随主题配色；② 考试周课表自适应升级：纯考试周自动切换为连续钟表时间轴，动态适配整点/半点及不同考试时长并支持同日重叠分栏，混合周考试卡片改为精确分钟插值定位；③ 扩展宿主升级至 Host API v6：支持插件独立声明自定义图标（图片 / Emoji / 符号）并与导航栏线框槽位图标解耦，WebView 页面同步适配应用深浅色与皮肤主题。",
-  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.2/app-release.apk",
-  "apk_gitee": "https://dl.sawayaka516.top/1.0.2/app-release.apk",
-  "sha256": "6ea714110c62dc8612a8d499cd7761242dc00bbd97c5be5100580b2cd0b4fb14",
+  "notes": "① 扩展宿主升级至 Host API v8（schemaVersion 2）：新增通用卡片容器、指标网格、进度卡片等声明式积木与统一图标注册表，开放首页卡片槽及四个主导航页签重选快捷槽；② 扩展数据接口与安全边界加固：新增账号标识、校历、校园地点、通知缓存与已修课程目录细粒度权限，收紧沙箱 CSP，并在降级、换包重装或新增域名时强制重新确认高敏权限；③ 优化多槽位导航去重、输入框聚焦态防重绘覆盖及内置主题扩展平滑迁移体验。",
+  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.3/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/1.0.3/app-release.apk",
+  "sha256": "986b82135ab459b1dcb584c5de719e9d74f8c0ebab35ae42de98972b86cf6432",
   "windows": {
-    "version": "1.0.2",
-    "versionCode": 112,
+    "version": "1.0.3",
+    "versionCode": 113,
     "minVersionCode": 0,
-    "notes": "① 全新默认界面主题升级：深色模式采用高对比深邃炭蓝配色，浅色模式升级为「冰瓷微蓝」配色并统一多强调色语义图标；Windows 桌面端窗口外框与标题栏同步跟随主题配色；② 考试周课表自适应升级：纯考试周自动切换为连续钟表时间轴，动态适配整点/半点及不同考试时长并支持同日重叠分栏，混合周考试卡片改为精确分钟插值定位；③ 扩展宿主升级至 Host API v6：支持插件独立声明自定义图标（图片 / Emoji / 符号）并与导航栏线框槽位图标解耦，WebView 页面同步适配应用深浅色与皮肤主题。",
-    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.2/litang-windows-x64-setup.exe",
-    "setup_cdn": "https://dl.sawayaka516.top/1.0.2/litang-windows-x64-setup.exe",
-    "setup_sha256": "526c577bd175f649261148613ef741e55f19b401b3e9631e99eacd665b7746ea",
-    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.2/litang-windows-x64-portable.zip",
-    "portable_cdn": "https://dl.sawayaka516.top/1.0.2/litang-windows-x64-portable.zip",
-    "portable_sha256": "faeb83d9dc1cabf40d8d8685b4b1d9e5d4ac55fe5a9a62284cecf81557243cd2"
+    "notes": "① 扩展宿主升级至 Host API v8（schemaVersion 2）：新增通用卡片容器、指标网格、进度卡片等声明式积木与统一图标注册表，开放首页卡片槽及四个主导航页签重选快捷槽；② 扩展数据接口与安全边界加固：新增账号标识、校历、校园地点、通知缓存与已修课程目录细粒度权限，收紧沙箱 CSP，并在降级、换包重装或新增域名时强制重新确认高敏权限；③ 优化多槽位导航去重、输入框聚焦态防重绘覆盖及内置主题扩展平滑迁移体验。",
+    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.3/litang-windows-x64-setup.exe",
+    "setup_cdn": "https://dl.sawayaka516.top/1.0.3/litang-windows-x64-setup.exe",
+    "setup_sha256": "f8e78d001907b539bb80f072b942a98e6324278c5b7fd2b894a80de6865b47e3",
+    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.3/litang-windows-x64-portable.zip",
+    "portable_cdn": "https://dl.sawayaka516.top/1.0.3/litang-windows-x64-portable.zip",
+    "portable_sha256": "54f25c857ef71e2855998ac92932f7a1aee6c98d7987514fd17c952342033d00"
   }
 }
