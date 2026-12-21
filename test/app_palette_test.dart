@@ -453,54 +453,61 @@ void main() {
       }
     });
 
-    testWidgets('AppCard / AppListGroup 传 bordered: true 时在方案 A 下仍保持 palette.border', (
+    testWidgets(
+      'AppCard / AppListGroup 传 bordered: true 时在方案 A 下仍保持 palette.border',
+      (tester) async {
+        for (final (name, theme, expected) in <(String, ThemeData, Color)>[
+          ('light', AppTheme.light(), AppPalette.light.border),
+          ('dark', AppTheme.dark(), AppPalette.dark.border),
+        ]) {
+          await tester.pumpWidget(
+            _host(
+              const Column(
+                children: <Widget>[
+                  AppCard(bordered: true, child: Text('card')),
+                  AppListGroup(bordered: true, children: <Widget>[Text('row')]),
+                ],
+              ),
+              theme: theme,
+            ),
+          );
+          await tester.pumpAndSettle();
+          final cardMaterial = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(AppCard),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          final cardShape = cardMaterial.shape as RoundedRectangleBorder;
+          expect(
+            cardShape.side.color,
+            expected,
+            reason: '$name AppCard 描边不应降级',
+          );
+
+          final groupMaterial = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(AppListGroup),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          final groupShape = groupMaterial.shape as RoundedRectangleBorder;
+          expect(
+            groupShape.side.color,
+            expected,
+            reason: '$name AppListGroup 描边不应降级',
+          );
+        }
+      },
+    );
+
+    testWidgets('未挂载 AppTheme 时，深色 context.skin 兜底为 standardDark', (
       tester,
     ) async {
-      for (final (name, theme, expected) in <(String, ThemeData, Color)>[
-        ('light', AppTheme.light(), AppPalette.light.border),
-        ('dark', AppTheme.dark(), AppPalette.dark.border),
-      ]) {
-        await tester.pumpWidget(
-          _host(
-            const Column(
-              children: <Widget>[
-                AppCard(bordered: true, child: Text('card')),
-                AppListGroup(bordered: true, children: <Widget>[Text('row')]),
-              ],
-            ),
-            theme: theme,
-          ),
-        );
-        await tester.pumpAndSettle();
-        final cardMaterial = tester.widget<Material>(
-          find
-              .descendant(
-                of: find.byType(AppCard),
-                matching: find.byType(Material),
-              )
-              .first,
-        );
-        final cardShape = cardMaterial.shape as RoundedRectangleBorder;
-        expect(cardShape.side.color, expected, reason: '$name AppCard 描边不应降级');
-
-        final groupMaterial = tester.widget<Material>(
-          find
-              .descendant(
-                of: find.byType(AppListGroup),
-                matching: find.byType(Material),
-              )
-              .first,
-        );
-        final groupShape = groupMaterial.shape as RoundedRectangleBorder;
-        expect(
-          groupShape.side.color,
-          expected,
-          reason: '$name AppListGroup 描边不应降级',
-        );
-      }
-    });
-
-    testWidgets('未挂载 AppTheme 时，深色 context.skin 兜底为 standardDark', (tester) async {
       late AppSkin resolved;
       await tester.pumpWidget(
         _host(

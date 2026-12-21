@@ -114,7 +114,9 @@ class LocalNotificationHub {
     try {
       tz_data.initializeTimeZones();
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
-        final tzName = resolveWindowsTimezoneName(DateTime.now().timeZoneOffset);
+        final tzName = resolveWindowsTimezoneName(
+          DateTime.now().timeZoneOffset,
+        );
         tz.setLocalLocation(tz.getLocation(tzName));
       } else {
         try {

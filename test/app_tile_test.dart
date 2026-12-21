@@ -187,7 +187,10 @@ void main() {
       ),
     );
     final icon = tester.widget<Icon>(find.byIcon(Icons.dark_mode_outlined));
-    expect(icon.color, AppSkin.standardLight.roleOf(AppAccentRole.academic)!.fg);
+    expect(
+      icon.color,
+      AppSkin.standardLight.roleOf(AppAccentRole.academic)!.fg,
+    );
     expect(icon.color, isNot(AppColors.usstRedText));
   });
 }
