@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-// 发版后自查：清单里的下载地址到底通不通
+// 发版后自查：清单与 Release 附件校验（默认不刷 GitHub 下载计数）
 //
-// 用法：node tools/release/check-update.mjs
+// 用法：
+//   node tools/release/check-update.mjs               # 默认：清单 + GitHub Releases API 零计数校验
+//   node tools/release/check-update.mjs --local-only  # 仅校验本地 pubspec.yaml 与 update.json
+//   node tools/release/check-update.mjs --probe-links # 额外对 GitHub / CDN 直链发 HEAD 探活（会触发 download_count +2）
 //
 // 会检查：
-//   1. update.json 本体是否可访问（GitHub / Gitee 两个源，App 就是这么取清单的）
-//   2. 清单里的安装包地址（GitHub latest / Gitee 指定 tag / tag 换个 v 前缀）
-//   3. 最新 Release 到底有没有挂附件（这是最常见的 404 来源）
+//   1. 本地 pubspec.yaml 与 update.json 版本号/SHA-256/notes 一致性
+//   2. update.json 线上本体是否可访问且与本地版本同步（Pages / GitHub raw）
+//   3. 通过 GitHub Releases API 零计数校验目标 Release 附件状态、大小、URL 与 SHA-256 digest
+//   4. 仅在传入 --probe-links（或 --check-links）时才对直链发 HEAD 请求探活
 
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -17,6 +21,9 @@ const ROOT = join(__dirname, '..', '..');
 
 const UA = 'Litang-Release-Check';
 const localOnly = process.argv.includes('--local-only');
+const probeLinks =
+  process.argv.includes('--probe-links') ||
+  process.argv.includes('--check-links');
 const SHA256_RE = /^[0-9a-f]{64}$/i;
 
 const manifests = [
@@ -107,62 +114,43 @@ for (const url of manifests) {
   try {
     const res = await fetch(url, { headers: { 'User-Agent': UA } });
     const json = JSON.parse(await res.text());
+    const source = url.includes('sawayaka516.top')
+      ? 'pages '
+      : url.includes('gitee')
+        ? 'gitee '
+        : 'github';
+    const matched =
+      json.version === local.version && json.versionCode === local.versionCode;
+    const isOk = ok(res.status) && matched;
+    const suffix = matched
+      ? ''
+      : `  ← 与本地 ${local.version} (${local.versionCode}) 不一致`;
     console.log(
-      `${ok(res.status) ? '✅' : '❌'} ${url.includes('sawayaka516.top') ? 'pages ' : url.includes('gitee') ? 'gitee ' : 'github'} ` +
-        `${json.version} (${json.versionCode}) min=${json.minVersionCode ?? 0} sha=${String(json.sha256).slice(0, 12)}`,
+      `${isOk ? '✅' : '❌'} ${source} ` +
+        `${json.version} (${json.versionCode}) min=${json.minVersionCode ?? 0} sha=${String(json.sha256).slice(0, 12)}${suffix}`,
     );
-    if (!ok(res.status)) failed++;
+    if (!isOk) failed++;
   } catch (e) {
     console.log(`❌ ${url} 取不到：${e.message}`);
     failed++;
   }
 }
 
-console.log('\n=== 安装包地址 ===');
-const primary = [local.apk_github, local.apk_gitee].filter(Boolean);
-if (local.windows && typeof local.windows === 'object') {
-  for (const key of ['setup_github', 'setup_cdn', 'portable_github', 'portable_cdn']) {
-    if (local.windows[key]) primary.push(local.windows[key]);
-  }
-}
-let primaryOk = false;
-let reachable = 0;
-
-for (const url of primary) {
-  const r = await head(url);
-  const size = r.size ? ` ${(Number(r.size) / 1048576).toFixed(1)}MB` : '';
-  if (r.status === 0) {
-    // 本机网络到不了这个源（常见于 GitHub 直连），不代表 Release 有问题
-    console.log(`⚠️  连接失败（本机网络？）  ${url}`);
-    continue;
-  }
-  reachable++;
-  console.log(`${ok(r.status) ? '✅' : '❌'} ${r.status}${size}  ${url}`);
-  if (ok(r.status)) primaryOk = true;
-  else failed++;
+console.log('\n=== Release 附件（API 零计数校验） ===');
+const apiHeaders = {
+  'User-Agent': UA,
+  Accept: 'application/vnd.github+json',
+};
+const ghToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+if (ghToken) {
+  apiHeaders.Authorization = `Bearer ${ghToken}`;
 }
 
-if (primary.length > 0 && reachable === 0) {
-  console.log(`⚠️ 所有下载源（${primary.length} 个）都连不上，安装包地址这项跳过（请换网络后再查）`);
-}
-
-// tag 的 v 前缀是客户端会自动兜底的写法，主地址通了就不算问题
-const m = /\/download\/([^/]+)\//.exec(local.apk_gitee ?? '');
-if (m) {
-  const tag = m[1];
-  const alt = tag.startsWith('v') ? tag.slice(1) : `v${tag}`;
-  const altUrl = local.apk_gitee.replace(m[0], `/download/${alt}/`);
-  const r = await head(altUrl);
-  const label = ok(r.status) ? '✅' : primaryOk ? '➖' : '❌';
-  console.log(`${label} ${r.status}  ${altUrl}   ← 备选写法（客户端会自动试）`);
-  if (!ok(r.status) && !primaryOk) failed++;
-}
-
-console.log('\n=== 最新 Release ===');
+let releaseList = null;
 try {
   const res = await fetch(
-    'https://api.github.com/repos/extrisha/Sawayaka516/releases?per_page=3',
-    { headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' } },
+    'https://api.github.com/repos/extrisha/Sawayaka516/releases?per_page=5',
+    { headers: apiHeaders },
   );
   const list = await res.json();
   // GitHub 未认证请求限流时回的是 `{ message: ... }` 而不是数组；
@@ -170,10 +158,138 @@ try {
   if (!res.ok || !Array.isArray(list)) {
     const reason =
       (list && (list.message || list.error)) || `HTTP ${res.status}`;
-    throw new Error(`${reason}（顺便一提：未认证请求 60 次/小时，等一会儿再跑）`);
+    throw new Error(`${reason}（顺便一提：未认证请求 60 次/小时，可设 GH_TOKEN 或稍后再跑）`);
   }
+  releaseList = list;
+  const target = list.find((r) => r.tag_name === local.version);
+  if (!target) {
+    console.log(`❌ 未找到 tag=${local.version} 的 Release`);
+    failed++;
+  } else if (target.draft) {
+    console.log(`❌ Release ${local.version} 仍为草稿（draft=true），尚未正式发布`);
+    failed++;
+  } else {
+    const title = target.name ?? '（无标题）';
+    if (title !== `LiTang-${target.tag_name}`) {
+      console.log(`⚠ 标题建议改为 LiTang-${target.tag_name}（当前: ${title}）`);
+    }
+    const expectedAssets = [
+      {
+        name: 'app-release.apk',
+        url: local.apk_github,
+        sha256: local.sha256,
+      },
+    ];
+    if (local.windows && typeof local.windows === 'object') {
+      if (local.windows.setup_github) {
+        expectedAssets.push({
+          name: 'litang-windows-x64-setup.exe',
+          url: local.windows.setup_github,
+          sha256: local.windows.setup_sha256,
+        });
+      }
+      if (local.windows.portable_github) {
+        expectedAssets.push({
+          name: 'litang-windows-x64-portable.zip',
+          url: local.windows.portable_github,
+          sha256: local.windows.portable_sha256,
+        });
+      }
+    }
+    const assetsByName = new Map(
+      (target.assets ?? []).map((a) => [a.name, a]),
+    );
+    for (const exp of expectedAssets) {
+      const asset = assetsByName.get(exp.name);
+      if (!asset) {
+        console.log(`❌ 缺少附件: ${exp.name}`);
+        failed++;
+        continue;
+      }
+      const sizeMb = `${(Number(asset.size ?? 0) / 1048576).toFixed(1)}MB`;
+      const issues = [];
+      if (asset.state !== 'uploaded') {
+        issues.push(`state=${asset.state}`);
+      }
+      if (!(Number(asset.size ?? 0) > 0)) {
+        issues.push('size=0');
+      }
+      if (exp.url && asset.browser_download_url !== exp.url) {
+        issues.push(`url不匹配(${asset.browser_download_url})`);
+      }
+      let digestInfo = '';
+      if (typeof asset.digest === 'string' && asset.digest.startsWith('sha256:') && exp.sha256) {
+        const remoteSha = asset.digest.slice('sha256:'.length).toLowerCase();
+        const localSha = String(exp.sha256).toLowerCase();
+        if (remoteSha !== localSha) {
+          issues.push(`sha256不一致(远端 ${remoteSha.slice(0, 12)} != 本地 ${localSha.slice(0, 12)})`);
+        } else {
+          digestInfo = `  sha=${remoteSha.slice(0, 12)}✓`;
+        }
+      }
+      if (issues.length > 0) {
+        console.log(`❌ ${exp.name} (${sizeMb})  ${issues.join(' / ')}`);
+        failed++;
+      } else {
+        console.log(`✅ ${exp.name} (${sizeMb})${digestInfo}`);
+      }
+    }
+  }
+} catch (e) {
+  console.log(`❌ 查询 Release 失败：${e.message}`);
+  failed++;
+}
+
+console.log('\n=== 安装包直链探活 ===');
+if (!probeLinks) {
+  console.log(
+    'ℹ️ 已默认跳过 HEAD 探活（避免触发 GitHub Release download_count +2；如需实测直链与 CDN 连通性，请加 --probe-links）',
+  );
+} else {
+  const primary = [local.apk_github, local.apk_gitee].filter(Boolean);
+  if (local.windows && typeof local.windows === 'object') {
+    for (const key of ['setup_github', 'setup_cdn', 'portable_github', 'portable_cdn']) {
+      if (local.windows[key]) primary.push(local.windows[key]);
+    }
+  }
+  let primaryOk = false;
+  let reachable = 0;
+
+  for (const url of primary) {
+    const r = await head(url);
+    const size = r.size ? ` ${(Number(r.size) / 1048576).toFixed(1)}MB` : '';
+    if (r.status === 0) {
+      // 本机网络到不了这个源（常见于 GitHub 直连），不代表 Release 有问题
+      console.log(`⚠️  连接失败（本机网络？）  ${url}`);
+      continue;
+    }
+    reachable++;
+    console.log(`${ok(r.status) ? '✅' : '❌'} ${r.status}${size}  ${url}`);
+    if (ok(r.status)) primaryOk = true;
+    else failed++;
+  }
+
+  if (primary.length > 0 && reachable === 0) {
+    console.log(`⚠️ 所有下载源（${primary.length} 个）都连不上，安装包地址这项跳过（请换网络后再查）`);
+  }
+
+  // tag 的 v 前缀是客户端会自动兜底的写法，主地址通了就不算问题
+  const m = /\/download\/([^/]+)\//.exec(local.apk_gitee ?? '');
+  if (m) {
+    const tag = m[1];
+    const alt = tag.startsWith('v') ? tag.slice(1) : `v${tag}`;
+    const altUrl = local.apk_gitee.replace(m[0], `/download/${alt}/`);
+    const r = await head(altUrl);
+    const label = ok(r.status) ? '✅' : primaryOk ? '➖' : '❌';
+    console.log(`${label} ${r.status}  ${altUrl}   ← 备选写法（客户端会自动试）`);
+    if (!ok(r.status) && !primaryOk) failed++;
+  }
+}
+
+console.log('\n=== 最新 Release ===');
+if (releaseList) {
   // 只要求「最新那个」有附件：latest 就是指向它，老版本空着无所谓
-  list.forEach((rel, index) => {
+  releaseList.slice(0, 3).forEach((rel, index) => {
     const assets = (rel.assets ?? []).map((a) => a.name).join(', ');
     const hasAsset = (rel.assets ?? []).length > 0;
     const mark = hasAsset ? '✅' : index === 0 ? '❌' : '➖';
@@ -185,9 +301,6 @@ try {
     }
     if (!hasAsset && index === 0) failed++;
   });
-} catch (e) {
-  console.log(`❌ 查询 Release 失败：${e.message}`);
-  failed++;
 }
 
 console.log(
