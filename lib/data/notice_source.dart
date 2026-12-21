@@ -314,6 +314,14 @@ class RemoteNoticeSource implements NoticeSource, NoticeUpdates {
 
   // ---------------------------------------------------------------- 缓存
 
+  /// 仅读取本地已缓存的通知快照（绝不发起网络请求），供离线摘要或受控扩展使用。
+  static Future<NoticeFeed?> readCachedFeed() async {
+    final raw = await CacheStore.readRaw(_cacheKey);
+    if (raw == null) return null;
+    final (feed, _) = await compute(_parseCachedFeed, raw);
+    return feed;
+  }
+
   Future<_CachedFeed?> _readCache() async {
     // 缓存可能是几 MB 的 JSON，解析同样放到后台 isolate。
     final raw = await CacheStore.readRaw(_cacheKey);

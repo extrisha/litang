@@ -33,15 +33,14 @@ void main() {
   ExtRecord makeRecord({bool enabled = true}) {
     return ExtRecord(
       package: const ExtPackage(
-        schemaVersion: 1,
+        schemaVersion: kExtSchemaVersion,
         id: 'com.litang.ext.page',
-        name: '签到助手',
+        name: '示例扩展',
         version: '1.0.1',
-        minHostApi: 1,
+        minHostApi: kExtHostApiVersion,
         keyId: 'test',
         description: '测试扩展',
         permissions: <ExtPermission>{ExtPermission.storage},
-        hooks: <String>{},
         workerHtml: '<html></html>',
         uiHtml: '<html><body>UI</body></html>',
         rawEnvelopeJson: '{}',
@@ -78,7 +77,8 @@ void main() {
       if (call.method != 'Clipboard.getData') return null;
       return {
         'text': jsonEncode({
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
+          'minHostApi': kExtHostApiVersion,
           'id': 'demo.page',
           'name': '导入测试',
           'version': updating ? '2' : '1',
@@ -155,6 +155,119 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  Future<void> verifyRegrantClears({
+    required WidgetTester tester,
+    required String id,
+    required String v1Version,
+    required String v1Html,
+    required List<String> v1Hosts,
+    required String v2Version,
+    required String v2Html,
+    required List<String> v2Hosts,
+  }) async {
+    final host = ExtHost.instance;
+    await tester.runAsync(() => host.bootstrap());
+
+    String makePkg(String version, String uiHtml, List<String> hosts) =>
+        jsonEncode(<String, dynamic>{
+          'schemaVersion': kExtSchemaVersion,
+          'minHostApi': kExtHostApiVersion,
+          'id': id,
+          'name': '重授权测试',
+          'version': version,
+          'uiHtml': uiHtml,
+          'allowedHosts': hosts,
+          'permissions': const <String>['location', 'data:courseHistory'],
+        });
+
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method != 'Clipboard.getData') return null;
+      return <String, dynamic>{'text': makePkg(v2Version, v2Html, v2Hosts)};
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.runAsync(
+      () => host.installFromJsonWithResult(
+        makePkg(v1Version, v1Html, v1Hosts),
+        grantedHighRiskPermissions: const <ExtPermission>{
+          ExtPermission.location,
+          ExtPermission.dataCourseHistory,
+        },
+      ),
+    );
+    expect(
+      host.isPermissionGranted(id, ExtPermission.dataCourseHistory),
+      isTrue,
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: ExtPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('从剪贴板导入'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认更新'), findsOneWidget);
+    final tiles = tester.widgetList<SwitchListTile>(
+      find.byType(SwitchListTile),
+    );
+    expect(tiles, hasLength(2));
+    for (final tile in tiles) {
+      expect(tile.value, isFalse);
+    }
+
+    await tester.tap(find.text('确认更新'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 50; i++) {
+      if (!host.isPermissionGranted(id, ExtPermission.location) &&
+          !host.isPermissionGranted(id, ExtPermission.dataCourseHistory)) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(host.isPermissionGranted(id, ExtPermission.location), isFalse);
+    expect(
+      host.isPermissionGranted(id, ExtPermission.dataCourseHistory),
+      isFalse,
+    );
+    final persisted = await tester.runAsync(() => ExtStore.instance.loadAll());
+    expect(persisted, isNotNull);
+    final match = persisted!.singleWhere((r) => r.id == id);
+    expect(match.grantedHighRiskPermissions, isEmpty);
+  }
+
+  testWidgets('同版本换包重装不预选高敏权限并持久化清空', (tester) async {
+    await verifyRegrantClears(
+      tester: tester,
+      id: 'demo.regrant.same',
+      v1Version: '1.0.0',
+      v1Html: '<html>v1</html>',
+      v1Hosts: const <String>['a.example.com'],
+      v2Version: '1.0.0',
+      v2Html: '<html>v1b</html>',
+      v2Hosts: const <String>['a.example.com'],
+    );
+  });
+
+  testWidgets('新增域名升级不预选高敏权限并持久化清空', (tester) async {
+    await verifyRegrantClears(
+      tester: tester,
+      id: 'demo.regrant.hosts',
+      v1Version: '1.0.0',
+      v1Html: '<html>v1</html>',
+      v1Hosts: const <String>['a.example.com'],
+      v2Version: '1.1.0',
+      v2Html: '<html>v1.1</html>',
+      v2Hosts: const <String>['a.example.com', 'b.example.com'],
+    );
+  });
+
   testWidgets('点击开关与详情按钮不会误触发进入扩展内页', (tester) async {
     await tester.runAsync(() => ExtHost.instance.bootstrap());
     ExtHost.instance.records.value = <ExtRecord>[makeRecord(enabled: true)];
@@ -162,7 +275,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ExtPage()));
     await tester.pump();
 
-    expect(find.text('签到助手'), findsOneWidget);
+    expect(find.text('示例扩展'), findsOneWidget);
     final switchFinder = find.byType(Switch);
     expect(switchFinder, findsOneWidget);
 
@@ -186,7 +299,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.info_outline));
     await tester.pumpAndSettle();
 
-    expect(find.text('签到助手 v1.0.1'), findsOneWidget);
+    expect(find.text('示例扩展 v1.0.1'), findsOneWidget);
     expect(find.byType(ExtPage), findsOneWidget);
   });
 
@@ -195,20 +308,20 @@ void main() {
         'data:image/png;base64,'
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     final emojiPayload = jsonEncode(<String, dynamic>{
-      'schemaVersion': 1,
+      'schemaVersion': kExtSchemaVersion,
       'id': 'com.litang.ext.emojiicon',
       'name': '表情图标扩展',
       'version': '1.0.0',
-      'minHostApi': 6,
+      'minHostApi': kExtHostApiVersion,
       'icon': <String, dynamic>{'emoji': '🐱', 'role': 'grades'},
       'uiHtml': '<html><body>emoji</body></html>',
     });
     final pngPayload = jsonEncode(<String, dynamic>{
-      'schemaVersion': 1,
+      'schemaVersion': kExtSchemaVersion,
       'id': 'com.litang.ext.pngicon',
       'name': '图片图标扩展',
       'version': '1.0.0',
-      'minHostApi': 6,
+      'minHostApi': kExtHostApiVersion,
       'icon': validPngDataUri,
       'uiHtml': '<html><body>png</body></html>',
     });

@@ -153,9 +153,16 @@ class _ExtPageState extends State<ExtPage> {
     await host.bootstrap();
     if (!mounted) return;
     final previous = host.findRecord(pkg.id);
-    final selected = pkg.highRiskPermissions.intersection(
-      previous?.grantedHighRiskPermissions ?? const <ExtPermission>{},
-    );
+    final requireRegrant =
+        previous != null &&
+        pkg.sha256Fingerprint != previous.package.sha256Fingerprint &&
+        (compareExtVersions(pkg.version, previous.package.version) <= 0 ||
+            !previous.package.allowedHosts.containsAll(pkg.allowedHosts));
+    final selected = requireRegrant
+        ? <ExtPermission>{}
+        : pkg.highRiskPermissions.intersection(
+            previous?.grantedHighRiskPermissions ?? const <ExtPermission>{},
+          );
     final confirmed = await _packageDialog(
       pkg,
       selected,

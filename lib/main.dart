@@ -37,6 +37,7 @@ import 'data/map_focus.dart';
 import 'data/notice_source.dart';
 import 'pages/about_page.dart';
 import 'pages/chaoxing_homework_page.dart';
+import 'pages/ext/ext_icon_registry.dart';
 import 'pages/ext/ext_native_view.dart';
 import 'pages/ext/ext_view_page.dart';
 import 'pages/home_page.dart';
@@ -303,8 +304,8 @@ class _RootScaffoldState extends State<RootScaffold>
   bool _normalizingNarrow = false;
 
   static bool _checkedUpdate = false;
-  static const String _todayActionRouteName = '/ext-today-action';
-  bool _todayActionRouteOpen = false;
+  static const String _reselectActionRouteName = '/ext-nav-reselect';
+  bool _reselectActionRouteOpen = false;
   bool _consentDialogShowing = false;
   Timer? _updateCheckTimer;
   DateTime? _lastResumeWidgetSync;
@@ -420,35 +421,42 @@ class _RootScaffoldState extends State<RootScaffold>
       ? (_contentNavigatorKey.currentState ?? Navigator.of(context))
       : Navigator.of(context);
 
-  void _openTodayActionPlugin(String pluginId) {
+  static const Map<int, String> _reselectSlotByIndex = <int, String>{
+    0: kExtNavReselectHome,
+    1: kExtNavReselectLife,
+    2: kExtNavReselectToday,
+    4: kExtNavReselectProfile,
+  };
+
+  void _openReselectActionPlugin(String pluginId) {
     if (!mounted) return;
-    if (_todayActionRouteOpen) {
+    if (_reselectActionRouteOpen) {
       var found = false;
       _contentNavigator.popUntil((route) {
-        if (route.settings.name == _todayActionRouteName) {
+        if (route.settings.name == _reselectActionRouteName) {
           found = true;
           return true;
         }
         return route.isFirst;
       });
       if (found) return;
-      _todayActionRouteOpen = false;
+      _reselectActionRouteOpen = false;
     }
-    _todayActionRouteOpen = true;
+    _reselectActionRouteOpen = true;
     unawaited(
       _contentNavigator
           .push(
             appRoute<void>(
               (_) => ExtViewPage(pluginId: pluginId),
-              settings: const RouteSettings(name: _todayActionRouteName),
+              settings: const RouteSettings(name: _reselectActionRouteName),
             ),
           )
-          .whenComplete(() => _todayActionRouteOpen = false),
+          .whenComplete(() => _reselectActionRouteOpen = false),
     );
   }
 
   void _selectSection(int next) {
-    if (next == 2 && _index == 2) {
+    if (next == _index) {
       if (AppMotion.isDesktop) {
         final contentNav = _contentNavigatorKey.currentState;
         if (contentNav != null && contentNav.canPop()) {
@@ -456,12 +464,13 @@ class _RootScaffoldState extends State<RootScaffold>
           return;
         }
       }
-      final todayRecord = ExtHost.instance.activeNavSlotRecord(
-        kExtNavTodayAction,
-      );
-      if (todayRecord != null) {
-        _openTodayActionPlugin(todayRecord.id);
-        return;
+      final slotId = _reselectSlotByIndex[next];
+      if (slotId != null) {
+        final reselectRecord = ExtHost.instance.activeNavSlotRecord(slotId);
+        if (reselectRecord != null) {
+          _openReselectActionPlugin(reselectRecord.id);
+          return;
+        }
       }
     }
     if (AppMotion.isDesktop) {
@@ -775,10 +784,15 @@ class _RootScaffoldState extends State<RootScaffold>
       builder: (context, _, _) {
         final slot3Record = ExtHost.instance.activeNavSlotRecord(kExtNavSlot3);
         final slot3 = slot3Record?.package.navSlot;
-        final todayAction = ExtHost.instance
-            .activeNavSlotRecord(kExtNavTodayAction)
-            ?.package
-            .navSlot;
+        final reselectActions = <int, ExtNavSlot>{
+          for (final entry in _reselectSlotByIndex.entries)
+            if (ExtHost.instance
+                    .activeNavSlotRecord(entry.value)
+                    ?.package
+                    .navSlot
+                case final ExtNavSlot nav)
+              entry.key: nav,
+        };
         return LayoutBuilder(
           builder: (context, constraints) {
             final wide = AppDesktopNavRail.isActiveForWidth(
@@ -796,7 +810,7 @@ class _RootScaffoldState extends State<RootScaffold>
                         index: _index,
                         onSelected: _selectSection,
                         slot3: slot3,
-                        todayAction: todayAction,
+                        reselectActions: reselectActions,
                       ),
                       Expanded(child: _desktopContentNavigator),
                     ],
@@ -809,7 +823,7 @@ class _RootScaffoldState extends State<RootScaffold>
                   index: _index.clamp(0, 4),
                   onSelected: _selectSection,
                   slot3: slot3,
-                  todayAction: todayAction,
+                  reselectActions: reselectActions,
                 ),
               );
             }
@@ -825,7 +839,7 @@ class _RootScaffoldState extends State<RootScaffold>
                       index: _index,
                       onSelected: _selectSection,
                       slot3: slot3,
-                      todayAction: todayAction,
+                      reselectActions: reselectActions,
                     ),
                     Expanded(child: stack),
                   ],
@@ -838,7 +852,7 @@ class _RootScaffoldState extends State<RootScaffold>
                 index: _index.clamp(0, 4),
                 onSelected: _selectSection,
                 slot3: slot3,
-                todayAction: todayAction,
+                reselectActions: reselectActions,
               ),
             );
           },
@@ -854,28 +868,6 @@ class _RootScaffoldState extends State<RootScaffold>
   }
 }
 
-(IconData, IconData) _navSlotIconPair(String iconName) {
-  switch (iconName) {
-    case 'rate_review':
-      return (Icons.rate_review_outlined, Icons.rate_review);
-    case 'forum':
-      return (Icons.forum_outlined, Icons.forum);
-    case 'apps':
-      return (Icons.apps_outlined, Icons.apps);
-    case 'explore':
-      return (Icons.explore_outlined, Icons.explore);
-    case 'bookmark':
-      return (Icons.bookmark_border_rounded, Icons.bookmark_rounded);
-    case 'star':
-      return (Icons.star_border_rounded, Icons.star_rounded);
-    case 'qr_code':
-      return (Icons.qr_code_2_outlined, Icons.qr_code_2);
-    case 'extension':
-    default:
-      return (Icons.extension_outlined, Icons.extension);
-  }
-}
-
 /// 底部五个 tab。
 ///
 /// 皮肤（选中色、字号、高度、有没有药丸指示器）全在 `aNavigationBarTheme` 里，
@@ -886,13 +878,13 @@ class AppBottomNav extends StatelessWidget {
     required this.index,
     required this.onSelected,
     this.slot3,
-    this.todayAction,
+    this.reselectActions = const <int, ExtNavSlot>{},
   });
 
   final int index;
   final ValueChanged<int> onSelected;
   final ExtNavSlot? slot3;
-  final ExtNavSlot? todayAction;
+  final Map<int, ExtNavSlot> reselectActions;
 
   @override
   Widget build(BuildContext context) {
@@ -902,14 +894,14 @@ class AppBottomNav extends StatelessWidget {
         .scale(AppType.caption2);
     final navHeight = math.max(60.0, 44.0 + scaledLabel * 1.5).ceilToDouble();
     final slot3Label = slot3?.label ?? '地图';
-    final (slot3Icon, slot3SelectedIcon) = slot3 == null
-        ? (Icons.map_outlined, Icons.map)
-        : _navSlotIconPair(slot3!.icon);
-    final useTodayAction = index == 2 && todayAction != null;
-    final todayLabel = useTodayAction ? todayAction!.label : '今日';
-    final todaySelectedIcon = useTodayAction
-        ? Icon(_navSlotIconPair(todayAction!.icon).$2)
-        : const UsstTodayNavIcon(selected: true);
+    final slot3Pair = slot3 == null
+        ? (outlined: Icons.map_outlined, filled: Icons.map)
+        : extIconPair(slot3!.icon);
+
+    final reselect0 = index == 0 ? reselectActions[0] : null;
+    final reselect1 = index == 1 ? reselectActions[1] : null;
+    final reselect2 = index == 2 ? reselectActions[2] : null;
+    final reselect4 = index == 4 ? reselectActions[4] : null;
 
     final AppRoleColors? activeRole = switch (index) {
       0 => skin.roleOf(AppAccentRole.navNotice),
@@ -925,32 +917,44 @@ class AppBottomNav extends StatelessWidget {
       selectedIndex: index,
       onDestinationSelected: onSelected,
       destinations: <NavigationDestination>[
-        const NavigationDestination(
-          icon: Icon(Icons.feed_outlined),
-          selectedIcon: Icon(Icons.feed),
-          label: '信息',
+        NavigationDestination(
+          icon: const Icon(Icons.feed_outlined),
+          selectedIcon: Icon(
+            reselect0 != null ? extIconPair(reselect0.icon).filled : Icons.feed,
+          ),
+          label: reselect0?.label ?? '信息',
         ),
-        const NavigationDestination(
+        NavigationDestination(
           // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
           // 换回 Material 的柱廊建筑，和「信息 / 地图 / 我的」同一套线框风格。
-          icon: Icon(Icons.account_balance_outlined),
-          selectedIcon: Icon(Icons.account_balance),
-          label: '校园',
+          icon: const Icon(Icons.account_balance_outlined),
+          selectedIcon: Icon(
+            reselect1 != null
+                ? extIconPair(reselect1.icon).filled
+                : Icons.account_balance,
+          ),
+          label: reselect1?.label ?? '校园',
         ),
         NavigationDestination(
           icon: const UsstTodayNavIcon(selected: false),
-          selectedIcon: todaySelectedIcon,
-          label: todayLabel,
+          selectedIcon: reselect2 != null
+              ? Icon(extIconPair(reselect2.icon).filled)
+              : const UsstTodayNavIcon(selected: true),
+          label: reselect2?.label ?? '今日',
         ),
         NavigationDestination(
-          icon: Icon(slot3Icon),
-          selectedIcon: Icon(slot3SelectedIcon),
+          icon: Icon(slot3Pair.outlined),
+          selectedIcon: Icon(slot3Pair.filled),
           label: slot3Label,
         ),
-        const NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person),
-          label: '我的',
+        NavigationDestination(
+          icon: const Icon(Icons.person_outline),
+          selectedIcon: Icon(
+            reselect4 != null
+                ? extIconPair(reselect4.icon).filled
+                : Icons.person,
+          ),
+          label: reselect4?.label ?? '我的',
         ),
       ],
     );
@@ -1002,7 +1006,7 @@ class AppDesktopNavRail extends StatelessWidget {
     required this.index,
     required this.onSelected,
     this.slot3,
-    this.todayAction,
+    this.reselectActions = const <int, ExtNavSlot>{},
   });
 
   static const double wideBreakpoint = AppLayout.railBreakpoint;
@@ -1012,21 +1016,20 @@ class AppDesktopNavRail extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelected;
   final ExtNavSlot? slot3;
-  final ExtNavSlot? todayAction;
+  final Map<int, ExtNavSlot> reselectActions;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final skin = context.skin;
     final slot3Label = slot3?.label ?? '地图';
-    final (slot3Icon, slot3SelectedIcon) = slot3 == null
-        ? (Icons.map_outlined, Icons.map)
-        : _navSlotIconPair(slot3!.icon);
-    final useTodayAction = index == 2 && todayAction != null;
-    final todayTooltip = useTodayAction ? todayAction!.label : '今日';
-    final todayActionIcon = useTodayAction
-        ? _navSlotIconPair(todayAction!.icon).$2
-        : null;
+    final slot3Pair = slot3 == null
+        ? (outlined: Icons.map_outlined, filled: Icons.map)
+        : extIconPair(slot3!.icon);
+    final reselect0 = index == 0 ? reselectActions[0] : null;
+    final reselect1 = index == 1 ? reselectActions[1] : null;
+    final reselect2 = index == 2 ? reselectActions[2] : null;
+    final reselect4 = index == 4 ? reselectActions[4] : null;
     return Container(
       width: 56,
       decoration: BoxDecoration(
@@ -1037,28 +1040,34 @@ class AppDesktopNavRail extends StatelessWidget {
         children: <Widget>[
           const SizedBox(height: AppSpace.sm),
           _NavRailItem(
-            tooltip: '信息',
+            tooltip: reselect0?.label ?? '信息',
             selected: index == 0,
             icon: Icons.feed_outlined,
-            selectedIcon: Icons.feed,
+            selectedIcon: reselect0 != null
+                ? extIconPair(reselect0.icon).filled
+                : Icons.feed,
             roleColors: skin.roleOf(AppAccentRole.navNotice),
             onTap: () => onSelected(0),
           ),
           _NavRailItem(
-            tooltip: '校园',
+            tooltip: reselect1?.label ?? '校园',
             selected: index == 1,
             icon: Icons.account_balance_outlined,
-            selectedIcon: Icons.account_balance,
+            selectedIcon: reselect1 != null
+                ? extIconPair(reselect1.icon).filled
+                : Icons.account_balance,
             roleColors: skin.roleOf(AppAccentRole.navLife),
             onTap: () => onSelected(1),
           ),
           _NavRailItem(
-            tooltip: todayTooltip,
+            tooltip: reselect2?.label ?? '今日',
             selected: index == 2,
-            icon: todayActionIcon,
-            selectedIcon: todayActionIcon,
+            icon: reselect2 != null ? extIconPair(reselect2.icon).filled : null,
+            selectedIcon: reselect2 != null
+                ? extIconPair(reselect2.icon).filled
+                : null,
             roleColors: skin.roleOf(AppAccentRole.navToday),
-            customIcon: useTodayAction
+            customIcon: reselect2 != null
                 ? null
                 : UsstTodayNavIcon(selected: index == 2, size: 22),
             onTap: () => onSelected(2),
@@ -1066,16 +1075,18 @@ class AppDesktopNavRail extends StatelessWidget {
           _NavRailItem(
             tooltip: slot3Label,
             selected: index == 3,
-            icon: slot3Icon,
-            selectedIcon: slot3SelectedIcon,
+            icon: slot3Pair.outlined,
+            selectedIcon: slot3Pair.filled,
             roleColors: skin.roleOf(AppAccentRole.navMap),
             onTap: () => onSelected(3),
           ),
           _NavRailItem(
-            tooltip: '我的',
+            tooltip: reselect4?.label ?? '我的',
             selected: index == 4,
             icon: Icons.person_outline,
-            selectedIcon: Icons.person,
+            selectedIcon: reselect4 != null
+                ? extIconPair(reselect4.icon).filled
+                : Icons.person,
             roleColors: skin.roleOf(AppAccentRole.navProfile),
             onTap: () => onSelected(4),
           ),

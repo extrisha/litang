@@ -92,7 +92,8 @@ class _ExtNativeSheetState extends State<ExtNativeSheet>
 
   void _syncBrightness() {
     final wantBright =
-        _isAppResumed && (_notifier.value.sheet?.keepBright ?? false);
+        _isAppResumed &&
+        (_notifier.value.sheet?.display.highBrightness ?? false);
     if (_brightActive == wantBright) return;
     _brightActive = wantBright;
     unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, wantBright));

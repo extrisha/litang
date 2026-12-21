@@ -5,20 +5,74 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
 
-const String _validEnvelopeJson =
-    r'{"format":"ltplug","keyId":"test-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.test\",\"name\":\"测试扩展\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"用于单测与验签验证\",\"permissions\":[\"net:public\",\"storage\",\"notify\",\"location\"],\"hooks\":[\"demo.hook\"],\"workerHtml\":\"<html><body><script>console.log(1)</script></body></html>\",\"uiHtml\":\"<html><body><h1>Hello</h1></body></html>\"}","signature":"LORwuYaCXjjxZhjNzSAXSBgcnNGX6rCd1dYtTNIhPh47NxrwYBVlYyUR/iQc7y9eViJ5yEFqhnptsXPOH/uxPhne7/75ZQQld47B/Z11yEoih/eANAIjmZ2QgTX3jSQeevN6AKLFXOdqkSy+ywLKcXBaYNSxLf5rPKAoLKDHpKM9+mKwScSDsTXuQ2M0gBjfi68/57smv/aDW0oJ/nmXE2X4WlGC+4XK13m9pASYYa6/eYBn8mjJNM/gFkUqZw6B1SLeLeQwrw06zuPGI+QLG3hLQi+LWRESoscFdbTjeRHb1XGlWUTtPjed99Ag/j/e71Pw/3VFHMfBaWTGQywNXlqzOFHGTv/5O4iDuFkr7OwTHZCpAVPvKidG9FmmHSrXWqTWk2LuoFxHJksSVy8+zyl5WKOYfA3qC99V0tibmAYZrG9cW7tq+YBbS/wXavQG9l3FCWWfP+LfhhFq36a/MwOOdnGHuwqyfC4E2ewP0s/Sj1xiGm0RqB343vnqxsDR"}';
-
-const String _ver100Json =
-    r'{"format":"ltplug","keyId":"ver-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.ver\",\"name\":\"版本测试\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"vtest\",\"permissions\":[\"storage\"],\"hooks\":[],\"workerHtml\":\"<html></html>\",\"uiHtml\":\"<html>v1</html>\"}","signature":"NLn8EeBIKihiOUhMHd/TZAS/dOVjME6wyRQSxDCif7leyCxqKflu6fAfK3B0CMXtx6oTYpFtHP6SvMNrYi+FGi0JvjbSkINXh7qdNxqKO+Q0iSqWfPQWnwfx1yeeDdNjOv8zyweDLkuSZX8T2myNG1w2x1UoSbXwq13FcroM9lMtVzu1j2QuluK/NQTZJZ+EtAOUhmbFkv6Z+43cYWpjEaJqtiHv2zvPQRUmF/yc6MMVVdkh99Zdh1p797+AxTWXl51dMsFnKAbbcg5daFdcZHU5tVA6apIWRYt97o76Xtlc9KzsHBOPen3lJJec6fy5LLDlgfxhOgC72pcXfdNRHg=="}';
-
-const String _ver110Json =
-    r'{"format":"ltplug","keyId":"ver-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.ver\",\"name\":\"版本测试\",\"version\":\"1.1.0\",\"minHostApi\":1,\"description\":\"vtest\",\"permissions\":[\"storage\"],\"hooks\":[],\"workerHtml\":\"<html></html>\",\"uiHtml\":\"<html>v1.1</html>\"}","signature":"WnHC6P8zEWmnY7DjkuQjJcZ+5K+o+nofBpdv4ICqwG+FiANEZMb61x8d5tBoFqZcdaei4YjVdbpr+evncEtPVXuH5YlfKCrdSBC4WBrETEHuVfR0qNfFXK950TxqCd46eXAEkyeKmO2MAa8gTsV1gAANe78Shf2GavGbVOZQWncUmz9BKwVJCgU1bn5w5ZFemuAFuTTsdD8uTkr0IqUp5XaZFucLc4DHhKPKHdw6qgMpTUYUL/EM/YlFyCBWdejnOkjclGET9bJLoZfOz3NDtHAbbOG3aAJojpMoLU9gEhAux129bbBaBDw57alkj6OkYRVxURoeT5+u8cpgds8d/A=="}';
-
-const String _ver100ModifiedJson =
-    r'{"format":"ltplug","keyId":"ver-2026","payload":"{\"schemaVersion\":1,\"id\":\"com.litang.ext.ver\",\"name\":\"版本测试\",\"version\":\"1.0.0\",\"minHostApi\":1,\"description\":\"vtest\",\"permissions\":[\"storage\"],\"hooks\":[],\"workerHtml\":\"<html></html>\",\"uiHtml\":\"<html>v1b</html>\"}","signature":"q/Ek7Lxa4IXhpFx3tCKIYd3KdBIzW14DDTfWvXIRQBI5ixPPJfQ8gp+84cHDKiYFJ/ajTHDi97nSIZXht3pdk7UjjImDNnVMoRSn3EUxB6dyPoO/UxuOlGe+GR0DoOk+fakTo0iFkb7v9xSloE7AtMQSL9PAzGaoYRrMtPD3MKDBpZi8pqOgP5kbCUM/iNHLBn/YzfQm7BdUkkiIjUYdgdJWBYm4Qv1Nv+KxGk/DDOLsdtTC9srHz3uOhUG2wt1ZAlAeuYjTok+urDR/j2jszN3U5XOAdmqFYWw2WzjzcN/iCT0cJk5Al4OBlWHng8BPYqmoxwn9b14GojYraJtc+g=="}';
+String _makeEnvelope({
+  required String id,
+  required String version,
+  String uiHtml = '<html><body><h1>Hello</h1></body></html>',
+  List<String> permissions = const <String>['storage'],
+  List<String> allowedHosts = const <String>[],
+  String? keyId,
+}) {
+  final payload = jsonEncode(<String, dynamic>{
+    'schemaVersion': kExtSchemaVersion,
+    'id': id,
+    'name': '测试扩展',
+    'version': version,
+    'minHostApi': kExtHostApiVersion,
+    'description': '用于单测验证',
+    'permissions': permissions,
+    if (allowedHosts.isNotEmpty) 'allowedHosts': allowedHosts,
+    'workerHtml': '<html><body><script>console.log(1)</script></body></html>',
+    'uiHtml': uiHtml,
+  });
+  return jsonEncode(<String, dynamic>{
+    'format': 'ltplug',
+    'keyId': ?keyId,
+    'payload': payload,
+  });
+}
 
 void main() {
   late Directory tempDir;
+
+  final validEnvelopeJson = _makeEnvelope(
+    id: 'com.litang.ext.test',
+    version: '1.0.0',
+    keyId: 'test-2026',
+    permissions: const <String>['net:public', 'storage', 'notify', 'location'],
+  );
+
+  final ver100Json = _makeEnvelope(
+    id: 'com.litang.ext.ver',
+    version: '1.0.0',
+    uiHtml: '<html>v1</html>',
+    permissions: const <String>['storage', 'location', 'data:courseHistory'],
+    allowedHosts: const <String>['a.example.com'],
+  );
+
+  final ver110Json = _makeEnvelope(
+    id: 'com.litang.ext.ver',
+    version: '1.1.0',
+    uiHtml: '<html>v1.1</html>',
+    permissions: const <String>['storage', 'location', 'data:courseHistory'],
+    allowedHosts: const <String>['a.example.com'],
+  );
+
+  final ver120ExpandedHostJson = _makeEnvelope(
+    id: 'com.litang.ext.ver',
+    version: '1.2.0',
+    uiHtml: '<html>v1.2</html>',
+    permissions: const <String>['storage', 'location', 'data:courseHistory'],
+    allowedHosts: const <String>['a.example.com', 'b.example.com'],
+  );
+
+  final ver100ModifiedJson = _makeEnvelope(
+    id: 'com.litang.ext.ver',
+    version: '1.0.0',
+    uiHtml: '<html>v1b</html>',
+    permissions: const <String>['storage', 'location', 'data:courseHistory'],
+    allowedHosts: const <String>['a.example.com'],
+  );
 
   setUp(() {
     tempDir = Directory.systemTemp.createTempSync('ext_store_test_');
@@ -36,7 +90,7 @@ void main() {
 
   test('安装、重载、启停状态持久化、卸载', () async {
     final store = ExtStore.instance;
-    final installed = await store.install(_validEnvelopeJson);
+    final installed = await store.install(validEnvelopeJson);
     expect(installed.id, 'com.litang.ext.test');
     expect(installed.enabled, isTrue);
 
@@ -45,17 +99,17 @@ void main() {
     expect(reloaded, hasLength(1));
     expect(reloaded.first.enabled, isFalse);
 
-    // 覆盖升级保留原停用状态
-    final upgraded = await store.install(_validEnvelopeJson);
+    final upgraded = await store.install(validEnvelopeJson);
     expect(upgraded.enabled, isFalse);
 
     await store.uninstall(installed.id);
     expect(await store.loadAll(), isEmpty);
   });
 
-  test('磁盘上的 .ltplug 载荷损坏后 loadAll 自动拒绝加载', () async {
+  test('磁盘上的 .ltplug 载荷损坏后 loadAll 自动拒绝加载并保留 KV', () async {
     final store = ExtStore.instance;
-    final installed = await store.install(_validEnvelopeJson);
+    final installed = await store.install(validEnvelopeJson);
+    await store.writeKv(installed.id, 'keep', 'yes');
 
     final file = File(
       '${tempDir.path}${Platform.pathSeparator}ext${Platform.pathSeparator}${installed.id}.ltplug',
@@ -68,11 +122,12 @@ void main() {
 
     final reloaded = await store.loadAll();
     expect(reloaded, isEmpty);
+    expect(await store.readKv(installed.id, 'keep'), 'yes');
   });
 
   test('旧状态缺少授权时默认关闭，加载只恢复已声明的高敏项', () async {
     final store = ExtStore.instance;
-    final record = await store.install(_validEnvelopeJson);
+    final record = await store.install(validEnvelopeJson);
     final file = File('${tempDir.path}/ext/state.json');
     final states = jsonDecode(await file.readAsString()) as Map;
     final state = states[record.id] as Map;
@@ -86,16 +141,13 @@ void main() {
     });
   });
 
-  test('高敏权限默认关闭，启停与升级只保留仍声明的授权', () async {
+  test('高敏权限默认关闭，启停与同域升级保留授权', () async {
     final store = ExtStore.instance;
-    String raw(int version, List<String> codes) => jsonEncode({
-      'schemaVersion': 1,
-      'id': 'demo.test',
-      'name': '测试',
-      'version': '$version.0.0',
-      'uiHtml': '<html></html>',
-      'permissions': ['storage', ...codes],
-    });
+    String raw(int version, List<String> codes) => _makeEnvelope(
+      id: 'demo.test',
+      version: '$version.0.0',
+      permissions: <String>['storage', ...codes],
+    );
     final first = await store.install(raw(1, ['location']));
     expect(first.isPermissionGranted(ExtPermission.storage), isTrue);
     expect(first.isPermissionGranted(ExtPermission.location), isFalse);
@@ -124,6 +176,38 @@ void main() {
     });
     final removed = await store.install(raw(3, ['location']));
     expect(removed.grantedHighRiskPermissions, isEmpty);
+  });
+
+  test('无签名降级、同版本替换或新增域名时不自动继承高敏权限（含 data:courseHistory）', () async {
+    final store = ExtStore.instance;
+    await store.install(ver110Json);
+    await store.setHighRiskPermissions('com.litang.ext.ver', {
+      ExtPermission.location,
+      ExtPermission.dataCourseHistory,
+    });
+
+    // 降级：清空旧授权
+    final down = await store.installWithResult(ver100Json);
+    expect(down.outcome, ExtInstallOutcome.downgraded);
+    expect(down.record.grantedHighRiskPermissions, isEmpty);
+
+    // 重新授权后做同版本不同内容替换：清空旧授权
+    await store.setHighRiskPermissions('com.litang.ext.ver', {
+      ExtPermission.location,
+      ExtPermission.dataCourseHistory,
+    });
+    final rebuilt = await store.installWithResult(ver100ModifiedJson);
+    expect(rebuilt.outcome, ExtInstallOutcome.reinstalled);
+    expect(rebuilt.record.grantedHighRiskPermissions, isEmpty);
+
+    // 重新授权后升级但新增域名：清空旧授权
+    await store.setHighRiskPermissions('com.litang.ext.ver', {
+      ExtPermission.location,
+      ExtPermission.dataCourseHistory,
+    });
+    final expanded = await store.installWithResult(ver120ExpandedHostJson);
+    expect(expanded.outcome, ExtInstallOutcome.upgraded);
+    expect(expanded.record.grantedHighRiskPermissions, isEmpty);
   });
 
   test('KV 隔离存储与账号级清理保留全局数据', () async {
@@ -159,36 +243,32 @@ void main() {
   test('installWithResult 版本校验与同 ID 不同版本直接覆盖', () async {
     final store = ExtStore.instance;
 
-    final first = await store.installWithResult(_ver100Json);
+    final first = await store.installWithResult(ver100Json);
     expect(first.outcome, ExtInstallOutcome.installed);
     expect(first.changed, isTrue);
     expect(first.previousVersion, isNull);
 
     await store.setEnabled('com.litang.ext.ver', false);
 
-    // 同版本且指纹一致：跳过落盘
-    final dup = await store.installWithResult(_ver100Json);
+    final dup = await store.installWithResult(ver100Json);
     expect(dup.outcome, ExtInstallOutcome.unchanged);
     expect(dup.changed, isFalse);
     expect(dup.record.enabled, isFalse);
 
-    // 升级：直接覆盖并保留原停用状态
-    final up = await store.installWithResult(_ver110Json);
+    final up = await store.installWithResult(ver110Json);
     expect(up.outcome, ExtInstallOutcome.upgraded);
     expect(up.changed, isTrue);
     expect(up.previousVersion, '1.0.0');
     expect(up.record.package.version, '1.1.0');
     expect(up.record.enabled, isFalse);
 
-    // 降级覆盖
-    final down = await store.installWithResult(_ver100Json);
+    final down = await store.installWithResult(ver100Json);
     expect(down.outcome, ExtInstallOutcome.downgraded);
     expect(down.changed, isTrue);
     expect(down.previousVersion, '1.1.0');
     expect(down.record.package.version, '1.0.0');
 
-    // 同版本但内容指纹不同：直接覆盖
-    final rebuilt = await store.installWithResult(_ver100ModifiedJson);
+    final rebuilt = await store.installWithResult(ver100ModifiedJson);
     expect(rebuilt.outcome, ExtInstallOutcome.reinstalled);
     expect(rebuilt.changed, isTrue);
     expect(rebuilt.record.package.uiHtml, '<html>v1b</html>');

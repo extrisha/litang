@@ -53,7 +53,7 @@ class ExtNativeHostDelegate {
 /// 外置扩展运行时宿主：
 /// - 冷启动加载并解析已安装的 `.ltplug`
 /// - 管理启用中且含 `workerHtml` 的 `HeadlessInAppWebView` 生命周期
-/// - 协调 `worker` ↔ `ui` 内存总线与同步扩展钩子（`invokeHook`）
+/// - 协调 `worker` ↔ `ui` 内存总线与原生界面状态
 class ExtHost {
   ExtHost._();
 
@@ -69,8 +69,8 @@ class ExtHost {
       <String, InAppWebViewController>{};
   final Map<String, InAppWebViewController> _uiControllers =
       <String, InAppWebViewController>{};
-  final Map<String, Completer<Map<String, dynamic>?>> _pendingHooks =
-      <String, Completer<Map<String, dynamic>?>>{};
+  final Map<String, Map<String, int>> _consumedNavEpochs =
+      <String, Map<String, int>>{};
   final Map<String, int> _timerIntervals = <String, int>{};
   final Map<String, Timer> _timers = <String, Timer>{};
   final Map<String, ValueNotifier<ExtNativeUiState>> _nativeUiStates =
@@ -80,7 +80,6 @@ class ExtHost {
   final Map<String, List<ExtNativeHostDelegate>> _nativeDelegates =
       <String, List<ExtNativeHostDelegate>>{};
 
-  int _hookSeq = 0;
   bool _bootstrapped = false;
   bool _isPaused = false;
   bool _authListening = false;
@@ -136,10 +135,7 @@ class ExtHost {
       await _disposeWorker(id);
     }
     _uiControllers.clear();
-    for (final c in _pendingHooks.values) {
-      if (!c.isCompleted) c.complete(null);
-    }
-    _pendingHooks.clear();
+    _consumedNavEpochs.clear();
     for (final n in _nativeUiStates.values) {
       n.value = const ExtNativeUiState();
       n.dispose();
@@ -369,6 +365,12 @@ class ExtHost {
 
   @visibleForTesting
   void setNativeUiStateForTesting(String pluginId, ExtNativeUiState state) {
+    if (state.openMainEpoch == 0 &&
+        state.detailEpoch == 0 &&
+        state.sheetEpoch == 0 &&
+        state.webPageEpoch == 0) {
+      _consumedNavEpochs.remove(pluginId);
+    }
     nativeUiNotifier(pluginId).value = state;
   }
 
@@ -594,6 +596,17 @@ class ExtHost {
     });
   }
 
+  /// 原子消费一次导航请求代际（`openMain` / `detail` / `sheet` / `webPage`），
+  /// 避免同一插件同时挂载多个槽位时被重复 push。
+  bool tryConsumeNavEpoch(String pluginId, String kind, int epoch) {
+    if (epoch <= 0) return false;
+    final map = _consumedNavEpochs.putIfAbsent(pluginId, () => <String, int>{});
+    final last = map[kind] ?? 0;
+    if (epoch <= last) return false;
+    map[kind] = epoch;
+    return true;
+  }
+
   /// 通知当前挂载在指定卡片槽位 [slot] 的所有扩展执行刷新（如宿主页面下拉刷新）。
   Future<void> notifySlotRefresh(String slot) async {
     final targetIds = <String>{
@@ -615,11 +628,13 @@ class ExtHost {
   Future<void> dispatchNativeAction(
     String pluginId, {
     required String actionId,
+    String? slot,
     Object? value,
     Object? payload,
   }) {
     return _dispatchPluginEvent(pluginId, 'ui.action', <String, dynamic>{
       'actionId': actionId,
+      'slot': ?slot,
       'value': ?value,
       'payload': ?payload,
     });
@@ -629,10 +644,12 @@ class ExtHost {
     String pluginId, {
     required String fieldId,
     required String query,
+    String? slot,
   }) {
     return _dispatchPluginEvent(pluginId, 'ui.queryChanged', <String, dynamic>{
       'fieldId': fieldId,
       'query': query,
+      'slot': ?slot,
     });
   }
 
@@ -672,11 +689,16 @@ class ExtHost {
       workerHtml,
       sdkScript: sdkScript,
     );
+    final sandboxedHtmlBytes = AppWebViewEnv.isWindows
+        ? Uint8List.fromList(utf8.encode(sandboxedHtml))
+        : null;
     final headless = HeadlessInAppWebView(
       webViewEnvironment: AppWebViewEnv.environment,
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         useShouldOverrideUrlLoading: true,
+        useShouldInterceptRequest: AppWebViewEnv.isWindows,
+        mediaPlaybackRequiresUserGesture: false,
         supportMultipleWindows: false,
       ),
       initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
@@ -685,6 +707,37 @@ class ExtHost {
           injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
         ),
       ]),
+      shouldInterceptRequest: AppWebViewEnv.isWindows
+          ? (controller, request) async {
+              final uri = request.url;
+              final scheme = uri.scheme.toLowerCase();
+              if (scheme == 'blob' || scheme == 'data' || scheme == 'about') {
+                return null;
+              }
+              final isMainDoc =
+                  scheme == 'https' &&
+                  uri.host.toLowerCase() == origin.host.toLowerCase() &&
+                  (uri.path.isEmpty || uri.path == '/');
+              if (isMainDoc && sandboxedHtmlBytes != null) {
+                // 不设置 contentEncoding，避免 Windows WebView2 插件将其误写为 Content-Encoding 响应头。
+                return WebResourceResponse(
+                  contentType: 'text/html; charset=utf-8',
+                  statusCode: 200,
+                  reasonPhrase: 'OK',
+                  headers: const <String, String>{
+                    'Content-Security-Policy': ExtBridge.pluginCsp,
+                  },
+                  data: sandboxedHtmlBytes,
+                );
+              }
+              return WebResourceResponse(
+                contentType: 'text/plain',
+                statusCode: 403,
+                reasonPhrase: 'Forbidden',
+                data: Uint8List(0),
+              );
+            }
+          : null,
       onWebViewCreated: (controller) {
         _workerControllers[package.id] = controller;
         controller.addJavaScriptHandler(
@@ -706,32 +759,14 @@ class ExtHost {
             );
           },
         );
-        controller.addJavaScriptHandler(
-          handlerName: 'litangHookResult',
-          callback: (args) async {
-            final res = args.isNotEmpty && args.first is Map
-                ? (args.first as Map).map((k, v) => MapEntry(k.toString(), v))
-                : const <String, dynamic>{};
-            final callId = '${res['callId'] ?? ''}';
-            final completer = _pendingHooks.remove(callId);
-            if (completer == null || completer.isCompleted) return null;
-            if (res['ok'] == true && res['data'] is Map) {
-              final data = (res['data'] as Map).map(
-                (k, v) => MapEntry(k.toString(), v),
-              );
-              completer.complete(data);
-            } else {
-              completer.complete(null);
-            }
-            return null;
-          },
-        );
         unawaited(
-          controller.loadData(
-            data: sandboxedHtml,
-            baseUrl: origin,
-            historyUrl: origin,
-          ),
+          AppWebViewEnv.isWindows
+              ? controller.loadUrl(urlRequest: URLRequest(url: origin))
+              : controller.loadData(
+                  data: sandboxedHtml,
+                  baseUrl: origin,
+                  historyUrl: origin,
+                ),
         );
       },
       onLoadStop: (controller, _) async {
@@ -774,6 +809,7 @@ class ExtHost {
     if (uiState != null) {
       uiState.value = const ExtNativeUiState();
     }
+    _consumedNavEpochs.remove(id);
     final headless = _workers.remove(id);
     if (headless != null) {
       try {
@@ -948,54 +984,31 @@ class ExtHost {
       await ExtStore.instance.clearAllAccountScopedKv();
     }
     if (sameState && !clearAccountData) return;
-    final payload = <String, dynamic>{
-      'loggedIn': loggedIn,
-      'studentId': studentId,
-      'cleared': clearAccountData,
-    };
-    for (final c in _workerControllers.values) {
-      unawaited(_dispatchEvent(c, 'account', payload));
-    }
-    for (final c in _uiControllers.values) {
-      unawaited(_dispatchEvent(c, 'account', payload));
-    }
-  }
-
-  /// 调用已启用扩展注册的同步钩子。
-  ///
-  /// 未安装/未启用声明该钩子的扩展时，直接 0ms 返回 `null`。
-  Future<Map<String, dynamic>?> invokeHook(
-    String hookName,
-    Map<String, dynamic> payload, {
-    Duration timeout = const Duration(milliseconds: 1500),
-  }) async {
-    InAppWebViewController? target;
-    for (final r in records.value) {
-      if (!r.enabled || !r.package.hooks.contains(hookName)) continue;
-      final controller = _workerControllers[r.id];
-      if (controller != null) {
-        target = controller;
-        break;
-      }
-    }
-    if (target == null) return null;
-
-    final callId = 'hook_${++_hookSeq}';
-    final completer = Completer<Map<String, dynamic>?>();
-    _pendingHooks[callId] = completer;
-
-    try {
-      await target.evaluateJavascript(
-        source:
-            'window.__litangInvokeHook && '
-            'window.__litangInvokeHook(${jsonEncode(callId)}, '
-            '${jsonEncode(hookName)}, ${jsonEncode(payload)});',
+    for (final entry in _workerControllers.entries) {
+      final canReadProfile = isPermissionGranted(
+        entry.key,
+        ExtPermission.dataProfile,
       );
-      return await completer.future.timeout(timeout, onTimeout: () => null);
-    } catch (_) {
-      return null;
-    } finally {
-      _pendingHooks.remove(callId);
+      unawaited(
+        _dispatchEvent(entry.value, 'account', <String, dynamic>{
+          'loggedIn': loggedIn,
+          'studentId': canReadProfile ? studentId : '',
+          'cleared': clearAccountData,
+        }),
+      );
+    }
+    for (final entry in _uiControllers.entries) {
+      final canReadProfile = isPermissionGranted(
+        entry.key,
+        ExtPermission.dataProfile,
+      );
+      unawaited(
+        _dispatchEvent(entry.value, 'account', <String, dynamic>{
+          'loggedIn': loggedIn,
+          'studentId': canReadProfile ? studentId : '',
+          'cleared': clearAccountData,
+        }),
+      );
     }
   }
 }

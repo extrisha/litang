@@ -221,8 +221,7 @@ class _LifePageState extends State<LifePage> {
               onRefresh: () => Future.wait(<Future<void>>[
                 _controller.refreshAllServices(),
                 ExtHost.instance.notifySlotRefresh(kExtCardSlotLifeTop),
-                ExtHost.instance.notifySlotRefresh(kExtCardSlotLifeMiddle),
-                ExtHost.instance.notifySlotRefresh(kExtCardSlotLife),
+                ExtHost.instance.notifySlotRefresh(kExtCardSlotLifeBottom),
               ]),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -290,12 +289,11 @@ class _LifePageState extends State<LifePage> {
                                   const ExtSlotCards(slot: kExtCardSlotLifeTop),
                                   const SizedBox(height: AppSpace.md),
                                   courseCard,
-                                  const ExtSlotCards(
-                                    slot: kExtCardSlotLifeMiddle,
-                                  ),
                                   const SizedBox(height: AppSpace.md),
                                   dormCard,
-                                  const ExtSlotCards(slot: kExtCardSlotLife),
+                                  const ExtSlotCards(
+                                    slot: kExtCardSlotLifeBottom,
+                                  ),
                                 ],
                               ),
                             ),
@@ -317,10 +315,9 @@ class _LifePageState extends State<LifePage> {
                         todoCard,
                         const SizedBox(height: AppSpace.md),
                         courseCard,
-                        const ExtSlotCards(slot: kExtCardSlotLifeMiddle),
                         const SizedBox(height: AppSpace.md),
                         dormCard,
-                        const ExtSlotCards(slot: kExtCardSlotLife),
+                        const ExtSlotCards(slot: kExtCardSlotLifeBottom),
                       ],
                     ],
                   );

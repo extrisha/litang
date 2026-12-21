@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>学期进度</title></head>
+<body>
+<script>
+(function () {
+  const B = window.LitangBridge;
+
+  function parseLocalDate(str) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(str || ''));
+    if (!m) return new Date(str);
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  function calcProgress(cal) {
+    const term = cal && cal.term;
+    if (!term || !term.startDate || !term.weeks) return null;
+    const start = parseLocalDate(term.startDate);
+    const endExclusive = term.endDate
+      ? (function () {
+          const d = parseLocalDate(term.endDate);
+          return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+        })()
+      : new Date(start.getFullYear(), start.getMonth(), start.getDate() + term.weeks * 7);
+    const now = new Date();
+    const totalMs = Math.max(1, endExclusive.getTime() - start.getTime());
+    const elapsedMs = Math.min(totalMs, Math.max(0, now.getTime() - start.getTime()));
+    const progress = elapsedMs / totalMs;
+    const daysLeft = Math.max(0, Math.ceil((endExclusive.getTime() - now.getTime()) / 86400000));
+    const currentWeek = cal.currentWeek || 0;
+    return {
+      label: term.label || '当前学期',
+      academicYear: cal.academicYear || '',
+      totalWeeks: term.weeks,
+      currentWeek,
+      daysLeft,
+      progress,
+      percentText: Math.round(progress * 100) + '%',
+    };
+  }
+
+  function buildBlocks(info) {
+    if (!info) {
+      return [
+        {
+          type: 'empty_state',
+          title: '暂无校历数据',
+          subtitle: '请先在主应用加载校历后再查看学期进度',
+          icon: 'calendar',
+          action: { id: 'refresh', label: '刷新' },
+        },
+      ];
+    }
+    return [
+      {
+        type: 'progress_card',
+        title: info.label,
+        subtitle: info.academicYear ? info.academicYear + ' 学年' : '学期进度概览',
+        value: info.progress,
+        valueLabel: info.percentText,
+        tone: 'accent',
+        footnote: info.currentWeek > 0
+          ? '第 ' + info.currentWeek + ' / ' + info.totalWeeks + ' 周 · 距结束约 ' + info.daysLeft + ' 天'
+          : '共 ' + info.totalWeeks + ' 周 · 距结束约 ' + info.daysLeft + ' 天',
+      },
+      {
+        type: 'metric_grid',
+        title: '关键统计',
+        columns: 3,
+        items: [
+          { label: '当前周次', value: info.currentWeek > 0 ? String(info.currentWeek) : '-' },
+          { label: '总周数', value: String(info.totalWeeks) },
+          { label: '剩余天数', value: String(info.daysLeft) },
+        ],
+      },
+    ];
+  }
+
+  async function renderAll() {
+    try {
+      const cal = await B.call('data.calendar');
+      const info = calcProgress(cal);
+      const blocks = buildBlocks(info);
+      await B.call('ui.render', {
+        slot: 'main',
+        page: {
+          title: '学期进度',
+          refreshable: true,
+          refreshActionId: 'refresh',
+          headerActions: [{ id: 'refresh', icon: 'refresh', tooltip: '刷新' }],
+          blocks,
+        },
+      });
+      await B.call('ui.render', {
+        slot: 'life.top',
+        page: {
+          blocks: [blocks[0]],
+        },
+      });
+    } catch (err) {
+      await B.call('ui.render', {
+        slot: 'main',
+        page: {
+          title: '学期进度',
+          error: (err && err.message) || '读取校历失败',
+          retryActionId: 'refresh',
+          blocks: [],
+        },
+      });
+    }
+  }
+
+  B.on('ui.mount', renderAll);
+  B.on('ui.refresh', renderAll);
+  B.on('ui.action', async function (evt) {
+    if (evt && evt.actionId === 'refresh') {
+      await renderAll();
+    }
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -31,22 +31,21 @@ void main() {
   ExtRecord makeSlotRecord({required bool enabled}) {
     return ExtRecord(
       package: const ExtPackage(
-        schemaVersion: 1,
-        id: 'com.litang.ext.forum',
+        schemaVersion: kExtSchemaVersion,
+        id: 'com.litang.ext.sample',
         name: '示例扩展',
         version: '1.0.0',
-        minHostApi: 2,
+        minHostApi: kExtHostApiVersion,
         keyId: 'test',
         description: '',
         permissions: <ExtPermission>{},
-        hooks: <String>{},
         navSlot: ExtNavSlot(
           slot: kExtNavSlot3,
           label: '示例扩展',
           icon: 'rate_review',
         ),
         workerHtml: null,
-        uiHtml: '<html><body>Forum</body></html>',
+        uiHtml: '<html><body>Sample</body></html>',
         rawEnvelopeJson: '{}',
         sha256Fingerprint: 'abcd',
       ),
@@ -154,7 +153,7 @@ void main() {
     expect(ExtHost.instance.hasNavSlotOverride(kExtNavSlot3), isTrue);
     expect(
       ExtHost.instance.activeNavSlotRecord(kExtNavSlot3)?.id,
-      'com.litang.ext.forum',
+      'com.litang.ext.sample',
     );
   });
 
@@ -162,15 +161,14 @@ void main() {
     ExtHost.instance.records.value = <ExtRecord>[
       ExtRecord(
         package: const ExtPackage(
-          schemaVersion: 1,
-          id: 'com.litang.ext.forum.native',
+          schemaVersion: kExtSchemaVersion,
+          id: 'com.litang.ext.sample.native',
           name: '示例扩展',
           version: '2.0.0',
-          minHostApi: 3,
+          minHostApi: kExtHostApiVersion,
           keyId: 'test',
           description: '',
           permissions: <ExtPermission>{},
-          hooks: <String>{},
           navSlot: ExtNavSlot(
             slot: kExtNavSlot3,
             label: '示例扩展',
@@ -189,60 +187,80 @@ void main() {
     expect(ExtHost.instance.hasNavSlotOverride(kExtNavSlot3), isTrue);
     expect(
       ExtHost.instance.activeNavSlotRecord(kExtNavSlot3)?.id,
-      'com.litang.ext.forum.native',
+      'com.litang.ext.sample.native',
     );
   });
 
-  testWidgets('nav.todayAction 与 qr_code 图标在今日页激活切换，其余页签保持今日', (tester) async {
-    final parsed = ExtNavSlot.fromJson(<String, dynamic>{
-      'slot': kExtNavTodayAction,
-      'label': '二维码',
-      'icon': 'qr_code',
-    });
-    expect(parsed.slot, kExtNavTodayAction);
-    expect(parsed.label, '二维码');
-    expect(parsed.icon, 'qr_code');
+  testWidgets('nav.reselect.* 在全部四个 Tab 选中时触发重选回调与文案图标切换', (tester) async {
+    final specs = <({int tabIndex, String slot, String label, String icon})>[
+      (tabIndex: 0, slot: kExtNavReselectHome, label: '回顶', icon: 'home'),
+      (tabIndex: 1, slot: kExtNavReselectLife, label: '速查', icon: 'search'),
+      (tabIndex: 2, slot: kExtNavReselectToday, label: '快捷', icon: 'qr_code'),
+      (
+        tabIndex: 4,
+        slot: kExtNavReselectProfile,
+        label: '工具',
+        icon: 'settings',
+      ),
+    ];
 
+    final actions = <int, ExtNavSlot>{
+      for (final s in specs)
+        s.tabIndex: ExtNavSlot.fromJson(<String, dynamic>{
+          'slot': s.slot,
+          'label': s.label,
+          'icon': s.icon,
+        }),
+    };
+
+    for (final s in specs) {
+      int? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: AppBottomNav(
+              index: s.tabIndex,
+              onSelected: (i) => selected = i,
+              reselectActions: actions,
+            ),
+          ),
+        ),
+      );
+      expect(find.text(s.label), findsOneWidget);
+      await tester.tap(find.text(s.label));
+      expect(selected, s.tabIndex, reason: '${s.slot} 再次点击应回调当前 Tab');
+
+      // 桌面侧栏同步校验
+      selected = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AppDesktopNavRail(
+              index: s.tabIndex,
+              onSelected: (i) => selected = i,
+              reselectActions: actions,
+            ),
+          ),
+        ),
+      );
+      expect(find.byTooltip(s.label), findsOneWidget);
+      await tester.tap(find.byTooltip(s.label));
+      expect(selected, s.tabIndex, reason: '桌面侧栏 ${s.slot} 再次点击应回调当前 Tab');
+    }
+
+    // 未选中 Tab 保持默认标签
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           bottomNavigationBar: AppBottomNav(
-            index: 0,
+            index: 3,
             onSelected: (_) {},
-            todayAction: parsed,
+            reselectActions: actions,
           ),
         ),
       ),
     );
     expect(find.text('今日'), findsOneWidget);
-    expect(find.text('二维码'), findsNothing);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          bottomNavigationBar: AppBottomNav(
-            index: 2,
-            onSelected: (_) {},
-            todayAction: parsed,
-          ),
-        ),
-      ),
-    );
-    expect(find.text('二维码'), findsOneWidget);
-    expect(find.byIcon(Icons.qr_code_2), findsOneWidget);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AppDesktopNavRail(
-            index: 2,
-            onSelected: (_) {},
-            todayAction: parsed,
-          ),
-        ),
-      ),
-    );
-    expect(find.byTooltip('二维码'), findsOneWidget);
-    expect(find.byIcon(Icons.qr_code_2), findsOneWidget);
+    expect(find.text('快捷'), findsNothing);
   });
 }

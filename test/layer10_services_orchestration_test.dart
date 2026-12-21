@@ -239,15 +239,14 @@ void main() {
 
     test('ExtHost.onAppPaused 立即停止宿主定时器，debugReset 彻底释放', () async {
       const pkg = ExtPackage(
-        schemaVersion: 1,
+        schemaVersion: kExtSchemaVersion,
         id: 'com.litang.ext.timer',
         name: 'Timer Test',
         version: '1.0.0',
-        minHostApi: 1,
+        minHostApi: kExtHostApiVersion,
         keyId: 'test',
         description: '',
         permissions: <ExtPermission>{},
-        hooks: <String>{},
         workerHtml: '<html></html>',
         uiHtml: null,
         rawEnvelopeJson: '{}',

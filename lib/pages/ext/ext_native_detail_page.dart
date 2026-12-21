@@ -22,7 +22,6 @@ import '../../widgets/async_state.dart';
 import '../../widgets/filter_panel.dart';
 import '../simple_web_page.dart';
 import 'ext_native_blocks.dart';
-import 'ext_native_grid_map.dart';
 import 'ext_native_sheet.dart';
 import 'ext_web_auth_page.dart';
 
@@ -117,7 +116,7 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
     final wantBright =
         _isAppResumed &&
         _routeVisible &&
-        (_notifier.value.detail?.keepBright ?? false);
+        (_notifier.value.detail?.display.highBrightness ?? false);
     if (_brightActive == wantBright) return;
     _brightActive = wantBright;
     unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, wantBright));
@@ -160,6 +159,9 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
     if (!mounted || _popping) return;
     _syncBrightness();
     final state = _notifier.value;
+    if (state.sheetEpoch < _seenSheetEpoch) {
+      _seenSheetEpoch = state.sheetEpoch;
+    }
     if (state.detail == null) {
       _popping = true;
       Navigator.of(context).maybePop();
@@ -222,6 +224,9 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
     _lastSentQuery[id] = serverValue;
     return _searchControllers[id] = TextEditingController(text: serverValue);
   }
+
+  FocusNode _focusFor(String id) =>
+      _searchFocusNodes.putIfAbsent(id, () => FocusNode());
 
   void _onQueryChanged(String fieldId, String value) {
     _lastSentQuery[fieldId] = value;
@@ -461,74 +466,6 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
                 );
               }
 
-              final gridIndex = detail.blocks.indexWhere(
-                (b) => b is ExtNativeGridMapBlock,
-              );
-              if (gridIndex >= 0) {
-                final gridBlock =
-                    detail.blocks[gridIndex] as ExtNativeGridMapBlock;
-                final topBlocks = <ExtNativeBlock>[
-                  for (var i = 0; i < detail.blocks.length; i++)
-                    if (i != gridIndex) detail.blocks[i],
-                ];
-                return Padding(
-                  padding: EdgeInsets.only(
-                    left: hPad,
-                    right: hPad,
-                    top: AppSpace.sm,
-                    bottom: AppSpace.md,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (detail.segmented != null) ...<Widget>[
-                        AppSegmentedControl<String>(
-                          segments: <({String value, String label})>[
-                            for (final opt in detail.segmented!.options)
-                              (value: opt.value, label: opt.label),
-                          ],
-                          selected: detail.segmented!.selected,
-                          expanded: detail.segmented!.expanded,
-                          onChanged: (val) =>
-                              _dispatchAction(detail.segmented!.id, value: val),
-                        ),
-                        const SizedBox(height: AppSpace.sm),
-                      ],
-                      if (detail.searchBar != null) ...<Widget>[
-                        AppSearchField(
-                          controller: _controllerFor(
-                            detail.searchBar!.id,
-                            detail.searchBar!.value,
-                          ),
-                          focusNode: _searchFocusNodes[detail.searchBar!.id],
-                          hintText: detail.searchBar!.placeholder,
-                          onChanged: (v) =>
-                              _onQueryChanged(detail.searchBar!.id, v),
-                        ),
-                        const SizedBox(height: AppSpace.sm),
-                      ],
-                      if (detail.filterBar != null) ...<Widget>[
-                        _buildFilterBar(context, detail.filterBar!),
-                        const SizedBox(height: AppSpace.sm),
-                      ],
-                      for (final b in topBlocks) ...<Widget>[
-                        ExtNativeBlockWidget(
-                          block: b,
-                          onAction: _dispatchAction,
-                        ),
-                        const SizedBox(height: AppSpace.sm),
-                      ],
-                      Expanded(
-                        child: ExtNativeGridMapWidget(
-                          block: gridBlock,
-                          onAction: _dispatchAction,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
               return AppScrollList.children(
                 physics: kAppListPhysics,
                 padding: EdgeInsets.only(
@@ -572,6 +509,10 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
                     if (i > 0) const SizedBox(height: AppSpace.snug),
                     ExtNativeBlockWidget(
                       block: detail.blocks[i],
+                      textFieldControllerFor: (b) =>
+                          _controllerFor(b.id, b.value),
+                      textFieldFocusNodeFor: (b) => _focusFor(b.id),
+                      onTextFieldChanged: _onQueryChanged,
                       onAction: _dispatchAction,
                     ),
                   ],

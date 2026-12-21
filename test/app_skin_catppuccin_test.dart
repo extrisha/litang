@@ -350,7 +350,7 @@ void main() {
             .readAsStringSync(),
       ) as Map<String, dynamic>;
       final payload = <String, dynamic>{
-        'schemaVersion': 1,
+        'schemaVersion': kExtSchemaVersion,
         ...manifest,
         'theme': theme,
       };
@@ -359,7 +359,7 @@ void main() {
       expect(pkg.isTheme, isTrue);
       expect(pkg.hasUi, isFalse);
       expect(pkg.hasWorker, isFalse);
-      expect(pkg.minHostApi, 5);
+      expect(pkg.minHostApi, kExtHostApiVersion);
 
       final (lightP, lightS) = pkg.themeSpec!.toPaletteAndSkin(
         brightness: Brightness.light,
@@ -378,11 +378,11 @@ void main() {
     test('theme 模式非法配置（缺 theme、非法色值、声明 navSlot）均拒绝', () {
       expect(
         () => parsePayload(<String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.theme.missing',
           'name': 'Missing',
           'version': '1.0.0',
-          'minHostApi': 5,
+          'minHostApi': kExtHostApiVersion,
           'uiMode': 'theme',
         }),
         throwsA(isA<ExtException>()),
@@ -390,11 +390,11 @@ void main() {
 
       expect(
         () => parsePayload(<String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.theme.badhex',
           'name': 'BadHex',
           'version': '1.0.0',
-          'minHostApi': 5,
+          'minHostApi': kExtHostApiVersion,
           'uiMode': 'theme',
           'theme': <String, dynamic>{
             'light': <String, dynamic>{'bg': 'not-a-color'},
@@ -405,11 +405,11 @@ void main() {
 
       expect(
         () => parsePayload(<String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.theme.badslot',
           'name': 'BadSlot',
           'version': '1.0.0',
-          'minHostApi': 5,
+          'minHostApi': kExtHostApiVersion,
           'uiMode': 'theme',
           'navSlot': <String, dynamic>{
             'slot': kExtNavSlot3,
@@ -430,11 +430,11 @@ void main() {
             .readAsStringSync(),
       ) as Map<String, dynamic>;
       final pkg = parsePayload(<String, dynamic>{
-        'schemaVersion': 1,
+        'schemaVersion': kExtSchemaVersion,
         'id': 'com.litang.theme.custom',
         'name': '自定义皮肤',
         'version': '1.0.0',
-        'minHostApi': 5,
+        'minHostApi': kExtHostApiVersion,
         'uiMode': 'theme',
         'theme': themeJson,
       });
@@ -472,11 +472,11 @@ void main() {
 
       final pkg = ExtPackage.fromPayloadMap(
         <String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': catppuccinPluginId,
           'name': 'Catppuccin 主题',
           'version': '1.0.0',
-          'minHostApi': 5,
+          'minHostApi': kExtHostApiVersion,
           'uiMode': 'theme',
           'theme': catppuccinThemeJson,
         },
@@ -599,11 +599,11 @@ void main() {
       ) as Map<String, dynamic>;
       final pkg = ExtPackage.fromPayloadMap(
         <String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.theme.catppuccin',
           'name': 'Catppuccin 主题',
           'version': '1.0.0',
-          'minHostApi': 5,
+          'minHostApi': kExtHostApiVersion,
           'uiMode': 'theme',
           'theme': themeJson,
         },
@@ -635,123 +635,113 @@ void main() {
       expect(find.text('使用中'), findsOneWidget);
     });
 
-    test(
-      'theme 模式严格拒绝 workerHtml/uiHtml/permissions/hooks/allowedHosts 及超限配置',
-      () {
-        ExtPackage parsePayload(Map<String, dynamic> payload) =>
-            ExtPackage.fromPayloadMap(
-              payload,
-              keyId: 'test-2026',
-              rawEnvelopeJson: '{}',
-              sha256Fingerprint: '0' * 64,
-            );
+    test('theme 模式严格拒绝 workerHtml/uiHtml/permissions/allowedHosts 及超限配置', () {
+      ExtPackage parsePayload(Map<String, dynamic> payload) =>
+          ExtPackage.fromPayloadMap(
+            payload,
+            keyId: 'test-2026',
+            rawEnvelopeJson: '{}',
+            sha256Fingerprint: '0' * 64,
+          );
 
-        Map<String, dynamic> baseThemePayload() => <String, dynamic>{
-          'schemaVersion': 1,
-          'id': 'com.litang.theme.strict',
-          'name': 'Strict',
-          'version': '1.0.0',
-          'minHostApi': 5,
-          'uiMode': 'theme',
+      Map<String, dynamic> baseThemePayload() => <String, dynamic>{
+        'schemaVersion': kExtSchemaVersion,
+        'id': 'com.litang.theme.strict',
+        'name': 'Strict',
+        'version': '1.0.0',
+        'minHostApi': kExtHostApiVersion,
+        'uiMode': 'theme',
+        'theme': <String, dynamic>{
+          'light': <String, dynamic>{'bg': '#EFF1F5'},
+        },
+      };
+
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'workerHtml': '<html></html>',
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'uiHtml': '<html></html>',
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'permissions': <String>['storage'],
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'allowedHosts': <String>['api.example.com'],
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'uiMode': 'webview',
+          'workerHtml': '<html></html>',
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
           'theme': <String, dynamic>{
+            'displayName': 'a' * 33,
             'light': <String, dynamic>{'bg': '#EFF1F5'},
           },
-        };
-
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'workerHtml': '<html></html>',
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'uiHtml': '<html></html>',
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'permissions': <String>['storage'],
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'hooks': <String>['demo.hook'],
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'allowedHosts': <String>['api.example.com'],
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'uiMode': 'webview',
-            'workerHtml': '<html></html>',
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'theme': <String, dynamic>{
-              'displayName': 'a' * 33,
-              'light': <String, dynamic>{'bg': '#EFF1F5'},
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'theme': <String, dynamic>{
+            'previewSwatches': List<String>.filled(9, '#112233'),
+            'light': <String, dynamic>{'bg': '#EFF1F5'},
+          },
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'theme': <String, dynamic>{
+            'light': <String, dynamic>{'palette': 'not-a-map'},
+          },
+        }),
+        throwsA(isA<ExtException>()),
+      );
+      expect(
+        () => parsePayload(<String, dynamic>{
+          ...baseThemePayload(),
+          'theme': <String, dynamic>{
+            'light': <String, dynamic>{
+              'coursePalettes': List<Map<String, String>>.filled(
+                33,
+                <String, String>{
+                  'bg': '#FFFFFF',
+                  'border': '#CCCCCC',
+                  'text': '#111111',
+                  'subText': '#222222',
+                  'accent': '#333333',
+                },
+              ),
             },
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'theme': <String, dynamic>{
-              'previewSwatches': List<String>.filled(9, '#112233'),
-              'light': <String, dynamic>{'bg': '#EFF1F5'},
-            },
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'theme': <String, dynamic>{
-              'light': <String, dynamic>{'palette': 'not-a-map'},
-            },
-          }),
-          throwsA(isA<ExtException>()),
-        );
-        expect(
-          () => parsePayload(<String, dynamic>{
-            ...baseThemePayload(),
-            'theme': <String, dynamic>{
-              'light': <String, dynamic>{
-                'coursePalettes': List<Map<String, String>>.filled(
-                  33,
-                  <String, String>{
-                    'bg': '#FFFFFF',
-                    'border': '#CCCCCC',
-                    'text': '#111111',
-                    'subText': '#222222',
-                    'accent': '#333333',
-                  },
-                ),
-              },
-            },
-          }),
-          throwsA(isA<ExtException>()),
-        );
-      },
-    );
+          },
+        }),
+        throwsA(isA<ExtException>()),
+      );
+    });
 
     test('AppSkinRegistry 缓存并在指纹变化时自动失效', () {
       AppSkinRegistry.clearCache();
@@ -763,11 +753,11 @@ void main() {
       ExtRecord makeRec(String fp) => ExtRecord(
         package: ExtPackage.fromPayloadMap(
           <String, dynamic>{
-            'schemaVersion': 1,
+            'schemaVersion': kExtSchemaVersion,
             'id': 'com.litang.theme.cached',
             'name': '缓存皮肤',
             'version': '1.0.0',
-            'minHostApi': 5,
+            'minHostApi': kExtHostApiVersion,
             'uiMode': 'theme',
             'theme': themeJson,
           },
@@ -823,11 +813,11 @@ void main() {
       ) as Map<String, dynamic>;
       final pkg = ExtPackage.fromPayloadMap(
         <String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.theme.catppuccin',
           'name': 'Catppuccin 主题',
           'version': '1.0.0',
-          'minHostApi': 5,
+          'minHostApi': kExtHostApiVersion,
           'uiMode': 'theme',
           'theme': themeJson,
         },
@@ -884,16 +874,51 @@ void main() {
       expect(find.text('浅色主题色'), findsOneWidget);
     });
 
-    test('lib/data 层主题规格与外观配置不依赖 material 或 pages', () {
+    test('lib/data/ext 全部文件与外观配置不依赖 material、widgets 或 pages', () {
+      final extFiles = Directory('lib/data/ext')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .map((f) => f.path);
+      final targets = <String>[...extFiles, 'lib/data/app_appearance.dart'];
+      expect(targets.length, greaterThanOrEqualTo(5));
+      for (final path in targets) {
+        final directiveLines = File(path)
+            .readAsLinesSync()
+            .where(
+              (l) =>
+                  l.trimLeft().startsWith('import ') ||
+                  l.trimLeft().startsWith('export '),
+            )
+            .join('\n');
+        expect(
+          directiveLines.contains('package:flutter/material.dart'),
+          isFalse,
+          reason: '$path 不应依赖 material.dart',
+        );
+        expect(
+          directiveLines.contains('package:flutter/widgets.dart'),
+          isFalse,
+          reason: '$path 不应依赖 widgets.dart',
+        );
+        expect(
+          directiveLines.contains('pages/'),
+          isFalse,
+          reason: '$path 不应依赖 pages/',
+        );
+        expect(
+          directiveLines.contains('widgets/'),
+          isFalse,
+          reason: '$path 不应依赖 widgets/',
+        );
+      }
       for (final path in <String>[
         'lib/data/ext/ext_theme_spec.dart',
         'lib/data/app_appearance.dart',
       ]) {
         final src = File(path).readAsStringSync();
-        expect(src.contains('package:flutter/material.dart'), isFalse);
         expect(src.contains('app_skin.dart'), isFalse);
         expect(src.contains('app_palette.dart'), isFalse);
-        expect(src.contains('pages/'), isFalse);
       }
     });
   });

@@ -12,8 +12,76 @@ const ALLOWED_PERMISSIONS = new Set([
   'notify',
   'location',
   'scanner',
+  'data:profile',
+  'data:calendar',
+  'data:places',
+  'data:notices',
   'data:courses',
+  'data:courseHistory',
   'browser:open',
+]);
+
+const SCHEMA_VERSION = 2;
+const MIN_HOST_API = 8;
+const DEFAULT_HOST_API = 8;
+
+const ALLOWED_CARD_SLOTS = new Set([
+  'home.top',
+  'life.top',
+  'life.bottom',
+  'profile.cards',
+]);
+
+const ALLOWED_NAV_SLOTS = new Set([
+  'nav.slot3',
+  'nav.reselect.home',
+  'nav.reselect.life',
+  'nav.reselect.today',
+  'nav.reselect.profile',
+]);
+
+const ALLOWED_THEME_ROLES = new Set([
+  'navNotice',
+  'navLife',
+  'navToday',
+  'navMap',
+  'navProfile',
+  'space',
+  'classroom',
+  'rollcall',
+  'exam',
+  'todo',
+  'course',
+  'dorm',
+  'grades',
+  'academic',
+  'rank',
+  'sport',
+  'xuegong',
+  'jwgl',
+  'scheduleToday',
+]);
+
+const ALLOWED_ICONS = new Set([
+  'home', 'dashboard', 'apps', 'widgets', 'layers', 'explore', 'list',
+  'grid_view', 'menu', 'more_horiz', 'arrow_forward', 'open_in_new', 'extension',
+  'add', 'edit', 'delete', 'search', 'filter', 'sort', 'refresh', 'sync',
+  'check', 'close', 'copy', 'share', 'download', 'upload', 'send', 'play',
+  'pause', 'restart', 'tune', 'settings',
+  'calendar', 'event', 'today', 'schedule', 'timer', 'alarm', 'history',
+  'school', 'book', 'article', 'local_library', 'assignment', 'calculate',
+  'science', 'translate', 'rate_review',
+  'restaurant', 'coffee', 'storefront', 'shopping_bag', 'wallet', 'credit_card',
+  'receipt', 'event_seat', 'building', 'wifi', 'bolt',
+  'forum', 'chat', 'mail', 'phone', 'notifications', 'person', 'group',
+  'bookmark', 'bookmark_outline', 'star', 'star_outline', 'favorite',
+  'favorite_border', 'thumb_up',
+  'description', 'folder', 'link', 'tag', 'label', 'code', 'terminal',
+  'palette', 'brush', 'sparkles', 'qr_code', 'photo', 'videocam', 'music_note',
+  'cloud', 'wb_sunny',
+  'map', 'location', 'pin', 'radar', 'directions_bus', 'directions_walk',
+  'info', 'warning', 'help', 'feedback', 'bug_report', 'visibility', 'lock',
+  'key', 'shield', 'logout', 'trending_up', 'analytics',
 ]);
 
 const MAX_ICON_BYTES = 64 * 1024;
@@ -127,9 +195,18 @@ for (const perm of permissions) {
   }
 }
 
-const hooks = Array.isArray(manifest.hooks)
-  ? manifest.hooks.map((h) => String(h).trim())
-  : [];
+const rawMinHostApi = manifest.minHostApi === undefined
+  ? DEFAULT_HOST_API
+  : manifest.minHostApi;
+if (typeof rawMinHostApi !== 'number' || !Number.isInteger(rawMinHostApi)) {
+  throw new Error(`minHostApi 必须为整数（当前 ${manifest.minHostApi}）`);
+}
+if (rawMinHostApi < MIN_HOST_API || rawMinHostApi > DEFAULT_HOST_API) {
+  throw new Error(
+    `schemaVersion ${SCHEMA_VERSION} 要求 minHostApi 位于 ${MIN_HOST_API}..${DEFAULT_HOST_API}（当前 ${rawMinHostApi}）`,
+  );
+}
+const minHostApi = rawMinHostApi;
 
 const allowedHosts = Array.isArray(manifest.allowedHosts)
   ? manifest.allowedHosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean)
@@ -138,6 +215,24 @@ const allowedHosts = Array.isArray(manifest.allowedHosts)
 const navSlot = manifest.navSlot && typeof manifest.navSlot === 'object'
   ? manifest.navSlot
   : undefined;
+if (manifest.navSlot !== undefined && manifest.navSlot !== null && !navSlot) {
+  throw new Error('navSlot 必须为对象');
+}
+if (navSlot) {
+  const slot = String(navSlot.slot ?? '').trim();
+  if (!ALLOWED_NAV_SLOTS.has(slot)) {
+    throw new Error(`不支持的导航槽位: ${slot}`);
+  }
+  const label = String(navSlot.label ?? '').trim();
+  const labelLen = [...label].length;
+  if (labelLen < 1 || labelLen > 8) {
+    throw new Error('导航槽位名称须为 1~8 个字符');
+  }
+  const navIcon = String(navSlot.icon ?? 'extension').trim();
+  if (!ALLOWED_ICONS.has(navIcon)) {
+    throw new Error(`不支持的导航槽位图标: ${navIcon}`);
+  }
+}
 
 const uiModeRaw = String(manifest.uiMode ?? '').trim().toLowerCase();
 const uiMode = uiModeRaw || undefined;
@@ -148,6 +243,16 @@ if (uiMode && uiMode !== 'webview' && uiMode !== 'native' && uiMode !== 'theme')
 const cardSlots = Array.isArray(manifest.cardSlots)
   ? manifest.cardSlots.map((s) => String(s).trim()).filter(Boolean)
   : undefined;
+if (manifest.cardSlots !== undefined && manifest.cardSlots !== null && !Array.isArray(manifest.cardSlots)) {
+  throw new Error('cardSlots 必须为数组');
+}
+if (cardSlots) {
+  for (const slot of cardSlots) {
+    if (!ALLOWED_CARD_SLOTS.has(slot)) {
+      throw new Error(`不支持的卡片槽位: ${slot}`);
+    }
+  }
+}
 
 const manifestDir = path.dirname(manifestPath);
 const workerPath = args.worker
@@ -176,7 +281,11 @@ let icon;
 if (args.icon) {
   const dataUri = encodeIconFile(path.resolve(args.icon));
   if (manifest.icon && typeof manifest.icon === 'object' && manifest.icon.role) {
-    icon = { dataUri, role: String(manifest.icon.role).trim() };
+    const role = String(manifest.icon.role).trim();
+    if (!ALLOWED_THEME_ROLES.has(role)) {
+      throw new Error(`不支持的扩展图标语义色角色: ${role}`);
+    }
+    icon = { dataUri, role };
   } else {
     icon = dataUri;
   }
@@ -184,14 +293,38 @@ if (args.icon) {
   const rawIcon = manifest.icon.trim();
   if (/\.(png|webp)$/i.test(rawIcon) && !rawIcon.startsWith('data:image/')) {
     icon = encodeIconFile(path.resolve(manifestDir, rawIcon));
-  } else {
+  } else if (rawIcon.startsWith('data:image/')) {
     icon = rawIcon;
+  } else if (ALLOWED_ICONS.has(rawIcon)) {
+    icon = rawIcon;
+  } else {
+    throw new Error(`不支持的扩展图标名称或格式: ${rawIcon}`);
   }
 } else if (manifest.icon && typeof manifest.icon === 'object') {
   const obj = { ...manifest.icon };
+  if (obj.role !== undefined && obj.role !== null) {
+    const role = String(obj.role).trim();
+    if (role && !ALLOWED_THEME_ROLES.has(role)) {
+      throw new Error(`不支持的扩展图标语义色角色: ${role}`);
+    }
+  }
   if (typeof obj.file === 'string' && obj.file.trim()) {
     obj.dataUri = encodeIconFile(path.resolve(manifestDir, obj.file.trim()));
     delete obj.file;
+  }
+  if (obj.name !== undefined && obj.name !== null) {
+    const symbolName = String(obj.name).trim();
+    if (!ALLOWED_ICONS.has(symbolName)) {
+      throw new Error(`不支持的扩展图标名称: ${symbolName}`);
+    }
+    obj.name = symbolName;
+  }
+  const provided =
+    (obj.dataUri !== undefined || obj.image !== undefined ? 1 : 0) +
+    (obj.emoji !== undefined ? 1 : 0) +
+    (obj.name !== undefined ? 1 : 0);
+  if (provided !== 1) {
+    throw new Error('扩展图标对象须在 dataUri/image/file、emoji、name 中恰好指定一项');
   }
   icon = obj;
 }
@@ -206,8 +339,8 @@ if (uiMode === 'theme') {
   if (workerHtml || uiHtml) {
     throw new Error('theme 模式扩展不得包含 workerHtml 或 uiHtml');
   }
-  if (permissions.length > 0 || hooks.length > 0 || (allowedHosts && allowedHosts.length > 0)) {
-    throw new Error('theme 模式扩展不支持声明 permissions、hooks 或 allowedHosts');
+  if (permissions.length > 0 || (allowedHosts && allowedHosts.length > 0)) {
+    throw new Error('theme 模式扩展不支持声明 permissions 或 allowedHosts');
   }
   if (navSlot || (cardSlots && cardSlots.length > 0)) {
     throw new Error('theme 模式扩展不支持声明 navSlot 或 cardSlots');
@@ -219,20 +352,30 @@ if (uiMode === 'theme') {
   if (uiMode === 'native' && (!workerHtml || !workerHtml.trim())) {
     throw new Error('uiMode 为 native 时必须提供 workerHtml');
   }
+  if (cardSlots && cardSlots.length > 0 && uiMode !== 'native') {
+    throw new Error('声明嵌入式卡片槽的扩展必须启用 native 界面模式');
+  }
   if ((!workerHtml || !workerHtml.trim()) && (!uiHtml || !uiHtml.trim())) {
     throw new Error('至少需要提供 workerHtml 或 uiHtml');
+  }
+  if (
+    navSlot &&
+    !(uiMode === 'native'
+      ? Boolean(workerHtml && workerHtml.trim())
+      : Boolean(uiHtml && uiHtml.trim()))
+  ) {
+    throw new Error('声明导航槽位的扩展必须包含 uiHtml 或启用 native 模式');
   }
 }
 
 const payloadObj = {
-  schemaVersion: 1,
+  schemaVersion: SCHEMA_VERSION,
   id,
   name,
   version,
-  minHostApi: Number(manifest.minHostApi ?? (uiMode === 'theme' ? 5 : 1)),
+  minHostApi,
   description: String(manifest.description ?? ''),
   permissions,
-  hooks,
   ...(allowedHosts && allowedHosts.length > 0 ? { allowedHosts } : {}),
   ...(navSlot ? { navSlot } : {}),
   ...(icon !== undefined ? { icon } : {}),

@@ -5,31 +5,10 @@ import '../../app_skin.dart';
 import '../../app_tokens.dart';
 import '../../data/ext/ext_models.dart';
 import '../../widgets/app_surfaces.dart';
+import 'ext_icon_registry.dart';
 
-/// 白名单插件自身图标名到 Material Icons 的映射。
-IconData extPackageSymbolIcon(String name) => switch (name) {
-  'rate_review' => Icons.rate_review_outlined,
-  'forum' => Icons.forum_outlined,
-  'apps' => Icons.apps_rounded,
-  'explore' => Icons.explore_outlined,
-  'bookmark' => Icons.bookmark_outline,
-  'star' => Icons.star_outline_rounded,
-  'qr_code' => Icons.qr_code_rounded,
-  'palette' => Icons.palette_outlined,
-  'school' => Icons.school_outlined,
-  'calendar' => Icons.calendar_today_outlined,
-  'map' => Icons.map_outlined,
-  'bolt' => Icons.bolt_rounded,
-  'book' => Icons.menu_book_outlined,
-  'sparkles' => Icons.auto_awesome_outlined,
-  'layers' => Icons.layers_outlined,
-  'tune' => Icons.tune_rounded,
-  'widgets' => Icons.widgets_outlined,
-  'code' => Icons.code_rounded,
-  'coffee' => Icons.coffee_outlined,
-  'brush' => Icons.brush_outlined,
-  _ => Icons.extension_outlined,
-};
+/// 图标名到 Material Icons 的映射（复用统一注册表）。
+IconData extPackageSymbolIcon(String name) => extIconOutlined(name);
 
 AppAccentRole _resolveRole(ExtPackage package) {
   final roleName = package.icon?.role;

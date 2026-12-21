@@ -17,10 +17,13 @@ import '../widgets/app_routes.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/filter_panel.dart';
 import '../data/async_controller.dart';
+import '../data/ext/ext_models.dart';
 import '../data/models.dart';
 import '../data/notice_prefs.dart';
 import '../data/notice_rank.dart';
 import '../data/notice_source.dart';
+import '../services/ext/ext_host.dart';
+import 'ext/ext_native_view.dart';
 import 'home/widgets/notice_row.dart';
 import 'simple_web.dart';
 import '../widgets/app_spinner.dart';
@@ -263,11 +266,23 @@ class _HomePageState extends State<HomePage> {
       );
     }
     return AppRefreshView(
-      onRefresh: () => _load(force: true),
+      onRefresh: () => Future.wait(<Future<void>>[
+        _load(force: true),
+        ExtHost.instance.notifySlotRefresh(kExtCardSlotHome),
+      ]),
       child: _ranked.isEmpty
           ? AppScrollView(
               physics: kAppListPhysics,
               slivers: <Widget>[
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  sliver: const SliverToBoxAdapter(
+                    child: ExtSlotCards(
+                      slot: kExtCardSlotHome,
+                      topSpacing: AppSpace.xs,
+                    ),
+                  ),
+                ),
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _emptyFilterBody(p),
@@ -286,8 +301,10 @@ class _HomePageState extends State<HomePage> {
               // 原来是 ListView.builder（行与行之间没有间隔，间距由通知卡自己的
               // 外边距给），换成 AppScrollList 时不能吃进默认的 10px 空行
               separator: const SizedBox.shrink(),
-              itemCount: _ranked.length,
-              itemBuilder: (context, i) => _noticeRow(_ranked[i]),
+              itemCount: _ranked.length + 1,
+              itemBuilder: (context, i) => i == 0
+                  ? const ExtSlotCards(slot: kExtCardSlotHome, topSpacing: 0)
+                  : _noticeRow(_ranked[i - 1]),
             ),
     );
   }

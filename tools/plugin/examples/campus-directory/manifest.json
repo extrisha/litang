@@ -1,0 +1,14 @@
+{
+  "id": "com.example.campus-directory",
+  "name": "校园速查",
+  "version": "1.0.0",
+  "minHostApi": 8,
+  "uiMode": "native",
+  "description": "离线检索校园地点目录与公开通知摘要",
+  "icon": {
+    "name": "explore",
+    "role": "academic"
+  },
+  "permissions": ["data:places", "data:notices"],
+  "worker": "worker.html"
+}

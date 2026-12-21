@@ -3,12 +3,19 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../app_exception.dart';
+import 'ext_icons.dart';
 import 'ext_theme_spec.dart';
 
 const String kExtDocsUrl = 'https://docs.sawayaka516.top';
 
 /// 宿主当前支持的扩展协议版本。
-const int kExtHostApiVersion = 6;
+const int kExtHostApiVersion = 8;
+
+/// 当前宿主支持的扩展包结构协议版本。
+const int kExtSchemaVersion = 2;
+
+/// `schemaVersion == 2` 要求声明的最低宿主接口版本。
+const int kExtMinHostApiForSchema2 = 8;
 
 /// 插件自定义图片图标解码后的最大字节数（64 KB）。
 const int kExtMaxIconBytes = 64 * 1024;
@@ -19,35 +26,50 @@ const int kExtMaxIconDataUriLength = 96 * 1024;
 /// 单个 `.ltplug` 文件的最大字节数（2 MB）。
 const int kExtMaxPackageBytes = 2 * 1024 * 1024;
 
-/// 主导航第 4 格（默认地图，可由扩展接管）的槽位标识。
+/// `net.fetch` 二进制有界流式读取的最大字节上限（4 MB）。
+const int kExtMaxFetchBinaryBytes = 4 * 1024 * 1024;
+
+/// 主导航第 4 格（可由扩展接管）的槽位标识。
 const String kExtNavSlot3 = 'nav.slot3';
 
-/// 主导航第 3 格（「今日」页再次点击时的动作替换，如二维码）的槽位标识。
-const String kExtNavTodayAction = 'nav.todayAction';
+/// 主导航「首页」再次点击快捷动作槽位标识。
+const String kExtNavReselectHome = 'nav.reselect.home';
+
+/// 主导航「校园」再次点击快捷动作槽位标识。
+const String kExtNavReselectLife = 'nav.reselect.life';
+
+/// 主导航「今日」再次点击快捷动作槽位标识。
+const String kExtNavReselectToday = 'nav.reselect.today';
+
+/// 主导航「我的」再次点击快捷动作槽位标识。
+const String kExtNavReselectProfile = 'nav.reselect.profile';
 
 /// 允许扩展声明的主导航槽位白名单。
 const Set<String> kExtAllowedNavSlots = <String>{
   kExtNavSlot3,
-  kExtNavTodayAction,
+  kExtNavReselectHome,
+  kExtNavReselectLife,
+  kExtNavReselectToday,
+  kExtNavReselectProfile,
 };
 
+/// 首页通知列表顶部嵌入式卡片槽位标识。
+const String kExtCardSlotHome = 'home.top';
+
 /// 校园服务页顶部嵌入式卡片槽位标识。
-const String kExtCardSlotLifeTop = 'life.topCards';
+const String kExtCardSlotLifeTop = 'life.top';
 
-/// 校园服务页中部嵌入式卡片槽位标识（课程之后、电费之前）。
-const String kExtCardSlotLifeMiddle = 'life.middleCards';
-
-/// 校园服务页嵌入式卡片槽位标识。
-const String kExtCardSlotLife = 'life.cards';
+/// 校园服务页底部嵌入式卡片槽位标识。
+const String kExtCardSlotLifeBottom = 'life.bottom';
 
 /// 我的页嵌入式卡片槽位标识。
 const String kExtCardSlotProfile = 'profile.cards';
 
 /// 允许扩展声明的嵌入式卡片槽位白名单。
 const Set<String> kExtAllowedCardSlots = <String>{
+  kExtCardSlotHome,
   kExtCardSlotLifeTop,
-  kExtCardSlotLifeMiddle,
-  kExtCardSlotLife,
+  kExtCardSlotLifeBottom,
   kExtCardSlotProfile,
 };
 
@@ -65,36 +87,6 @@ enum ExtUiMode {
     throw ExtException.parse('不支持的扩展界面模式：$raw');
   }
 }
-
-/// 允许扩展导航槽位使用的白名单图标名称（由 UI 层映射到 Material Icons）。
-const Set<String> kExtAllowedSlotIcons = <String>{
-  'rate_review',
-  'forum',
-  'extension',
-  'apps',
-  'explore',
-  'bookmark',
-  'star',
-  'qr_code',
-};
-
-/// 允许插件自身图标（`manifest.icon`）引用的白名单图标名（与导航槽位分离）。
-const Set<String> kExtAllowedPackageIconNames = <String>{
-  ...kExtAllowedSlotIcons,
-  'palette',
-  'school',
-  'calendar',
-  'map',
-  'bolt',
-  'book',
-  'sparkles',
-  'layers',
-  'tune',
-  'widgets',
-  'code',
-  'coffee',
-  'brush',
-};
 
 /// 插件自身图标类型（用于扩展管理页、安装/详情弹窗，不改变主导航槽位线框规范）。
 enum ExtPackageIconKind { image, emoji, symbol }
@@ -223,7 +215,7 @@ class ExtPackageIcon {
         final (bytes, uri) = _decodeSafeImageDataUri(trimmed);
         return ExtPackageIcon.image(bytes: bytes, dataUri: uri);
       }
-      if (kExtAllowedPackageIconNames.contains(trimmed)) {
+      if (kExtAllowedIcons.contains(trimmed)) {
         return ExtPackageIcon.symbol(symbolName: trimmed);
       }
       throw ExtException.parse('不支持的扩展图标名称或格式：$trimmed');
@@ -260,7 +252,7 @@ class ExtPackageIcon {
         return ExtPackageIcon.emoji(emoji: emoji, role: role);
       }
       final symbolName = rawName.toString().trim();
-      if (!kExtAllowedPackageIconNames.contains(symbolName)) {
+      if (!kExtAllowedIcons.contains(symbolName)) {
         throw ExtException.parse('不支持的扩展图标名称：$symbolName');
       }
       return ExtPackageIcon.symbol(symbolName: symbolName, role: role);
@@ -298,10 +290,35 @@ enum ExtPermission {
   notify(code: 'notify', label: '本地通知', description: '通过宿主通知通道发送本地提醒'),
   location(code: 'location', label: '设备定位', description: '在授权后读取本机当前位置信息'),
   scanner(code: 'scanner', label: '扫码输入', description: '在扩展界面内调起相机扫描二维码'),
+  dataProfile(
+    code: 'data:profile',
+    label: '基础账号标识',
+    description: '读取当前登录状态与账号标识（不含密码或会话）',
+  ),
+  dataCalendar(
+    code: 'data:calendar',
+    label: '校历与学期',
+    description: '只读读取本机缓存的校历、当前学期与周次信息',
+  ),
+  dataPlaces(
+    code: 'data:places',
+    label: '校园地点目录',
+    description: '只读读取公开校园建筑与地点坐标索引',
+  ),
+  dataNotices(
+    code: 'data:notices',
+    label: '公开通知缓存',
+    description: '只读检索本机已缓存的公开校内通知摘要',
+  ),
   dataCourses(
     code: 'data:courses',
     label: '课表与课程目录',
-    description: '只读读取本机已缓存的在修与已修课程信息（不含分数）',
+    description: '只读读取本机已缓存的当前学期课程信息（不含分数）',
+  ),
+  dataCourseHistory(
+    code: 'data:courseHistory',
+    label: '已修课程目录',
+    description: '只读读取本机已修课程名称与学分目录（不含成绩与绩点）',
   ),
   browserOpen(
     code: 'browser:open',
@@ -329,6 +346,7 @@ enum ExtPermission {
     webAuth,
     netFetch,
     location,
+    dataCourseHistory,
   };
 
   bool get isHighRisk => highRiskPermissions.contains(this);
@@ -374,7 +392,7 @@ class ExtNavSlot {
       throw const ExtException.parse('导航槽位名称须为 1~8 个字符');
     }
     final icon = '${map['icon'] ?? 'extension'}'.trim();
-    if (!kExtAllowedSlotIcons.contains(icon)) {
+    if (!kExtAllowedIcons.contains(icon)) {
       throw ExtException.parse('不支持的导航槽位图标：$icon');
     }
     return ExtNavSlot(slot: slot, label: label, icon: icon);
@@ -393,7 +411,6 @@ class ExtPackage {
     this.keyId = 'local',
     required this.description,
     required this.permissions,
-    required this.hooks,
     this.allowedHosts = const <String>{},
     this.navSlot,
     this.icon,
@@ -407,11 +424,51 @@ class ExtPackage {
   });
 
   static final RegExp idPattern = RegExp(r'^[a-z0-9][a-z0-9._-]{2,63}$');
-  static final RegExp hookPattern = RegExp(r'^[a-zA-Z0-9._-]{2,64}$');
   static final RegExp _hostPattern = RegExp(
     r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$',
   );
   static final RegExp _ipv4Pattern = RegExp(r'^\d{1,3}(?:\.\d{1,3}){3}$');
+
+  /// 校验 `manifest.allowedHosts` 单项是否合法。
+  ///
+  /// 支持精确域名或安全子域通配符（`*.a.b.c`，后缀至少包含 3 段标签，拒绝 `*.edu.cn`、`*.com.cn` 等过宽域）。
+  static bool isValidAllowedHostEntry(String raw) {
+    final host = raw.trim().toLowerCase();
+    if (host.isEmpty || host == 'localhost' || _ipv4Pattern.hasMatch(host)) {
+      return false;
+    }
+    if (host.startsWith('*.')) {
+      final suffix = host.substring(2);
+      if (suffix.isEmpty ||
+          suffix.contains('*') ||
+          suffix == 'localhost' ||
+          _ipv4Pattern.hasMatch(suffix) ||
+          !_hostPattern.hasMatch(suffix)) {
+        return false;
+      }
+      return suffix.split('.').length >= 3;
+    }
+    return _hostPattern.hasMatch(host);
+  }
+
+  /// 判断目标主机名是否命中 `allowedHosts`（支持精确匹配与纯子域 `*.suffix` 匹配）。
+  static bool isHostAllowed(String host, Set<String> allowedHosts) {
+    final lower = host.trim().toLowerCase();
+    if (lower.isEmpty || lower == 'localhost' || _ipv4Pattern.hasMatch(lower)) {
+      return false;
+    }
+    if (allowedHosts.contains(lower)) return true;
+    for (final entry in allowedHosts) {
+      final pattern = entry.trim().toLowerCase();
+      if (!pattern.startsWith('*.')) continue;
+      final suffix = pattern.substring(2);
+      if (suffix.isEmpty || suffix.split('.').length < 3) continue;
+      if (lower.endsWith('.$suffix') && lower.length > suffix.length + 1) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   final int schemaVersion;
   final String id;
@@ -421,7 +478,6 @@ class ExtPackage {
   final String keyId;
   final String description;
   final Set<ExtPermission> permissions;
-  final Set<String> hooks;
   final Set<String> allowedHosts;
   final ExtNavSlot? navSlot;
   final ExtPackageIcon? icon;
@@ -451,17 +507,35 @@ class ExtPackage {
     required String rawEnvelopeJson,
     required String sha256Fingerprint,
   }) {
-    final schemaVersion = (map['schemaVersion'] as num?)?.toInt();
-    if (schemaVersion != 1) {
-      throw ExtException.parse('不支持的扩展包格式版本：${map['schemaVersion']}');
+    final rawSchema = map['schemaVersion'];
+    if (rawSchema is! int) {
+      throw ExtException.parse('不支持的扩展包格式版本：$rawSchema');
     }
+    if (rawSchema != kExtSchemaVersion) {
+      if (rawSchema < kExtSchemaVersion) {
+        throw const ExtException.parse(
+          '扩展包协议版本已过旧（当前需要 schemaVersion $kExtSchemaVersion），请更新扩展包后重新导入',
+        );
+      }
+      throw ExtException.parse('不支持的扩展包格式版本：$rawSchema');
+    }
+    final schemaVersion = rawSchema;
 
-    final minHostApi = (map['minHostApi'] as num?)?.toInt() ?? 1;
-    if (minHostApi < 1 || minHostApi > kExtHostApiVersion) {
+    final rawMinHostApi = map['minHostApi'];
+    if (rawMinHostApi is! int) {
+      throw ExtException.parse('扩展包缺少合法的 minHostApi 整数声明：$rawMinHostApi');
+    }
+    if (rawMinHostApi < kExtMinHostApiForSchema2) {
       throw ExtException.parse(
-        '该扩展需要更高版本的宿主接口（需要 v$minHostApi，当前 v$kExtHostApiVersion）',
+        '扩展包声明的 minHostApi 过低（schemaVersion $kExtSchemaVersion 要求至少 v$kExtMinHostApiForSchema2，当前声明 v$rawMinHostApi）',
       );
     }
+    if (rawMinHostApi > kExtHostApiVersion) {
+      throw ExtException.parse(
+        '该扩展需要更高版本的宿主接口（需要 v$rawMinHostApi，当前 v$kExtHostApiVersion）',
+      );
+    }
+    final minHostApi = rawMinHostApi;
 
     final id = (map['id'] ?? '').toString().trim();
     if (!idPattern.hasMatch(id)) {
@@ -496,21 +570,6 @@ class ExtPackage {
       }
     }
 
-    final hooks = <String>{};
-    final rawHooks = map['hooks'];
-    if (rawHooks != null) {
-      if (rawHooks is! List) {
-        throw const ExtException.parse('扩展钩子列表格式错误');
-      }
-      for (final item in rawHooks) {
-        final hook = item.toString().trim();
-        if (!hookPattern.hasMatch(hook)) {
-          throw ExtException.parse('扩展钩子名称不合法：$hook');
-        }
-        hooks.add(hook);
-      }
-    }
-
     final allowedHosts = <String>{};
     final rawHosts = map['allowedHosts'];
     if (rawHosts != null) {
@@ -519,10 +578,7 @@ class ExtPackage {
       }
       for (final item in rawHosts) {
         final host = item.toString().trim().toLowerCase();
-        if (host.isEmpty ||
-            host == 'localhost' ||
-            _ipv4Pattern.hasMatch(host) ||
-            !_hostPattern.hasMatch(host)) {
+        if (!isValidAllowedHostEntry(host)) {
           throw ExtException.parse('扩展允许域名不合法：$host');
         }
         allowedHosts.add(host);
@@ -582,9 +638,6 @@ class ExtPackage {
       if (permissions.isNotEmpty) {
         throw const ExtException.parse('主题模式扩展不支持声明权限');
       }
-      if (hooks.isNotEmpty) {
-        throw const ExtException.parse('主题模式扩展不支持声明钩子');
-      }
       if (allowedHosts.isNotEmpty) {
         throw const ExtException.parse('主题模式扩展不支持声明网络域名');
       }
@@ -611,7 +664,7 @@ class ExtPackage {
     }
 
     return ExtPackage(
-      schemaVersion: schemaVersion!,
+      schemaVersion: schemaVersion,
       id: id,
       name: name,
       version: version,
@@ -619,7 +672,6 @@ class ExtPackage {
       keyId: keyId,
       description: description,
       permissions: Set<ExtPermission>.unmodifiable(permissions),
-      hooks: Set<String>.unmodifiable(hooks),
       allowedHosts: Set<String>.unmodifiable(allowedHosts),
       navSlot: navSlot,
       icon: icon,

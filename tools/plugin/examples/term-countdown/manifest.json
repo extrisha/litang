@@ -1,0 +1,15 @@
+{
+  "id": "com.example.term-countdown",
+  "name": "学期进度",
+  "version": "1.0.0",
+  "minHostApi": 8,
+  "uiMode": "native",
+  "cardSlots": ["life.top"],
+  "description": "展示当前学期教学周进度与剩余天数概览（纯本地只读校历）",
+  "icon": {
+    "name": "calendar",
+    "role": "academic"
+  },
+  "permissions": ["data:calendar"],
+  "worker": "worker.html"
+}

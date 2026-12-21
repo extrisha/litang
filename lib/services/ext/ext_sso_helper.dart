@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../data/auth/cas_client.dart';
 import '../../data/auth/jwgl_auth.dart';
+import '../../data/ext/ext_models.dart';
 import '../../data/http/api_client.dart';
 
 /// 通用受控单点登录票据交换结果。
@@ -119,7 +120,7 @@ class ExtSsoHelper {
     if (uri.userInfo.isNotEmpty) return false;
     final host = uri.host.toLowerCase();
     if (scheme == 'http' && !isUsstHost(host)) return false;
-    return isUsstHost(host) || allowedHosts.contains(host);
+    return isUsstHost(host) || ExtPackage.isHostAllowed(host, allowedHosts);
   }
 
   static bool _isTrustedCasLoginUri(Uri uri) {

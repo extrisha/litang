@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../local_notification_hub.dart';
 
-/// 已安装扩展专用的本地通知通道（与作业提醒、签到提醒隔离）。
+/// 已安装扩展专用的本地通知通道（与宿主内置提醒隔离）。
 class ExtNotifications {
   ExtNotifications._();
 
@@ -26,7 +26,7 @@ class ExtNotifications {
     return ok;
   }
 
-  /// 生成稳定的通知 ID（高字节固定 `0x61`，避免与作业/签到通知冲突）。
+  /// 生成稳定的通知 ID（高字节固定 `0x61`，避免与宿主内置通知冲突）。
   static int notificationIdFor(String pluginId, String tag) {
     var hash = 0x811c9dc5;
     final key = '$pluginId:$tag';

@@ -8,18 +8,17 @@ import '../../data/ext/ext_native_ui_models.dart';
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_data_image.dart';
-import '../../widgets/app_motion.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_overlays.dart';
 import '../../widgets/app_pressable.dart';
-import '../../widgets/app_search_field.dart';
+import '../../widgets/app_progress.dart';
 import '../../widgets/app_slider.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/app_surfaces.dart';
 import '../../widgets/app_tile.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/filter_panel.dart';
-import 'ext_native_grid_map.dart';
+import 'ext_icon_registry.dart';
 
 typedef ExtNativeActionCallback = void Function(
   String actionId, {
@@ -66,96 +65,8 @@ Future<bool> showExtNativeConfirmDialog(
   return confirmed == true;
 }
 
-/// 白名单图标名称到 Material Icons 的映射；未知图标安全回退为扩展图标。
-IconData extNativeIcon(String? name) {
-  switch ((name ?? '').trim()) {
-    case 'rate_review':
-      return Icons.rate_review_outlined;
-    case 'forum':
-      return Icons.forum_outlined;
-    case 'map':
-      return Icons.map_outlined;
-    case 'refresh':
-      return Icons.refresh_rounded;
-    case 'add':
-      return Icons.add_rounded;
-    case 'bookmark':
-      return Icons.bookmark_rounded;
-    case 'bookmark_outline':
-      return Icons.bookmark_border_rounded;
-    case 'search':
-      return Icons.search_rounded;
-    case 'sync':
-      return Icons.sync_rounded;
-    case 'tune':
-      return Icons.tune_rounded;
-    case 'check':
-      return Icons.check_rounded;
-    case 'info':
-      return Icons.info_outline;
-    case 'warning':
-      return Icons.warning_amber_rounded;
-    case 'location':
-      return Icons.location_on_outlined;
-    case 'notifications':
-      return Icons.notifications_outlined;
-    case 'apps':
-      return Icons.apps_outlined;
-    case 'explore':
-      return Icons.explore_outlined;
-    case 'star':
-      return Icons.star_rounded;
-    case 'star_outline':
-      return Icons.star_outline_rounded;
-    case 'storefront':
-      return Icons.storefront_outlined;
-    case 'restart':
-      return Icons.restart_alt_rounded;
-    case 'copy':
-      return Icons.copy_outlined;
-    case 'delete':
-      return Icons.delete_outline;
-    case 'open_in_new':
-      return Icons.open_in_new_rounded;
-    case 'school':
-      return Icons.school_outlined;
-    case 'restaurant':
-      return Icons.restaurant_outlined;
-    case 'play':
-      return Icons.play_arrow_rounded;
-    case 'shield':
-      return Icons.shield_outlined;
-    case 'pin':
-      return Icons.pin_outlined;
-    case 'radar':
-      return Icons.radar_rounded;
-    case 'schedule':
-      return Icons.schedule_outlined;
-    case 'sort':
-      return Icons.sort_rounded;
-    case 'filter':
-      return Icons.filter_list_rounded;
-    case 'qr_code':
-      return Icons.qr_code_2_rounded;
-    case 'credit_card':
-      return Icons.credit_card_outlined;
-    case 'local_library':
-      return Icons.local_library_outlined;
-    case 'event_seat':
-      return Icons.event_seat_outlined;
-    case 'receipt':
-      return Icons.receipt_long_outlined;
-    case 'pause':
-      return Icons.pause_circle_outline_rounded;
-    case 'logout':
-      return Icons.logout_rounded;
-    case 'close':
-      return Icons.close_rounded;
-    case 'extension':
-    default:
-      return Icons.extension_outlined;
-  }
-}
+/// 图标名称到 Material Icons 线框态的映射（复用统一注册表）。
+IconData extNativeIcon(String? name) => extIconOutlined(name);
 
 /// 将语义色调映射至宿主 `AppPalette` 的（前景、浅底、描边）三元组。
 (Color fg, Color bg, Color border) extNativeToneColors(
@@ -211,8 +122,16 @@ Widget _buildTags(Iterable<String> tags) => Wrap(
   children: <Widget>[for (final tag in tags) AppTag(tag, dense: true)],
 );
 
-Widget _buildNumericBadge(String label, Color fg, Color bg) =>
-    AppTag(label, color: fg, background: bg, emphasis: true, numeric: true);
+Widget _buildBadge(String label, Color fg, Color bg) =>
+    AppTag(label, color: fg, background: bg, emphasis: true);
+
+AppDataImageBackground _mapImageBackground(ExtNativeImageBackground bg) {
+  return switch (bg) {
+    ExtNativeImageBackground.light => AppDataImageBackground.light,
+    ExtNativeImageBackground.dark => AppDataImageBackground.dark,
+    ExtNativeImageBackground.auto => AppDataImageBackground.auto,
+  };
+}
 
 /// 构建顶栏动作按钮（图标按钮或紧凑文本按钮）。
 Widget buildExtNativeHeaderAction(
@@ -338,6 +257,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
     required this.onAction,
     this.inSheet = false,
     this.textFieldControllerFor,
+    this.textFieldFocusNodeFor,
     this.onTextFieldChanged,
   });
 
@@ -348,6 +268,8 @@ class ExtNativeBlockWidget extends StatelessWidget {
   final bool inSheet;
   final TextEditingController Function(ExtNativeTextFieldBlock field)?
   textFieldControllerFor;
+  final FocusNode Function(ExtNativeTextFieldBlock field)?
+  textFieldFocusNodeFor;
   final ExtNativeTextFieldChangedCallback? onTextFieldChanged;
 
   @override
@@ -357,8 +279,16 @@ class ExtNativeBlockWidget extends StatelessWidget {
         return _StatusCardWidget(
           block: b,
           onAction: onAction,
-          onTextFieldChanged: onTextFieldChanged,
           inSheet: inSheet,
+        );
+      case ExtNativePanelBlock b:
+        return _PanelWidget(
+          block: b,
+          onAction: onAction,
+          inSheet: inSheet,
+          textFieldControllerFor: textFieldControllerFor,
+          textFieldFocusNodeFor: textFieldFocusNodeFor,
+          onTextFieldChanged: onTextFieldChanged,
         );
       case ExtNativeSectionHeaderBlock b:
         return _SectionHeaderWidget(block: b);
@@ -370,10 +300,10 @@ class ExtNativeBlockWidget extends StatelessWidget {
         );
       case ExtNativeChipsCardBlock b:
         return _ChipsCardWidget(block: b, onAction: onAction, inSheet: inSheet);
-      case ExtNativeFeedCardBlock b:
-        return _FeedCardWidget(block: b, onAction: onAction, inSheet: inSheet);
-      case ExtNativeReviewCardBlock b:
-        return _ReviewCardWidget(block: b, inSheet: inSheet);
+      case ExtNativeItemCardBlock b:
+        return _ItemCardWidget(block: b, onAction: onAction, inSheet: inSheet);
+      case ExtNativeArticleCardBlock b:
+        return _ArticleCardWidget(block: b, inSheet: inSheet);
       case ExtNativeBannerBlock b:
         return AppNoticeBlock(
           title: b.title,
@@ -388,8 +318,12 @@ class ExtNativeBlockWidget extends StatelessWidget {
                   compact: true,
                 ),
         );
-      case ExtNativeLogBoxBlock b:
-        return _LogBoxWidget(block: b, onAction: onAction, inSheet: inSheet);
+      case ExtNativeMonoBoxBlock b:
+        return _MonoBoxWidget(block: b, onAction: onAction, inSheet: inSheet);
+      case ExtNativeMetricGridBlock b:
+        return _MetricGridWidget(block: b, inSheet: inSheet);
+      case ExtNativeProgressCardBlock b:
+        return _ProgressCardWidget(block: b, inSheet: inSheet);
       case ExtNativeButtonRowBlock b:
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -431,6 +365,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
           block: b,
           inSheet: inSheet,
           controller: textFieldControllerFor?.call(b),
+          focusNode: textFieldFocusNodeFor?.call(b),
           onChanged: onTextFieldChanged,
         );
       case ExtNativeImageBlock b:
@@ -438,11 +373,6 @@ class ExtNativeBlockWidget extends StatelessWidget {
           block: b,
           onAction: onAction,
           inSheet: inSheet,
-        );
-      case ExtNativeGridMapBlock b:
-        return SizedBox(
-          height: 360,
-          child: ExtNativeGridMapWidget(block: b, onAction: onAction),
         );
     }
   }
@@ -473,20 +403,17 @@ class _StatusCardWidget extends StatelessWidget {
   const _StatusCardWidget({
     required this.block,
     required this.onAction,
-    this.onTextFieldChanged,
     required this.inSheet,
   });
 
   final ExtNativeStatusCardBlock block;
   final ExtNativeActionCallback onAction;
-  final ExtNativeTextFieldChangedCallback? onTextFieldChanged;
   final bool inSheet;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final (fg, bg, _) = extNativeToneColors(p, block.tone);
-    final isChevronOnly = block.cardActionMode == 'chevron';
     final upperBody = Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
@@ -533,7 +460,6 @@ class _StatusCardWidget extends StatelessWidget {
                             background: bg,
                             dense: true,
                             emphasis: true,
-                            numeric: true,
                           ),
                         ],
                       ],
@@ -564,34 +490,7 @@ class _StatusCardWidget extends StatelessWidget {
                 ),
               ] else if (block.cardActionId != null) ...<Widget>[
                 const SizedBox(width: AppSpace.xs),
-                if (isChevronOnly)
-                  AppPressable(
-                    highlight: false,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    tooltip: block.cardActionTooltip ?? '打开详情',
-                    tooltipTriggerMode: TooltipTriggerMode.manual,
-                    onTap: () => onAction(
-                      block.cardActionId!,
-                      payload: block.cardActionPayload,
-                    ),
-                    child: SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: Center(
-                        child: Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: p.iconMuted,
-                  ),
+                Icon(Icons.chevron_right_rounded, size: 18, color: p.iconMuted),
               ],
             ],
           ),
@@ -644,43 +543,9 @@ class _StatusCardWidget extends StatelessWidget {
               ),
             ),
           ],
-          if (block.media != null) ...<Widget>[
-            const SizedBox(height: AppSpace.md),
-            Center(
-              child: AppDataImage(
-                dataUri: block.media!.dataUri,
-                size: block.media!.size,
-                lightCanvas: block.media!.lightCanvas,
-                semanticLabel:
-                    block.media!.tooltip ?? block.media!.caption ?? '图片',
-                onTap: block.media!.actionId == null
-                    ? null
-                    : () => onAction(
-                        block.media!.actionId!,
-                        payload: block.media!.payload,
-                      ),
-              ),
-            ),
-            if (block.media!.caption != null) ...<Widget>[
-              const SizedBox(height: AppSpace.sm),
-              Center(
-                child: Text(
-                  block.media!.caption!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ],
         ],
       ),
     );
-
-    final hasFooterPanel =
-        block.footerItems.isNotEmpty || block.footerEmptyText != null;
 
     return AppCard(
       bordered: inSheet,
@@ -689,7 +554,7 @@ class _StatusCardWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (block.cardActionId != null && !isChevronOnly)
+          if (block.cardActionId != null)
             AppPressable(
               borderRadius: BorderRadius.circular(AppRadius.card),
               onTap: () => onAction(
@@ -700,21 +565,111 @@ class _StatusCardWidget extends StatelessWidget {
             )
           else
             upperBody,
-          if (block.footerSearch != null)
-            _StatusCardFooterSearch(
-              search: block.footerSearch!,
-              onAction: onAction,
-              onTextFieldChanged: onTextFieldChanged,
-            ),
-          if (hasFooterPanel)
-            _StatusCardFooterPanel(
-              items: block.footerItems,
-              emptyText: block.footerEmptyText,
-              note: block.footerNote,
-              onAction: onAction,
-            ),
           if (block.actions.isNotEmpty)
             _StatusCardActionsRow(actions: block.actions, onAction: onAction),
+        ],
+      ),
+    );
+  }
+}
+
+class _PanelWidget extends StatelessWidget {
+  const _PanelWidget({
+    required this.block,
+    required this.onAction,
+    required this.inSheet,
+    this.textFieldControllerFor,
+    this.textFieldFocusNodeFor,
+    this.onTextFieldChanged,
+  });
+
+  final ExtNativePanelBlock block;
+  final ExtNativeActionCallback onAction;
+  final bool inSheet;
+  final TextEditingController Function(ExtNativeTextFieldBlock block)?
+  textFieldControllerFor;
+  final FocusNode Function(ExtNativeTextFieldBlock block)?
+  textFieldFocusNodeFor;
+  final ExtNativeTextFieldChangedCallback? onTextFieldChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final hasHeader =
+        block.title != null ||
+        block.subtitle != null ||
+        block.icon != null ||
+        block.headerAction != null;
+    return AppCard(
+      bordered: inSheet,
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (hasHeader) ...<Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                if (block.icon != null) ...<Widget>[
+                  AppIconBadge(
+                    icon: extNativeIcon(block.icon),
+                    tone: _iconToneOf(block.tone),
+                    size: 36,
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (block.title != null)
+                        Text(
+                          block.title!,
+                          style: TextStyle(
+                            fontSize: AppType.callout,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                            height: AppType.lineSnug,
+                          ),
+                        ),
+                      if (block.subtitle != null) ...<Widget>[
+                        const SizedBox(height: AppSpace.xxs),
+                        Text(
+                          block.subtitle!,
+                          style: TextStyle(
+                            fontSize: AppType.footnote,
+                            color: p.textSecondary,
+                            height: AppType.lineNormal,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (block.headerAction != null) ...<Widget>[
+                  const SizedBox(width: AppSpace.sm),
+                  buildExtNativeActionButton(
+                    context,
+                    block.headerAction!,
+                    onAction,
+                    compact: true,
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+          ],
+          for (var i = 0; i < block.children.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            ExtNativeBlockWidget(
+              block: block.children[i],
+              onAction: onAction,
+              inSheet: true,
+              textFieldControllerFor: textFieldControllerFor,
+              textFieldFocusNodeFor: textFieldFocusNodeFor,
+              onTextFieldChanged: onTextFieldChanged,
+            ),
+          ],
         ],
       ),
     );
@@ -796,293 +751,6 @@ class _StatusCardHighlight extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _StatusCardFooterSearch extends StatefulWidget {
-  const _StatusCardFooterSearch({
-    required this.search,
-    required this.onAction,
-    this.onTextFieldChanged,
-  });
-
-  final ExtNativeCardSearchBar search;
-  final ExtNativeActionCallback onAction;
-  final ExtNativeTextFieldChangedCallback? onTextFieldChanged;
-
-  @override
-  State<_StatusCardFooterSearch> createState() =>
-      _StatusCardFooterSearchState();
-}
-
-class _StatusCardFooterSearchState extends State<_StatusCardFooterSearch> {
-  TextEditingController? _controller;
-
-  bool get _isInlineInput => widget.search.fieldId != null;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_isInlineInput) {
-      _controller = TextEditingController(text: widget.search.value);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _StatusCardFooterSearch oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_isInlineInput) {
-      final ctrl = _controller ??= TextEditingController(
-        text: widget.search.value,
-      );
-      if (widget.search.value != oldWidget.search.value &&
-          ctrl.text != widget.search.value) {
-        ctrl.value = TextEditingValue(
-          text: widget.search.value,
-          selection: TextSelection.collapsed(
-            offset: widget.search.value.length,
-          ),
-        );
-      }
-    } else {
-      _controller?.dispose();
-      _controller = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  void _handleChanged(String value) {
-    final fieldId = widget.search.fieldId;
-    if (fieldId != null) {
-      widget.onTextFieldChanged?.call(fieldId, value);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final search = widget.search;
-    final trailing = search.trailingAction;
-    final active = search.trailingActive;
-
-    final Widget searchField;
-    if (_isInlineInput) {
-      searchField = AppSearchField(
-        controller: _controller!,
-        hintText: search.placeholder,
-        onChanged: _handleChanged,
-        onClear: () => _handleChanged(''),
-      );
-    } else {
-      searchField = AppPressable(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () {
-          final id = search.actionId;
-          if (id != null) widget.onAction(id);
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.snug),
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: p.border, width: 0.8),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(Icons.search, size: 17, color: p.textSecondary),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Text(
-                  search.placeholder,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.footnote,
-                    color: p.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpace.lg,
-        right: AppSpace.lg,
-        bottom: AppSpace.lg,
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(child: searchField),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: AppSpace.sm),
-            AppPressable(
-              highlight: false,
-              tooltip:
-                  trailing.tooltip ??
-                  (trailing.label.isNotEmpty ? trailing.label : trailing.id),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              onTap: (trailing.disabled || trailing.loading)
-                  ? null
-                  : () =>
-                        widget.onAction(trailing.id, payload: trailing.payload),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Center(
-                  child: trailing.loading
-                      ? const AppSpinner.inline()
-                      : Icon(
-                          extNativeIcon(trailing.icon),
-                          size: 22,
-                          color: active
-                              ? p.star
-                              : (trailing.tone == ExtNativeTone.accent
-                                    ? p.usstRedText
-                                    : p.textSecondary),
-                        ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusCardFooterPanel extends StatelessWidget {
-  const _StatusCardFooterPanel({
-    required this.items,
-    this.emptyText,
-    this.note,
-    required this.onAction,
-  });
-
-  final List<ExtNativeCardListItem> items;
-  final String? emptyText;
-  final String? note;
-  final ExtNativeActionCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpace.lg,
-        right: AppSpace.lg,
-        bottom: AppSpace.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (items.isNotEmpty)
-            for (var i = 0; i < items.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(height: AppSpace.sm),
-              _StatusCardFooterItemRow(item: items[i], onAction: onAction),
-            ]
-          else if (emptyText != null)
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md,
-                vertical: AppSpace.md,
-              ),
-              decoration: _insetPanelDecoration(p),
-              child: Text(
-                emptyText!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppType.footnote,
-                  color: p.textSecondary,
-                ),
-              ),
-            ),
-          if (note != null) ...<Widget>[
-            const SizedBox(height: AppSpace.xs),
-            Text(
-              note!,
-              style: TextStyle(fontSize: AppType.caption2, color: p.textMuted),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusCardFooterItemRow extends StatelessWidget {
-  const _StatusCardFooterItemRow({required this.item, required this.onAction});
-
-  final ExtNativeCardListItem item;
-  final ExtNativeActionCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final (fg, bg, _) = extNativeToneColors(p, item.badgeTone);
-    final content = Padding(
-      padding: _insetPanelPadding,
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  item.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.subhead,
-                    fontWeight: FontWeight.w600,
-                    color: p.textPrimary,
-                    height: AppType.lineSnug,
-                  ),
-                ),
-                if (item.subtitle != null) ...<Widget>[
-                  const SizedBox(height: AppSpace.xxs),
-                  Text(
-                    item.subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (item.badge != null) ...<Widget>[
-            const SizedBox(width: AppSpace.sm),
-            AppTag(item.badge!, color: fg, background: bg, dense: true),
-          ],
-        ],
-      ),
-    );
-
-    return Container(
-      key: ValueKey<String>('status-footer-item-${item.id}'),
-      decoration: _insetPanelDecoration(p),
-      child: item.actionId != null
-          ? AppPressable(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              onTap: () => onAction(item.actionId!, payload: item.payload),
-              builder: (context, pressed) =>
-                  PressScaleContent(pressed: pressed, child: content),
-            )
-          : content,
     );
   }
 }
@@ -1651,14 +1319,14 @@ class _ChipsCardWidget extends StatelessWidget {
   }
 }
 
-class _FeedCardWidget extends StatelessWidget {
-  const _FeedCardWidget({
+class _ItemCardWidget extends StatelessWidget {
+  const _ItemCardWidget({
     required this.block,
     required this.onAction,
     required this.inSheet,
   });
 
-  final ExtNativeFeedCardBlock block;
+  final ExtNativeItemCardBlock block;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
 
@@ -1666,6 +1334,8 @@ class _FeedCardWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final (badgeFg, badgeBg, _) = extNativeToneColors(p, block.badgeTone);
+    final (trailFg, _, _) = extNativeToneColors(p, block.trailingTone);
+    final showTrailingIcon = block.trailingIcon != null || block.highlighted;
     return AppCard(
       bordered: inSheet,
       onTap: block.actionId == null
@@ -1710,12 +1380,12 @@ class _FeedCardWidget extends StatelessWidget {
               ),
               if (block.badge != null) ...<Widget>[
                 const SizedBox(width: AppSpace.sm),
-                _buildNumericBadge(block.badge!, badgeFg, badgeBg),
+                _buildBadge(block.badge!, badgeFg, badgeBg),
               ],
               if (block.actionId != null &&
                   block.meta == null &&
                   block.footnote == null &&
-                  !block.favorited) ...<Widget>[
+                  !showTrailingIcon) ...<Widget>[
                 const SizedBox(width: AppSpace.xs),
                 Icon(Icons.chevron_right, size: 16, color: p.textMuted),
               ],
@@ -1727,7 +1397,7 @@ class _FeedCardWidget extends StatelessWidget {
           ],
           if (block.meta != null ||
               block.footnote != null ||
-              block.favorited) ...<Widget>[
+              showTrailingIcon) ...<Widget>[
             const SizedBox(height: AppSpace.snug),
             Row(
               children: <Widget>[
@@ -1745,8 +1415,12 @@ class _FeedCardWidget extends StatelessWidget {
                   )
                 else
                   const Spacer(),
-                if (block.favorited) ...<Widget>[
-                  Icon(Icons.bookmark_rounded, size: 14, color: p.usstRedText),
+                if (showTrailingIcon) ...<Widget>[
+                  Icon(
+                    extNativeIcon(block.trailingIcon ?? 'bookmark'),
+                    size: 14,
+                    color: block.trailingIcon != null ? trailFg : p.usstRedText,
+                  ),
                   const SizedBox(width: AppSpace.xs),
                 ],
                 if (block.footnote != null)
@@ -1770,35 +1444,77 @@ class _FeedCardWidget extends StatelessWidget {
   }
 }
 
-class _ReviewCardWidget extends StatelessWidget {
-  const _ReviewCardWidget({required this.block, required this.inSheet});
+class _ArticleCardWidget extends StatelessWidget {
+  const _ArticleCardWidget({required this.block, required this.inSheet});
 
-  final ExtNativeReviewCardBlock block;
+  final ExtNativeArticleCardBlock block;
   final bool inSheet;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final (badgeFg, badgeBg, _) = extNativeToneColors(p, block.badgeTone);
+    final hasTopRow =
+        block.title != null || block.badge != null || block.meta != null;
     return AppCard(
       bordered: inSheet,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (block.badge != null || block.meta != null)
+          if (hasTopRow)
             Row(
               children: <Widget>[
-                if (block.badge != null)
-                  _buildNumericBadge(block.badge!, badgeFg, badgeBg),
-                const Spacer(),
-                if (block.meta != null)
-                  Text(
-                    block.meta!,
-                    style: TextStyle(
-                      fontSize: AppType.caption1,
-                      color: p.textSecondary,
+                if (block.title != null)
+                  Expanded(
+                    child: Text(
+                      block.title!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.callout,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                        height: AppType.lineSnug,
+                      ),
                     ),
-                  ),
+                  )
+                else if (block.badge != null)
+                  _buildBadge(block.badge!, badgeFg, badgeBg),
+                if (block.title != null && block.badge != null) ...<Widget>[
+                  const SizedBox(width: AppSpace.sm),
+                  _buildBadge(block.badge!, badgeFg, badgeBg),
+                ],
+                if (block.meta != null) ...<Widget>[
+                  const SizedBox(width: AppSpace.sm),
+                  if (block.title == null)
+                    Expanded(
+                      child: Text(
+                        block.meta!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: AppType.caption1,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: Text(
+                        block.meta!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: AppType.caption1,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ),
+                ],
               ],
             ),
           if (block.tags.isNotEmpty) ...<Widget>[
@@ -1822,20 +1538,24 @@ class _ReviewCardWidget extends StatelessWidget {
   }
 }
 
-class _LogBoxWidget extends StatelessWidget {
-  const _LogBoxWidget({
+class _MonoBoxWidget extends StatelessWidget {
+  const _MonoBoxWidget({
     required this.block,
     required this.onAction,
     required this.inSheet,
   });
 
-  final ExtNativeLogBoxBlock block;
+  final ExtNativeMonoBoxBlock block;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final hasHeader =
+        block.title != null ||
+        block.subtitle != null ||
+        block.actions.isNotEmpty;
     return AppCard(
       bordered: inSheet,
       clipBehavior: Clip.antiAlias,
@@ -1843,74 +1563,77 @@ class _LogBoxWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.lg,
-              vertical: AppSpace.md,
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        block.title,
-                        style: TextStyle(
-                          fontSize: AppType.subhead,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      if (block.subtitle != null) ...<Widget>[
-                        const SizedBox(height: AppSpace.xxs),
-                        Text(
-                          block.subtitle!,
-                          style: TextStyle(
-                            fontSize: AppType.caption1,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (block.actions.isNotEmpty)
-                  Wrap(
-                    spacing: AppSpace.sm,
-                    children: <Widget>[
-                      for (final act in block.actions)
-                        AppPressable(
-                          onTap: act.disabled
-                              ? null
-                              : () => onAction(act.id, payload: act.payload),
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.sm,
-                              vertical: AppSpace.xs,
+          if (hasHeader)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg,
+                vertical: AppSpace.md,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (block.title != null)
+                          Text(
+                            block.title!,
+                            style: TextStyle(
+                              fontSize: AppType.subhead,
+                              fontWeight: FontWeight.w600,
+                              color: p.textPrimary,
                             ),
-                            child: Text(
-                              act.label.isEmpty ? act.id : act.label,
-                              style: TextStyle(
-                                fontSize: AppType.footnote,
-                                fontWeight: FontWeight.w600,
-                                color: act.tone == ExtNativeTone.danger
-                                    ? p.danger
-                                    : p.usstRedText,
+                          ),
+                        if (block.subtitle != null) ...<Widget>[
+                          const SizedBox(height: AppSpace.xxs),
+                          Text(
+                            block.subtitle!,
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (block.actions.isNotEmpty)
+                    Wrap(
+                      spacing: AppSpace.sm,
+                      children: <Widget>[
+                        for (final act in block.actions)
+                          AppPressable(
+                            onTap: act.disabled
+                                ? null
+                                : () => onAction(act.id, payload: act.payload),
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.sm,
+                                vertical: AppSpace.xs,
+                              ),
+                              child: Text(
+                                act.label.isEmpty ? act.id : act.label,
+                                style: TextStyle(
+                                  fontSize: AppType.footnote,
+                                  fontWeight: FontWeight.w600,
+                                  color: act.tone == ExtNativeTone.danger
+                                      ? p.danger
+                                      : p.usstRedText,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-              ],
+                      ],
+                    ),
+                ],
+              ),
             ),
-          ),
           Container(
-            margin: const EdgeInsets.only(
+            margin: EdgeInsets.only(
               left: AppSpace.md,
               right: AppSpace.md,
+              top: hasHeader ? 0 : AppSpace.md,
               bottom: AppSpace.md,
             ),
             constraints: const BoxConstraints(maxHeight: 220),
@@ -1951,17 +1674,187 @@ class _LogBoxWidget extends StatelessWidget {
   }
 }
 
+class _MetricGridWidget extends StatelessWidget {
+  const _MetricGridWidget({required this.block, required this.inSheet});
+
+  final ExtNativeMetricGridBlock block;
+  final bool inSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    return AppCard(
+      bordered: inSheet,
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          var cols = block.columns;
+          if (textScale >= 1.25 && cols > 2) cols = 2;
+          if (constraints.maxWidth < 260 && cols > 2) cols = 2;
+          final maxW = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : 320.0;
+          final cellWidth = (maxW - (cols - 1) * AppSpace.sm) / cols;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (block.title != null) ...<Widget>[
+                Text(
+                  block.title!,
+                  style: TextStyle(
+                    fontSize: AppType.subhead,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: <Widget>[
+                  for (final metric in block.items)
+                    SizedBox(
+                      width: cellWidth > 0 ? cellWidth : null,
+                      child: Container(
+                        padding: _insetPanelPadding,
+                        decoration: _insetPanelDecoration(p),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                metric.value,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: AppType.title3,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                  fontFeatures: AppType.numeric,
+                                  height: AppType.lineTight,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.xxs),
+                            Text(
+                              metric.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.caption1,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ProgressCardWidget extends StatelessWidget {
+  const _ProgressCardWidget({required this.block, required this.inSheet});
+
+  final ExtNativeProgressCardBlock block;
+  final bool inSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final (fg, _, _) = extNativeToneColors(p, block.tone);
+    final pct = (block.value * 100).round();
+    final valueLabel = block.valueLabel ?? '$pct%';
+    return Semantics(
+      label: '${block.title}，$valueLabel',
+      value: '$pct%',
+      child: AppCard(
+        bordered: inSheet,
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        block.title,
+                        style: TextStyle(
+                          fontSize: AppType.callout,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                          height: AppType.lineSnug,
+                        ),
+                      ),
+                      if (block.subtitle != null) ...<Widget>[
+                        const SizedBox(height: AppSpace.xxs),
+                        Text(
+                          block.subtitle!,
+                          style: TextStyle(
+                            fontSize: AppType.footnote,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.md),
+                Text(
+                  valueLabel,
+                  style: TextStyle(
+                    fontSize: AppType.callout,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                    fontFeatures: AppType.numeric,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            AppProgressBar(value: block.value, minHeight: 6, color: fg),
+            if (block.footnote != null) ...<Widget>[
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                block.footnote!,
+                style: TextStyle(
+                  fontSize: AppType.caption1,
+                  color: p.textMuted,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TextFieldBlockWidget extends StatelessWidget {
   const _TextFieldBlockWidget({
     required this.block,
     required this.inSheet,
     this.controller,
+    this.focusNode,
     this.onChanged,
   });
 
   final ExtNativeTextFieldBlock block;
   final bool inSheet;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final ExtNativeTextFieldChangedCallback? onChanged;
 
   @override
@@ -1991,6 +1884,7 @@ class _TextFieldBlockWidget extends StatelessWidget {
           ],
           TextField(
             controller: controller,
+            focusNode: focusNode,
             autofocus: block.autofocus,
             maxLines: block.maxLines,
             cursorColor: p.usstRedText,
@@ -2036,7 +1930,7 @@ class _ImageBlockWidget extends StatelessWidget {
       child: AppDataImage(
         dataUri: block.dataUri,
         size: block.size,
-        lightCanvas: block.lightCanvas,
+        background: _mapImageBackground(block.background),
         semanticLabel: block.tooltip ?? block.caption ?? '图片',
         onTap: block.actionId == null
             ? null

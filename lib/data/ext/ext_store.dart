@@ -189,27 +189,50 @@ class ExtStore {
       var seededChanged = false;
 
       for (final item in items) {
-        if (seeded.containsKey(item.id)) continue;
+        final target = File(
+          '${base.path}${Platform.pathSeparator}${item.id}.ltplug',
+        );
+        final alreadySeededVersion = seeded[item.id];
+        final targetExists = await target.exists();
+        if (alreadySeededVersion != null && !targetExists) {
+          // 用户已手动卸载删除的内置扩展不复活。
+          continue;
+        }
         try {
           final pkg = ExtVerifier.verifyAndParse(item.rawJson);
           if (pkg.id != item.id) continue;
-          final target = File(
-            '${base.path}${Platform.pathSeparator}${pkg.id}.ltplug',
-          );
-          if (!await target.exists()) {
+          var shouldWrite = !targetExists;
+          if (targetExists) {
+            try {
+              final existing = ExtVerifier.verifyAndParse(
+                await target.readAsString(),
+              );
+              if (existing.id != pkg.id ||
+                  compareExtVersions(pkg.version, existing.version) > 0) {
+                shouldWrite = true;
+              }
+            } catch (_) {
+              // 磁盘上旧版内置包已不兼容当前 schemaVersion，升级为内置新版。
+              shouldWrite = true;
+            }
+          }
+          if (shouldWrite) {
             final tmp = File('${target.path}.tmp');
             await tmp.writeAsString(item.rawJson, flush: true);
             await tmp.rename(target.path);
             stateMap ??= await _readStateMap(base);
+            final prev = stateMap[pkg.id];
             stateMap[pkg.id] = _PersistedState(
-              enabled: true,
-              installedAt: DateTime.now(),
+              enabled: prev?.enabled ?? true,
+              installedAt: prev?.installedAt ?? DateTime.now(),
               grantedHighRiskPermissions: const <ExtPermission>{},
             );
             stateChanged = true;
           }
-          seeded[item.id] = pkg.version;
-          seededChanged = true;
+          if (seeded[item.id] != pkg.version) {
+            seeded[item.id] = pkg.version;
+            seededChanged = true;
+          }
         } catch (e) {
           debugPrint('[ext] 预装内置扩展失败 ${item.id}: ${e.runtimeType}');
         }
@@ -293,14 +316,6 @@ class ExtStore {
         }
       }
 
-      final retained = existing?.highRiskPermissions.intersection(
-        previous?.grantedHighRiskPermissions ?? const <ExtPermission>{},
-      );
-      final grants = Set<ExtPermission>.unmodifiable(
-        pkg.highRiskPermissions.intersection(
-          grantedHighRiskPermissions ?? retained ?? const <ExtPermission>{},
-        ),
-      );
       late final ExtInstallOutcome outcome;
       String? previousVersion;
       if (existing == null) {
@@ -318,6 +333,24 @@ class ExtStore {
           outcome = ExtInstallOutcome.reinstalled;
         }
       }
+
+      // 无签名覆盖安装时，降级、同版本替换或新增域名均需重新确认高敏权限。
+      final requireRegrant =
+          existing != null &&
+          pkg.sha256Fingerprint != existing.sha256Fingerprint &&
+          (outcome == ExtInstallOutcome.downgraded ||
+              outcome == ExtInstallOutcome.reinstalled ||
+              !existing.allowedHosts.containsAll(pkg.allowedHosts));
+      final retained = requireRegrant
+          ? const <ExtPermission>{}
+          : existing?.highRiskPermissions.intersection(
+              previous?.grantedHighRiskPermissions ?? const <ExtPermission>{},
+            );
+      final grants = Set<ExtPermission>.unmodifiable(
+        pkg.highRiskPermissions.intersection(
+          grantedHighRiskPermissions ?? retained ?? const <ExtPermission>{},
+        ),
+      );
 
       final unchanged = outcome == ExtInstallOutcome.unchanged;
       if (!unchanged) {

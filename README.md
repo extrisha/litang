@@ -14,14 +14,13 @@
 - **学业档案**：成绩、绩点、专业排名、培养方案进度
 - **提醒**：作业与考试提醒、校历联动、客户端版本自动检测与更新
 - **地图**：官方手绘校园图（已配准到真实经纬度）、地点检索、课表一键定位教室
-- **理评（论坛）**：课程点评与食堂窗口评价库。静态 JSON 评价库（`forum.sawayaka516.top`）+ 本地快照缓存，支持搜索、排序、高分/收藏筛选；投稿通过内嵌飞书表单并带匿名校内校验码
 
 ## 隐私与本地安全
 
 - **无业务服务器**：本项目不运营收集或存储用户个人账号凭据、课表、成绩或定位轨迹的业务服务器。
 - **凭据加密与记住登录**：统一身份认证（CAS）账号密码仅用于本机直连学校官方认证系统校验，绝不上传至开发者或第三方服务器，亦不写入日志。「记住登录」**默认开启**，关闭后只保存会话 Cookie；开启后通过系统密钥库（Android Keystore + EncryptedSharedPreferences / iOS Keychain / Windows 凭据存储）加密保存于本机。点击「退出登录」同步清除凭据、会话与个人缓存。
 - **权限按需申请**：相机仅用于扫码/拍照签到，位置仅用于校园地图定位/位置签到（不上传轨迹），通知与闹钟仅用于本地日程提醒，应用安装权限仅在用户主动确认应用内更新时拉起。
-- **数据边界与扩展沙箱**：登录后仅读取当前账号本人可见数据，不提供代刷、代签、批量操作；本地扩展支持用户自行导入无签名 `.ltplug` 或纯 JSON，运行在受控沙箱内且无法读取教务密码或原始会话 Cookie，四项高敏权限（`auth:sso`、`web:auth`、`net:fetch`、`location`）默认关闭并由用户按扩展独立授权。
+- **数据边界与扩展沙箱**：登录后仅读取当前账号本人可见数据，不提供代刷、代签、批量操作；本地扩展支持用户自行导入无签名 `.ltplug` 或纯 JSON，运行在受控沙箱内且无法读取教务密码或原始会话 Cookie，五项高敏权限（`auth:sso`、`web:auth`、`net:fetch`、`location`、`data:courseHistory`）默认关闭并由用户按扩展独立授权。
 
 ## 数据来源与边界
 
@@ -74,7 +73,7 @@ node tools/release/check-update.mjs
 
 - **产物**：`dist/app-release.apk` 与 `dist/app-release.apk.sha256`
 - **源码仓**：仅 `git push origin main`（GitHub 私有仓库 `extrisha/litang`），不推送 `gitee`
-- **分发仓**：`github:extrisha/Sawayaka516`（公开）承载 `update.json`、`notices.json`、`forum.json`、校历配置与 Release 附件；Cloudflare Pages 提供 `*.sawayaka516.top`，APK 经 `dl.sawayaka516.top` 反代
+- **分发仓**：`github:extrisha/Sawayaka516`（公开）承载 `update.json`、`notices.json`、校历配置与 Release 附件；Cloudflare Pages 提供 `*.sawayaka516.top`，APK 经 `dl.sawayaka516.top` 反代
 - **Release 标题**：`LiTang-<version>`；**tag**：`<version>`（不带 `v`）
 - **强制更新**：`minVersionCode` 设为该版本即可阻断旧客户端；否则为平滑可选更新
 - 完整规范见本地笔记 `docs/06-release-and-distribution.md`（`docs/` 不入库）

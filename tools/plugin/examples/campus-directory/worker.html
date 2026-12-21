@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>校园速查</title></head>
+<body>
+<script>
+(function () {
+  const B = window.LitangBridge;
+  let activeTab = 'places';
+  let query = '';
+
+  async function renderMain() {
+    try {
+      const blocks = [];
+      if (activeTab === 'places') {
+        const res = await B.call('data.places', { query, limit: 40 });
+        const items = (res && res.items) || [];
+        if (items.length === 0) {
+          blocks.push({
+            type: 'empty_state',
+            title: '未找到匹配地点',
+            subtitle: query ? '换个关键词再试' : '暂无地点数据',
+            icon: 'location',
+          });
+        } else {
+          for (let i = 0; i < items.length; i++) {
+            const p = items[i];
+            blocks.push({
+              type: 'item_card',
+              id: 'place_' + i,
+              title: p.name,
+              meta: '坐标 (' + p.x.toFixed(3) + ', ' + p.y.toFixed(3) + ')',
+              trailingIcon: 'location',
+              actionId: 'open_place',
+              payload: p,
+            });
+          }
+        }
+      } else {
+        const res = await B.call('data.notices', { query, limit: 25 });
+        const items = (res && res.items) || [];
+        if (items.length === 0) {
+          blocks.push({
+            type: 'empty_state',
+            title: '未找到匹配通知',
+            subtitle: query ? '换个关键词再试' : '本地尚无公开通知缓存',
+            icon: 'article',
+          });
+        } else {
+          for (let i = 0; i < items.length; i++) {
+            const n = items[i];
+            blocks.push({
+              type: 'item_card',
+              id: 'notice_' + i,
+              title: n.title,
+              subtitle: n.dept,
+              badge: n.kind,
+              badgeTone: 'info',
+              meta: n.date ? String(n.date).slice(0, 10) : '',
+              actionId: 'open_notice',
+              payload: n,
+            });
+          }
+        }
+      }
+
+      await B.call('ui.render', {
+        slot: 'main',
+        page: {
+          title: '校园速查',
+          segmented: {
+            id: 'tab',
+            selected: activeTab,
+            expanded: true,
+            options: [
+              { value: 'places', label: '地点目录' },
+              { value: 'notices', label: '公开通知' },
+            ],
+          },
+          searchBar: {
+            id: 'search',
+            placeholder: activeTab === 'places' ? '搜索地点名称…' : '搜索通知标题或部门…',
+            value: query,
+          },
+          refreshable: true,
+          refreshActionId: 'refresh',
+          blocks,
+        },
+      });
+    } catch (err) {
+      await B.call('ui.render', {
+        slot: 'main',
+        page: {
+          title: '校园速查',
+          error: (err && err.message) || '数据读取失败',
+          retryActionId: 'refresh',
+          blocks: [],
+        },
+      });
+    }
+  }
+
+  B.on('ui.mount', renderMain);
+  B.on('ui.queryChanged', async function (evt) {
+    if (evt && evt.fieldId === 'search') {
+      query = String(evt.query || '');
+      await renderMain();
+    }
+  });
+  B.on('ui.action', async function (evt) {
+    if (!evt) return;
+    if (evt.actionId === 'tab') {
+      activeTab = evt.value === 'notices' ? 'notices' : 'places';
+      await renderMain();
+      return;
+    }
+    if (evt.actionId === 'refresh') {
+      await renderMain();
+      return;
+    }
+    if (evt.actionId === 'open_place' && evt.payload) {
+      const p = evt.payload;
+      await B.call('ui.openDetail', {
+        detail: {
+          title: p.name || '地点详情',
+          blocks: [
+            {
+              type: 'metric_grid',
+              title: '归一化地图坐标',
+              columns: 2,
+              items: [
+                { label: 'X', value: Number(p.x || 0).toFixed(4) },
+                { label: 'Y', value: Number(p.y || 0).toFixed(4) },
+              ],
+            },
+          ],
+        },
+      });
+      return;
+    }
+    if (evt.actionId === 'open_notice' && evt.payload) {
+      const n = evt.payload;
+      await B.call('ui.openDetail', {
+        detail: {
+          title: '通知摘要',
+          blocks: [
+            {
+              type: 'article_card',
+              title: n.title || '',
+              badge: n.kind || '通知',
+              badgeTone: 'info',
+              meta: n.dept || '',
+              body: n.date
+                ? '发布日期：' + String(n.date).slice(0, 10) + (n.url ? '\n原文链接：' + n.url : '')
+                : (n.url ? '原文链接：' + n.url : '暂无更多摘要信息'),
+            },
+          ],
+        },
+      });
+    }
+  });
+
+  renderMain();
+})();
+</script>
+</body>
+</html>

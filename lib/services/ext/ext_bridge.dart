@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -7,6 +9,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
+import '../../data/calendar/calendar_service.dart';
+import '../../data/campus_places.dart';
 import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_native_ui_models.dart';
 import '../../data/ext/ext_store.dart';
@@ -16,6 +20,7 @@ import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/course_repository.dart';
 import '../../data/jwc/grade_repository.dart';
 import '../../data/jwc/school_schedule_store.dart';
+import '../../data/notice_source.dart';
 import 'ext_notifications.dart';
 import 'ext_sso_helper.dart';
 
@@ -48,9 +53,12 @@ typedef ExtTimerSetFn = Future<void> Function(
 );
 typedef ExtTimerClearFn = Future<void> Function(String pluginId);
 typedef ExtPublicGetFn = Future<({int status, String body})> Function(Uri uri);
+typedef ExtCalendarFn = Future<Map<String, dynamic>> Function();
+typedef ExtNoticesFn = Future<NoticeFeed?> Function();
 typedef ExtCoursesFn = Future<Map<String, dynamic>> Function({
   required bool syncIfMissing,
   required bool forceSync,
+  required bool includeHistory,
 });
 typedef ExtOpenBrowserFn = Future<void> Function(
   Uri uri, {
@@ -89,6 +97,25 @@ typedef ExtNetFetchFn =
       Map<String, String> headers,
       Object? body,
       bool followRedirects,
+    );
+typedef ExtNetFetchBinaryFn =
+    Future<
+      ({
+        int status,
+        Map<String, List<String>> headers,
+        Uint8List bytes,
+        bool truncated,
+      })
+    >
+    Function(
+      String method,
+      Uri uri,
+      Map<String, String> headers,
+      Object? body,
+      bool followRedirects,
+      int maxBytes,
+      int timeoutMs,
+      bool allowPartial,
     );
 typedef ExtSsoExchangeFn = Future<ExtSsoExchangeResult> Function(
   Uri authorizeUri,
@@ -144,6 +171,8 @@ class ExtBridge {
     this.timerSetOverride,
     this.timerClearOverride,
     this.publicGetOverride,
+    this.calendarOverride,
+    this.noticesOverride,
     this.coursesOverride,
     this.openBrowserOverride,
     this.uiRenderOverride,
@@ -156,6 +185,7 @@ class ExtBridge {
     this.toastForPluginOverride,
     this.openBrowserForPluginOverride,
     this.netFetchOverride,
+    this.netFetchBinaryOverride,
     this.ssoExchangeOverride,
     this.webAuthOverride,
     this.webAuthForPluginOverride,
@@ -180,6 +210,8 @@ class ExtBridge {
   final ExtTimerSetFn? timerSetOverride;
   final ExtTimerClearFn? timerClearOverride;
   final ExtPublicGetFn? publicGetOverride;
+  final ExtCalendarFn? calendarOverride;
+  final ExtNoticesFn? noticesOverride;
   final ExtCoursesFn? coursesOverride;
   final ExtOpenBrowserFn? openBrowserOverride;
   final ExtUiRenderFn? uiRenderOverride;
@@ -192,6 +224,7 @@ class ExtBridge {
   final ExtToastForPluginFn? toastForPluginOverride;
   final ExtOpenBrowserForPluginFn? openBrowserForPluginOverride;
   final ExtNetFetchFn? netFetchOverride;
+  final ExtNetFetchBinaryFn? netFetchBinaryOverride;
   final ExtSsoExchangeFn? ssoExchangeOverride;
   final ExtWebAuthFn? webAuthOverride;
   final ExtWebAuthForPluginFn? webAuthForPluginOverride;
@@ -225,7 +258,9 @@ class ExtBridge {
 
   static const String pluginCsp =
       "default-src 'none'; script-src 'unsafe-inline'; "
-      "style-src 'unsafe-inline'; img-src data:; connect-src 'none';";
+      "style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; "
+      "connect-src 'none'; object-src 'none'; frame-src 'none'; "
+      "base-uri 'none'; form-action 'none';";
 
   static const Set<String> _allowedHttpMethods = <String>{
     'GET',
@@ -259,7 +294,6 @@ class ExtBridge {
 (function() {
   if (window.LitangBridge) return;
   const listeners = new Map();
-  const hooks = new Map();
 
   function waitForFlutterBridge() {
     if (window.flutter_inappwebview &&
@@ -303,41 +337,6 @@ class ExtBridge {
     });
   };
 
-  window.__litangInvokeHook = async function(callId, hookName, payload) {
-    const fn = hooks.get(hookName);
-    if (!fn) {
-      try {
-        const bridge = await waitForFlutterBridge();
-        await bridge.callHandler('litangHookResult', {
-          callId: callId,
-          ok: false,
-          data: null,
-          error: 'hook not registered'
-        });
-      } catch (_) {}
-      return;
-    }
-    try {
-      const data = await fn(payload);
-      const bridge = await waitForFlutterBridge();
-      await bridge.callHandler('litangHookResult', {
-        callId: callId,
-        ok: true,
-        data: data === undefined ? null : data
-      });
-    } catch (err) {
-      try {
-        const bridge = await waitForFlutterBridge();
-        await bridge.callHandler('litangHookResult', {
-          callId: callId,
-          ok: false,
-          data: null,
-          error: String(err && err.message ? err.message : err)
-        });
-      } catch (_) {}
-    }
-  };
-
   window.LitangBridge = Object.freeze({
     apiVersion: $kExtHostApiVersion,
     pluginId: $pkgId,
@@ -368,11 +367,6 @@ class ExtBridge {
     off: function(event, fn) {
       const set = listeners.get(event);
       if (set) set.delete(fn);
-    },
-    registerHook: function(name, fn) {
-      if (typeof fn === 'function') {
-        hooks.set(String(name), fn);
-      }
     }
   });
 })();
@@ -441,7 +435,7 @@ class ExtBridge {
       );
     }
     if (permission.isHighRisk &&
-        isPermissionGrantedOverride?.call(pkg.id, permission) == false) {
+        isPermissionGrantedOverride?.call(pkg.id, permission) != true) {
       throw _BridgeDeniedException(
         'permission_denied',
         '高敏权限未开启，请在扩展详情中授权：${permission.code}',
@@ -457,7 +451,23 @@ class ExtBridge {
   ) async {
     switch (method) {
       case 'host.info':
-        return _hostInfo();
+        return _hostInfo(pkg);
+
+      case 'data.profile':
+        _requirePermission(pkg, ExtPermission.dataProfile);
+        return _handleDataProfile();
+
+      case 'data.calendar':
+        _requirePermission(pkg, ExtPermission.dataCalendar);
+        return _handleDataCalendar();
+
+      case 'data.places':
+        _requirePermission(pkg, ExtPermission.dataPlaces);
+        return _handleDataPlaces(params);
+
+      case 'data.notices':
+        _requirePermission(pkg, ExtPermission.dataNotices);
+        return _handleDataNotices(params);
 
       case 'net.publicGet':
         _requirePermission(pkg, ExtPermission.netPublic);
@@ -478,7 +488,7 @@ class ExtBridge {
 
       case 'data.courses':
         _requirePermission(pkg, ExtPermission.dataCourses);
-        return _handleDataCourses(params);
+        return _handleDataCourses(pkg, params);
 
       case 'browser.open':
         _requirePermission(pkg, ExtPermission.browserOpen);
@@ -799,9 +809,17 @@ class ExtBridge {
     }
   }
 
-  Future<Map<String, dynamic>> _hostInfo() async {
+  bool _canReadProfile(ExtPackage pkg) =>
+      pkg.hasPermission(ExtPermission.dataProfile);
+
+  Future<Map<String, dynamic>> _hostInfo(ExtPackage pkg) async {
+    final canProfile = _canReadProfile(pkg);
     if (hostInfoOverride != null) {
-      return hostInfoOverride!();
+      final info = Map<String, dynamic>.from(await hostInfoOverride!());
+      if (!canProfile) {
+        info['studentId'] = '';
+      }
+      return info;
     }
     var appVersion = '';
     try {
@@ -812,10 +830,119 @@ class ExtBridge {
     }
     return <String, dynamic>{
       'apiVersion': kExtHostApiVersion,
+      'schemaVersion': kExtSchemaVersion,
       'platform': defaultTargetPlatform.name,
       'appVersion': appVersion,
       'loggedIn': JwglAuth.instance.isLoggedIn,
+      'studentId': canProfile ? JwglAuth.instance.activeAccount : '',
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleDataProfile() async {
+    if (hostInfoOverride != null) {
+      final info = await hostInfoOverride!();
+      return <String, dynamic>{
+        'loggedIn': info['loggedIn'] == true,
+        'studentId': '${info['studentId'] ?? ''}',
+      };
+    }
+    return <String, dynamic>{
+      'loggedIn': JwglAuth.instance.isLoggedIn,
       'studentId': JwglAuth.instance.activeAccount,
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleDataCalendar() async {
+    final override = calendarOverride;
+    if (override != null) return override();
+    if (CalendarService.instance.calendar == null) {
+      await CalendarService.instance.load(refreshRemote: false);
+    }
+    final cal = CalendarService.instance.calendar;
+    final term = cal?.currentTerm;
+    final vacation = term?.vacation;
+    return <String, dynamic>{
+      'academicYear': cal?.academicYear ?? '',
+      'currentWeek': cal?.currentWeek,
+      'term': term == null
+          ? null
+          : <String, dynamic>{
+              'id': term.id,
+              'label': term.label,
+              'startDate': term.week1Monday.toIso8601String(),
+              'endDate': term.endDate.toIso8601String(),
+              'weeks': term.totalWeeks,
+            },
+      'vacation': vacation == null
+          ? null
+          : <String, dynamic>{
+              'name': vacation.name,
+              'startDate': vacation.start.toIso8601String(),
+              'endDate': vacation.end.toIso8601String(),
+            },
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleDataPlaces(
+    Map<String, dynamic> params,
+  ) async {
+    final query = '${params['query'] ?? ''}'.trim().toLowerCase();
+    final limit = ((params['limit'] as num?)?.toInt() ?? 100).clamp(1, 250);
+    final matched = query.isEmpty
+        ? kCampusPlaces
+        : kCampusPlaces
+              .where((p) => p.name.toLowerCase().contains(query))
+              .toList(growable: false);
+    final items = matched.take(limit).toList(growable: false);
+    return <String, dynamic>{
+      'total': matched.length,
+      'items': <Map<String, dynamic>>[
+        for (final p in items)
+          <String, dynamic>{'name': p.name, 'x': p.anchor.dx, 'y': p.anchor.dy},
+      ],
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleDataNotices(
+    Map<String, dynamic> params,
+  ) async {
+    final feed =
+        await (noticesOverride?.call() ?? RemoteNoticeSource.readCachedFeed());
+    if (feed == null) {
+      return <String, dynamic>{
+        'total': 0,
+        'updatedAt': null,
+        'items': const <Map<String, dynamic>>[],
+      };
+    }
+    final query = '${params['query'] ?? ''}'.trim().toLowerCase();
+    final kind = '${params['kind'] ?? ''}'.trim();
+    final offset = ((params['offset'] as num?)?.toInt() ?? 0).clamp(0, 100000);
+    final limit = ((params['limit'] as num?)?.toInt() ?? 20).clamp(1, 50);
+    final filtered = feed.notices
+        .where((n) {
+          if (kind.isNotEmpty && kind != '全部' && n.kind != kind) return false;
+          if (query.isEmpty) return true;
+          return n.title.toLowerCase().contains(query) ||
+              n.dept.toLowerCase().contains(query) ||
+              n.kind.toLowerCase().contains(query);
+        })
+        .toList(growable: false);
+    final slice = filtered.skip(offset).take(limit);
+    return <String, dynamic>{
+      'total': filtered.length,
+      'updatedAt': feed.fetchedAt?.toIso8601String(),
+      'items': <Map<String, dynamic>>[
+        for (final n in slice)
+          <String, dynamic>{
+            'title': n.title,
+            'dept': n.dept,
+            'kind': n.kind,
+            'scope': n.scope,
+            'date': n.publishedAt?.toIso8601String(),
+            'url': n.url,
+          },
+      ],
     };
   }
 
@@ -823,7 +950,7 @@ class ExtBridge {
   static Uri validatePublicGetUri(String rawUrl, Set<String> allowedHosts) {
     final uri = validateHttpsUri(rawUrl);
     final host = uri.host.toLowerCase();
-    if (!allowedHosts.contains(host)) {
+    if (!ExtPackage.isHostAllowed(host, allowedHosts)) {
       throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$host');
     }
     return uri;
@@ -842,75 +969,6 @@ class ExtBridge {
     return uri;
   }
 
-  Future<Response<String>> _requestWithWhitelistedRedirects(
-    ExtPackage pkg, {
-    required String method,
-    required Uri initialUri,
-    Map<String, String> headers = const <String, String>{},
-    Object? body,
-    required bool followRedirects,
-  }) async {
-    var currentMethod = method;
-    var currentUri = initialUri;
-    var currentHeaders = Map<String, String>.from(headers);
-    var currentBody = currentMethod == 'GET' ? null : body;
-
-    for (var hop = 0; hop <= _maxRedirects; hop++) {
-      final resp = await _httpClient.requestUri<String>(
-        currentUri,
-        data: currentMethod == 'GET' ? null : currentBody,
-        options: Options(
-          method: currentMethod,
-          headers: currentHeaders.isEmpty ? null : currentHeaders,
-          followRedirects: false,
-          extra: (hop > 0 || currentMethod != 'GET')
-              ? const <String, dynamic>{'skipRetry': true}
-              : null,
-          responseType: ResponseType.plain,
-          validateStatus: (_) => true,
-        ),
-      );
-
-      final code = resp.statusCode ?? 0;
-      final location = resp.headers.value('location')?.trim();
-      final isRedirect =
-          code == 301 ||
-          code == 302 ||
-          code == 303 ||
-          code == 307 ||
-          code == 308;
-      if (!followRedirects ||
-          !isRedirect ||
-          location == null ||
-          location.isEmpty) {
-        return resp;
-      }
-
-      if (hop == _maxRedirects) {
-        throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
-      }
-
-      final nextUri = currentUri.resolve(location);
-      validatePublicGetUri(nextUri.toString(), pkg.allowedHosts);
-
-      if (nextUri.host.toLowerCase() != currentUri.host.toLowerCase() ||
-          nextUri.port != currentUri.port) {
-        currentHeaders.removeWhere(
-          (k, _) => _sensitiveRedirectHeaders.contains(k.toLowerCase()),
-        );
-      }
-
-      if (code == 303 ||
-          ((code == 301 || code == 302) && currentMethod == 'POST')) {
-        currentMethod = 'GET';
-        currentBody = null;
-      }
-      currentUri = nextUri;
-    }
-
-    throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
-  }
-
   Future<Map<String, dynamic>> _handlePublicGet(
     ExtPackage pkg,
     Map<String, dynamic> params,
@@ -924,15 +982,18 @@ class ExtBridge {
       final res = await override(uri);
       return <String, dynamic>{'status': res.status, 'body': res.body};
     }
-    final resp = await _requestWithWhitelistedRedirects(
+    final res = await _requestBinaryWithWhitelistedRedirects(
       pkg,
       method: 'GET',
       initialUri: uri,
       followRedirects: true,
+      maxBytes: kExtMaxPackageBytes,
+      timeoutMs: 15000,
+      allowPartial: false,
     );
     return <String, dynamic>{
-      'status': resp.statusCode ?? 0,
-      'body': resp.data ?? '',
+      'status': res.status,
+      'body': utf8.decode(res.bytes, allowMalformed: true),
     };
   }
 
@@ -976,6 +1037,68 @@ class ExtBridge {
     }
     final followRedirects = params['followRedirects'] != false;
     final body = params['body'];
+    final rawResponseType = '${params['responseType'] ?? 'text'}'
+        .trim()
+        .toLowerCase();
+    if (rawResponseType != 'text' && rawResponseType != 'base64') {
+      throw _BridgeDeniedException(
+        'invalid_args',
+        '不支持的 responseType：$rawResponseType',
+      );
+    }
+
+    final rawMaxBytes = (params['maxBytes'] as num?)?.toInt();
+    final maxBytes = (rawMaxBytes ?? kExtMaxPackageBytes).clamp(
+      1,
+      kExtMaxFetchBinaryBytes,
+    );
+    final rawTimeout = (params['timeoutMs'] as num?)?.toInt();
+    final timeoutMs = (rawTimeout ?? 10000).clamp(500, 15000);
+    final allowPartial = params['allowPartial'] == true;
+
+    if (rawResponseType == 'base64') {
+      final binOverride = netFetchBinaryOverride;
+      if (binOverride != null) {
+        final res = await binOverride(
+          method,
+          uri,
+          headers,
+          body,
+          followRedirects,
+          maxBytes,
+          timeoutMs,
+          allowPartial,
+        );
+        return <String, dynamic>{
+          'status': res.status,
+          'headers': res.headers,
+          'body': '',
+          'bodyBase64': base64Encode(res.bytes),
+          'bytesRead': res.bytes.length,
+          'truncated': res.truncated,
+        };
+      }
+
+      final res = await _requestBinaryWithWhitelistedRedirects(
+        pkg,
+        method: method,
+        initialUri: uri,
+        headers: headers,
+        body: body,
+        followRedirects: followRedirects,
+        maxBytes: maxBytes,
+        timeoutMs: timeoutMs,
+        allowPartial: allowPartial,
+      );
+      return <String, dynamic>{
+        'status': res.status,
+        'headers': res.headers,
+        'body': '',
+        'bodyBase64': base64Encode(res.bytes),
+        'bytesRead': res.bytes.length,
+        'truncated': res.truncated,
+      };
+    }
 
     final override = netFetchOverride;
     if (override != null) {
@@ -987,27 +1110,232 @@ class ExtBridge {
       };
     }
 
-    final resp = await _requestWithWhitelistedRedirects(
+    final res = await _requestBinaryWithWhitelistedRedirects(
       pkg,
       method: method,
       initialUri: uri,
       headers: headers,
       body: body,
       followRedirects: followRedirects,
+      maxBytes: kExtMaxPackageBytes,
+      timeoutMs: timeoutMs,
+      allowPartial: false,
     );
-    final respBody = resp.data ?? '';
-    if (utf8.encode(respBody).length > kExtMaxPackageBytes) {
-      throw const _BridgeDeniedException('response_too_large', '响应内容超出体积上限');
-    }
-    final outHeaders = <String, List<String>>{};
-    resp.headers.forEach((name, values) {
-      outHeaders[name.toLowerCase()] = List<String>.from(values);
-    });
     return <String, dynamic>{
-      'status': resp.statusCode ?? 0,
-      'headers': outHeaders,
-      'body': respBody,
+      'status': res.status,
+      'headers': res.headers,
+      'body': utf8.decode(res.bytes, allowMalformed: true),
     };
+  }
+
+  Future<
+    ({
+      int status,
+      Map<String, List<String>> headers,
+      Uint8List bytes,
+      bool truncated,
+    })
+  >
+  _requestBinaryWithWhitelistedRedirects(
+    ExtPackage pkg, {
+    required String method,
+    required Uri initialUri,
+    Map<String, String> headers = const <String, String>{},
+    Object? body,
+    required bool followRedirects,
+    required int maxBytes,
+    required int timeoutMs,
+    required bool allowPartial,
+  }) async {
+    var currentMethod = method;
+    var currentUri = initialUri;
+    var currentHeaders = Map<String, String>.from(headers);
+    var currentBody = currentMethod == 'GET' ? null : body;
+    final cancelToken = CancelToken();
+    final deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
+
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) {
+        throw const AppException(AppFailure.network, '请求超时，请检查网络后重试');
+      }
+
+      final Response<ResponseBody> resp;
+      final headerTimer = Timer(remaining, () {
+        if (!cancelToken.isCancelled) {
+          cancelToken.cancel('header_timeout');
+        }
+      });
+      try {
+        resp = await _httpClient.requestUri<ResponseBody>(
+          currentUri,
+          data: currentMethod == 'GET' ? null : currentBody,
+          cancelToken: cancelToken,
+          options: Options(
+            method: currentMethod,
+            headers: currentHeaders.isEmpty ? null : currentHeaders,
+            followRedirects: false,
+            receiveTimeout: remaining,
+            extra: (hop > 0 || currentMethod != 'GET')
+                ? const <String, dynamic>{'skipRetry': true}
+                : null,
+            responseType: ResponseType.stream,
+            validateStatus: (_) => true,
+          ),
+        );
+      } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel) {
+          throw const AppException(AppFailure.network, '请求超时，请检查网络后重试');
+        }
+        rethrow;
+      } finally {
+        headerTimer.cancel();
+      }
+
+      final code = resp.statusCode ?? 0;
+      final location = resp.headers.value('location')?.trim();
+      final isRedirect =
+          code == 301 ||
+          code == 302 ||
+          code == 303 ||
+          code == 307 ||
+          code == 308;
+      if (followRedirects &&
+          isRedirect &&
+          location != null &&
+          location.isNotEmpty) {
+        final sub = resp.data?.stream.listen((_) {}, onError: (_) {});
+        await sub?.cancel();
+        if (hop == _maxRedirects) {
+          throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
+        }
+        final nextUri = currentUri.resolve(location);
+        validatePublicGetUri(nextUri.toString(), pkg.allowedHosts);
+        if (nextUri.host.toLowerCase() != currentUri.host.toLowerCase() ||
+            nextUri.port != currentUri.port) {
+          currentHeaders.removeWhere(
+            (k, _) => _sensitiveRedirectHeaders.contains(k.toLowerCase()),
+          );
+        }
+        if (code == 303 ||
+            ((code == 301 || code == 302) && currentMethod == 'POST')) {
+          currentMethod = 'GET';
+          currentBody = null;
+        }
+        currentUri = nextUri;
+        continue;
+      }
+
+      final outHeaders = <String, List<String>>{};
+      resp.headers.forEach((name, values) {
+        outHeaders[name.toLowerCase()] = List<String>.from(values);
+      });
+
+      final stream = resp.data?.stream;
+      if (stream == null) {
+        return (
+          status: code,
+          headers: outHeaders,
+          bytes: Uint8List(0),
+          truncated: false,
+        );
+      }
+
+      final builder = BytesBuilder(copy: false);
+      final completer = Completer<({Uint8List bytes, bool truncated})>();
+      StreamSubscription<Uint8List>? sub;
+      Timer? timer;
+
+      void finishWith(bool truncated) {
+        if (completer.isCompleted) return;
+        timer?.cancel();
+        if (truncated && !cancelToken.isCancelled) {
+          cancelToken.cancel('bounded_read_done');
+        }
+        completer.complete((bytes: builder.takeBytes(), truncated: truncated));
+        if (sub != null) {
+          unawaited(sub.cancel().catchError((Object _) {}));
+        }
+      }
+
+      void failWith(Object error) {
+        if (completer.isCompleted) return;
+        timer?.cancel();
+        if (!cancelToken.isCancelled) {
+          cancelToken.cancel('bounded_read_failed');
+        }
+        completer.completeError(error);
+        if (sub != null) {
+          unawaited(sub.cancel().catchError((Object _) {}));
+        }
+      }
+
+      final streamRemaining = deadline.difference(DateTime.now());
+      if (streamRemaining <= Duration.zero) {
+        finishWith(false);
+        throw const AppException(AppFailure.network, '请求超时，请检查网络后重试');
+      }
+
+      timer = Timer(streamRemaining, () {
+        if (completer.isCompleted) return;
+        if (allowPartial && builder.length > 0) {
+          finishWith(true);
+        } else {
+          failWith(const AppException(AppFailure.network, '请求超时，请检查网络后重试'));
+        }
+      });
+
+      sub = stream.listen(
+        (chunk) {
+          if (completer.isCompleted) return;
+          final room = maxBytes - builder.length;
+          if (chunk.length > room) {
+            if (!allowPartial) {
+              failWith(
+                const _BridgeDeniedException(
+                  'response_too_large',
+                  '响应内容超出体积上限',
+                ),
+              );
+              return;
+            }
+            if (room > 0) {
+              builder.add(Uint8List.sublistView(chunk, 0, room));
+            }
+            finishWith(true);
+          } else {
+            builder.add(chunk);
+          }
+        },
+        onError: (Object err, StackTrace st) {
+          if (completer.isCompleted) return;
+          timer?.cancel();
+          if (allowPartial &&
+              builder.length > 0 &&
+              err is DioException &&
+              (err.type == DioExceptionType.receiveTimeout ||
+                  err.type == DioExceptionType.cancel)) {
+            finishWith(true);
+            return;
+          }
+          completer.completeError(err, st);
+        },
+        onDone: () {
+          finishWith(false);
+        },
+        cancelOnError: true,
+      );
+
+      final result = await completer.future;
+      return (
+        status: code,
+        headers: outHeaders,
+        bytes: result.bytes,
+        truncated: result.truncated,
+      );
+    }
+
+    throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
   }
 
   Future<Map<String, dynamic>> _handleExchangeSso(
@@ -1017,7 +1345,7 @@ class ExtBridge {
     final authorizeUri = validateHttpsUri('${params['authorizeUrl'] ?? ''}');
     final authHost = authorizeUri.host.toLowerCase();
     if (!ExtSsoHelper.isUsstHost(authHost) &&
-        !pkg.allowedHosts.contains(authHost)) {
+        !ExtPackage.isHostAllowed(authHost, pkg.allowedHosts)) {
       throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$authHost');
     }
     final callbackPrefix = '${params['callbackPrefix'] ?? ''}'.trim();
@@ -1049,7 +1377,7 @@ class ExtBridge {
     final uri = validateHttpsUri('${params['url'] ?? ''}');
     final authHost = uri.host.toLowerCase();
     if (!ExtSsoHelper.isUsstHost(authHost) &&
-        !pkg.allowedHosts.contains(authHost)) {
+        !ExtPackage.isHostAllowed(authHost, pkg.allowedHosts)) {
       throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$authHost');
     }
     final callbackPrefix = '${params['callbackPrefix'] ?? ''}'.trim();
@@ -1080,13 +1408,28 @@ class ExtBridge {
   }
 
   Future<Map<String, dynamic>> _handleDataCourses(
+    ExtPackage pkg,
     Map<String, dynamic> params,
   ) async {
     final syncIfMissing = params['syncIfMissing'] == true;
     final forceSync = params['forceSync'] == true;
+    final includeHistory = params['includeHistory'] == true;
+    if (includeHistory) {
+      _requirePermission(pkg, ExtPermission.dataCourseHistory);
+    }
+    final canProfile = _canReadProfile(pkg);
     final override = coursesOverride;
     if (override != null) {
-      return override(syncIfMissing: syncIfMissing, forceSync: forceSync);
+      final result = Map<String, dynamic>.from(
+        await override(
+          syncIfMissing: syncIfMissing,
+          forceSync: forceSync,
+          includeHistory: includeHistory,
+        ),
+      );
+      if (!canProfile) result['studentId'] = '';
+      if (!includeHistory) result['grades'] = const <Map<String, dynamic>>[];
+      return result;
     }
 
     final studentId = JwglAuth.instance.activeAccount.trim();
@@ -1099,12 +1442,13 @@ class ExtBridge {
     var enrolled = await CourseRepository.loadCache(
       username: studentId.isEmpty ? null : studentId,
     ).catchError((Object _) => null);
-    var grades = await GradeRepository.loadCache().catchError(
-      (Object _) => null,
-    );
+    var grades = includeHistory
+        ? await GradeRepository.loadCache().catchError((Object _) => null)
+        : null;
 
     if ((forceSync ||
-            (syncIfMissing && (enrolled == null || grades == null))) &&
+            (syncIfMissing &&
+                (enrolled == null || (includeHistory && grades == null)))) &&
         studentId.isNotEmpty) {
       var client = JwglAuth.instance.client;
       if (client == null) {
@@ -1117,7 +1461,7 @@ class ExtBridge {
             enrolled = await CourseRepository.refresh(client);
           } catch (_) {}
         }
-        if (forceSync || grades == null) {
+        if (includeHistory && (forceSync || grades == null)) {
           try {
             grades = await GradeRepository.refresh(client);
           } catch (_) {}
@@ -1143,7 +1487,7 @@ class ExtBridge {
 
     return <String, dynamic>{
       'loggedIn': JwglAuth.instance.isLoggedIn,
-      'studentId': studentId,
+      'studentId': canProfile ? studentId : '',
       'enrolled': enrolled == null
           ? null
           : <String, dynamic>{

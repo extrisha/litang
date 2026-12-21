@@ -8,13 +8,16 @@ import '../app_palette.dart';
 import '../app_tokens.dart';
 import 'app_pressable.dart';
 
-/// 本地 Base64 Data URI 图片渲染组件（支持高对比浅色底画布以适配深色模式下的条码/二维码图）。
+/// 本地 Base64 Data URI 图片的背景模式（用于适配深浅色模式下的透明或高对比图像）。
+enum AppDataImageBackground { auto, light, dark }
+
+/// 本地 Base64 Data URI 图片渲染组件。
 class AppDataImage extends StatefulWidget {
   const AppDataImage({
     super.key,
     required this.dataUri,
     this.size = 220,
-    this.lightCanvas = false,
+    this.background = AppDataImageBackground.auto,
     this.semanticLabel = '图片',
     this.errorText = '图片加载失败',
     this.onTap,
@@ -22,7 +25,7 @@ class AppDataImage extends StatefulWidget {
 
   final String dataUri;
   final double size;
-  final bool lightCanvas;
+  final AppDataImageBackground background;
   final String semanticLabel;
   final String errorText;
   final VoidCallback? onTap;
@@ -72,7 +75,15 @@ class _AppDataImageState extends State<AppDataImage> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final bytes = _bytes;
-    final pad = widget.lightCanvas ? AppSpace.md : 0.0;
+    final hasFixedBg = widget.background != AppDataImageBackground.auto;
+    final pad = hasFixedBg ? AppSpace.md : 0.0;
+    final bgColor = bytes == null
+        ? p.surfaceSubtle
+        : switch (widget.background) {
+            AppDataImageBackground.light => Colors.white,
+            AppDataImageBackground.dark => p.hud,
+            AppDataImageBackground.auto => p.surfaceSubtle,
+          };
 
     final content = LayoutBuilder(
       builder: (context, constraints) {
@@ -100,9 +111,7 @@ class _AppDataImageState extends State<AppDataImage> {
         return ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.md),
           child: ColoredBox(
-            color: (bytes != null && widget.lightCanvas)
-                ? Colors.white
-                : p.surfaceSubtle,
+            color: bgColor,
             child: Padding(padding: EdgeInsets.all(pad), child: inner),
           ),
         );

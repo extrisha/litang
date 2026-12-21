@@ -13,9 +13,8 @@ void main() {
 
   setUp(() async {
     tempDir = Directory.systemTemp.createTempSync('ext_bundled_catppuccin_');
-    bundledRaw = File(
-      'assets/extensions/com.litang.theme.catppuccin.ltplug',
-    ).readAsStringSync();
+    bundledRaw = File('assets/extensions/com.litang.theme.catppuccin.ltplug')
+        .readAsStringSync();
     ExtStore.directoryOverride = () async => tempDir;
     ExtStore.secureStorageOverride = <String, String>{};
     ExtStore.bundledExtensionsLoaderOverride = () async =>
@@ -78,5 +77,28 @@ void main() {
     final rec = ExtHost.instance.findRecord('com.litang.theme.catppuccin');
     expect(rec, isNotNull);
     expect(rec!.enabled, isFalse);
+  });
+
+  test('缺少 bundled_seeded.json 且磁盘存在旧协议包时首次启动即完成迁移', () async {
+    final extDir = Directory('${tempDir.path}${Platform.pathSeparator}ext');
+    await extDir.create(recursive: true);
+    final legacyFile = File(
+      '${extDir.path}${Platform.pathSeparator}com.litang.theme.catppuccin.ltplug',
+    );
+    await legacyFile.writeAsString(
+      '{"format":"ltplug","payload":"{\\"schemaVersion\\":1,\\"id\\":\\"com.litang.theme.catppuccin\\"}"}',
+    );
+    final seededFile = File(
+      '${extDir.path}${Platform.pathSeparator}bundled_seeded.json',
+    );
+    expect(await seededFile.exists(), isFalse);
+
+    await ExtHost.instance.bootstrap();
+
+    final rec = ExtHost.instance.findRecord('com.litang.theme.catppuccin');
+    expect(rec, isNotNull);
+    expect(rec!.package.schemaVersion, 2);
+    expect(rec.package.minHostApi, 8);
+    expect(await seededFile.exists(), isTrue);
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,7 @@ import 'package:project_usst/data/jwc/course_api.dart';
 import 'package:project_usst/data/jwc/course_repository.dart';
 import 'package:project_usst/data/jwc/school_schedule_store.dart';
 import 'package:project_usst/data/models.dart';
+import 'package:project_usst/data/notice_source.dart';
 import 'package:project_usst/services/ext/ext_bridge.dart';
 import 'package:project_usst/services/ext/ext_host.dart';
 
@@ -26,15 +28,14 @@ ExtPackage _makePkg({
   Set<String> allowedHosts = const <String>{},
 }) {
   return ExtPackage(
-    schemaVersion: 1,
+    schemaVersion: kExtSchemaVersion,
     id: 'com.litang.ext.bridge',
     name: 'Bridge Test',
     version: '1.0.0',
-    minHostApi: 1,
+    minHostApi: kExtHostApiVersion,
     keyId: 'test',
     description: '',
     permissions: permissions,
-    hooks: const <String>{'demo.hook'},
     allowedHosts: allowedHosts,
     workerHtml: '<html></html>',
     uiHtml: '<html></html>',
@@ -129,16 +130,23 @@ void main() {
     expect(fromUi['data'], 'qr_data');
   });
 
-  test('宿主桥接实时检查四项授权，定位允许后可撤销', () async {
+  test('宿主桥接实时检查高敏权限（fail-closed），定位允许后可撤销', () async {
     final host = ExtHost.instance;
     final record = await ExtStore.instance.install(
       jsonEncode({
-        'schemaVersion': 1,
+        'schemaVersion': kExtSchemaVersion,
+        'minHostApi': kExtHostApiVersion,
         'id': 'demo.bridge',
         'name': '授权测试',
         'version': '1',
         'uiHtml': '<html></html>',
-        'permissions': ['auth:sso', 'web:auth', 'net:fetch', 'location'],
+        'permissions': [
+          'auth:sso',
+          'web:auth',
+          'net:fetch',
+          'location',
+          'data:courseHistory',
+        ],
       }),
     );
     host.records.value = [record];
@@ -156,6 +164,21 @@ void main() {
       );
       expect(result['code'], 'permission_denied');
     }
+    // 未提供授权判定回调时高敏权限默认 fail-closed 拒绝
+    final failClosedBridge = ExtBridge(
+      locationOverride: (_) async => const RadarLocationResult.ok(
+        DeviceLocation(latitude: 31.29, longitude: 121.55, accuracy: 10),
+      ),
+    );
+    final closedRes = await failClosedBridge.handleCall(
+      record.package,
+      ExtEndpointSource.worker,
+      'location.getCurrent',
+      const <String, dynamic>{'prompt': false},
+    );
+    expect(closedRes['ok'], isFalse);
+    expect(closedRes['code'], 'permission_denied');
+
     final bridge = ExtBridge(
       isPermissionGrantedOverride: host.isPermissionGranted,
       locationOverride: (_) async => const RadarLocationResult.ok(
@@ -184,6 +207,7 @@ void main() {
 
   test('location.getCurrent 正常返回坐标', () async {
     final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
       locationOverride: (prompt) async => const RadarLocationResult.ok(
         DeviceLocation(latitude: 31.29, longitude: 121.55, accuracy: 10),
       ),
@@ -199,14 +223,6 @@ void main() {
     );
     expect(res['ok'], isTrue);
     expect((res['data'] as Map)['latitude'], 31.29);
-  });
-
-  test('ExtHost.invokeHook 未装匹配扩展时 0ms 直接返回 null', () async {
-    final result = await ExtHost.instance.invokeHook(
-      'demo.hook',
-      const <String, dynamic>{'rollcallId': '1'},
-    );
-    expect(result, isNull);
   });
 
   test('timer.set / timer.clear 仅限 worker 端且自动裁剪间隔', () async {
@@ -305,19 +321,26 @@ void main() {
       sdkScript: sdk,
     );
     expect(html, contains('http-equiv="Content-Security-Policy"'));
+    expect(html, contains('img-src data: blob:;'));
+    expect(html, contains('media-src data: blob:;'));
+    expect(html, contains("object-src 'none';"));
+    expect(html, contains("frame-src 'none';"));
+    expect(html, contains("base-uri 'none';"));
+    expect(html, contains("form-action 'none';"));
     expect(html, contains('window.LitangBridge'));
     expect(html, contains('waitForFlutterBridge'));
     expect(html, contains('flutterInAppWebViewPlatformReady'));
+    expect(html, isNot(contains('registerHook')));
   });
 
   test('ExtPackage 解析 navSlot 与 allowedHosts 并拒绝非法配置', () {
     final pkg = ExtPackage.fromPayloadMap(
       <String, dynamic>{
-        'schemaVersion': 1,
+        'schemaVersion': kExtSchemaVersion,
         'id': 'com.litang.ext.sample',
         'name': '示例扩展',
         'version': '1.0.0',
-        'minHostApi': 2,
+        'minHostApi': kExtHostApiVersion,
         'permissions': <String>['net:public', 'data:courses', 'browser:open'],
         'allowedHosts': <String>['Api.Example.Com'],
         'navSlot': <String, dynamic>{
@@ -339,7 +362,7 @@ void main() {
     expect(
       () => ExtPackage.fromPayloadMap(
         <String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.ext.bad',
           'name': 'Bad',
           'version': '1.0.0',
@@ -356,7 +379,7 @@ void main() {
     expect(
       () => ExtPackage.fromPayloadMap(
         <String, dynamic>{
-          'schemaVersion': 1,
+          'schemaVersion': kExtSchemaVersion,
           'id': 'com.litang.ext.badslot',
           'name': 'BadSlot',
           'version': '1.0.0',
@@ -375,17 +398,48 @@ void main() {
     );
   });
 
-  test('net.publicGet / data.courses / browser.open 权限与白名单校验', () async {
+  test('net.publicGet / data.* / browser.open 权限与最小身份披露校验', () async {
     Uri? openedUri;
     var openedExternal = false;
     final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
+      hostInfoOverride: () async => <String, dynamic>{
+        'apiVersion': kExtHostApiVersion,
+        'schemaVersion': kExtSchemaVersion,
+        'loggedIn': true,
+        'studentId': '20240001',
+      },
       publicGetOverride: (uri) async => (status: 200, body: '{"items":[]}'),
-      coursesOverride: ({required syncIfMissing, required forceSync}) async =>
-          <String, dynamic>{
+      calendarOverride: () async => <String, dynamic>{
+        'academicYear': '2026-2027',
+        'currentWeek': 3,
+      },
+      noticesOverride: () async => NoticeFeed(
+        fetchedAt: DateTime(2026, 12, 1),
+        notices: <Notice>[
+          Notice(
+            dept: '教务处',
+            title: '选课通知',
+            kind: '教学',
+            scope: 'school',
+            publishedAt: DateTime(2026, 12, 1),
+          ),
+        ],
+      ),
+      coursesOverride:
+          ({
+            required syncIfMissing,
+            required forceSync,
+            required includeHistory,
+          }) async => <String, dynamic>{
             'loggedIn': true,
             'studentId': '20240001',
             'enrolled': null,
-            'grades': const <Object>[],
+            'grades': includeHistory
+                ? <Map<String, dynamic>>[
+                    <String, dynamic>{'name': '高数'},
+                  ]
+                : const <Object>[],
           },
       openBrowserOverride: (uri, {required title, required external}) async {
         openedUri = uri;
@@ -399,6 +453,10 @@ void main() {
         'net.publicGet',
         <String, dynamic>{'url': 'https://api.example.com/feed.json'},
       ),
+      ('data.profile', const <String, dynamic>{}),
+      ('data.calendar', const <String, dynamic>{}),
+      ('data.places', const <String, dynamic>{}),
+      ('data.notices', const <String, dynamic>{}),
       ('data.courses', const <String, dynamic>{}),
       ('browser.open', <String, dynamic>{'url': 'https://example.com/form'}),
     ]) {
@@ -408,24 +466,37 @@ void main() {
         call.$1,
         call.$2,
       );
-      expect(res['ok'], isFalse);
+      expect(res['ok'], isFalse, reason: '${call.$1} 应该被拒绝');
       expect(res['code'], 'permission_denied');
     }
 
+    // 未声明 data:profile 时 host.info.studentId 为空串
+    final anonInfo = await bridge.handleCall(
+      deniedPkg,
+      ExtEndpointSource.worker,
+      'host.info',
+      const <String, dynamic>{},
+    );
+    expect(anonInfo['ok'], isTrue);
+    expect((anonInfo['data'] as Map)['studentId'], '');
+
     final allowedPkg = ExtPackage(
-      schemaVersion: 1,
+      schemaVersion: kExtSchemaVersion,
       id: 'com.litang.ext.sample',
       name: '示例扩展',
       version: '1.0.0',
-      minHostApi: 2,
+      minHostApi: kExtHostApiVersion,
       keyId: 'test',
       description: '',
       permissions: const <ExtPermission>{
         ExtPermission.netPublic,
+        ExtPermission.dataProfile,
+        ExtPermission.dataCalendar,
+        ExtPermission.dataPlaces,
+        ExtPermission.dataNotices,
         ExtPermission.dataCourses,
         ExtPermission.browserOpen,
       },
-      hooks: const <String>{},
       allowedHosts: const <String>{'api.example.com'},
       uiHtml: '<html></html>',
       workerHtml: null,
@@ -450,6 +521,42 @@ void main() {
     expect(badHost['ok'], isFalse);
     expect(badHost['code'], 'host_denied');
 
+    final okProfile = await bridge.handleCall(
+      allowedPkg,
+      ExtEndpointSource.ui,
+      'data.profile',
+      const <String, dynamic>{},
+    );
+    expect(okProfile['ok'], isTrue);
+    expect((okProfile['data'] as Map)['studentId'], '20240001');
+
+    final okCal = await bridge.handleCall(
+      allowedPkg,
+      ExtEndpointSource.ui,
+      'data.calendar',
+      const <String, dynamic>{},
+    );
+    expect(okCal['ok'], isTrue);
+    expect((okCal['data'] as Map)['currentWeek'], 3);
+
+    final okPlaces = await bridge.handleCall(
+      allowedPkg,
+      ExtEndpointSource.ui,
+      'data.places',
+      const <String, dynamic>{'query': '教学楼', 'limit': 10},
+    );
+    expect(okPlaces['ok'], isTrue);
+    expect(((okPlaces['data'] as Map)['items'] as List), isNotEmpty);
+
+    final okNotices = await bridge.handleCall(
+      allowedPkg,
+      ExtEndpointSource.ui,
+      'data.notices',
+      const <String, dynamic>{'query': '选课', 'limit': 5},
+    );
+    expect(okNotices['ok'], isTrue);
+    expect((okNotices['data'] as Map)['total'], 1);
+
     final okCourses = await bridge.handleCall(
       allowedPkg,
       ExtEndpointSource.ui,
@@ -458,6 +565,44 @@ void main() {
     );
     expect(okCourses['ok'], isTrue);
     expect((okCourses['data'] as Map)['studentId'], '20240001');
+    expect((okCourses['data'] as Map)['grades'], isEmpty);
+
+    // 缺少 data:courseHistory 权限时 includeHistory: true 被拦截
+    final deniedHistory = await bridge.handleCall(
+      allowedPkg,
+      ExtEndpointSource.ui,
+      'data.courses',
+      const <String, dynamic>{'includeHistory': true},
+    );
+    expect(deniedHistory['ok'], isFalse);
+    expect(deniedHistory['code'], 'permission_denied');
+
+    final historyPkg = ExtPackage(
+      schemaVersion: kExtSchemaVersion,
+      id: 'com.litang.ext.hist',
+      name: '历史扩展',
+      version: '1.0.0',
+      minHostApi: kExtHostApiVersion,
+      keyId: 'test',
+      description: '',
+      permissions: const <ExtPermission>{
+        ExtPermission.dataCourses,
+        ExtPermission.dataCourseHistory,
+      },
+      uiHtml: '<html></html>',
+      workerHtml: null,
+      rawEnvelopeJson: '{}',
+      sha256Fingerprint: '0' * 64,
+    );
+    final okHistory = await bridge.handleCall(
+      historyPkg,
+      ExtEndpointSource.ui,
+      'data.courses',
+      const <String, dynamic>{'includeHistory': true},
+    );
+    expect(okHistory['ok'], isTrue);
+    expect((okHistory['data'] as Map)['studentId'], '');
+    expect(((okHistory['data'] as Map)['grades'] as List), hasLength(1));
 
     final workerOpen = await bridge.handleCall(
       allowedPkg,
@@ -527,17 +672,16 @@ void main() {
     expect(notNative['code'], 'native_ui_required');
 
     final nativePkg = ExtPackage(
-      schemaVersion: 1,
+      schemaVersion: kExtSchemaVersion,
       id: 'com.litang.ext.native',
       name: 'Native',
       version: '2.0.0',
-      minHostApi: 3,
+      minHostApi: kExtHostApiVersion,
       keyId: 'test',
       description: '',
       permissions: const <ExtPermission>{ExtPermission.browserOpen},
-      hooks: const <String>{},
       uiMode: ExtUiMode.native,
-      cardSlots: const <String>{kExtCardSlotLife},
+      cardSlots: const <String>{kExtCardSlotLifeBottom},
       workerHtml: '<html></html>',
       uiHtml: null,
       rawEnvelopeJson: '{}',
@@ -572,7 +716,7 @@ void main() {
       ExtEndpointSource.worker,
       'ui.render',
       <String, dynamic>{
-        'slot': kExtCardSlotLife,
+        'slot': kExtCardSlotLifeBottom,
         'page': <String, dynamic>{
           'title': '卡片标题',
           'blocks': <Map<String, dynamic>>[
@@ -582,7 +726,7 @@ void main() {
       },
     );
     expect(okRender['ok'], isTrue);
-    expect(renderedSlot, kExtCardSlotLife);
+    expect(renderedSlot, kExtCardSlotLifeBottom);
     expect(renderedPage?.title, '卡片标题');
     expect(renderedPage?.blocks, hasLength(1));
 
@@ -697,15 +841,14 @@ void main() {
     );
     final webPkg = _makePkg();
     final nativePkg = ExtPackage(
-      schemaVersion: 1,
+      schemaVersion: kExtSchemaVersion,
       id: 'com.litang.ext.native',
       name: 'Native',
       version: '2.2.0',
-      minHostApi: 3,
+      minHostApi: kExtHostApiVersion,
       keyId: 'test',
       description: '',
       permissions: const <ExtPermission>{},
-      hooks: const <String>{},
       uiMode: ExtUiMode.native,
       cardSlots: const <String>{kExtCardSlotProfile},
       workerHtml: '<html></html>',
@@ -752,6 +895,7 @@ void main() {
     );
 
     final authBridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
       netFetchOverride: (method, uri, headers, body, followRedirects) async {
         throw const AppException(AppFailure.auth, '登录已失效，请重新登录后重试');
       },
@@ -776,15 +920,14 @@ void main() {
     );
     final timeoutRes = await timeoutBridge.handleCall(
       ExtPackage(
-        schemaVersion: 1,
+        schemaVersion: kExtSchemaVersion,
         id: 'com.litang.ext.pub',
         name: 'Pub',
         version: '1.0.0',
-        minHostApi: 2,
+        minHostApi: kExtHostApiVersion,
         keyId: 'test',
         description: '',
         permissions: const <ExtPermission>{ExtPermission.netPublic},
-        hooks: const <String>{},
         allowedHosts: const <String>{'example.com'},
         workerHtml: '<html></html>',
         uiHtml: null,
@@ -800,6 +943,7 @@ void main() {
     expect(timeoutRes['error'], '请求超时，请检查网络后重试');
 
     final parseBridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
       netFetchOverride: (method, uri, headers, body, followRedirects) async {
         throw const FormatException('Unexpected character');
       },
@@ -815,6 +959,7 @@ void main() {
     expect(parseRes['error'], '返回数据格式异常，请稍后重试');
 
     final unknownBridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
       netFetchOverride: (method, uri, headers, body, followRedirects) async {
         throw StateError('secret_stack_hint');
       },
@@ -838,11 +983,11 @@ void main() {
   test('Host API v4 net.fetch / auth.exchangeSso / web.openAuthFlow / ui.openWebPage 校验与分发', () async {
     final pkg = ExtPackage.fromPayloadMap(
       <String, dynamic>{
-        'schemaVersion': 1,
+        'schemaVersion': kExtSchemaVersion,
         'id': 'com.litang.ext.v4bridge',
-        'name': 'v4桥接测试',
+        'name': 'v8桥接测试',
         'version': '1.0.0',
-        'minHostApi': 4,
+        'minHostApi': kExtHostApiVersion,
         'uiMode': 'native',
         'permissions': <String>['net:fetch', 'auth:sso', 'web:auth', 'storage'],
         'allowedHosts': <String>['api.example.com'],
@@ -857,6 +1002,7 @@ void main() {
     var nativeActive = false;
     String? openedWebTitle;
     final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
       isNativeUiActiveOverride: (_) => nativeActive,
       netFetchOverride: (method, uri, headers, body, followRedirects) async {
         expect(method, 'POST');
@@ -981,10 +1127,10 @@ void main() {
       pkg,
       ExtEndpointSource.worker,
       'ui.openWebPage',
-      const <String, dynamic>{'title': '选座图'},
+      const <String, dynamic>{'title': '平面图'},
     );
     expect(webOpen['ok'], isTrue);
-    expect(openedWebTitle, '${pkg.id}:选座图');
+    expect(openedWebTitle, '${pkg.id}:平面图');
   });
 
   test('clearNativeSheet / clearNativeDetail 仅在用户关闭时派发 ui.unmount', () async {
@@ -996,11 +1142,11 @@ void main() {
     const pluginId = 'com.litang.ext.unmount';
     final pkg = ExtPackage.fromPayloadMap(
       <String, dynamic>{
-        'schemaVersion': 1,
+        'schemaVersion': kExtSchemaVersion,
         'id': pluginId,
         'name': '关闭事件测试',
         'version': '1.0.0',
-        'minHostApi': 3,
+        'minHostApi': kExtHostApiVersion,
         'uiMode': 'native',
         'workerHtml': '<html></html>',
       },
@@ -1112,7 +1258,10 @@ void main() {
         return ResponseBody.fromString('ok:$path', 200);
       });
 
-    final bridge = ExtBridge(httpClient: dio);
+    final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
+      httpClient: dio,
+    );
     final pkg = _makePkg(
       permissions: const <ExtPermission>{
         ExtPermission.netFetch,
@@ -1189,6 +1338,7 @@ void main() {
     ExtStore.secureStorageOverride = secureMem;
 
     final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
       ssoExchangeOverride: (authUri, prefix, hosts) async => (
         matched: false,
         callbackUrl: null,
@@ -1257,7 +1407,10 @@ void main() {
         }
         return ResponseBody.fromString('ok', 200);
       });
-    final bridge = ExtBridge(httpClient: dio);
+    final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
+      httpClient: dio,
+    );
     final pkg = _makePkg(
       permissions: const <ExtPermission>{ExtPermission.netFetch},
       allowedHosts: const <String>{'api.example.com'},
@@ -1417,19 +1570,317 @@ void main() {
       },
     ]);
   });
+
+  test('net.fetch 支持 base64 二进制有界流式读取、截断、超时与非法 responseType 拒绝', () async {
+    final pkg = _makePkg(
+      permissions: const <ExtPermission>{ExtPermission.netFetch},
+      allowedHosts: const <String>{
+        'assets.cdn.example.edu.cn',
+        '*.cdn.example.edu.cn',
+      },
+    );
+
+    // 1) 非法 responseType 拒绝
+    final invalidRes =
+        await ExtBridge(isPermissionGrantedOverride: (_, _) => true).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://assets.cdn.example.edu.cn/test.bin',
+            'responseType': 'blob',
+          },
+        );
+    expect(invalidRes['ok'], isFalse);
+    expect(invalidRes['code'], 'invalid_args');
+
+    // 2) 恰好等于 maxBytes 时 truncated 必须为 false
+    final exactDio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((options) async {
+        final controller = StreamController<Uint8List>();
+        controller.add(Uint8List.fromList(<int>[1, 2, 3, 4, 5, 6]));
+        unawaited(controller.close());
+        return ResponseBody(controller.stream, 200);
+      });
+    final exactRes =
+        await ExtBridge(
+          isPermissionGrantedOverride: (_, _) => true,
+          httpClient: exactDio,
+        ).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/exact.bin',
+            'responseType': 'base64',
+            'maxBytes': 6,
+            'timeoutMs': 2000,
+          },
+        );
+    expect(exactRes['ok'], isTrue);
+    final exactData = exactRes['data'] as Map<String, dynamic>;
+    expect(exactData['truncated'], isFalse);
+    expect(exactData['bytesRead'], 6);
+
+    // 3) allowPartial=false（默认）超出 maxBytes 时返回 response_too_large
+    final overDio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((options) async {
+        final controller = StreamController<Uint8List>();
+        controller.add(Uint8List.fromList(<int>[1, 2, 3, 4, 5, 6, 7]));
+        unawaited(controller.close());
+        return ResponseBody(controller.stream, 200);
+      });
+    final overRes =
+        await ExtBridge(
+          isPermissionGrantedOverride: (_, _) => true,
+          httpClient: overDio,
+        ).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/over.bin',
+            'responseType': 'base64',
+            'maxBytes': 6,
+          },
+        );
+    expect(overRes['ok'], isFalse);
+    expect(overRes['code'], 'response_too_large');
+
+    // 4) allowPartial=true 超出 maxBytes 时截断并提前关闭流
+    var streamCanceled = false;
+    final maxBytesDio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((options) async {
+        final controller = StreamController<Uint8List>(
+          onCancel: () {
+            streamCanceled = true;
+          },
+        );
+        controller.add(Uint8List.fromList(<int>[1, 2, 3, 4]));
+        controller.add(Uint8List.fromList(<int>[5, 6, 7, 8]));
+        controller.add(Uint8List.fromList(<int>[9, 10, 11, 12]));
+        return ResponseBody(
+          controller.stream,
+          200,
+          headers: <String, List<String>>{
+            'content-type': <String>['application/octet-stream'],
+          },
+        );
+      });
+    final maxRes =
+        await ExtBridge(
+          isPermissionGrantedOverride: (_, _) => true,
+          httpClient: maxBytesDio,
+        ).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/chunk.bin',
+            'responseType': 'base64',
+            'maxBytes': 6,
+            'timeoutMs': 2000,
+            'allowPartial': true,
+          },
+        );
+    expect(maxRes['ok'], isTrue);
+    final maxData = maxRes['data'] as Map<String, dynamic>;
+    expect(maxData['status'], 200);
+    expect(maxData['truncated'], isTrue);
+    expect(maxData['bytesRead'], 6);
+    expect(base64Decode(maxData['bodyBase64'] as String), <int>[
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]);
+    expect(streamCanceled, isTrue);
+
+    // 5) 慢流超过 timeoutMs：allowPartial=false 返回 network_error；allowPartial=true 返回已收到字节
+    final slowDio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((options) async {
+        final controller = StreamController<Uint8List>();
+        controller.add(Uint8List.fromList(<int>[0x01, 0x02, 0x03]));
+        return ResponseBody(controller.stream, 200);
+      });
+    final slowFailRes =
+        await ExtBridge(
+          isPermissionGrantedOverride: (_, _) => true,
+          httpClient: slowDio,
+        ).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/slow.bin',
+            'responseType': 'base64',
+            'maxBytes': 1024,
+            'timeoutMs': 500,
+          },
+        );
+    expect(slowFailRes['ok'], isFalse);
+    expect(slowFailRes['code'], 'network_error');
+
+    final slowRes =
+        await ExtBridge(
+          isPermissionGrantedOverride: (_, _) => true,
+          httpClient: slowDio,
+        ).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/slow.bin',
+            'responseType': 'base64',
+            'maxBytes': 1024,
+            'timeoutMs': 500,
+            'allowPartial': true,
+          },
+        );
+    expect(slowRes['ok'], isTrue);
+    final slowData = slowRes['data'] as Map<String, dynamic>;
+    expect(slowData['truncated'], isTrue);
+    expect(slowData['bytesRead'], 3);
+    expect(base64Decode(slowData['bodyBase64'] as String), <int>[
+      0x01,
+      0x02,
+      0x03,
+    ]);
+
+    // 6) 重定向到白名单外域名被拦截
+    final redirectDio = Dio()
+      ..httpClientAdapter = _RedirectAdapter((options) async {
+        return ResponseBody(
+          const Stream<Uint8List>.empty(),
+          302,
+          headers: <String, List<String>>{
+            'location': <String>['https://evil.example.com/chunk.bin'],
+          },
+        );
+      });
+    final redirRes =
+        await ExtBridge(
+          isPermissionGrantedOverride: (_, _) => true,
+          httpClient: redirectDio,
+        ).handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/redir.bin',
+            'responseType': 'base64',
+            'maxBytes': 1024,
+          },
+        );
+    expect(redirRes['ok'], isFalse);
+    expect(redirRes['code'], 'host_denied');
+  });
+
+  test('net.fetch 等待响应头超时会触发 cancelFuture，且并发请求互不影响', () async {
+    final pkg = _makePkg(
+      permissions: const <ExtPermission>{ExtPermission.netFetch},
+      allowedHosts: const <String>{'*.cdn.example.edu.cn'},
+    );
+    var slowCancelled = false;
+    final dio = Dio()
+      ..httpClientAdapter = _RedirectAdapter(
+        (options) async {
+          if (options.uri.path == '/hang') {
+            await Future<void>.delayed(const Duration(seconds: 10));
+            return ResponseBody(const Stream<Uint8List>.empty(), 200);
+          }
+          final controller = StreamController<Uint8List>();
+          controller.add(Uint8List.fromList(<int>[42, 43]));
+          unawaited(controller.close());
+          return ResponseBody(controller.stream, 200);
+        },
+        onCancelled: (options) {
+          if (options.uri.path == '/hang') {
+            slowCancelled = true;
+          }
+        },
+      );
+
+    final bridge = ExtBridge(
+      isPermissionGrantedOverride: (_, _) => true,
+      httpClient: dio,
+    );
+    final results = await Future.wait<Map<String, dynamic>>(
+      <Future<Map<String, dynamic>>>[
+        bridge.handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/hang',
+            'responseType': 'base64',
+            'timeoutMs': 500,
+          },
+        ),
+        bridge.handleCall(
+          pkg,
+          ExtEndpointSource.worker,
+          'net.fetch',
+          const <String, dynamic>{
+            'url': 'https://node1.cdn.example.edu.cn/ok',
+            'responseType': 'base64',
+            'timeoutMs': 2000,
+          },
+        ),
+      ],
+    );
+
+    expect(results[0]['ok'], isFalse);
+    expect(results[0]['code'], 'network_error');
+    expect(slowCancelled, isTrue);
+
+    expect(results[1]['ok'], isTrue);
+    final okData = results[1]['data'] as Map<String, dynamic>;
+    expect(base64Decode(okData['bodyBase64'] as String), <int>[42, 43]);
+  });
 }
 
 class _RedirectAdapter implements HttpClientAdapter {
-  _RedirectAdapter(this.handler);
+  _RedirectAdapter(this.handler, {this.onCancelled});
 
   final Future<ResponseBody> Function(RequestOptions options) handler;
+  final void Function(RequestOptions options)? onCancelled;
 
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) => handler(options);
+  ) {
+    if (cancelFuture == null) return handler(options);
+    final completer = Completer<ResponseBody>();
+    unawaited(
+      handler(options).then(
+        (body) {
+          if (!completer.isCompleted) completer.complete(body);
+        },
+        onError: (Object err, StackTrace st) {
+          if (!completer.isCompleted) completer.completeError(err, st);
+        },
+      ),
+    );
+    unawaited(
+      cancelFuture.then((_) {
+        onCancelled?.call(options);
+        if (!completer.isCompleted) {
+          completer.completeError(
+            DioException.requestCancelled(
+              requestOptions: options,
+              reason: 'cancelled',
+            ),
+          );
+        }
+      }),
+    );
+    return completer.future;
+  }
 
   @override
   void close({bool force = false}) {}

@@ -108,7 +108,9 @@ class _ExtNativeViewState extends State<ExtNativeView>
   void _syncBrightness() {
     final page = _notifier.value.pageForSlot(widget.slot);
     final wantBright =
-        _wasTickerEnabled && _isAppResumed && (page?.keepBright ?? false);
+        _wasTickerEnabled &&
+        _isAppResumed &&
+        (page?.display.highBrightness ?? false);
     if (_brightActive == wantBright) return;
     _brightActive = wantBright;
     unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, wantBright));
@@ -119,6 +121,20 @@ class _ExtNativeViewState extends State<ExtNativeView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pluginId != widget.pluginId ||
         oldWidget.slot != widget.slot) {
+      for (final t in _debounceTimers.values) {
+        t.cancel();
+      }
+      _debounceTimers.clear();
+      for (final c in _searchControllers.values) {
+        c.dispose();
+      }
+      _searchControllers.clear();
+      for (final f in _searchFocusNodes.values) {
+        f.dispose();
+      }
+      _searchFocusNodes.clear();
+      _lastSentQuery.clear();
+      _filterAnchorKeys.clear();
       _notifier.removeListener(_onUiStateChanged);
       ExtHost.instance.unregisterNativeDelegate(
         oldWidget.pluginId,
@@ -244,6 +260,15 @@ class _ExtNativeViewState extends State<ExtNativeView>
     if (!mounted) return;
     _syncBrightness();
     final state = _notifier.value;
+    if (state.detailEpoch < _seenDetailEpoch) {
+      _seenDetailEpoch = state.detailEpoch;
+    }
+    if (state.sheetEpoch < _seenSheetEpoch) {
+      _seenSheetEpoch = state.sheetEpoch;
+    }
+    if (state.webPageEpoch < _seenWebPageEpoch) {
+      _seenWebPageEpoch = state.webPageEpoch;
+    }
     final page = state.pageForSlot(widget.slot);
     if (page != null && !page.loading) {
       final completer = _refreshCompleter;
@@ -255,7 +280,12 @@ class _ExtNativeViewState extends State<ExtNativeView>
     if (widget.slot == kExtNativeMainSlot &&
         state.detailEpoch > _seenDetailEpoch &&
         state.detail != null) {
-      if (!_detailOpen) {
+      if (!_detailOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'detail',
+            state.detailEpoch,
+          )) {
         _seenDetailEpoch = state.detailEpoch;
         _detailOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -279,7 +309,12 @@ class _ExtNativeViewState extends State<ExtNativeView>
         state.sheet != null) {
       if (_detailOpen) {
         _seenSheetEpoch = state.sheetEpoch;
-      } else if (!_sheetOpen) {
+      } else if (!_sheetOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'sheet',
+            state.sheetEpoch,
+          )) {
         _seenSheetEpoch = state.sheetEpoch;
         _sheetOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -300,7 +335,12 @@ class _ExtNativeViewState extends State<ExtNativeView>
     if (widget.slot == kExtNativeMainSlot &&
         state.webPageEpoch > _seenWebPageEpoch &&
         state.webPageTitle != null) {
-      if (!_webPageOpen) {
+      if (!_webPageOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'webPage',
+            state.webPageEpoch,
+          )) {
         _seenWebPageEpoch = state.webPageEpoch;
         _webPageOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -401,6 +441,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
       _filterAnchorKeys.putIfAbsent(id, () => GlobalKey());
 
   void _onSearchChanged(String fieldId, String query) {
+    _lastSentQuery[fieldId] = query;
     _debounceTimers[fieldId]?.cancel();
     _debounceTimers[fieldId] = Timer(_debounceDelay, () {
       _lastSentQuery[fieldId] = query;
@@ -409,6 +450,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
           widget.pluginId,
           fieldId: fieldId,
           query: query,
+          slot: widget.slot,
         ),
       );
     });
@@ -419,6 +461,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
       ExtHost.instance.dispatchNativeAction(
         widget.pluginId,
         actionId: actionId,
+        slot: widget.slot,
         value: value,
         payload: payload,
       ),
@@ -941,6 +984,9 @@ class _ExtNativeViewState extends State<ExtNativeView>
         }
         return ExtNativeBlockWidget(
           block: page.blocks[index],
+          textFieldControllerFor: (b) => _searchControllerFor(b.id, b.value),
+          textFieldFocusNodeFor: (b) => _searchFocusFor(b.id),
+          onTextFieldChanged: _onSearchChanged,
           onAction: _dispatchAction,
         );
       },
@@ -973,6 +1019,7 @@ class ExtSlotCards extends StatelessWidget {
           children: <Widget>[
             for (final record in records)
               _ExtSlotCardMount(
+                key: ValueKey<String>('${record.id}:$slot'),
                 pluginId: record.id,
                 slot: slot,
                 topSpacing: topSpacing,
@@ -986,6 +1033,7 @@ class ExtSlotCards extends StatelessWidget {
 
 class _ExtSlotCardMount extends StatefulWidget {
   const _ExtSlotCardMount({
+    super.key,
     required this.pluginId,
     required this.slot,
     required this.topSpacing,
@@ -1014,6 +1062,10 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
   bool _mainPageOpen = false;
   bool _webPageOpen = false;
   final Map<String, Timer> _queryDebounceTimers = <String, Timer>{};
+  final Map<String, TextEditingController> _textControllers =
+      <String, TextEditingController>{};
+  final Map<String, FocusNode> _textFocusNodes = <String, FocusNode>{};
+  final Map<String, String> _lastSentQueries = <String, String>{};
 
   @override
   void initState() {
@@ -1031,6 +1083,19 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pluginId != widget.pluginId ||
         oldWidget.slot != widget.slot) {
+      for (final t in _queryDebounceTimers.values) {
+        t.cancel();
+      }
+      _queryDebounceTimers.clear();
+      for (final c in _textControllers.values) {
+        c.dispose();
+      }
+      _textControllers.clear();
+      for (final f in _textFocusNodes.values) {
+        f.dispose();
+      }
+      _textFocusNodes.clear();
+      _lastSentQueries.clear();
       _notifier.removeListener(_onUiStateChanged);
       ExtHost.instance.unregisterNativeDelegate(
         oldWidget.pluginId,
@@ -1069,6 +1134,15 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
       t.cancel();
     }
     _queryDebounceTimers.clear();
+    for (final c in _textControllers.values) {
+      c.dispose();
+    }
+    _textControllers.clear();
+    for (final f in _textFocusNodes.values) {
+      f.dispose();
+    }
+    _textFocusNodes.clear();
+    _lastSentQueries.clear();
     if (_mountedDispatched) {
       unawaited(
         ExtHost.instance.notifyNativeUnmount(
@@ -1130,6 +1204,18 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
   void _onUiStateChanged() {
     if (!mounted) return;
     final state = _notifier.value;
+    if (state.openMainEpoch < _seenOpenMainEpoch) {
+      _seenOpenMainEpoch = state.openMainEpoch;
+    }
+    if (state.detailEpoch < _seenDetailEpoch) {
+      _seenDetailEpoch = state.detailEpoch;
+    }
+    if (state.sheetEpoch < _seenSheetEpoch) {
+      _seenSheetEpoch = state.sheetEpoch;
+    }
+    if (state.webPageEpoch < _seenWebPageEpoch) {
+      _seenWebPageEpoch = state.webPageEpoch;
+    }
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     final coveredOnlyByOwnSheet =
@@ -1143,7 +1229,12 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
     }
 
     if (state.openMainEpoch > _seenOpenMainEpoch) {
-      if (!_mainPageOpen) {
+      if (!_mainPageOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'openMain',
+            state.openMainEpoch,
+          )) {
         _seenOpenMainEpoch = state.openMainEpoch;
         _mainPageOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -1162,7 +1253,13 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
 
     if (state.detailEpoch > _seenDetailEpoch && state.detail != null) {
       final waitingSheetClose = _sheetOpen && state.sheet == null;
-      if (!waitingSheetClose && !_detailOpen) {
+      if (!waitingSheetClose &&
+          !_detailOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'detail',
+            state.detailEpoch,
+          )) {
         _seenDetailEpoch = state.detailEpoch;
         _detailOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -1182,7 +1279,12 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
     }
 
     if (state.sheetEpoch > _seenSheetEpoch && state.sheet != null) {
-      if (!_sheetOpen) {
+      if (!_sheetOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'sheet',
+            state.sheetEpoch,
+          )) {
         _seenSheetEpoch = state.sheetEpoch;
         _sheetOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -1202,7 +1304,13 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
 
     if (state.webPageEpoch > _seenWebPageEpoch && state.webPageTitle != null) {
       final waitingSheetClose = _sheetOpen && state.sheet == null;
-      if (!waitingSheetClose && !_webPageOpen) {
+      if (!waitingSheetClose &&
+          !_webPageOpen &&
+          ExtHost.instance.tryConsumeNavEpoch(
+            widget.pluginId,
+            'webPage',
+            state.webPageEpoch,
+          )) {
         _seenWebPageEpoch = state.webPageEpoch;
         _webPageOpen = true;
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -1276,7 +1384,29 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
     );
   }
 
+  FocusNode _textFocusFor(String id) =>
+      _textFocusNodes.putIfAbsent(id, () => FocusNode());
+
+  TextEditingController _textFieldControllerFor(String id, String serverValue) {
+    final existing = _textControllers[id];
+    final focus = _textFocusFor(id);
+    if (existing != null) {
+      final composing = existing.value.composing;
+      if (!focus.hasFocus &&
+          (!composing.isValid || composing.isCollapsed) &&
+          existing.text != serverValue &&
+          serverValue != _lastSentQueries[id]) {
+        existing.text = serverValue;
+        _lastSentQueries[id] = serverValue;
+      }
+      return existing;
+    }
+    _lastSentQueries[id] = serverValue;
+    return _textControllers[id] = TextEditingController(text: serverValue);
+  }
+
   void _handleSlotTextFieldChanged(String fieldId, String query) {
+    _lastSentQueries[fieldId] = query;
     _queryDebounceTimers[fieldId]?.cancel();
     if (query.isEmpty) {
       _queryDebounceTimers.remove(fieldId);
@@ -1285,6 +1415,7 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
           widget.pluginId,
           fieldId: fieldId,
           query: query,
+          slot: widget.slot,
         ),
       );
       return;
@@ -1299,6 +1430,7 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
             widget.pluginId,
             fieldId: fieldId,
             query: query,
+            slot: widget.slot,
           ),
         );
       },
@@ -1323,11 +1455,15 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount> {
                 if (i > 0) const SizedBox(height: AppSpace.snug),
                 ExtNativeBlockWidget(
                   block: page.blocks[i],
+                  textFieldControllerFor: (b) =>
+                      _textFieldControllerFor(b.id, b.value),
+                  textFieldFocusNodeFor: (b) => _textFocusFor(b.id),
                   onTextFieldChanged: _handleSlotTextFieldChanged,
                   onAction: (actionId, {value, payload}) => unawaited(
                     ExtHost.instance.dispatchNativeAction(
                       widget.pluginId,
                       actionId: actionId,
+                      slot: widget.slot,
                       value: value,
                       payload: payload,
                     ),

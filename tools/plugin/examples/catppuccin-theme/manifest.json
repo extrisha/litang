@@ -2,7 +2,7 @@
   "id": "com.litang.theme.catppuccin",
   "name": "Catppuccin 主题",
   "version": "1.0.0",
-  "minHostApi": 5,
+  "minHostApi": 8,
   "uiMode": "theme",
   "description": "Catppuccin Latte（浅色）+ Mocha（深色）多强调色主题皮肤",
   "icon": {
@@ -10,6 +10,5 @@
     "role": "grades"
   },
   "permissions": [],
-  "hooks": [],
   "theme": "theme.json"
 }
