@@ -147,7 +147,7 @@ void main() {
   });
 
   group('4. 通知同步脚本契约', () {
-    test('fetch / check-stats / workflow 契约完整', () {
+    test('fetch / check-stats 脚本契约完整', () {
       final fetchJs = readText('tools/notice-sync/fetch.mjs');
       expect(fetchJs, contains('todayBeijing'));
       expect(fetchJs, contains('8 * 3600 * 1000'));
@@ -155,13 +155,24 @@ void main() {
 
       final checkStats = readText('tools/notice-sync/check-stats.mjs');
       expect(checkStats, isNot(contains("args[args.indexOf('--days') + 1]")));
+    });
 
-      final workflow = readText('.github/workflows/sync-notices.yml');
-      expect(
-        workflow,
-        contains('node --test tools/notice-sync/fetch.test.mjs'),
-      );
-      expect(workflow, contains('MAX_FAILURE_RATIO'));
+    test('公开仓库不保留 sync-notices.yml，所有工作流均禁止 self-hosted', () {
+      expect(File('.github/workflows/sync-notices.yml').existsSync(), isFalse);
+
+      final workflows = Directory('.github/workflows');
+      if (workflows.existsSync()) {
+        for (final file in workflows.listSync().whereType<File>()) {
+          final path = file.path.toLowerCase();
+          if (path.endsWith('.yml') || path.endsWith('.yaml')) {
+            expect(
+              readText(file.path),
+              isNot(contains('self-hosted')),
+              reason: file.path,
+            );
+          }
+        }
+      }
     });
   });
 

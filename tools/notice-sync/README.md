@@ -14,11 +14,11 @@ discovery/<host>.json      ← 每个站点发现了哪些栏目、有多少文�
       ▼  build-sources.mjs   （本地跑，秒级）
 sources.json        ← 栏目级配置：分类(kind)、权重、是否启用
       │
-      ▼  fetch.mjs           （CI 每天 3 次）
+      ▼  fetch.mjs           （定时执行）
 out/notices.json    ← App 拉取的产物
 ```
 
-只有 `fetch.mjs` 会在 CI 里跑；`discover` / `build-sources` 是改版或想扩源时才在本地重跑。
+定时任务只需运行 `fetch.mjs`。网站改版或扩充来源时，再在本地运行 `discover` 和 `build-sources`。
 
 ## 为什么不能"按导航名字配源"
 
@@ -47,7 +47,7 @@ tools/notice-sync/
 ├── fetch.test.mjs        # 解析器单测（实测到的 8 种模板/坑）
 ├── check-stats.mjs       # 看一眼产物的分布
 ├── discovery/<host>.json # 每站点的栏目发现结果（可作为"有没有漏"的审计底稿）
-└── out/notices.json      # 产物（CI 自动提交）
+└── out/notices.json      # 本地生成的分发文件
 ```
 
 ## 本地运行
@@ -87,53 +87,16 @@ node --test tools/notice-sync/fetch.test.mjs            # 单测
 
 `教务处 / 本科生院 / 研究生院` 的栏目额外 +12 权重，主站 +10。
 
-## 自动化
+## 定时同步与分发
 
-`.github/workflows/sync-notices.yml`：每天 3 次定时抓取（UTC 08/13/22），
-改了 `tools/notice-sync/` 下的脚本或配置也会立刻跑一次；
-跑完自动提交 `out/notices.json`；配了 `DIST_REPO_TOKEN` secret 时还会镜像到
-`github:extrisha/Sawayaka516`（触发 Cloudflare Pages 部署 `notices.sawayaka516.top`）。
+建议在私有同步仓库中配置定时工作流，或使用本机定时任务执行同步。
+本仓库不运行定时同步，也不提交 `tools/notice-sync/out/` 下的产物。
 
-### CI 网络：IPv6 坑（重要）
-
-`fetch.mjs` 需要访问全校 63 个 `.usst.edu.cn` 站点。GitHub-hosted `ubuntu-latest`
-**没有可用的 IPv6 路由**，而学校域名同时返回 A 和 AAAA；Node 的 `fetch` 有时先试
-AAAA，直接 `ENETUNREACH`，在 Actions 里表现为大量 `fetch failed`（实测 432/470，
-本地同一份代码只失败 8 个）。
-
-我们在 workflow 里跑过诊断：
-
-- `curl -4` / `https.get({family:4})` 对 `jwc / www / me` 都是 200；
-- `curl -6` / `family:6` 全是 `ENETUNREACH`；
-- 在第一次 fetch 前调用 `dns.setDefaultResultOrder('ipv4first')` 后，
-  `fetch` 对 4 个测试站点全部 200。
-
-但要注意：**只修 IPv4，全量 470 个源实测仍然 432 个 `fetch failed`**。
-又把并发降到 1、每请求加 1.5 秒延迟跑 40 个源，仍然 **37/40 失败**。
-说明 GitHub runner 的 IP 还被学校 WAF/线路挡着；IPv4 只能解决单个请求的
-`ENETUNREACH`，降速也不能绕过。所以 `fetch.mjs` 会在最前面强制 IPv4，
-**不要只依赖 `NODE_OPTIONS`**；workflow 里还保留了：
-
-- `Diagnose runner network` 步骤：打印 DNS / IPv4 / IPv6 结果；
-- 失败率超过 `MAX_FAILURE_RATIO`（默认 20%）时退出码 1、不写产物；
-- `GITHUB_STEP_SUMMARY` 失败统计。
-
-如果强制 IPv4 后仍然大面积失败，再考虑国内出口（见下）。
-
-### 兜底：免费的国内自托管 runner
-
-GitHub 仓库设置 → Actions → Runners → New self-hosted runner，
-在一台**国内常开的电脑 / 旧笔记本**上按提示装 runner，加一个 `china` 标签，
-然后把 workflow 的 `runs-on` 改成：
-
-```yaml
-runs-on: [self-hosted, china]
-```
-
-其他步骤（checkout / setup-node / fetch / commit / Gitee 镜像）都不用改，
-GitHub 继续负责定时、日志、secrets 和仓库托管，不需要 Gitee Go。
-代价是机器要在定时点在线；电脑会关机的话，把 cron 调到常用的时间段，
-或者醒来后手动 `workflow_dispatch` 一次。
+1. 在项目根目录运行 `node tools/notice-sync/fetch.mjs`。保留上次生成的
+   `tools/notice-sync/out/notices.json`，以便合并历史记录。
+2. 检查抓取结果。若大量站点请求失败，先检查运行环境的网络连通性，暂缓发布。
+3. 将生成的 `notices.json` 推送至公开分发仓库 `extrisha/Sawayaka516` 的
+   `main` 分支根目录，由 Cloudflare Pages 发布到 `notices.sawayaka516.top`。
 
 ## 数据结构
 
