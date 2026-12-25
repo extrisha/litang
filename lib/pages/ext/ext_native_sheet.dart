@@ -13,6 +13,7 @@ import '../../widgets/app_search_field.dart';
 import '../../widgets/app_segmented_control.dart';
 import '../../widgets/async_state.dart';
 import 'ext_native_blocks.dart';
+import 'ext_native_host_mixin.dart';
 
 /// 扩展原生半屏浮层（对应 `ui.openSheet` / `showAppSheet`）。
 class ExtNativeSheet extends StatefulWidget {
@@ -26,16 +27,10 @@ class ExtNativeSheet extends StatefulWidget {
 
 class _ExtNativeSheetState extends State<ExtNativeSheet>
     with WidgetsBindingObserver {
-  static const Duration _debounceDelay = Duration(milliseconds: 150);
-
   late final ValueNotifier<ExtNativeUiState> _notifier;
   final Object _brightToken = Object();
   final ScrollController _scrollController = ScrollController();
-  final Map<String, TextEditingController> _controllers =
-      <String, TextEditingController>{};
-  final Map<String, FocusNode> _focusNodes = <String, FocusNode>{};
-  final Map<String, Timer> _debounceTimers = <String, Timer>{};
-  final Map<String, String> _lastSentQuery = <String, String>{};
+  final ExtTextFieldPool _fieldPool = ExtTextFieldPool();
   ExtNativeSheetSpec? _lastSheet;
   Animation<double>? _routeAnimation;
   bool _dismissing = false;
@@ -109,20 +104,12 @@ class _ExtNativeSheetState extends State<ExtNativeSheet>
     _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
     _notifier.removeListener(_onStateChanged);
     _scrollController.dispose();
-    for (final t in _debounceTimers.values) {
-      t.cancel();
-    }
-    for (final c in _controllers.values) {
-      c.dispose();
-    }
-    for (final f in _focusNodes.values) {
-      f.dispose();
-    }
-    final closedEpoch = _notifier.value.sheetEpoch;
+    _fieldPool.dispose();
+    final closedSheet = _lastSheet;
     final pluginId = widget.pluginId;
     final notifier = _notifier;
     Future<void>.microtask(() {
-      if (notifier.value.sheetEpoch == closedEpoch) {
+      if (identical(notifier.value.sheet, closedSheet)) {
         ExtHost.instance.clearNativeSheet(pluginId, notifyWorker: true);
       }
     });
@@ -132,62 +119,29 @@ class _ExtNativeSheetState extends State<ExtNativeSheet>
   void _onStateChanged() {
     if (!mounted || _popping) return;
     _syncBrightness();
-    if (_notifier.value.sheet == null) {
+    final sheet = _notifier.value.sheet;
+    if (sheet == null) {
       _popping = true;
       Navigator.of(context).maybePop();
+      return;
     }
+    _lastSheet = sheet;
   }
 
-  TextEditingController _controllerFor(String id, String serverValue) {
-    final existing = _controllers[id];
-    final focus = _focusNodes.putIfAbsent(id, () => FocusNode());
-    if (existing != null) {
-      final composing = existing.value.composing;
-      if (!focus.hasFocus &&
-          (!composing.isValid || composing.isCollapsed) &&
-          existing.text != serverValue &&
-          serverValue != _lastSentQuery[id]) {
-        existing.text = serverValue;
-        _lastSentQuery[id] = serverValue;
-      }
-      return existing;
-    }
-    final created = TextEditingController(text: serverValue);
-    _controllers[id] = created;
-    _lastSentQuery[id] = serverValue;
-    return created;
-  }
+  TextEditingController _controllerFor(String id, String serverValue) =>
+      _fieldPool.controllerFor(id, serverValue);
 
-  FocusNode _focusFor(String id) =>
-      _focusNodes.putIfAbsent(id, () => FocusNode());
+  FocusNode _focusFor(String id) => _fieldPool.focusFor(id);
 
-  void _onQueryChanged(String fieldId, String value) {
-    _debounceTimers[fieldId]?.cancel();
-    _debounceTimers[fieldId] = Timer(_debounceDelay, () {
-      _lastSentQuery[fieldId] = value;
-      unawaited(
-        ExtHost.instance.dispatchNativeQueryChanged(
-          widget.pluginId,
-          fieldId: fieldId,
-          query: value,
-        ),
-      );
-    });
-  }
+  void _onQueryChanged(String fieldId, String value) => _fieldPool.onChanged(
+    widget.pluginId,
+    fieldId,
+    value,
+    isMounted: () => mounted,
+  );
 
-  void _onTextFieldChanged(String fieldId, String value) {
-    _lastSentQuery[fieldId] = value;
-    _debounceTimers[fieldId]?.cancel();
-    _debounceTimers[fieldId] = Timer(_debounceDelay, () {
-      unawaited(
-        ExtHost.instance.dispatchNativeQueryChanged(
-          widget.pluginId,
-          fieldId: fieldId,
-          query: value,
-        ),
-      );
-    });
-  }
+  void _onTextFieldChanged(String fieldId, String value) =>
+      _onQueryChanged(fieldId, value);
 
   void _dispatchAction(String actionId, {Object? value, Object? payload}) {
     unawaited(

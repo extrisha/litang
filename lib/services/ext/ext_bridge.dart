@@ -24,6 +24,9 @@ import '../../data/notice_source.dart';
 import 'ext_notifications.dart';
 import 'ext_sso_helper.dart';
 
+part 'ext_bridge_data.dart';
+part 'ext_bridge_net.dart';
+
 /// 调用来源：无头后台 Worker 或可见 UI 界面。
 enum ExtEndpointSource { worker, ui }
 
@@ -38,6 +41,7 @@ typedef ExtNotifyFn = Future<void> Function(
 
 typedef ExtCancelNotifyFn = Future<void> Function(String pluginId);
 typedef ExtScanQrFn = Future<String?> Function();
+typedef ExtScanQrForPluginFn = Future<String?> Function(String pluginId);
 typedef ExtToastFn = void Function(String message);
 typedef ExtClipboardFn = Future<void> Function(String text);
 typedef ExtBusPostFn = Future<void> Function(
@@ -164,6 +168,7 @@ class ExtBridge {
     this.notifyOverride,
     this.cancelNotifyOverride,
     this.scanQrOverride,
+    this.scanQrForPluginOverride,
     this.toastOverride,
     this.clipboardOverride,
     this.busPostOverride,
@@ -203,6 +208,7 @@ class ExtBridge {
   final ExtNotifyFn? notifyOverride;
   final ExtCancelNotifyFn? cancelNotifyOverride;
   final ExtScanQrFn? scanQrOverride;
+  final ExtScanQrForPluginFn? scanQrForPluginOverride;
   final ExtToastFn? toastOverride;
   final ExtClipboardFn? clipboardOverride;
   final ExtBusPostFn? busPostOverride;
@@ -241,33 +247,18 @@ class ExtBridge {
   static bool isSensitiveStorageKey(String key) =>
       _sensitiveStorageKeyPattern.hasMatch(key.trim());
 
-  static const int _maxRedirects = 5;
+  /// 校验公网只读 GET 地址：仅允许 HTTPS 且域名在 `manifest.allowedHosts` 白名单内。
+  static Uri validatePublicGetUri(String rawUrl, Set<String> allowedHosts) =>
+      _validatePublicGetUri(rawUrl, allowedHosts);
 
-  static const Set<String> _forbiddenFetchHeaders = <String>{
-    'host',
-    'content-length',
-    'transfer-encoding',
-    'connection',
-  };
-
-  static const Set<String> _sensitiveRedirectHeaders = <String>{
-    'authorization',
-    'cookie',
-    'proxy-authorization',
-  };
+  /// 校验外部打开的网页地址：仅允许合法 HTTPS 链接且禁止携带 userInfo。
+  static Uri validateHttpsUri(String rawUrl) => _validateHttpsUri(rawUrl);
 
   static const String pluginCsp =
       "default-src 'none'; script-src 'unsafe-inline'; "
       "style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; "
       "connect-src 'none'; object-src 'none'; frame-src 'none'; "
       "base-uri 'none'; form-action 'none';";
-
-  static const Set<String> _allowedHttpMethods = <String>{
-    'GET',
-    'POST',
-    'PUT',
-    'DELETE',
-  };
 
   /// 为插件 HTML 注入严格的 CSP 头，阻断直连网络与外部资源加载；
   /// 可选内联 `LitangBridge` SDK，确保在 `initialUserScripts` 延迟生效的平台上也能同步就绪。
@@ -331,10 +322,11 @@ class ExtBridge {
 
   window.__litangDispatch = function(event, data) {
     const set = listeners.get(event);
-    if (!set) return;
+    if (!set || set.size === 0) return false;
     set.forEach(function(fn) {
       try { fn(data); } catch (_) {}
     });
+    return true;
   };
 
   window.LitangBridge = Object.freeze({
@@ -497,39 +489,29 @@ class ExtBridge {
 
       case 'storage.get':
         _requirePermission(pkg, ExtPermission.storage);
-        final key = '${params['key'] ?? ''}'.trim();
-        if (key.isEmpty) {
-          throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
-        }
-        final accountScoped = params['accountScoped'] == true;
-        final secure = params['secure'] == true || isSensitiveStorageKey(key);
+        final args = _parseStorageArgs(params);
         return _store.readKv(
           pkg.id,
-          key,
-          accountScoped: accountScoped,
-          secure: secure,
+          args.key,
+          accountScoped: args.accountScoped,
+          secure: args.secure,
         );
 
       case 'storage.set':
         _requirePermission(pkg, ExtPermission.storage);
-        final key = '${params['key'] ?? ''}'.trim();
-        if (key.isEmpty) {
-          throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
-        }
-        final accountScoped = params['accountScoped'] == true;
-        final secure = params['secure'] == true || isSensitiveStorageKey(key);
+        final args = _parseStorageArgs(params);
         await _store.writeKv(
           pkg.id,
-          key,
+          args.key,
           params['value'],
-          accountScoped: accountScoped,
-          secure: secure,
+          accountScoped: args.accountScoped,
+          secure: args.secure,
         );
-        if (secure) {
+        if (args.secure) {
           await _store.removeKv(
             pkg.id,
-            key,
-            accountScoped: accountScoped,
+            args.key,
+            accountScoped: args.accountScoped,
             secure: false,
           );
         }
@@ -537,23 +519,18 @@ class ExtBridge {
 
       case 'storage.remove':
         _requirePermission(pkg, ExtPermission.storage);
-        final key = '${params['key'] ?? ''}'.trim();
-        if (key.isEmpty) {
-          throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
-        }
-        final accountScoped = params['accountScoped'] == true;
-        final secure = params['secure'] == true || isSensitiveStorageKey(key);
+        final args = _parseStorageArgs(params);
         await _store.removeKv(
           pkg.id,
-          key,
-          accountScoped: accountScoped,
-          secure: secure,
+          args.key,
+          accountScoped: args.accountScoped,
+          secure: args.secure,
         );
-        if (secure) {
+        if (args.secure) {
           await _store.removeKv(
             pkg.id,
-            key,
-            accountScoped: accountScoped,
+            args.key,
+            accountScoped: args.accountScoped,
             secure: false,
           );
         }
@@ -629,6 +606,10 @@ class ExtBridge {
             'unsupported_platform',
             '当前平台暂不支持摄像头扫码',
           );
+        }
+        final pluginHandler = scanQrForPluginOverride;
+        if (pluginHandler != null) {
+          return pluginHandler(pkg.id);
         }
         final handler = scanQrOverride;
         if (handler == null) {
@@ -809,192 +790,18 @@ class ExtBridge {
     }
   }
 
-  bool _canReadProfile(ExtPackage pkg) =>
-      pkg.hasPermission(ExtPermission.dataProfile);
-
-  Future<Map<String, dynamic>> _hostInfo(ExtPackage pkg) async {
-    final canProfile = _canReadProfile(pkg);
-    if (hostInfoOverride != null) {
-      final info = Map<String, dynamic>.from(await hostInfoOverride!());
-      if (!canProfile) {
-        info['studentId'] = '';
-      }
-      return info;
-    }
-    var appVersion = '';
-    try {
-      final info = await PackageInfo.fromPlatform();
-      appVersion = '${info.version}+${info.buildNumber}';
-    } catch (_) {
-      appVersion = '';
-    }
-    return <String, dynamic>{
-      'apiVersion': kExtHostApiVersion,
-      'schemaVersion': kExtSchemaVersion,
-      'platform': defaultTargetPlatform.name,
-      'appVersion': appVersion,
-      'loggedIn': JwglAuth.instance.isLoggedIn,
-      'studentId': canProfile ? JwglAuth.instance.activeAccount : '',
-    };
-  }
-
-  Future<Map<String, dynamic>> _handleDataProfile() async {
-    if (hostInfoOverride != null) {
-      final info = await hostInfoOverride!();
-      return <String, dynamic>{
-        'loggedIn': info['loggedIn'] == true,
-        'studentId': '${info['studentId'] ?? ''}',
-      };
-    }
-    return <String, dynamic>{
-      'loggedIn': JwglAuth.instance.isLoggedIn,
-      'studentId': JwglAuth.instance.activeAccount,
-    };
-  }
-
-  Future<Map<String, dynamic>> _handleDataCalendar() async {
-    final override = calendarOverride;
-    if (override != null) return override();
-    if (CalendarService.instance.calendar == null) {
-      await CalendarService.instance.load(refreshRemote: false);
-    }
-    final cal = CalendarService.instance.calendar;
-    final term = cal?.currentTerm;
-    final vacation = term?.vacation;
-    return <String, dynamic>{
-      'academicYear': cal?.academicYear ?? '',
-      'currentWeek': cal?.currentWeek,
-      'term': term == null
-          ? null
-          : <String, dynamic>{
-              'id': term.id,
-              'label': term.label,
-              'startDate': term.week1Monday.toIso8601String(),
-              'endDate': term.endDate.toIso8601String(),
-              'weeks': term.totalWeeks,
-            },
-      'vacation': vacation == null
-          ? null
-          : <String, dynamic>{
-              'name': vacation.name,
-              'startDate': vacation.start.toIso8601String(),
-              'endDate': vacation.end.toIso8601String(),
-            },
-    };
-  }
-
-  Future<Map<String, dynamic>> _handleDataPlaces(
+  ({String key, bool accountScoped, bool secure}) _parseStorageArgs(
     Map<String, dynamic> params,
-  ) async {
-    final query = '${params['query'] ?? ''}'.trim().toLowerCase();
-    final limit = ((params['limit'] as num?)?.toInt() ?? 100).clamp(1, 250);
-    final matched = query.isEmpty
-        ? kCampusPlaces
-        : kCampusPlaces
-              .where((p) => p.name.toLowerCase().contains(query))
-              .toList(growable: false);
-    final items = matched.take(limit).toList(growable: false);
-    return <String, dynamic>{
-      'total': matched.length,
-      'items': <Map<String, dynamic>>[
-        for (final p in items)
-          <String, dynamic>{'name': p.name, 'x': p.anchor.dx, 'y': p.anchor.dy},
-      ],
-    };
-  }
-
-  Future<Map<String, dynamic>> _handleDataNotices(
-    Map<String, dynamic> params,
-  ) async {
-    final feed =
-        await (noticesOverride?.call() ?? RemoteNoticeSource.readCachedFeed());
-    if (feed == null) {
-      return <String, dynamic>{
-        'total': 0,
-        'updatedAt': null,
-        'items': const <Map<String, dynamic>>[],
-      };
+  ) {
+    final key = '${params['key'] ?? ''}'.trim();
+    if (key.isEmpty) {
+      throw const _BridgeDeniedException('invalid_args', '缺少 key 参数');
     }
-    final query = '${params['query'] ?? ''}'.trim().toLowerCase();
-    final kind = '${params['kind'] ?? ''}'.trim();
-    final offset = ((params['offset'] as num?)?.toInt() ?? 0).clamp(0, 100000);
-    final limit = ((params['limit'] as num?)?.toInt() ?? 20).clamp(1, 50);
-    final filtered = feed.notices
-        .where((n) {
-          if (kind.isNotEmpty && kind != '全部' && n.kind != kind) return false;
-          if (query.isEmpty) return true;
-          return n.title.toLowerCase().contains(query) ||
-              n.dept.toLowerCase().contains(query) ||
-              n.kind.toLowerCase().contains(query);
-        })
-        .toList(growable: false);
-    final slice = filtered.skip(offset).take(limit);
-    return <String, dynamic>{
-      'total': filtered.length,
-      'updatedAt': feed.fetchedAt?.toIso8601String(),
-      'items': <Map<String, dynamic>>[
-        for (final n in slice)
-          <String, dynamic>{
-            'title': n.title,
-            'dept': n.dept,
-            'kind': n.kind,
-            'scope': n.scope,
-            'date': n.publishedAt?.toIso8601String(),
-            'url': n.url,
-          },
-      ],
-    };
-  }
-
-  /// 校验公网只读 GET 地址：仅允许 HTTPS 且域名在 `manifest.allowedHosts` 白名单内。
-  static Uri validatePublicGetUri(String rawUrl, Set<String> allowedHosts) {
-    final uri = validateHttpsUri(rawUrl);
-    final host = uri.host.toLowerCase();
-    if (!ExtPackage.isHostAllowed(host, allowedHosts)) {
-      throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$host');
-    }
-    return uri;
-  }
-
-  /// 校验外部打开的网页地址：仅允许合法 HTTPS 链接且禁止携带 userInfo。
-  static Uri validateHttpsUri(String rawUrl) {
-    final trimmed = rawUrl.trim();
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null ||
-        uri.scheme.toLowerCase() != 'https' ||
-        uri.host.trim().isEmpty ||
-        uri.userInfo.isNotEmpty) {
-      throw const _BridgeDeniedException('invalid_url', '仅允许合法的 HTTPS 链接');
-    }
-    return uri;
-  }
-
-  Future<Map<String, dynamic>> _handlePublicGet(
-    ExtPackage pkg,
-    Map<String, dynamic> params,
-  ) async {
-    final uri = validatePublicGetUri(
-      '${params['url'] ?? ''}',
-      pkg.allowedHosts,
+    return (
+      key: key,
+      accountScoped: params['accountScoped'] == true,
+      secure: params['secure'] == true || isSensitiveStorageKey(key),
     );
-    final override = publicGetOverride;
-    if (override != null) {
-      final res = await override(uri);
-      return <String, dynamic>{'status': res.status, 'body': res.body};
-    }
-    final res = await _requestBinaryWithWhitelistedRedirects(
-      pkg,
-      method: 'GET',
-      initialUri: uri,
-      followRedirects: true,
-      maxBytes: kExtMaxPackageBytes,
-      timeoutMs: 15000,
-      allowPartial: false,
-    );
-    return <String, dynamic>{
-      'status': res.status,
-      'body': utf8.decode(res.bytes, allowMalformed: true),
-    };
   }
 
   void _requireForegroundUi(
@@ -1012,344 +819,18 @@ class ExtBridge {
     }
   }
 
-  Future<Map<String, dynamic>> _handleNetFetch(
-    ExtPackage pkg,
-    Map<String, dynamic> params,
-  ) async {
-    final uri = validatePublicGetUri(
-      '${params['url'] ?? ''}',
-      pkg.allowedHosts,
-    );
-    final method = '${params['method'] ?? 'GET'}'.trim().toUpperCase();
-    if (!_allowedHttpMethods.contains(method)) {
-      throw _BridgeDeniedException('invalid_method', '不支持的请求方法：$method');
-    }
-    final headers = <String, String>{};
-    final rawHeaders = params['headers'];
-    if (rawHeaders is Map) {
-      for (final entry in rawHeaders.entries) {
-        final key = entry.key.toString().trim();
-        if (key.isEmpty || _forbiddenFetchHeaders.contains(key.toLowerCase())) {
-          continue;
-        }
-        headers[key] = '${entry.value ?? ''}';
-      }
-    }
-    final followRedirects = params['followRedirects'] != false;
-    final body = params['body'];
-    final rawResponseType = '${params['responseType'] ?? 'text'}'
-        .trim()
-        .toLowerCase();
-    if (rawResponseType != 'text' && rawResponseType != 'base64') {
-      throw _BridgeDeniedException(
-        'invalid_args',
-        '不支持的 responseType：$rawResponseType',
-      );
-    }
-
-    final rawMaxBytes = (params['maxBytes'] as num?)?.toInt();
-    final maxBytes = (rawMaxBytes ?? kExtMaxPackageBytes).clamp(
-      1,
-      kExtMaxFetchBinaryBytes,
-    );
-    final rawTimeout = (params['timeoutMs'] as num?)?.toInt();
-    final timeoutMs = (rawTimeout ?? 10000).clamp(500, 15000);
-    final allowPartial = params['allowPartial'] == true;
-
-    if (rawResponseType == 'base64') {
-      final binOverride = netFetchBinaryOverride;
-      if (binOverride != null) {
-        final res = await binOverride(
-          method,
-          uri,
-          headers,
-          body,
-          followRedirects,
-          maxBytes,
-          timeoutMs,
-          allowPartial,
-        );
-        return <String, dynamic>{
-          'status': res.status,
-          'headers': res.headers,
-          'body': '',
-          'bodyBase64': base64Encode(res.bytes),
-          'bytesRead': res.bytes.length,
-          'truncated': res.truncated,
-        };
-      }
-
-      final res = await _requestBinaryWithWhitelistedRedirects(
-        pkg,
-        method: method,
-        initialUri: uri,
-        headers: headers,
-        body: body,
-        followRedirects: followRedirects,
-        maxBytes: maxBytes,
-        timeoutMs: timeoutMs,
-        allowPartial: allowPartial,
-      );
-      return <String, dynamic>{
-        'status': res.status,
-        'headers': res.headers,
-        'body': '',
-        'bodyBase64': base64Encode(res.bytes),
-        'bytesRead': res.bytes.length,
-        'truncated': res.truncated,
-      };
-    }
-
-    final override = netFetchOverride;
-    if (override != null) {
-      final res = await override(method, uri, headers, body, followRedirects);
-      return <String, dynamic>{
-        'status': res.status,
-        'headers': res.headers,
-        'body': res.body,
-      };
-    }
-
-    final res = await _requestBinaryWithWhitelistedRedirects(
-      pkg,
-      method: method,
-      initialUri: uri,
-      headers: headers,
-      body: body,
-      followRedirects: followRedirects,
-      maxBytes: kExtMaxPackageBytes,
-      timeoutMs: timeoutMs,
-      allowPartial: false,
-    );
-    return <String, dynamic>{
-      'status': res.status,
-      'headers': res.headers,
-      'body': utf8.decode(res.bytes, allowMalformed: true),
-    };
-  }
-
-  Future<
-    ({
-      int status,
-      Map<String, List<String>> headers,
-      Uint8List bytes,
-      bool truncated,
-    })
-  >
-  _requestBinaryWithWhitelistedRedirects(
-    ExtPackage pkg, {
-    required String method,
-    required Uri initialUri,
-    Map<String, String> headers = const <String, String>{},
-    Object? body,
-    required bool followRedirects,
-    required int maxBytes,
-    required int timeoutMs,
-    required bool allowPartial,
-  }) async {
-    var currentMethod = method;
-    var currentUri = initialUri;
-    var currentHeaders = Map<String, String>.from(headers);
-    var currentBody = currentMethod == 'GET' ? null : body;
-    final cancelToken = CancelToken();
-    final deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
-
-    for (var hop = 0; hop <= _maxRedirects; hop++) {
-      final remaining = deadline.difference(DateTime.now());
-      if (remaining <= Duration.zero) {
-        throw const AppException(AppFailure.network, '请求超时，请检查网络后重试');
-      }
-
-      final Response<ResponseBody> resp;
-      final headerTimer = Timer(remaining, () {
-        if (!cancelToken.isCancelled) {
-          cancelToken.cancel('header_timeout');
-        }
-      });
-      try {
-        resp = await _httpClient.requestUri<ResponseBody>(
-          currentUri,
-          data: currentMethod == 'GET' ? null : currentBody,
-          cancelToken: cancelToken,
-          options: Options(
-            method: currentMethod,
-            headers: currentHeaders.isEmpty ? null : currentHeaders,
-            followRedirects: false,
-            receiveTimeout: remaining,
-            extra: (hop > 0 || currentMethod != 'GET')
-                ? const <String, dynamic>{'skipRetry': true}
-                : null,
-            responseType: ResponseType.stream,
-            validateStatus: (_) => true,
-          ),
-        );
-      } on DioException catch (e) {
-        if (e.type == DioExceptionType.cancel) {
-          throw const AppException(AppFailure.network, '请求超时，请检查网络后重试');
-        }
-        rethrow;
-      } finally {
-        headerTimer.cancel();
-      }
-
-      final code = resp.statusCode ?? 0;
-      final location = resp.headers.value('location')?.trim();
-      final isRedirect =
-          code == 301 ||
-          code == 302 ||
-          code == 303 ||
-          code == 307 ||
-          code == 308;
-      if (followRedirects &&
-          isRedirect &&
-          location != null &&
-          location.isNotEmpty) {
-        final sub = resp.data?.stream.listen((_) {}, onError: (_) {});
-        await sub?.cancel();
-        if (hop == _maxRedirects) {
-          throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
-        }
-        final nextUri = currentUri.resolve(location);
-        validatePublicGetUri(nextUri.toString(), pkg.allowedHosts);
-        if (nextUri.host.toLowerCase() != currentUri.host.toLowerCase() ||
-            nextUri.port != currentUri.port) {
-          currentHeaders.removeWhere(
-            (k, _) => _sensitiveRedirectHeaders.contains(k.toLowerCase()),
-          );
-        }
-        if (code == 303 ||
-            ((code == 301 || code == 302) && currentMethod == 'POST')) {
-          currentMethod = 'GET';
-          currentBody = null;
-        }
-        currentUri = nextUri;
-        continue;
-      }
-
-      final outHeaders = <String, List<String>>{};
-      resp.headers.forEach((name, values) {
-        outHeaders[name.toLowerCase()] = List<String>.from(values);
-      });
-
-      final stream = resp.data?.stream;
-      if (stream == null) {
-        return (
-          status: code,
-          headers: outHeaders,
-          bytes: Uint8List(0),
-          truncated: false,
-        );
-      }
-
-      final builder = BytesBuilder(copy: false);
-      final completer = Completer<({Uint8List bytes, bool truncated})>();
-      StreamSubscription<Uint8List>? sub;
-      Timer? timer;
-
-      void finishWith(bool truncated) {
-        if (completer.isCompleted) return;
-        timer?.cancel();
-        if (truncated && !cancelToken.isCancelled) {
-          cancelToken.cancel('bounded_read_done');
-        }
-        completer.complete((bytes: builder.takeBytes(), truncated: truncated));
-        if (sub != null) {
-          unawaited(sub.cancel().catchError((Object _) {}));
-        }
-      }
-
-      void failWith(Object error) {
-        if (completer.isCompleted) return;
-        timer?.cancel();
-        if (!cancelToken.isCancelled) {
-          cancelToken.cancel('bounded_read_failed');
-        }
-        completer.completeError(error);
-        if (sub != null) {
-          unawaited(sub.cancel().catchError((Object _) {}));
-        }
-      }
-
-      final streamRemaining = deadline.difference(DateTime.now());
-      if (streamRemaining <= Duration.zero) {
-        finishWith(false);
-        throw const AppException(AppFailure.network, '请求超时，请检查网络后重试');
-      }
-
-      timer = Timer(streamRemaining, () {
-        if (completer.isCompleted) return;
-        if (allowPartial && builder.length > 0) {
-          finishWith(true);
-        } else {
-          failWith(const AppException(AppFailure.network, '请求超时，请检查网络后重试'));
-        }
-      });
-
-      sub = stream.listen(
-        (chunk) {
-          if (completer.isCompleted) return;
-          final room = maxBytes - builder.length;
-          if (chunk.length > room) {
-            if (!allowPartial) {
-              failWith(
-                const _BridgeDeniedException(
-                  'response_too_large',
-                  '响应内容超出体积上限',
-                ),
-              );
-              return;
-            }
-            if (room > 0) {
-              builder.add(Uint8List.sublistView(chunk, 0, room));
-            }
-            finishWith(true);
-          } else {
-            builder.add(chunk);
-          }
-        },
-        onError: (Object err, StackTrace st) {
-          if (completer.isCompleted) return;
-          timer?.cancel();
-          if (allowPartial &&
-              builder.length > 0 &&
-              err is DioException &&
-              (err.type == DioExceptionType.receiveTimeout ||
-                  err.type == DioExceptionType.cancel)) {
-            finishWith(true);
-            return;
-          }
-          completer.completeError(err, st);
-        },
-        onDone: () {
-          finishWith(false);
-        },
-        cancelOnError: true,
-      );
-
-      final result = await completer.future;
-      return (
-        status: code,
-        headers: outHeaders,
-        bytes: result.bytes,
-        truncated: result.truncated,
-      );
-    }
-
-    throw const _BridgeDeniedException('too_many_redirects', '重定向次数过多');
-  }
-
   Future<Map<String, dynamic>> _handleExchangeSso(
     ExtPackage pkg,
     Map<String, dynamic> params,
   ) async {
-    final authorizeUri = validateHttpsUri('${params['authorizeUrl'] ?? ''}');
+    final authorizeUri = _validateHttpsUri('${params['authorizeUrl'] ?? ''}');
     final authHost = authorizeUri.host.toLowerCase();
     if (!ExtSsoHelper.isUsstHost(authHost) &&
         !ExtPackage.isHostAllowed(authHost, pkg.allowedHosts)) {
       throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$authHost');
     }
     final callbackPrefix = '${params['callbackPrefix'] ?? ''}'.trim();
-    validatePublicGetUri(callbackPrefix, pkg.allowedHosts);
+    _validatePublicGetUri(callbackPrefix, pkg.allowedHosts);
 
     final res =
         await (ssoExchangeOverride?.call(
@@ -1374,14 +855,14 @@ class ExtBridge {
     ExtPackage pkg,
     Map<String, dynamic> params,
   ) async {
-    final uri = validateHttpsUri('${params['url'] ?? ''}');
+    final uri = _validateHttpsUri('${params['url'] ?? ''}');
     final authHost = uri.host.toLowerCase();
     if (!ExtSsoHelper.isUsstHost(authHost) &&
         !ExtPackage.isHostAllowed(authHost, pkg.allowedHosts)) {
       throw _BridgeDeniedException('host_denied', '域名未在允许列表中：$authHost');
     }
     final callbackPrefix = '${params['callbackPrefix'] ?? ''}'.trim();
-    validatePublicGetUri(callbackPrefix, pkg.allowedHosts);
+    _validatePublicGetUri(callbackPrefix, pkg.allowedHosts);
     final title = '${params['title'] ?? '网页授权'}'.trim();
     final safeTitle = title.isEmpty ? '网页授权' : title;
 
@@ -1407,141 +888,11 @@ class ExtBridge {
     return <String, dynamic>{'callbackUrl': callbackUrl};
   }
 
-  Future<Map<String, dynamic>> _handleDataCourses(
-    ExtPackage pkg,
-    Map<String, dynamic> params,
-  ) async {
-    final syncIfMissing = params['syncIfMissing'] == true;
-    final forceSync = params['forceSync'] == true;
-    final includeHistory = params['includeHistory'] == true;
-    if (includeHistory) {
-      _requirePermission(pkg, ExtPermission.dataCourseHistory);
-    }
-    final canProfile = _canReadProfile(pkg);
-    final override = coursesOverride;
-    if (override != null) {
-      final result = Map<String, dynamic>.from(
-        await override(
-          syncIfMissing: syncIfMissing,
-          forceSync: forceSync,
-          includeHistory: includeHistory,
-        ),
-      );
-      if (!canProfile) result['studentId'] = '';
-      if (!includeHistory) result['grades'] = const <Map<String, dynamic>>[];
-      return result;
-    }
-
-    final studentId = JwglAuth.instance.activeAccount.trim();
-    if (!SchoolScheduleRepository.instance.hasData) {
-      await SchoolScheduleRepository.instance.loadCachedOnly().catchError(
-        (Object _) {},
-      );
-    }
-
-    var enrolled = await CourseRepository.loadCache(
-      username: studentId.isEmpty ? null : studentId,
-    ).catchError((Object _) => null);
-    var grades = includeHistory
-        ? await GradeRepository.loadCache().catchError((Object _) => null)
-        : null;
-
-    if ((forceSync ||
-            (syncIfMissing &&
-                (enrolled == null || (includeHistory && grades == null)))) &&
-        studentId.isNotEmpty) {
-      var client = JwglAuth.instance.client;
-      if (client == null) {
-        await JwglAuth.instance.restore().catchError((Object _) => false);
-        client = JwglAuth.instance.client;
-      }
-      if (client != null) {
-        if (forceSync || enrolled == null) {
-          try {
-            enrolled = await CourseRepository.refresh(client);
-          } catch (_) {}
-        }
-        if (includeHistory && (forceSync || grades == null)) {
-          try {
-            grades = await GradeRepository.refresh(client);
-          } catch (_) {}
-        }
-      }
-    }
-
-    final schoolCourses = SchoolScheduleRepository.instance.courses;
-    SchoolCourse? matchSchool(String name, String teacher) {
-      final cleanName = name.trim().toLowerCase();
-      final cleanTeacher = teacher.trim().toLowerCase();
-      SchoolCourse? fallback;
-      for (final sc in schoolCourses) {
-        if (sc.courseName.trim().toLowerCase() != cleanName) continue;
-        if (cleanTeacher.isNotEmpty &&
-            sc.teacherName.trim().toLowerCase() == cleanTeacher) {
-          return sc;
-        }
-        fallback ??= sc;
-      }
-      return fallback;
-    }
-
-    return <String, dynamic>{
-      'loggedIn': JwglAuth.instance.isLoggedIn,
-      'studentId': canProfile ? studentId : '',
-      'enrolled': enrolled == null
-          ? null
-          : <String, dynamic>{
-              'termLabel': enrolled.termLabel,
-              'courses': <Map<String, dynamic>>[
-                for (final c in enrolled.courses)
-                  (() {
-                    final teacher = (c.teacher ?? '').trim();
-                    final sc =
-                        (c.courseCode.isEmpty ||
-                            c.courseKind.isEmpty ||
-                            c.credit == null)
-                        ? matchSchool(c.name, teacher)
-                        : null;
-                    return <String, dynamic>{
-                      'name': c.name,
-                      'teacher': teacher,
-                      'courseCode': c.courseCode.isNotEmpty
-                          ? c.courseCode
-                          : (sc?.courseCode ?? ''),
-                      'courseKind': c.courseKind.isNotEmpty
-                          ? c.courseKind
-                          : (sc?.courseType ?? ''),
-                      'credit': c.credit ?? double.tryParse(sc?.credit ?? ''),
-                      'room': c.room.trim(),
-                      'day': c.day,
-                      'start': c.start,
-                      'span': c.span,
-                      'weeks': c.weeks,
-                      'weeksText': c.weeksText.trim(),
-                    };
-                  })(),
-              ],
-            },
-      'grades': <Map<String, dynamic>>[
-        if (grades != null)
-          for (final g in grades.grades)
-            <String, dynamic>{
-              'name': g.name,
-              'teacher': g.teacher,
-              'code': g.code,
-              'courseKind': g.courseKind,
-              'credit': g.credit,
-              'termLabel': g.termLabel,
-            },
-      ],
-    };
-  }
-
   Future<bool> _handleBrowserOpen(
     ExtPackage pkg,
     Map<String, dynamic> params,
   ) async {
-    final uri = validateHttpsUri('${params['url'] ?? ''}');
+    final uri = _validateHttpsUri('${params['url'] ?? ''}');
     final title = '${params['title'] ?? pkg.name}'.trim();
     final effectiveTitle = title.isEmpty ? pkg.name : title;
     final external = params['external'] == true;

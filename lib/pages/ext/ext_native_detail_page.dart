@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -11,19 +10,15 @@ import '../../services/ext/ext_host.dart';
 import '../../services/screen_control.dart';
 import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_layout.dart';
-import '../../widgets/app_overlays.dart';
 import '../../widgets/app_pressable.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/app_scroll_list.dart';
 import '../../widgets/app_search_field.dart';
 import '../../widgets/app_segmented_control.dart';
-import '../../widgets/app_toast.dart';
 import '../../widgets/async_state.dart';
 import '../../widgets/filter_panel.dart';
-import '../simple_web_page.dart';
 import 'ext_native_blocks.dart';
-import 'ext_native_sheet.dart';
-import 'ext_web_auth_page.dart';
+import 'ext_native_host_mixin.dart';
 
 /// 扩展原生二级详情页（对应 `ui.openDetail`）。
 class ExtNativeDetailPage extends StatefulWidget {
@@ -36,26 +31,25 @@ class ExtNativeDetailPage extends StatefulWidget {
 }
 
 class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
-    with WidgetsBindingObserver, RouteAware {
-  static const Duration _debounceDelay = Duration(milliseconds: 150);
-
+    with
+        WidgetsBindingObserver,
+        RouteAware,
+        ExtNativeHostMixin<ExtNativeDetailPage> {
   final Object _delegateToken = Object();
   final Object _brightToken = Object();
-  final Map<String, TextEditingController> _searchControllers =
-      <String, TextEditingController>{};
-  final Map<String, FocusNode> _searchFocusNodes = <String, FocusNode>{};
-  final Map<String, Timer> _debounceTimers = <String, Timer>{};
-  final Map<String, String> _lastSentQuery = <String, String>{};
+  final ExtTextFieldPool _fieldPool = ExtTextFieldPool();
   final Map<String, GlobalKey> _filterAnchorKeys = <String, GlobalKey>{};
   late final ValueNotifier<ExtNativeUiState> _notifier;
+  ExtNativeDetailSpec? _lastDetail;
   PageRoute<dynamic>? _subscribedRoute;
   bool _popping = false;
   bool _isAppResumed = true;
   bool _routeVisible = true;
   bool _brightActive = false;
-  int _seenSheetEpoch = 0;
-  bool _sheetOpen = false;
   String? _openFilterId;
+
+  @override
+  String get hostPluginId => widget.pluginId;
 
   @override
   void initState() {
@@ -64,17 +58,15 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _isAppResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _notifier = ExtHost.instance.nativeUiNotifier(widget.pluginId);
-    _seenSheetEpoch = _notifier.value.sheetEpoch;
+    _lastDetail = _notifier.value.detail;
     _notifier.addListener(_onStateChanged);
     _syncBrightness();
     ExtHost.instance.registerNativeDelegate(
       widget.pluginId,
-      ExtNativeHostDelegate(
+      buildNativeHostDelegate(
         token: _delegateToken,
-        onToast: _showToast,
-        onOpenBrowser: _openBrowser,
-        onOpenWebAuth: _openWebAuth,
-        onConfirm: _confirmDialog,
+        allowOpenSheet: true,
+        allowOpenWebPage: true,
       ),
     );
   }
@@ -134,21 +126,13 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
       unawaited(ScreenControl.setMaxBrightnessFor(_brightToken, false));
     }
     _notifier.removeListener(_onStateChanged);
-    for (final t in _debounceTimers.values) {
-      t.cancel();
-    }
-    for (final c in _searchControllers.values) {
-      c.dispose();
-    }
-    for (final f in _searchFocusNodes.values) {
-      f.dispose();
-    }
+    _fieldPool.dispose();
     ExtHost.instance.unregisterNativeDelegate(widget.pluginId, _delegateToken);
-    final closedEpoch = _notifier.value.detailEpoch;
+    final closedDetail = _lastDetail;
     final pluginId = widget.pluginId;
     final notifier = _notifier;
     Future<void>.microtask(() {
-      if (notifier.value.detailEpoch == closedEpoch) {
+      if (identical(notifier.value.detail, closedDetail)) {
         ExtHost.instance.clearNativeDetail(pluginId, notifyWorker: true);
       }
     });
@@ -158,127 +142,26 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
   void _onStateChanged() {
     if (!mounted || _popping) return;
     _syncBrightness();
-    final state = _notifier.value;
-    if (state.sheetEpoch < _seenSheetEpoch) {
-      _seenSheetEpoch = state.sheetEpoch;
-    }
-    if (state.detail == null) {
+    final detail = _notifier.value.detail;
+    if (detail == null) {
       _popping = true;
       Navigator.of(context).maybePop();
       return;
     }
-    if (state.sheetEpoch > _seenSheetEpoch && state.sheet != null) {
-      if (!_routeVisible) {
-        _seenSheetEpoch = state.sheetEpoch;
-      } else if (!_sheetOpen) {
-        _seenSheetEpoch = state.sheetEpoch;
-        _sheetOpen = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          if (!mounted) {
-            _sheetOpen = false;
-            return;
-          }
-          await showAppSheet<void>(
-            context: context,
-            builder: (_) => ExtNativeSheet(pluginId: widget.pluginId),
-          );
-          _sheetOpen = false;
-          if (mounted) _onStateChanged();
-        });
-      }
-    }
+    _lastDetail = detail;
   }
 
-  Future<bool> _confirmDialog({
-    required String title,
-    String? message,
-    required String confirmLabel,
-    required String cancelLabel,
-    required ExtNativeTone tone,
-  }) {
-    if (!mounted) return Future<bool>.value(false);
-    return showExtNativeConfirmDialog(
-      context,
-      title: title,
-      message: message,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
-      tone: tone,
-    );
-  }
+  TextEditingController _controllerFor(String id, String serverValue) =>
+      _fieldPool.controllerFor(id, serverValue);
 
-  TextEditingController _controllerFor(String id, String serverValue) {
-    final existing = _searchControllers[id];
-    final focus = _searchFocusNodes.putIfAbsent(id, () => FocusNode());
-    if (existing != null) {
-      final composing = existing.value.composing;
-      if (!focus.hasFocus &&
-          (!composing.isValid || composing.isCollapsed) &&
-          existing.text != serverValue &&
-          serverValue != _lastSentQuery[id]) {
-        existing.text = serverValue;
-        _lastSentQuery[id] = serverValue;
-      }
-      return existing;
-    }
-    _lastSentQuery[id] = serverValue;
-    return _searchControllers[id] = TextEditingController(text: serverValue);
-  }
+  FocusNode _focusFor(String id) => _fieldPool.focusFor(id);
 
-  FocusNode _focusFor(String id) =>
-      _searchFocusNodes.putIfAbsent(id, () => FocusNode());
-
-  void _onQueryChanged(String fieldId, String value) {
-    _lastSentQuery[fieldId] = value;
-    _debounceTimers[fieldId]?.cancel();
-    _debounceTimers[fieldId] = Timer(_debounceDelay, () {
-      unawaited(
-        ExtHost.instance.dispatchNativeQueryChanged(
-          widget.pluginId,
-          fieldId: fieldId,
-          query: value,
-        ),
-      );
-    });
-  }
-
-  Future<String?> _openWebAuth(
-    Uri uri, {
-    required String callbackPrefix,
-    required Set<String> allowedHosts,
-    required String title,
-  }) async {
-    if (!mounted) return null;
-    return Navigator.of(context).push<String>(
-      appRoute<String>(
-        (_) => ExtWebAuthPage(
-          initialUri: uri,
-          callbackPrefix: callbackPrefix,
-          allowedHosts: allowedHosts,
-          title: title,
-        ),
-      ),
-    );
-  }
-
-  void _showToast(String message) {
-    if (mounted) AppToast.show(context, message);
-  }
-
-  Future<void> _openBrowser(
-    Uri uri, {
-    required String title,
-    required bool external,
-  }) async {
-    if (external) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-      return;
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      appRoute<void>((_) => SimpleWebPage(title: title, url: uri.toString())),
-    );
-  }
+  void _onQueryChanged(String fieldId, String value) => _fieldPool.onChanged(
+    widget.pluginId,
+    fieldId,
+    value,
+    isMounted: () => mounted,
+  );
 
   void _dispatchAction(String actionId, {Object? value, Object? payload}) {
     unawaited(
@@ -494,7 +377,7 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
                         detail.searchBar!.id,
                         detail.searchBar!.value,
                       ),
-                      focusNode: _searchFocusNodes[detail.searchBar!.id],
+                      focusNode: _focusFor(detail.searchBar!.id),
                       hintText: detail.searchBar!.placeholder,
                       onChanged: (v) =>
                           _onQueryChanged(detail.searchBar!.id, v),

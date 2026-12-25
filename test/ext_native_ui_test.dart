@@ -1332,7 +1332,6 @@ void main() {
             },
           ],
         }),
-        detailEpoch: 1,
       ),
     );
 
@@ -1367,7 +1366,6 @@ void main() {
           }),
         },
         detail: ExtHost.instance.nativeUiNotifier(record.id).value.detail,
-        detailEpoch: 1,
       ),
     );
     await tester.pump();

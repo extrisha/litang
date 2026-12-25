@@ -22,7 +22,12 @@ class ExtNativeHostDelegate {
     required this.onToast,
     required this.onOpenBrowser,
     this.onOpenWebAuth,
+    this.onScanQr,
     this.onConfirm,
+    this.onOpenMain,
+    this.onOpenDetail,
+    this.onOpenSheet,
+    this.onOpenWebPage,
   });
 
   final Object token;
@@ -40,6 +45,7 @@ class ExtNativeHostDelegate {
     required String title,
   })?
   onOpenWebAuth;
+  final Future<String?> Function()? onScanQr;
   final Future<bool> Function({
     required String title,
     String? message,
@@ -48,6 +54,10 @@ class ExtNativeHostDelegate {
     required ExtNativeTone tone,
   })?
   onConfirm;
+  final VoidCallback? onOpenMain;
+  final VoidCallback? onOpenDetail;
+  final VoidCallback? onOpenSheet;
+  final VoidCallback? onOpenWebPage;
 }
 
 /// 外置扩展运行时宿主：
@@ -69,8 +79,6 @@ class ExtHost {
       <String, InAppWebViewController>{};
   final Map<String, InAppWebViewController> _uiControllers =
       <String, InAppWebViewController>{};
-  final Map<String, Map<String, int>> _consumedNavEpochs =
-      <String, Map<String, int>>{};
   final Map<String, int> _timerIntervals = <String, int>{};
   final Map<String, Timer> _timers = <String, Timer>{};
   final Map<String, ValueNotifier<ExtNativeUiState>> _nativeUiStates =
@@ -109,6 +117,7 @@ class ExtHost {
     toastForPluginOverride: _handleNativeToast,
     openBrowserForPluginOverride: _handleNativeBrowserOpen,
     webAuthForPluginOverride: _handleNativeWebAuth,
+    scanQrForPluginOverride: _handleScanQr,
     uiConfirmOverride: _handleNativeConfirm,
   );
 
@@ -135,7 +144,6 @@ class ExtHost {
       await _disposeWorker(id);
     }
     _uiControllers.clear();
-    _consumedNavEpochs.clear();
     for (final n in _nativeUiStates.values) {
       n.value = const ExtNativeUiState();
       n.dispose();
@@ -365,12 +373,6 @@ class ExtHost {
 
   @visibleForTesting
   void setNativeUiStateForTesting(String pluginId, ExtNativeUiState state) {
-    if (state.openMainEpoch == 0 &&
-        state.detailEpoch == 0 &&
-        state.sheetEpoch == 0 &&
-        state.webPageEpoch == 0) {
-      _consumedNavEpochs.remove(pluginId);
-    }
     nativeUiNotifier(pluginId).value = state;
   }
 
@@ -440,6 +442,14 @@ class ExtHost {
     );
   }
 
+  Future<String?> _handleScanQr(String pluginId) async {
+    final handler = _topNativeDelegate(pluginId)?.onScanQr;
+    if (handler == null) {
+      throw const ExtException.unknown('当前无活跃的扩展界面上下文');
+    }
+    return handler();
+  }
+
   Future<bool> _handleNativeConfirm(
     String pluginId, {
     required String title,
@@ -480,10 +490,8 @@ class ExtHost {
     ExtNativeDetailSpec detail,
   ) async {
     final notifier = nativeUiNotifier(pluginId);
-    notifier.value = notifier.value.copyWith(
-      detail: detail,
-      detailEpoch: notifier.value.detailEpoch + 1,
-    );
+    notifier.value = notifier.value.copyWith(detail: detail);
+    _topNativeDelegate(pluginId)?.onOpenDetail?.call();
   }
 
   Future<void> _handleUiCloseDetail(String pluginId) async {
@@ -495,10 +503,8 @@ class ExtHost {
     ExtNativeSheetSpec sheet,
   ) async {
     final notifier = nativeUiNotifier(pluginId);
-    notifier.value = notifier.value.copyWith(
-      sheet: sheet,
-      sheetEpoch: notifier.value.sheetEpoch + 1,
-    );
+    notifier.value = notifier.value.copyWith(sheet: sheet);
+    _topNativeDelegate(pluginId)?.onOpenSheet?.call();
   }
 
   Future<void> _handleUiCloseSheet(String pluginId) async {
@@ -506,18 +512,13 @@ class ExtHost {
   }
 
   Future<void> _handleUiOpenMain(String pluginId) async {
-    final notifier = nativeUiNotifier(pluginId);
-    notifier.value = notifier.value.copyWith(
-      openMainEpoch: notifier.value.openMainEpoch + 1,
-    );
+    _topNativeDelegate(pluginId)?.onOpenMain?.call();
   }
 
   Future<void> _handleUiOpenWebPage(String pluginId, String title) async {
     final notifier = nativeUiNotifier(pluginId);
-    notifier.value = notifier.value.copyWith(
-      webPageTitle: title,
-      webPageEpoch: notifier.value.webPageEpoch + 1,
-    );
+    notifier.value = notifier.value.copyWith(webPageTitle: title);
+    _topNativeDelegate(pluginId)?.onOpenWebPage?.call();
   }
 
   Future<void> _handleUiCloseWebPage(String pluginId) async {
@@ -594,17 +595,6 @@ class ExtHost {
     await _dispatchPluginEvent(pluginId, 'ui.unmount', <String, dynamic>{
       'slot': slot,
     });
-  }
-
-  /// 原子消费一次导航请求代际（`openMain` / `detail` / `sheet` / `webPage`），
-  /// 避免同一插件同时挂载多个槽位时被重复 push。
-  bool tryConsumeNavEpoch(String pluginId, String kind, int epoch) {
-    if (epoch <= 0) return false;
-    final map = _consumedNavEpochs.putIfAbsent(pluginId, () => <String, int>{});
-    final last = map[kind] ?? 0;
-    if (epoch <= last) return false;
-    map[kind] = epoch;
-    return true;
   }
 
   /// 通知当前挂载在指定卡片槽位 [slot] 的所有扩展执行刷新（如宿主页面下拉刷新）。
@@ -809,7 +799,6 @@ class ExtHost {
     if (uiState != null) {
       uiState.value = const ExtNativeUiState();
     }
-    _consumedNavEpochs.remove(id);
     final headless = _workers.remove(id);
     if (headless != null) {
       try {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +15,7 @@ import '../../data/ext/ext_native_ui_models.dart';
 import '../../services/ext/ext_bridge.dart';
 import '../../services/ext/ext_host.dart';
 import '../../services/webview_env.dart';
+import '../../widgets/app_motion.dart';
 import '../../widgets/app_progress.dart';
 import '../../widgets/app_routes.dart';
 import '../../widgets/app_toast.dart';
@@ -38,36 +40,36 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
       'https://developer.microsoft.com/microsoft-edge/webview2/#download-section';
 
   InAppWebViewController? _controller;
+  Animation<double>? _routeAnim;
+  bool _allowWebView = false;
   bool _envReady = false;
   bool _envSupported = false;
   bool _loading = true;
   Object? _lastThemeSignature;
 
-  late final ExtBridge _bridge = ExtBridge(
-    isPermissionGrantedOverride: ExtHost.instance.isPermissionGranted,
-    scanQrOverride: _scanQr,
-    openBrowserOverride: _openBrowser,
-    webAuthOverride: _openWebAuth,
-    toastOverride: (msg) {
-      if (mounted) AppToast.show(context, msg);
-    },
-    busPostOverride: (id, source, channel, payload) async {
-      final pkg = _record?.package;
-      if (pkg == null) return;
-      await ExtHost.instance.bridge.handleCall(
-        pkg,
-        source,
-        'bus.post',
-        <String, dynamic>{'channel': channel, 'payload': payload},
-      );
-    },
-  );
+  final Object _delegateToken = Object();
 
   ExtRecord? get _record => ExtHost.instance.findRecord(widget.pluginId);
+
+  void _registerDelegate(String pluginId) {
+    ExtHost.instance.registerNativeDelegate(
+      pluginId,
+      ExtNativeHostDelegate(
+        token: _delegateToken,
+        onToast: (msg) {
+          if (mounted) AppToast.show(context, msg);
+        },
+        onOpenBrowser: _openBrowser,
+        onOpenWebAuth: _openWebAuth,
+        onScanQr: _scanQr,
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
+    _registerDelegate(widget.pluginId);
     unawaited(_prepare());
   }
 
@@ -80,6 +82,11 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
         ExtHost.instance.detachUiController(oldWidget.pluginId, oldController);
         _controller = null;
       }
+      ExtHost.instance.unregisterNativeDelegate(
+        oldWidget.pluginId,
+        _delegateToken,
+      );
+      _registerDelegate(widget.pluginId);
       _loading = true;
     }
   }
@@ -87,6 +94,7 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncRouteAnimation();
     final brightness = Theme.of(context).brightness;
     final p = context.palette;
     final skin = context.skin;
@@ -108,12 +116,56 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     _lastThemeSignature = sig;
   }
 
+  void _syncRouteAnimation() {
+    final route = ModalRoute.of(context);
+    final anim = (route == null || route.isFirst) ? null : route.animation;
+    if (identical(_routeAnim, anim)) {
+      if (anim == null && !_allowWebView) {
+        _allowWebView = true;
+      }
+      return;
+    }
+    _routeAnim?.removeStatusListener(_onRouteAnimStatus);
+    _routeAnim = anim;
+    if (anim == null) {
+      _allowWebView = true;
+      return;
+    }
+    anim.addStatusListener(_onRouteAnimStatus);
+    _allowWebView = anim.status == AnimationStatus.completed;
+  }
+
+  void _onRouteAnimStatus(AnimationStatus status) {
+    if (!mounted) return;
+    final shouldShow = status == AnimationStatus.completed;
+    if (shouldShow == _allowWebView) return;
+    if (!shouldShow) {
+      final c = _controller;
+      if (c != null) {
+        ExtHost.instance.detachUiController(widget.pluginId, c);
+        _controller = null;
+      }
+      setState(() {
+        _allowWebView = false;
+        _loading = true;
+      });
+    } else {
+      setState(() {
+        _allowWebView = true;
+        _loading = true;
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _routeAnim?.removeStatusListener(_onRouteAnimStatus);
+    _routeAnim = null;
     final c = _controller;
     if (c != null) {
       ExtHost.instance.detachUiController(widget.pluginId, c);
     }
+    ExtHost.instance.unregisterNativeDelegate(widget.pluginId, _delegateToken);
     super.dispose();
   }
 
@@ -231,6 +283,18 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     final pkg = _record?.package;
     final html = pkg?.uiHtml;
     if (c == null || pkg == null || html == null) return;
+    try {
+      final handled = await c.evaluateJavascript(
+        source:
+            'Boolean(window.__litangDispatch && '
+            'window.__litangDispatch("refresh", {}))',
+      );
+      if (handled == true || handled == 'true') {
+        return;
+      }
+    } catch (_) {
+      // 页面尚未就绪或脚本不支持软刷新时回退到整页重载
+    }
     final origin = ExtHost.pluginOrigin(pkg.id);
     if (mounted) setState(() => _loading = true);
     await c.loadData(
@@ -258,7 +322,13 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     final p = context.palette;
     final record = _record;
     if (!_envReady) {
-      return const AppProgressBar();
+      return ColoredBox(
+        color: p.bg,
+        child: const Align(
+          alignment: Alignment.topCenter,
+          child: AppProgressBar(),
+        ),
+      );
     }
     if (record == null || !record.enabled) {
       return Center(
@@ -328,6 +398,19 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
       );
     }
 
+    if (!_allowWebView) {
+      final isEntering = _routeAnim?.status == AnimationStatus.forward;
+      return ColoredBox(
+        color: p.bg,
+        child: isEntering
+            ? const Align(
+                alignment: Alignment.topCenter,
+                child: AppProgressBar(),
+              )
+            : const SizedBox.expand(),
+      );
+    }
+
     final pkg = record.package;
     final origin = ExtHost.pluginOrigin(pkg.id);
 
@@ -365,7 +448,7 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
                 final params = rawParams is Map
                     ? rawParams.map((k, v) => MapEntry(k.toString(), v))
                     : const <String, dynamic>{};
-                final result = await _bridge.handleCall(
+                final result = await ExtHost.instance.bridge.handleCall(
                   pkg,
                   ExtEndpointSource.ui,
                   method,
@@ -398,8 +481,9 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
           },
           onLoadStop: (controller, url) async {
             if (!mounted) return;
-            setState(() => _loading = false);
             await _pushTheme();
+            if (!mounted) return;
+            setState(() => _loading = false);
           },
           shouldOverrideUrlLoading: (controller, action) async {
             final uri = action.request.url;
@@ -409,7 +493,23 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
             return NavigationActionPolicy.CANCEL;
           },
         ),
-        if (_loading) const AppProgressBar(),
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !_loading,
+            child: AnimatedOpacity(
+              opacity: _loading ? 1.0 : 0.0,
+              duration: AppMotion.of(context, AppMotion.quick),
+              curve: AppMotion.standard,
+              child: ColoredBox(
+                color: p.bg,
+                child: const Align(
+                  alignment: Alignment.topCenter,
+                  child: AppProgressBar(),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -540,12 +640,18 @@ class _ExtWebSubPageState extends State<ExtWebSubPage> {
       valueListenable: _notifier,
       builder: (context, state, _) {
         final title = state.webPageTitle ?? record?.package.name ?? '扩展';
+        final isMobilePlatform =
+            defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS;
         return Scaffold(
           backgroundColor: p.bg,
           appBar: AppBar(
             title: Text(title),
             actions: <Widget>[
-              if (record != null && record.enabled && record.package.hasWebUi)
+              if (!isMobilePlatform &&
+                  record != null &&
+                  record.enabled &&
+                  record.package.hasWebUi)
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded),
                   iconSize: 20,
