@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "理堂扩展文档"
+    url: "https://docs.sawayaka516.top"
+    about: "查阅 .ltplug 扩展开发、界面协议与权限说明。"

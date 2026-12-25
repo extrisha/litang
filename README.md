@@ -1,96 +1,139 @@
-# 理堂
+<div align="center">
+  <img src="assets/icon/app_icon.png" width="96" alt="理堂应用图标">
+  <h1>理堂 · LiTang</h1>
+  <p>面向上海理工大学师生的一站式跨平台校园助手 · Flutter &amp; Rust</p>
+  <p>
+    <a href="https://github.com/extrisha/litang/releases/latest"><img src="https://img.shields.io/github/v/release/extrisha/litang?label=Release&amp;color=246B55" alt="Release 最新版本"></a>
+    <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Windows-246B55" alt="Platform Android | Windows">
+    <img src="https://img.shields.io/badge/Flutter-Dart%20%5E3.13.5-1668A5" alt="Flutter / Dart ^3.13.5">
+    <img src="https://img.shields.io/badge/Rust-FFI-A34C2C" alt="Rust FFI">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-525866" alt="License GPL-3.0"></a>
+    <a href="https://docs.sawayaka516.top"><img src="https://img.shields.io/badge/扩展文档-阅读-1668A5" alt="扩展文档"></a>
+  </p>
+  <p>
+    <a href="#下载安装">下载安装</a> ·
+    <a href="#核心特性">核心特性</a> ·
+    <a href="#架构与技术亮点">技术亮点</a> ·
+    <a href="#隐私与安全">隐私与安全</a> ·
+    <a href="#本地开发">本地开发</a> ·
+    <a href="#开源协议与免责声明">开源协议与免责声明</a>
+  </p>
+</div>
 
-上海理工大学校园助手，Flutter 客户端（Android 为主）。非官方个人学习项目，仅供个人学习、交流与技术研究使用。
+<!-- 将四张脱敏截图按以下文件名放入 assets/screenshots/，取消下方整段注释即可启用四列画廊。 -->
+<!--
+## 界面预览
 
-## 功能
+<table>
+  <tr>
+    <th width="25%">校园通知</th>
+    <th width="25%">今日课表</th>
+    <th width="25%">学习待办</th>
+    <th width="25%">校园地图</th>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/notices.png" width="100%" alt="按院系和类别筛选通知"></td>
+    <td><img src="assets/screenshots/timetable.png" width="100%" alt="按周查看课程安排"></td>
+    <td><img src="assets/screenshots/tasks.png" width="100%" alt="查看作业与考试截止时间"></td>
+    <td><img src="assets/screenshots/map.png" width="100%" alt="从课表定位教室并规划步行路线"></td>
+  </tr>
+</table>
+-->
 
-- **首页**：全校 63 个二级单位站点通知聚合（7000+ 条），按竞赛 / 教学 / 讲座等分类筛选，本院优先
-- **搜索**：本地通知检索（标题 / 部门 / 分类），完全离线，不依赖服务端
-- **今日课表**：Canvas 绘制网格，多周次切换
-- **校园服务**：空教室查询、全校课程检索、研讨空间预约、宿舍电费
-- **上理体育**：内嵌网页版，查体测成绩、订体育场馆（手机号登录，会话留在 WebView）
-- **学习通**：课程、作业、考试、讨论、活动签到（数字口令 / 扫码 / 雷达 / 拍照）
-- **一网畅学（TronClass）**：课程、待办、考试、课件与签到
-- **学业档案**：成绩、绩点、专业排名、培养方案进度
-- **提醒**：作业与考试提醒、校历联动、客户端版本自动检测与更新
-- **地图**：官方手绘校园图（已配准到真实经纬度）、地点检索、课表一键定位教室
+## 下载安装
 
-## 隐私与本地安全
+前往 [GitHub Releases 最新版](https://github.com/extrisha/litang/releases/latest)，在 **Assets** 中选择适合设备的安装包。每个安装包均提供 SHA-256 校验值，安装前可与下载文件的摘要比对。
 
-- **无业务服务器**：本项目不运营收集或存储用户个人账号凭据、课表、成绩或定位轨迹的业务服务器。
-- **凭据加密与记住登录**：统一身份认证（CAS）账号密码仅用于本机直连学校官方认证系统校验，绝不上传至开发者或第三方服务器，亦不写入日志。「记住登录」**默认开启**，关闭后只保存会话 Cookie；开启后通过系统密钥库（Android Keystore + EncryptedSharedPreferences / iOS Keychain / Windows 凭据存储）加密保存于本机。点击「退出登录」同步清除凭据、会话与个人缓存。
-- **权限按需申请**：相机仅用于扫码/拍照签到，位置仅用于校园地图定位/位置签到（不上传轨迹），通知与闹钟仅用于本地日程提醒，应用安装权限仅在用户主动确认应用内更新时拉起。
-- **数据边界与扩展沙箱**：登录后仅读取当前账号本人可见数据，不提供代刷、代签、批量操作；本地扩展支持用户自行导入无签名 `.ltplug` 或纯 JSON，运行在受控沙箱内且无法读取教务密码或原始会话 Cookie，五项高敏权限（`auth:sso`、`web:auth`、`net:fetch`、`location`、`data:courseHistory`）默认关闭并由用户按扩展独立授权。
+| 平台 | 安装方式 |
+| --- | --- |
+| [Android](https://github.com/extrisha/litang/releases/latest) | 下载 APK，在设备上打开并按系统提示安装。 |
+| [Windows](https://github.com/extrisha/litang/releases/latest) | 选择安装器完成安装，或将便携包完整解压后直接运行。 |
 
-## 数据来源与边界
+[extrisha/litang](https://github.com/extrisha/litang) 托管开源代码和 Release 安装包。[extrisha/Sawayaka516](https://github.com/extrisha/Sawayaka516) 仅托管通知索引 `notices.json`、更新清单 `update.json` 和校历配置等静态数据，通过 CDN 加速分发。
 
-- 校内通知、校历、课表、成绩等均来自学校及关联平台公开网页或用户本人合法认证后的既有接口，本应用仅作客户端整理展示，重要安排请以学校官方渠道为准。
-- 本项目**不做加密破解、不逆向登录协议**；页面结构或接口变动可能导致部分功能暂时失效。
-- 校园地图底图来源于**上海理工大学官方公开资料**，仅用于校内信息展示与个人学习参考（如有侵权请联系删除）；其经纬度由 [OpenStreetMap](https://www.openstreetmap.org/)（ODbL）的建筑轮廓做控制点配准反推，平均误差约 17 m。配准脚本见 `tools/map/georef_campus_map.py`（轴对齐变换、30 块瓦片共边）。
+## 核心特性
 
-## 开发
+| 场景 | 可以做什么 |
+| --- | --- |
+| **校园通知** | 聚合全校 63 个二级单位的 7000+ 条通知，本院优先展示。同步后可离线检索标题、发布部门和分类，快速筛选竞赛、教学或讲座信息。 |
+| **课表与教务** | 在 Canvas 绘制的课表上切换周次，查看成绩、绩点、专业排名和培养方案进度，查询空教室与全校课程。 |
+| **学习通** | 查看课程、作业、考试与讨论，按课堂要求使用数字口令、扫码、雷达或拍照签到。 |
+| **一网畅学** | 在 TronClass 查看课程、待办和考试，阅读课件，参与课堂签到。 |
+| **日程提醒** | 联动校历设置作业截止时间（DDL）与考试提醒，通过桌面小组件查看日程。 |
+| **校园生活** | 预约研讨空间、查询宿舍电费，在内嵌的上理体育网页查看体测成绩或预订场馆。 |
+| **校园导航** | 在学校官方手绘地图上搜索地点，从课表一键定位教室，查看步行路线。 |
 
-需要 Flutter stable（Dart SDK `^3.13.5`）、Android SDK 与 JDK 17。
+## 架构与技术亮点
+
+- **零业务服务器** · 客户端直连学校和相关平台，使用系统密钥库在本机加密保存登录凭据。公开静态数据与个人教务数据分开处理。
+- **手绘地图与步行寻路** · 以 OpenStreetMap 建筑轮廓为控制点，将手绘底图配准到真实经纬度。30 块瓦片共边拼接，平均配准误差约 17 m。选定教室后，客户端沿校园步行路网规划路线。
+- **沙箱化扩展** · 自研扩展系统由宿主将 `.ltplug` 中的声明式界面渲染为原生 UI。`auth:sso`、`web:auth`、`net:fetch`、`location`、`data:courseHistory` 五项高敏权限默认关闭，用户可为每个扩展单独授权。详见[扩展文档](https://docs.sawayaka516.top)。
+- **端侧 PDF 裁剪** · Dart 通过 FFI 调用 `native/pdf_trim` 中的 Rust 模块，在设备上完成计算密集的 PDF 裁剪，无需上传文档。
+
+## 隐私与安全
+
+理堂不运营收集或存储个人凭据、课表、成绩或定位轨迹的业务服务器。统一身份认证（CAS）账号和密码仅由本机直连学校官方认证系统校验，不发送给开发者或第三方，也不写入日志。
+
+- **记住登录默认开启**。凭据在本机加密保存，Android 使用 Keystore 与 EncryptedSharedPreferences，Windows 使用系统凭据存储，在设备支持时由硬件密钥库保护。关闭后仅保存会话 Cookie。点击「退出登录」会清除凭据、会话和个人缓存。上理体育使用手机号登录，会话留在内嵌 WebView 中。
+- **系统权限按需申请**。相机用于扫码或拍照签到，位置用于地图定位或位置签到，不上传定位轨迹。通知与闹钟用于本地提醒，仅在用户确认应用内更新时请求安装权限。
+- **扩展权限独立管理**。可自行导入未签名的 `.ltplug` 包或纯 JSON。沙箱不向扩展提供教务密码或原始会话 Cookie。请仅导入可信来源的扩展，并按实际需要授权。
+
+发现安全问题请按[安全报告指南](SECURITY.md)私下联系，切勿在公开 Issue 中披露漏洞或个人信息。
+
+## 本地开发
+
+使用 **Flutter stable**，确保其内置 Dart SDK 满足 `^3.13.5`。Android 构建需要 Android SDK 和 JDK 17，Windows 构建需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载。修改原生 PDF 模块时还需 Rust 工具链。
 
 ```bash
 flutter pub get
-flutter test                # 单元与 widget 测试，必须全绿
-dart analyze lib test       # 必须 No issues found
-dart format lib test        # 提交前跑一次，应幂等
+dart analyze lib test
+flutter test
+dart format lib test
 ```
 
-### 目录
+连接设备后运行 `flutter run`。构建调试版可使用 `flutter build apk --debug` 或在 Windows 上运行 `flutter build windows --debug`。提交改动前请阅读[贡献指南](CONTRIBUTING.md)。
 
-```
+<details>
+<summary>工程目录</summary>
+
+```text
 lib/
-├─ data/       网络、解析、缓存、模型
-│  ├─ auth/        CAS / 教务登录态
-│  ├─ chaoxing/    学习通
-│  ├─ lms/         一网畅学（TronClass）
-│  ├─ jwc/         教务：成绩、排名、空间预约、排课
-│  ├─ geo/         坐标转换（WGS-84 ↔ GCJ-02）
-│  └─ campus_labels.dart / campus_tiles.dart  图内标签与底图瓦片的经纬度
-├─ pages/      页面（classroom / life / today …）
-├─ services/   跨页面服务：提醒、天气、更新、小组件同步
-└─ widgets/    复用组件：三态视图、遮罩式异步任务、带 cookie 的 WebView
+├── data/       认证、平台接口、解析、模型与缓存
+├── pages/      课表、教务、生活与地图等页面
+├── services/   提醒、更新、小组件同步与扩展宿主
+└── widgets/    跨页面复用的界面组件
+native/pdf_trim/  Rust PDF 裁剪模块
+test/             单元测试与 Widget 测试
+tools/            地图配准与发版脚本
 ```
 
-## 发版
+</details>
 
-发版本地打包（CI 自动发版已停用，见下方说明）：
+<details>
+<summary>Android 本地签名与发版</summary>
+
+正式 APK 由维护者使用本地签名密钥构建。准备好 Node.js 和签名配置，更新 `pubspec.yaml` 的 `version`，确保构建号递增。将下方占位符替换为对应的版本号、构建号和更新说明。
 
 ```bash
-# 1. 改版本号（两处都要，versionCode 必须递增）
-#    pubspec.yaml: version: 0.8.5+99
-#    update.json : version / versionCode / notes / sha256
-# 2. 打包（默认混淆 + 符号分离 + .so 压缩）
 node tools/release/build_apk.mjs
-# 3. 写入清单
-node tools/release/set-update.mjs --apk dist/app-release.apk --version 0.8.x --code N --notes "…"
-# 4. 校验
+node tools/release/set-update.mjs --apk dist/app-release.apk --version "<版本号>" --code "<构建号>" --notes "<更新说明>"
 node tools/release/check-update.mjs
 ```
 
-- **产物**：`dist/app-release.apk` 与 `dist/app-release.apk.sha256`
-- **源码仓**：仅 `git push origin main`（GitHub 私有仓库 `extrisha/litang`），不推送 `gitee`
-- **分发仓**：`github:extrisha/Sawayaka516`（公开）承载 `update.json`、`notices.json`、校历配置与 Release 附件；Cloudflare Pages 提供 `*.sawayaka516.top`，APK 经 `dl.sawayaka516.top` 反代
-- **Release 标题**：`LiTang-<version>`；**tag**：`<version>`（不带 `v`）
-- **强制更新**：`minVersionCode` 设为该版本即可阻断旧客户端；否则为平滑可选更新
-- 完整规范见本地笔记 `docs/06-release-and-distribution.md`（`docs/` 不入库）
+核对 `dist/app-release.apk` 的签名，确认 `dist/app-release.apk.sha256` 与 `update.json` 中的摘要一致，且清单的 `version` 和 `versionCode` 与构建版本匹配。先发布安装包及校验值，再同步静态更新清单。签名密钥与密码始终留在本机。
 
-> **为什么不用 GitHub Actions 发版**：正式包用本地密钥签名，且 `update.json` 钉住了 APK 的
-> SHA-256。CI 构建出的包哈希必然不同，没有签名密钥时还会退回 debug 签名，用户装不上也校验不过。
-> 因此已移除自动发版 CI，只保留通知同步流水线。
-
-## 参考项目
-
-- [DanXi-Dev/DanXi](https://github.com/DanXi-Dev/DanXi)
-- [BigSilverFish/usst-jwgl-client](https://github.com/BigSilverFish/usst-jwgl-client)
+</details>
 
 ## 开源协议与免责声明
 
-本项目采用 [GNU General Public License v3.0 (GPL-3.0)](LICENSE)，按“现状（AS IS）”提供，不附带任何明示或默示担保。
-地图数据 © OpenStreetMap contributors（ODbL），地图底图来源于上海理工大学官方公开资料。
+理堂是个人独立开发的非官方项目，与上海理工大学、超星学习通、TronClass、智慧体育等机构或平台无隶属、授权或合作关系。项目代码按 [GNU GPL-3.0](LICENSE) 授权，按现状提供，不附带任何明示或默示担保。
 
-本项目为个人独立开发的非官方学习项目，与上海理工大学、超星学习通、TronClass、智慧体育官方无任何隶属、授权或合作关系。
-全部内容仅供个人学习、交流与技术研究使用，严禁用于商业用途；请遵守国家法律法规及各平台用户协议，如有侵权或异议，请联系 `litang@victoirex.com`，核实后将第一时间配合删除。
+通知、校历、课表及成绩等信息来自学校及关联平台的公开网页，或本人合法认证后可访问的既有接口。理堂仅整理展示当前用户有权查看的信息，不做加密破解或登录协议逆向，不提供代刷、代签或批量操作。页面或接口变化可能影响功能，**重要安排请以学校官方渠道为准**。
+
+- 手绘地图底图来自上海理工大学官方公开资料，仅用于校内信息展示与个人学习参考。地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（[ODbL](https://opendatacommons.org/licenses/odbl/1-0/)）。
+- Noto Sans SC 字体遵循 [SIL OFL-1.1](https://openfontlicense.org/open-font-license-official-text/)。所涉第三方平台名称、图标及商标权归原权利人所有。
+- 本项目展示的校方及第三方资料仅供个人学习、交流与技术研究，未经相应授权不得商用。请遵守法律法规及各平台用户协议。
+
+感谢参考项目 [DanXi](https://github.com/DanXi-Dev/DanXi) 与 [usst-jwgl-client](https://github.com/BigSilverFish/usst-jwgl-client)。
+
+如有侵权、下架请求或其他异议，请联系 [litang@victoirex.com](mailto:litang@victoirex.com)，核实后将尽快配合处理或删除。
