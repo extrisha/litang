@@ -74,7 +74,7 @@ const LegalDocument kPrivacyPolicyDoc = LegalDocument(
       title: '五、本地扩展（插件）安全边界',
       paragraphs: <String>[
         '您可自行导入无签名的 .ltplug 扩展包或纯 JSON 本地扩展。所有扩展均运行在受控沙箱内，仅可调用清单中声明的受控能力，无法访问您的教务密码或原始会话 Cookie。',
-        '四项高敏权限（auth:sso、web:auth、net:fetch、location）默认关闭。您可在安装确认弹窗或扩展详情页为每个扩展独立开启所需权限，并可随时逐项撤销。',
+        '五项高敏权限（auth:sso、web:auth、net:fetch、location、data:courseHistory）默认关闭。您可在安装确认弹窗或扩展详情页为每个扩展独立开启所需权限，并可随时逐项撤销。',
       ],
     ),
     LegalSection(
@@ -117,6 +117,7 @@ const LegalDocument kDisclaimerDoc = LegalDocument(
       title: '四、知识产权与侵权删除',
       paragraphs: <String>[
         '校园地图底图来源于上海理工大学官方公开资料，经纬度配准参考 OpenStreetMap（© OpenStreetMap contributors，ODbL）。学校名称、标识、通知公告、课程资料及所涉第三方网页内容的知识产权均归原权利人所有。',
+        '本应用所涉超星学习通、一网畅学等第三方平台的名称与图标的商标权归原权利人所有。桌面端内嵌的 Noto Sans SC 字体遵循 SIL OFL-1.1 开源许可。',
         '若任何权利人或相关方认为本软件中的内容或功能涉及侵权或不当展示，请发送邮件至 $kLegalContactEmail 说明情况，开发者核实后将第一时间配合修改或删除。',
       ],
     ),

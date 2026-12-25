@@ -3,7 +3,7 @@
  * 本地一键极速打包 Release APK 脚本
  *
  * 遵循项目规范文件 (tools/release/set-update.mjs 及 update.json)：
- * 1. 版本号统一不带 'v' 前缀（如 0.9.0，非 v0.9.0），保证 Sawayaka516 release tag 与 update.json 严格对应；
+ * 1. 版本号统一不带 'v' 前缀（如 0.9.0，非 v0.9.0），保证 extrisha/litang Release Tag 与 update.json 严格对应；
  * 2. 安装包统一命名为 app-release.apk，保证 GitHub latest 与 dl.sawayaka516.top 下载直链可用；
  * 3. 100% 相对路径驱动，无任何机器环境绝对路径；
  * 4. 产物输出至 dist/app-release.apk 并生成 dist/app-release.apk.sha256；
@@ -198,7 +198,7 @@ async function main() {
 
   console.log('\n--------------------------------------------------');
   console.log('⚠️ 发版与上传规范提示：');
-  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，与 Sawayaka516 路径严格一致）`);
+  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，与 extrisha/litang 的 Release 下载路径严格一致）`);
   console.log(`   2. Release 标题建议为: LiTang-${versionName}`);
   console.log(`   3. 上传附件文件名必须为: app-release.apk`);
   console.log('--------------------------------------------------');

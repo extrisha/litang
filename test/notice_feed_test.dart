@@ -324,7 +324,7 @@ void main() {
       expect(feed.notices.single.title, '缓存里的通知');
     });
 
-    test('mirrors 优先使用 notices.sawayaka516.top 且不包含失效或私有仓链接', () {
+    test('mirrors 优先使用 notices.sawayaka516.top，仓库链接仅限非分发仓且排除 Gitee', () {
       expect(
         RemoteNoticeSource.mirrors.first,
         'https://notices.sawayaka516.top/notices.json',

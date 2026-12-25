@@ -91,7 +91,7 @@ if (hasAndroid) {
   manifest.versionCode = code;
   manifest.minVersionCode = mandatory ? code : 0;
   manifest.notes = notes ?? manifest.notes ?? '修复若干问题，提升稳定性。';
-  manifest.apk_github = `https://github.com/extrisha/Sawayaka516/releases/download/${version}/app-release.apk`;
+  manifest.apk_github = `https://github.com/extrisha/litang/releases/download/${version}/app-release.apk`;
   manifest.apk_gitee = `https://dl.sawayaka516.top/${version}/app-release.apk`;
   manifest.sha256 = apkMeta.digest;
   console.log(`\nAPK: ${(apkMeta.size / 1048576).toFixed(2)} MB`);
@@ -119,14 +119,14 @@ if (hasWindows) {
 
   if (winSetupPath) {
     const setupMeta = await sha256File(winSetupPath, 'Windows 安装器');
-    winEntry.setup_github = `https://github.com/extrisha/Sawayaka516/releases/download/${winVer}/litang-windows-x64-setup.exe`;
+    winEntry.setup_github = `https://github.com/extrisha/litang/releases/download/${winVer}/litang-windows-x64-setup.exe`;
     winEntry.setup_cdn = `https://dl.sawayaka516.top/${winVer}/litang-windows-x64-setup.exe`;
     winEntry.setup_sha256 = setupMeta.digest;
     console.log(`Windows Setup: ${(setupMeta.size / 1048576).toFixed(2)} MB`);
   }
   if (winPortablePath) {
     const portableMeta = await sha256File(winPortablePath, 'Windows 便携包');
-    winEntry.portable_github = `https://github.com/extrisha/Sawayaka516/releases/download/${winVer}/litang-windows-x64-portable.zip`;
+    winEntry.portable_github = `https://github.com/extrisha/litang/releases/download/${winVer}/litang-windows-x64-portable.zip`;
     winEntry.portable_cdn = `https://dl.sawayaka516.top/${winVer}/litang-windows-x64-portable.zip`;
     winEntry.portable_sha256 = portableMeta.digest;
     console.log(`Windows Portable: ${(portableMeta.size / 1048576).toFixed(2)} MB`);

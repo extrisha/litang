@@ -382,7 +382,7 @@ class UpdateService {
 
   /// 手动下载兜底：自动下载失败时让用户去浏览器拿安装包。
   static const String releasePage =
-      'https://github.com/extrisha/Sawayaka516/releases/latest';
+      'https://github.com/extrisha/litang/releases/latest';
 
   static Future<int> _currentVersionCode() async {
     try {

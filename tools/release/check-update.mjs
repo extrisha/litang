@@ -149,7 +149,7 @@ if (ghToken) {
 let releaseList = null;
 try {
   const res = await fetch(
-    'https://api.github.com/repos/extrisha/Sawayaka516/releases?per_page=5',
+    'https://api.github.com/repos/extrisha/litang/releases?per_page=5',
     { headers: apiHeaders },
   );
   const list = await res.json();

@@ -274,7 +274,7 @@ async function main() {
 
   console.log('\n--------------------------------------------------');
   console.log('⚠️ 发版与上传规范提示：');
-  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，与 Sawayaka516 路径严格一致）`);
+  console.log(`   1. Release Tag 必须为: ${versionName}（严禁加 v 前缀，与 extrisha/litang 的 Release 下载路径严格一致）`);
   console.log(`   2. Release 标题建议为: LiTang-${versionName}`);
   console.log(
     `   3. 上传附件文件名必须为: ${portableName}${setupMeta ? `、${setupName}` : ''}`,

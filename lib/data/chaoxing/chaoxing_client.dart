@@ -973,7 +973,7 @@ class ChaoxingClient {
 
   /// 学习通 H5 二维码签到的提交接口。
   ///
-  /// 抓包得到的地址是 `pptSign/stuSignajax?enc=...&activeId=...&uid=...&fid=...`，
+  /// 签到请求地址格式为 `pptSign/stuSignajax?enc=...&activeId=...&uid=...&fid=...`，
   /// 二维码里的 `enc` 才是核心密钥；只打开页面不算签到。
   Future<ChaoxingSignResult?> _answerQrByAjax(
     String activeId,

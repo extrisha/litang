@@ -652,7 +652,7 @@ class GradeApi {
     return raw.replaceAll('&nbsp;', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
-  /// 解析一页成绩 JSON（字段名来自 2026-10 实测抓包）。
+  /// 解析一页成绩 JSON（字段名来自 2026-10 实测响应结构）。
   static ({
     List<Grade> grades,
     int totalCount,

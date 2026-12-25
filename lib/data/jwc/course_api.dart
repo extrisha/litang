@@ -381,7 +381,7 @@ class CourseApi {
     return client.getJson(Uri.parse(url), data: data);
   }
 
-  /// 解析正方课表 JSON（字段名来自 2026-10 实测抓包）。
+  /// 解析正方课表 JSON（字段名来自 2026-10 实测响应结构）。
   static CourseSnapshot parseKb(String raw) {
     final Object? decoded;
     try {
