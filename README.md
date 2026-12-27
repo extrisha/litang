@@ -145,6 +145,6 @@ node tools/release/check-update.mjs
 - Noto Sans SC 字体遵循 [SIL OFL-1.1](https://openfontlicense.org/open-font-license-official-text/)。所涉第三方平台名称、图标及商标权归原权利人所有。
 - 本项目展示的校方及第三方资料仅供个人学习、交流与技术研究，未经相应授权不得商用。请遵守法律法规及各平台用户协议。
 
-感谢参考项目 [DanXi](https://github.com/DanXi-Dev/DanXi) 与 [usst-jwgl-client](https://github.com/BigSilverFish/usst-jwgl-client)。
+最初的灵感 [DanXi](https://github.com/DanXi-Dev/DanXi) 与 [usst-jwgl-client](https://github.com/BigSilverFish/usst-jwgl-client)。
 
 如有侵权、下架请求或其他异议，请联系 [litang@victoirex.com](mailto:litang@victoirex.com)，核实后将尽快配合处理或删除。
