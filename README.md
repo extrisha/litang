@@ -7,7 +7,7 @@
 转自https://x.com/liujiayi1111/status/2136689178951680180
 
 
-从 2026/10 起算，理堂还会维护至少六年。
+从 2026/10 起算，理堂还会维护至少六年，这是我个人的承诺。
 
 <div align="center">
   <img src="assets/icon/app_icon.png" width="96" alt="理堂应用图标">
