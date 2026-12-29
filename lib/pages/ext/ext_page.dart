@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
@@ -14,6 +15,7 @@ import '../../data/app_appearance.dart';
 import '../../data/app_exception.dart';
 import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_verifier.dart';
+import '../../data/file_size.dart';
 import '../../services/ext/ext_host.dart';
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_layout.dart';
@@ -63,12 +65,16 @@ class _ExtPageState extends State<ExtPage> {
               ],
       );
       if (file == null) return;
-      if (await file.length() > kExtMaxPackageBytes) {
-        throw const ExtException.parse('扩展包体积超出 2 MB 上限');
+      final fileSize = await file.length();
+      if (fileSize > kExtMaxArchiveBytes) {
+        throw const ExtException.parse('扩展包体积超出 64 MB 上限');
       }
-      final bytes = await file.readAsBytes();
-      final raw = utf8.decode(bytes);
-      await _confirmInstall(raw);
+      if (file.path.isNotEmpty) {
+        await _confirmInstallFile(File(file.path));
+      } else {
+        final bytes = await file.readAsBytes();
+        await _confirmInstallBytes(bytes);
+      }
     } on AppException catch (e) {
       if (mounted) AppToast.show(context, e.message);
     } catch (_) {
@@ -120,8 +126,8 @@ class _ExtPageState extends State<ExtPage> {
       builder: (_) => AppAlertDialog<bool>(
         title: '扩展说明与开发文档',
         message:
-            '可从文件或剪贴板导入无签名 .ltplug 扩展包或纯 JSON。请先核实来源。\n\n'
-            '沙箱网页在隔离环境中运行，原生声明式扩展由理堂绘制界面，主题皮肤只调整配色。\n\n'
+            '可从文件导入无签名 .ltplug（支持单文件 JSON 或最大 64 MB 的多文件归档包），也可从剪贴板导入纯 JSON 扩展包。请先核实来源。\n\n'
+            '沙箱网页在离线隔离环境中运行，原生声明式扩展由理堂绘制界面，主题皮肤只调整配色。\n\n'
             '高敏权限默认关闭，可在详情中逐项开启或撤销。更新时保留仍声明的授权，新增权限默认关闭。\n\n'
             '$_disclaimer',
         actions: const <AppAlertAction<bool>>[
@@ -147,8 +153,38 @@ class _ExtPageState extends State<ExtPage> {
   Widget _helpButton() =>
       TextButton(onPressed: _showHelp, child: const Text('查看扩展说明与开发文档'));
 
-  Future<void> _confirmInstall(String raw) async {
-    final pkg = ExtVerifier.verifyAndParse(raw);
+  Future<void> _confirmInstall(String raw) =>
+      _confirmInstallBytes(Uint8List.fromList(utf8.encode(raw)));
+
+  Future<void> _confirmInstallFile(File sourceFile) async {
+    final pkg = await ExtVerifier.inspectFileForPreview(sourceFile);
+    await _confirmInstallParsed(
+      pkg,
+      performInstall: (selected) => ExtHost.instance.installFromFileWithResult(
+        sourceFile,
+        grantedHighRiskPermissions: selected,
+        preverifiedPreview: pkg,
+      ),
+    );
+  }
+
+  Future<void> _confirmInstallBytes(Uint8List bytes) async {
+    final pkg = ExtVerifier.verifyAndParseBytes(bytes);
+    await _confirmInstallParsed(
+      pkg,
+      performInstall: (selected) => ExtHost.instance.installFromBytesWithResult(
+        bytes,
+        grantedHighRiskPermissions: selected,
+        preverifiedPreview: pkg,
+      ),
+    );
+  }
+
+  Future<void> _confirmInstallParsed(
+    ExtPackage pkg, {
+    required Future<ExtInstallResult> Function(Set<ExtPermission> selected)
+    performInstall,
+  }) async {
     final host = ExtHost.instance;
     await host.bootstrap();
     if (!mounted) return;
@@ -169,10 +205,7 @@ class _ExtPageState extends State<ExtPage> {
       confirmLabel: previous == null ? '确认安装' : '确认更新',
     );
     if (confirmed != true || !mounted) return;
-    final result = await host.installFromJsonWithResult(
-      raw,
-      grantedHighRiskPermissions: selected,
-    );
+    final result = await performInstall(selected);
     if (mounted) AppToast.show(context, _installToastMessage(result));
   }
 
@@ -253,6 +286,11 @@ class _ExtPageState extends State<ExtPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('标识：${pkg.id}\n渲染模式：$mode'),
+                          if (pkg.isArchive)
+                            Text(
+                              '包格式：多文件归档（${pkg.assetEntries.length} 个文件'
+                              '${pkg.packageByteLength > 0 ? ' · ${FileSizeFmt.format(pkg.packageByteLength)}' : ''}）',
+                            ),
                           Text(
                             pkg.description.isEmpty ? '无描述信息' : pkg.description,
                           ),

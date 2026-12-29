@@ -260,18 +260,47 @@ class ExtBridge {
       "connect-src 'none'; object-src 'none'; frame-src 'none'; "
       "base-uri 'none'; form-action 'none';";
 
+  /// 多文件 ZIP 扩展沙箱 CSP（现代前端 + 图形渲染档）：
+  /// 放行当前插件同源静态脚本/ESM/样式/图片/字体/音视频/本地 fetch、WASM 与 Web Worker，
+  /// 继续禁止 `eval()`、外链与一切跨源网络直连。
+  static String buildArchiveCsp({String selfSource = "'self'"}) =>
+      "default-src 'none'; "
+      "script-src $selfSource 'unsafe-inline' 'wasm-unsafe-eval'; "
+      "style-src $selfSource 'unsafe-inline'; "
+      "img-src $selfSource data: blob:; "
+      "font-src $selfSource data: blob:; "
+      "media-src $selfSource data: blob:; "
+      "connect-src $selfSource data: blob:; "
+      "worker-src $selfSource blob:; "
+      "object-src 'none'; frame-src 'none'; "
+      "base-uri $selfSource; form-action 'none';";
+
+  static final RegExp _headOrCommentPattern = RegExp(
+    r'<!--[\s\S]*?-->|<head\b[^>]*>',
+    caseSensitive: false,
+  );
+
   /// 为插件 HTML 注入严格的 CSP 头，阻断直连网络与外部资源加载；
   /// 可选内联 `LitangBridge` SDK，确保在 `initialUserScripts` 延迟生效的平台上也能同步就绪。
-  static String buildSandboxedHtml(String rawHtml, {String? sdkScript}) {
-    const meta =
-        '<meta http-equiv="Content-Security-Policy" content="$pluginCsp">';
+  ///
+  /// 跳过 HTML 注释 `<!-- ... -->` 避免伪造注释中的 `<head>` 劫持注入位置。
+  static String buildSandboxedHtml(
+    String rawHtml, {
+    String? sdkScript,
+    String? csp,
+  }) {
+    final effectiveCsp = (csp != null && csp.trim().isNotEmpty)
+        ? csp.trim()
+        : pluginCsp;
+    final meta =
+        '<meta http-equiv="Content-Security-Policy" content="$effectiveCsp">';
     final sdkTag = (sdkScript != null && sdkScript.trim().isNotEmpty)
         ? '\n<script>\n$sdkScript\n</script>'
         : '';
     final injection = '\n$meta$sdkTag';
-    final headOpen = RegExp(r'<head[^>]*>', caseSensitive: false);
-    final match = headOpen.firstMatch(rawHtml);
-    if (match != null) {
+    for (final match in _headOrCommentPattern.allMatches(rawHtml)) {
+      final token = match.group(0)!;
+      if (token.startsWith('<!--')) continue;
       return rawHtml.replaceRange(match.end, match.end, injection);
     }
     return '<head>$meta$sdkTag</head>\n$rawHtml';
@@ -444,6 +473,9 @@ class ExtBridge {
     switch (method) {
       case 'host.info':
         return _hostInfo(pkg);
+
+      case 'assets.list':
+        return _handleAssetsList(pkg, params);
 
       case 'data.profile':
         _requirePermission(pkg, ExtPermission.dataProfile);
@@ -788,6 +820,105 @@ class ExtBridge {
       default:
         throw _BridgeDeniedException('unknown_method', '不支持的方法：$method');
     }
+  }
+
+  Map<String, dynamic> _handleAssetsList(
+    ExtPackage pkg,
+    Map<String, dynamic> params,
+  ) {
+    final rawPrefix = '${params['prefix'] ?? ''}'.trim();
+    var normalizedPrefix = '';
+    if (rawPrefix.isNotEmpty) {
+      final hasTrailingSlash =
+          rawPrefix.endsWith('/') || rawPrefix.endsWith('\\');
+      final trimmed = hasTrailingSlash
+          ? rawPrefix.substring(0, rawPrefix.length - 1)
+          : rawPrefix;
+      final normalized = tryNormalizeExtAssetPath(trimmed, allowEmpty: true);
+      if (normalized == null) {
+        throw const _BridgeDeniedException('invalid_args', '非法的资源路径前缀');
+      }
+      normalizedPrefix = normalized.isEmpty
+          ? ''
+          : (hasTrailingSlash ? '$normalized/' : normalized);
+    }
+
+    if (!pkg.isArchive || pkg.assetEntries.isEmpty) {
+      return const <String, dynamic>{
+        'total': 0,
+        'items': <Map<String, dynamic>>[],
+      };
+    }
+
+    final offset = ((params['offset'] as num?)?.toInt() ?? 0).clamp(
+      0,
+      kExtMaxArchiveFiles,
+    );
+    final limit = ((params['limit'] as num?)?.toInt() ?? 500).clamp(
+      1,
+      kExtMaxArchiveFiles,
+    );
+
+    final all = pkg.assetEntries;
+    int startIdx = 0;
+    int endIdx = all.length;
+    if (normalizedPrefix.isNotEmpty) {
+      // `pkg.assetEntries` 已按 path 升序排列，用二分定位 [startIdx, endIdx) 区间。
+      var lo = 0;
+      var hi = all.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >>> 1;
+        if (all[mid].path.compareTo(normalizedPrefix) < 0) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      startIdx = lo;
+      endIdx = lo;
+      while (endIdx < all.length &&
+          all[endIdx].path.startsWith(normalizedPrefix)) {
+        endIdx++;
+      }
+    }
+
+    // 计算区间内排除 `manifest.json` 后的总数并零中间列表切片。
+    final manifestIdx = _findManifestIndex(all, startIdx, endIdx);
+    final total = (endIdx - startIdx) - (manifestIdx >= 0 ? 1 : 0);
+    final items = <Map<String, dynamic>>[];
+    if (offset < total) {
+      var skipped = 0;
+      for (var i = startIdx; i < endIdx && items.length < limit; i++) {
+        if (i == manifestIdx) continue;
+        if (skipped < offset) {
+          skipped++;
+          continue;
+        }
+        final entry = all[i];
+        items.add(<String, dynamic>{
+          'path': entry.path,
+          'size': entry.size,
+          'mimeType': entry.mimeType,
+        });
+      }
+    }
+    return <String, dynamic>{'total': total, 'items': items};
+  }
+
+  static int _findManifestIndex(List<ExtAssetEntry> list, int lo, int hi) {
+    var left = lo;
+    var right = hi - 1;
+    while (left <= right) {
+      final mid = (left + right) >>> 1;
+      final cmp = list[mid].path.compareTo('manifest.json');
+      if (cmp == 0) return mid;
+      if (cmp < 0) {
+        left = mid + 1;
+      } else {
+        right = mid - 1;
+      }
+    }
+    return -1;
   }
 
   ({String key, bool accountScoped, bool secure}) _parseStorageArgs(

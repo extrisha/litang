@@ -184,6 +184,7 @@ class _PanelWidget extends StatelessWidget {
     required this.block,
     required this.onAction,
     required this.inSheet,
+    this.pluginId,
     this.textFieldControllerFor,
     this.textFieldFocusNodeFor,
     this.onTextFieldChanged,
@@ -192,6 +193,7 @@ class _PanelWidget extends StatelessWidget {
   final ExtNativePanelBlock block;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
+  final String? pluginId;
   final TextEditingController Function(ExtNativeTextFieldBlock block)?
   textFieldControllerFor;
   final FocusNode Function(ExtNativeTextFieldBlock block)?
@@ -321,6 +323,7 @@ class _PanelWidget extends StatelessWidget {
                     if (i > 0) const SizedBox(height: AppSpace.sm),
                     ExtNativeBlockWidget(
                       block: block.children[i],
+                      pluginId: pluginId,
                       onAction: onAction,
                       inSheet: inSheet,
                       inPanel: true,

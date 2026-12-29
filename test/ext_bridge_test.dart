@@ -1840,6 +1840,136 @@ void main() {
     final okData = results[1]['data'] as Map<String, dynamic>;
     expect(base64Decode(okData['bodyBase64'] as String), <int>[42, 43]);
   });
+
+  test('buildArchiveCsp 放行同源静态资源/WASM/Web Worker 且禁用 eval 与外网', () {
+    final csp = ExtBridge.buildArchiveCsp();
+    expect(csp, contains("default-src 'none'"));
+    expect(csp, contains("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'"));
+    expect(csp, contains("font-src 'self' data: blob:"));
+    expect(csp, contains("connect-src 'self' data: blob:"));
+    expect(csp, contains("worker-src 'self' blob:"));
+    expect(csp, isNot(contains("'unsafe-eval'")));
+
+    final scoped = ExtBridge.buildArchiveCsp(
+      selfSource: 'http://127.0.0.1:9999/tok/com.litang.a/ui/',
+    );
+    expect(
+      scoped,
+      contains('script-src http://127.0.0.1:9999/tok/com.litang.a/ui/'),
+    );
+    expect(
+      scoped,
+      contains('connect-src http://127.0.0.1:9999/tok/com.litang.a/ui/'),
+    );
+  });
+
+  test('assets.list 枚举包内静态文件、支持前缀分页并拒绝越界前缀', () async {
+    final bridge = ExtBridge();
+    final jsonPkg = _makePkg();
+    final emptyRes = await bridge.handleCall(
+      jsonPkg,
+      ExtEndpointSource.ui,
+      'assets.list',
+      const <String, dynamic>{},
+    );
+    expect(emptyRes['ok'], isTrue);
+    expect((emptyRes['data'] as Map)['total'], 0);
+
+    final archivePkg = ExtPackage(
+      schemaVersion: kExtSchemaVersion,
+      id: 'com.litang.ext.assets',
+      name: 'Assets Test',
+      version: '1.0.0',
+      minHostApi: kExtHostApiVersion,
+      description: '',
+      permissions: const <ExtPermission>{},
+      workerHtml: null,
+      uiHtml: '<html></html>',
+      rawEnvelopeJson: '{}',
+      sha256Fingerprint: '0' * 64,
+      format: ExtPackageFormat.archive,
+      uiEntryPath: 'ui.html',
+      assetEntries: const <ExtAssetEntry>[
+        ExtAssetEntry(
+          path: 'assets/covers/001.webp',
+          size: 1200,
+          mimeType: 'image/webp',
+        ),
+        ExtAssetEntry(
+          path: 'assets/covers/002.webp',
+          size: 2400,
+          mimeType: 'image/webp',
+        ),
+        ExtAssetEntry(
+          path: 'manifest.json',
+          size: 300,
+          mimeType: 'application/json; charset=utf-8',
+        ),
+        ExtAssetEntry(
+          path: 'vendor/canvas.js',
+          size: 50000,
+          mimeType: 'application/javascript; charset=utf-8',
+        ),
+      ],
+    );
+
+    final allRes = await bridge.handleCall(
+      archivePkg,
+      ExtEndpointSource.ui,
+      'assets.list',
+      const <String, dynamic>{},
+    );
+    expect(allRes['ok'], isTrue);
+    final allData = allRes['data'] as Map<String, dynamic>;
+    expect(allData['total'], 3); // 自动排除 manifest.json
+
+    final prefixRes = await bridge.handleCall(
+      archivePkg,
+      ExtEndpointSource.ui,
+      'assets.list',
+      const <String, dynamic>{
+        'prefix': './assets/covers/',
+        'offset': 1,
+        'limit': 1,
+      },
+    );
+    expect(prefixRes['ok'], isTrue);
+    final prefixData = prefixRes['data'] as Map<String, dynamic>;
+    expect(prefixData['total'], 2);
+    final items = prefixData['items'] as List;
+    expect(items, hasLength(1));
+    expect((items.single as Map)['path'], 'assets/covers/002.webp');
+
+    final badPrefix = await bridge.handleCall(
+      archivePkg,
+      ExtEndpointSource.ui,
+      'assets.list',
+      const <String, dynamic>{'prefix': '../etc'},
+    );
+    expect(badPrefix['ok'], isFalse);
+    expect(badPrefix['code'], 'invalid_args');
+  });
+
+  test('buildSandboxedHtml 跳过注释中的伪造 <head>，validateExtNativePayloadSize 防循环与非有限值', () {
+    final html = ExtBridge.buildSandboxedHtml(
+      '<!-- <head>fake</head> --><html><head><title>x</title></head><body></body></html>',
+    );
+    final commentEnd = html.indexOf('-->');
+    final cspPos = html.indexOf('Content-Security-Policy');
+    expect(cspPos, greaterThan(commentEnd));
+
+    final cyclic = <Object?>[];
+    cyclic.add(cyclic);
+    expect(() => validateExtNativePayloadSize(cyclic), throwsFormatException);
+    expect(
+      () => validateExtNativePayloadSize(<String, dynamic>{'v': double.nan}),
+      throwsA(isA<JsonUnsupportedObjectError>()),
+    );
+    expect(
+      () => validateExtNativePayloadSize(<Object, dynamic>{1: 'bad'}),
+      throwsA(isA<JsonUnsupportedObjectError>()),
+    );
+  });
 }
 
 class _RedirectAdapter implements HttpClientAdapter {

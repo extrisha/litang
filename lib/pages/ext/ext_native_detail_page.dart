@@ -392,6 +392,7 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
                     if (i > 0) const SizedBox(height: AppSpace.snug),
                     ExtNativeBlockWidget(
                       block: detail.blocks[i],
+                      pluginId: widget.pluginId,
                       textFieldControllerFor: (b) =>
                           _controllerFor(b.id, b.value),
                       textFieldFocusNodeFor: (b) => _focusFor(b.id),

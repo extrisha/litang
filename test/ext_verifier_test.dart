@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_usst/data/ext/ext_icons.dart';
@@ -166,7 +168,7 @@ void main() {
         throwsA(isA<ExtException>()),
       );
       expect(
-        () => parsePayload(validPayload()..['minHostApi'] = 9),
+        () => parsePayload(validPayload()..['minHostApi'] = 10),
         throwsA(isA<ExtException>()),
       );
       expect(
@@ -196,7 +198,7 @@ void main() {
         );
 
     test('native 模式支持全部对称槽位与新增只读数据权限', () {
-      expect(kExtHostApiVersion, 8);
+      expect(kExtHostApiVersion, 9);
       expect(kExtSchemaVersion, 2);
       final pkg = parsePayload(<String, dynamic>{
         'schemaVersion': kExtSchemaVersion,
@@ -332,7 +334,7 @@ void main() {
         'bolt',
       );
       expect(
-        () => parsePayload(validPayload()..['minHostApi'] = 9),
+        () => parsePayload(validPayload()..['minHostApi'] = 10),
         throwsA(isA<ExtException>()),
       );
 
@@ -404,6 +406,178 @@ void main() {
           throwsA(isA<ExtException>()),
         );
       }
+    });
+  });
+
+  group('Host API v9 多文件 ZIP .ltplug 归档校验', () {
+    Uint8List buildZip(Map<String, List<int>> files) {
+      final archive = Archive();
+      for (final entry in files.entries) {
+        archive.addFile(ArchiveFile.bytes(entry.key, entry.value));
+      }
+      return Uint8List.fromList(ZipEncoder().encode(archive));
+    }
+
+    final png1x1Bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+
+    Map<String, dynamic> validArchiveManifest({int minHostApi = 9}) =>
+        <String, dynamic>{
+          'schemaVersion': kExtSchemaVersion,
+          'id': 'com.litang.ext.b40',
+          'name': '学术 B40',
+          'version': '1.0.0',
+          'minHostApi': minHostApi,
+          'description': '携带第三方库与美术素材的 ZIP 扩展',
+          'icon': 'icon.png',
+          'permissions': <String>['storage'],
+          'worker': 'worker.html',
+          'ui': 'dist/ui.html',
+        };
+
+    test('解析合法 ZIP 多文件包并识别入口、图标与资源清单', () {
+      final zipBytes = buildZip(<String, List<int>>{
+        'manifest.json': utf8.encode(jsonEncode(validArchiveManifest())),
+        'icon.png': png1x1Bytes,
+        'worker.html': utf8.encode('<html><body>worker</body></html>'),
+        'dist/ui.html': utf8.encode(
+          '<html><body><script src="./vendor/chart.js"></script></body></html>',
+        ),
+        'dist/vendor/chart.js': utf8.encode('window.Chart = {};'),
+        'assets/bg.webp': <int>[
+          0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+        ],
+      });
+
+      expect(ExtVerifier.isZipBytes(zipBytes), isTrue);
+      final verified = ExtVerifier.verifyAndParseArchive(zipBytes);
+      final pkg = verified.package;
+      expect(pkg.isArchive, isTrue);
+      expect(pkg.id, 'com.litang.ext.b40');
+      expect(pkg.minHostApi, 9);
+      expect(pkg.workerEntryPath, 'worker.html');
+      expect(pkg.uiEntryPath, 'dist/ui.html');
+      expect(pkg.icon?.kind, ExtPackageIconKind.image);
+      expect(pkg.packageByteLength, zipBytes.length);
+      expect(
+        pkg.assetEntries.map((e) => e.path),
+        containsAll(<String>[
+          'assets/bg.webp',
+          'dist/ui.html',
+          'dist/vendor/chart.js',
+          'icon.png',
+          'worker.html',
+        ]),
+      );
+      expect(
+        pkg.sha256Fingerprint,
+        sha256.convert(zipBytes).toString(),
+      );
+    });
+
+    test('ZIP 归档要求 minHostApi 至少为 9，旧 v8 JSON 包仍无缝兼容', () {
+      final oldMinZip = buildZip(<String, List<int>>{
+        'manifest.json': utf8.encode(
+          jsonEncode(validArchiveManifest(minHostApi: 8)),
+        ),
+        'icon.png': png1x1Bytes,
+        'worker.html': utf8.encode('<html></html>'),
+        'dist/ui.html': utf8.encode('<html></html>'),
+      });
+      expect(
+        () => ExtVerifier.verifyAndParseBytes(oldMinZip),
+        throwsA(
+          isA<ExtException>().having(
+            (e) => e.message,
+            'message',
+            contains('v9'),
+          ),
+        ),
+      );
+
+      final v8Json = jsonEncode(<String, dynamic>{
+        'schemaVersion': kExtSchemaVersion,
+        'id': 'com.litang.ext.legacy8',
+        'name': 'v8 JSON 扩展',
+        'version': '1.0.0',
+        'minHostApi': 8,
+        'uiHtml': '<html></html>',
+      });
+      final parsed = ExtVerifier.verifyAndParseBytes(
+        Uint8List.fromList(utf8.encode(v8Json)),
+      );
+      expect(parsed.isArchive, isFalse);
+      expect(parsed.minHostApi, 8);
+    });
+
+    test('拒绝路径穿越、大小写冲突、符号链接与缺失 manifest.json 的 ZIP 包', () {
+      final traversalZip = buildZip(<String, List<int>>{
+        'manifest.json': utf8.encode(jsonEncode(validArchiveManifest())),
+        'icon.png': png1x1Bytes,
+        'worker.html': utf8.encode('<html></html>'),
+        'dist/ui.html': utf8.encode('<html></html>'),
+        '../escape.js': utf8.encode('alert(1)'),
+      });
+      expect(
+        () => ExtVerifier.verifyAndParseArchive(traversalZip),
+        throwsA(isA<ExtException>()),
+      );
+
+      final dupCaseZip = buildZip(<String, List<int>>{
+        'manifest.json': utf8.encode(jsonEncode(validArchiveManifest())),
+        'icon.png': png1x1Bytes,
+        'worker.html': utf8.encode('<html></html>'),
+        'dist/ui.html': utf8.encode('<html></html>'),
+        'assets/Cover.png': png1x1Bytes,
+        'assets/cover.png': png1x1Bytes,
+      });
+      expect(
+        () => ExtVerifier.verifyAndParseArchive(dupCaseZip),
+        throwsA(isA<ExtException>()),
+      );
+
+      final symlinkFile = ArchiveFile.bytes(
+        'assets/link.png',
+        utf8.encode('/etc/passwd'),
+      )..mode = 0xA1FF;
+      final symlinkArchive = Archive()
+        ..addFile(
+          ArchiveFile.bytes(
+            'manifest.json',
+            utf8.encode(jsonEncode(validArchiveManifest())),
+          ),
+        )
+        ..addFile(ArchiveFile.bytes('icon.png', png1x1Bytes))
+        ..addFile(ArchiveFile.bytes('worker.html', utf8.encode('<html></html>')))
+        ..addFile(ArchiveFile.bytes('dist/ui.html', utf8.encode('<html></html>')))
+        ..addFile(symlinkFile);
+      final symlinkZip = Uint8List.fromList(ZipEncoder().encode(symlinkArchive));
+      expect(
+        () => ExtVerifier.verifyAndParseArchive(symlinkZip),
+        throwsA(isA<ExtException>()),
+      );
+
+      final noManifestZip = buildZip(<String, List<int>>{
+        'ui.html': utf8.encode('<html></html>'),
+      });
+      expect(
+        () => ExtVerifier.verifyAndParseArchive(noManifestZip),
+        throwsA(isA<ExtException>()),
+      );
+
+      // 拒绝 Windows 保留设备名、段尾点/空格与简写数字 IPv4 allowedHosts
+      for (final badPath in const <String>[
+        'assets/CON.png',
+        'assets/nul',
+        'assets/com1.txt',
+        'assets/file.png.',
+        'assets/file ',
+      ]) {
+        expect(tryNormalizeExtAssetPath(badPath), isNull, reason: badPath);
+      }
+      expect(ExtPackage.isValidAllowedHostEntry('127.1'), isFalse);
+      expect(ExtPackage.isValidAllowedHostEntry('127.0.1'), isFalse);
     });
   });
 }

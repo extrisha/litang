@@ -359,7 +359,7 @@ void main() {
       expect(pkg.isTheme, isTrue);
       expect(pkg.hasUi, isFalse);
       expect(pkg.hasWorker, isFalse);
-      expect(pkg.minHostApi, kExtHostApiVersion);
+      expect(pkg.minHostApi, kExtMinHostApiForSchema2);
 
       final (lightP, lightS) = pkg.themeSpec!.toPaletteAndSkin(
         brightness: Brightness.light,

@@ -769,6 +769,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
         }
         return ExtNativeBlockWidget(
           block: page.blocks[index],
+          pluginId: widget.pluginId,
           textFieldControllerFor: (b) => _searchControllerFor(b.id, b.value),
           textFieldFocusNodeFor: (b) => _searchFocusFor(b.id),
           onTextFieldChanged: _onSearchChanged,
@@ -963,6 +964,7 @@ class _ExtSlotCardMountState extends State<_ExtSlotCardMount>
                 if (i > 0) const SizedBox(height: AppSpace.snug),
                 ExtNativeBlockWidget(
                   block: page.blocks[i],
+                  pluginId: widget.pluginId,
                   textFieldControllerFor: (b) =>
                       _fieldPool.controllerFor(b.id, b.value),
                   textFieldFocusNodeFor: (b) => _fieldPool.focusFor(b.id),

@@ -201,19 +201,23 @@ extension _ExtBridgeData on ExtBridge {
     }
 
     final schoolCourses = SchoolScheduleRepository.instance.courses;
+    final schoolByName = <String, List<SchoolCourse>>{};
+    for (final sc in schoolCourses) {
+      final key = sc.courseName.trim().toLowerCase();
+      (schoolByName[key] ??= <SchoolCourse>[]).add(sc);
+    }
     SchoolCourse? matchSchool(String name, String teacher) {
-      final cleanName = name.trim().toLowerCase();
+      final candidates = schoolByName[name.trim().toLowerCase()];
+      if (candidates == null || candidates.isEmpty) return null;
       final cleanTeacher = teacher.trim().toLowerCase();
-      SchoolCourse? fallback;
-      for (final sc in schoolCourses) {
-        if (sc.courseName.trim().toLowerCase() != cleanName) continue;
-        if (cleanTeacher.isNotEmpty &&
-            sc.teacherName.trim().toLowerCase() == cleanTeacher) {
-          return sc;
+      if (cleanTeacher.isNotEmpty) {
+        for (final sc in candidates) {
+          if (sc.teacherName.trim().toLowerCase() == cleanTeacher) {
+            return sc;
+          }
         }
-        fallback ??= sc;
       }
-      return fallback;
+      return candidates.first;
     }
 
     return <String, dynamic>{

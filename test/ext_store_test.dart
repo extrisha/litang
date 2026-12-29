@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_usst/data/ext/ext_asset_resolver.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
 
@@ -322,5 +325,108 @@ void main() {
       await store.readKv(id, 'deviceId', accountScoped: false, secure: true),
       isNull,
     );
+  });
+
+  test('ZIP 多文件扩展原子解压、冷启动指纹复用、缺目录自动修复、切换 JSON 及卸载清理', () async {
+    Uint8List buildZipPkg({
+      required String id,
+      required String version,
+      required String jsContent,
+      List<String> permissions = const <String>['storage', 'location'],
+    }) {
+      final archive = Archive()
+        ..addFile(
+          ArchiveFile.bytes(
+            'manifest.json',
+            utf8.encode(
+              jsonEncode(<String, dynamic>{
+                'schemaVersion': kExtSchemaVersion,
+                'id': id,
+                'name': 'ZIP 测试扩展',
+                'version': version,
+                'minHostApi': 9,
+                'permissions': permissions,
+                'ui': 'ui.html',
+              }),
+            ),
+          ),
+        )
+        ..addFile(
+          ArchiveFile.bytes(
+            'ui.html',
+            utf8.encode('<html><body><script src="./lib.js"></script></body></html>'),
+          ),
+        )
+        ..addFile(ArchiveFile.bytes('lib.js', utf8.encode(jsContent)));
+      return Uint8List.fromList(ZipEncoder().encode(archive));
+    }
+
+    final store = ExtStore.instance;
+    const id = 'com.litang.ext.zipstore';
+    final v1Bytes = buildZipPkg(id: id, version: '1.0.0', jsContent: 'const v = 1;');
+
+    final installRes = await store.installBytesWithResult(v1Bytes);
+    expect(installRes.outcome, ExtInstallOutcome.installed);
+    final pkg1 = installRes.record.package;
+    expect(pkg1.isArchive, isTrue);
+    expect(pkg1.unpackedRootPath, isNotNull);
+
+    final libFile = ExtAssetResolver.resolvePackageFile(pkg1, 'lib.js');
+    expect(libFile, isNotNull);
+    expect(await libFile!.readAsString(), 'const v = 1;');
+
+    // 高敏权限在 ZIP 扩展上同样可以持久化与读取
+    await store.setHighRiskPermissions(id, <ExtPermission>{ExtPermission.location});
+
+    // 冷启动快速路径（指纹命中，无需重解压）
+    final loaded1 = await store.loadAll();
+    expect(loaded1, hasLength(1));
+    expect(loaded1.single.package.isArchive, isTrue);
+    expect(loaded1.single.isPermissionGranted(ExtPermission.location), isTrue);
+    expect(
+      await ExtAssetResolver.resolvePackageFile(
+        loaded1.single.package,
+        'lib.js',
+      )!.readAsString(),
+      'const v = 1;',
+    );
+
+    // 模拟解压目录意外丢失：loadAll 自动从 .ltplug 重建
+    await Directory(pkg1.unpackedRootPath!).delete(recursive: true);
+    expect(Directory(pkg1.unpackedRootPath!).existsSync(), isFalse);
+    final recovered = await store.loadAll();
+    expect(recovered, hasLength(1));
+    expect(
+      await ExtAssetResolver.resolvePackageFile(
+        recovered.single.package,
+        'lib.js',
+      )!.readAsString(),
+      'const v = 1;',
+    );
+
+    // 升级到 v2 ZIP：内容原子替换
+    final v2Bytes = buildZipPkg(id: id, version: '2.0.0', jsContent: 'const v = 2;');
+    final upRes = await store.installBytesWithResult(v2Bytes);
+    expect(upRes.outcome, ExtInstallOutcome.upgraded);
+    expect(
+      await ExtAssetResolver.resolvePackageFile(
+        upRes.record.package,
+        'lib.js',
+      )!.readAsString(),
+      'const v = 2;',
+    );
+
+    // 同 ID 覆盖回纯 JSON 包：清理残留 unpacked/<id>/
+    final jsonDowngrade = _makeEnvelope(id: id, version: '3.0.0');
+    final jsonRes = await store.installWithResult(jsonDowngrade);
+    expect(jsonRes.record.package.isArchive, isFalse);
+    expect(Directory(pkg1.unpackedRootPath!).existsSync(), isFalse);
+
+    // 再装回 ZIP 并卸载：确认彻底清理 unpacked/<id>/
+    final rezip = await store.installBytesWithResult(v2Bytes);
+    expect(Directory(rezip.record.package.unpackedRootPath!).existsSync(), isTrue);
+    await store.uninstall(id);
+    expect(Directory(rezip.record.package.unpackedRootPath!).existsSync(), isFalse);
+    expect(await store.loadAll(), isEmpty);
   });
 }

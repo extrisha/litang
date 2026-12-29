@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -1633,6 +1634,118 @@ void main() {
       );
     },
   );
+
+  testWidgets('image 积木支持包内 asset 相对路径、fullWidth 与 aspectRatio，并拒绝非法路径与 SVG', (
+    tester,
+  ) async {
+    expect(
+      ExtNativeBlock.tryFromJson(<String, dynamic>{
+        'type': 'image',
+        'asset': '../secret.png',
+      }),
+      isNull,
+    );
+    expect(
+      ExtNativeBlock.tryFromJson(<String, dynamic>{
+        'type': 'image',
+        'asset': 'assets/vector.svg',
+      }),
+      isNull,
+    );
+
+    final parsed = ExtNativeBlock.tryFromJson(<String, dynamic>{
+      'type': 'image',
+      'asset': './assets/b40.png',
+      'fullWidth': true,
+      'aspectRatio': 1.6,
+      'fit': 'cover',
+      'caption': 'B40 成绩总览',
+      'actionId': 'tap_b40',
+    }) as ExtNativeImageBlock;
+    expect(parsed.asset, 'assets/b40.png');
+    expect(parsed.fullWidth, isTrue);
+    expect(parsed.aspectRatio, 1.6);
+    expect(parsed.fit, ExtNativeImageFit.cover);
+
+    final tempDir = Directory.systemTemp.createTempSync('ext_native_img_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final imgFile = File(
+      '${tempDir.path}${Platform.pathSeparator}assets${Platform.pathSeparator}b40.png',
+    );
+    imgFile.parent.createSync(recursive: true);
+    imgFile.writeAsBytesSync(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      ),
+    );
+
+    const id = 'com.litang.ext.native.asset_img';
+    final pkg = ExtPackage(
+      schemaVersion: kExtSchemaVersion,
+      id: id,
+      name: '本地图片积木测试',
+      version: '1.0.0',
+      minHostApi: kExtHostApiVersion,
+      description: '',
+      permissions: const <ExtPermission>{},
+      uiMode: ExtUiMode.native,
+      workerHtml: '<html></html>',
+      uiHtml: null,
+      rawEnvelopeJson: '{}',
+      sha256Fingerprint: 'a' * 64,
+      format: ExtPackageFormat.archive,
+      workerEntryPath: 'worker.html',
+      unpackedRootPath: tempDir.path,
+    );
+    ExtHost.instance.records.value = <ExtRecord>[
+      ExtRecord(package: pkg, enabled: true, installedAt: DateTime(2026)),
+    ];
+    final events = <(String, Map<String, dynamic>)>[];
+    ExtHost.instance.debugEventObserver = (_, ev, data) =>
+        events.add((ev, data));
+
+    ExtHost.instance.setNativeUiStateForTesting(
+      id,
+      ExtNativeUiState(
+        slots: <String, ExtNativePageSpec>{
+          kExtNativeMainSlot: ExtNativePageSpec.fromJson(<String, dynamic>{
+            'title': '图片测试',
+            'blocks': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'type': 'image',
+                'asset': 'assets/b40.png',
+                'fullWidth': true,
+                'aspectRatio': 1.5,
+                'caption': 'B40 成绩总览',
+                'actionId': 'tap_b40',
+              },
+            ],
+          }),
+        },
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: ExtNativeView(pluginId: id)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(AspectRatio), findsOneWidget);
+    expect(find.text('B40 成绩总览'), findsOneWidget);
+
+    await tester.tap(find.byType(Image));
+    await tester.pump();
+    expect(
+      events.any((e) => e.$1 == 'ui.action' && e.$2['actionId'] == 'tap_b40'),
+      isTrue,
+    );
+  });
 }
 
 class _PushCounterObserver extends NavigatorObserver {

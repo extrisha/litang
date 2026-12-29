@@ -287,6 +287,7 @@ class _ExtNativeSheetState extends State<ExtNativeSheet>
                     ),
                     child: ExtNativeBlockWidget(
                       block: sheet.notice!,
+                      pluginId: widget.pluginId,
                       onAction: _dispatchAction,
                     ),
                   ),
@@ -316,6 +317,7 @@ class _ExtNativeSheetState extends State<ExtNativeSheet>
                               if (i > 0) const SizedBox(height: AppSpace.snug),
                               ExtNativeBlockWidget(
                                 block: sheet.blocks[i],
+                                pluginId: widget.pluginId,
                                 inSheet: true,
                                 onAction: _dispatchAction,
                                 textFieldControllerFor: (f) =>

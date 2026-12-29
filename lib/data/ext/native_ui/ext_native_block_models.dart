@@ -219,16 +219,34 @@ sealed class ExtNativeBlock {
         );
 
       case 'image':
-        final dataUri = _str(m['dataUri']);
-        if (!dataUri.startsWith('data:image/') ||
-            !dataUri.contains(';base64,')) {
+        final rawDataUri = _str(m['dataUri']);
+        final hasDataUri =
+            rawDataUri.startsWith('data:image/') &&
+            rawDataUri.contains(';base64,');
+        final rawAsset = _str(m['asset']);
+        final normalizedAsset = rawAsset.isEmpty
+            ? null
+            : tryNormalizeExtAssetPath(rawAsset);
+        final hasAsset =
+            normalizedAsset != null &&
+            ExtAssetResolver.isAllowedNativeImagePath(normalizedAsset);
+        if (!hasDataUri && !hasAsset) {
           return null;
         }
         final rawSize = (m['size'] as num?)?.toDouble() ?? 220.0;
+        final rawAspect = (m['aspectRatio'] as num?)?.toDouble();
+        final aspectRatio =
+            rawAspect != null && rawAspect.isFinite && rawAspect > 0
+            ? rawAspect.clamp(0.25, 4.0).toDouble()
+            : null;
         return ExtNativeImageBlock(
-          dataUri: dataUri,
+          dataUri: hasDataUri ? rawDataUri : null,
+          asset: hasAsset ? normalizedAsset : null,
           caption: _optStr(m['caption']),
           size: rawSize.clamp(64.0, 320.0),
+          fullWidth: m['fullWidth'] == true,
+          aspectRatio: aspectRatio,
+          fit: ExtNativeImageFit.parse(m['fit']),
           background: ExtNativeImageBackground.parse(m['background']),
           actionId: _optStr(m['actionId']),
           tooltip: _optStr(m['tooltip']),
@@ -577,20 +595,41 @@ final class ExtNativeTextFieldBlock extends ExtNativeBlock {
   final bool trailingActive;
 }
 
+/// 原生图片积木填充模式。
+enum ExtNativeImageFit {
+  contain,
+  cover;
+
+  static ExtNativeImageFit parse(Object? raw) {
+    final value = (raw ?? '').toString().trim().toLowerCase();
+    return value == 'cover'
+        ? ExtNativeImageFit.cover
+        : ExtNativeImageFit.contain;
+  }
+}
+
 final class ExtNativeImageBlock extends ExtNativeBlock {
   const ExtNativeImageBlock({
-    required this.dataUri,
+    this.dataUri,
+    this.asset,
     this.caption,
     this.size = 220.0,
+    this.fullWidth = false,
+    this.aspectRatio,
+    this.fit = ExtNativeImageFit.contain,
     this.background = ExtNativeImageBackground.auto,
     this.actionId,
     this.tooltip,
     this.payload,
-  });
+  }) : assert(dataUri != null || asset != null);
 
-  final String dataUri;
+  final String? dataUri;
+  final String? asset;
   final String? caption;
   final double size;
+  final bool fullWidth;
+  final double? aspectRatio;
+  final ExtNativeImageFit fit;
   final ExtNativeImageBackground background;
   final String? actionId;
   final String? tooltip;
