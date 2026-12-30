@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -16,7 +18,8 @@ import 'ext_verifier.dart';
 ///
 /// 目录结构（`<appSupport>/ext/`）：
 /// - `<id>.ltplug`：原始扩展包（JSON 信封或 ZIP 多文件归档）
-/// - `unpacked/<id>/`：ZIP 扩展解压后的只读静态资源目录（附 `.litang_sha256` 标记）
+/// - `unpacked/<id>/`：ZIP 扩展解压容器目录（附 `.litang_index.json` 索引与指针）
+/// - `unpacked/<id>/<shortSha>/`：带内容指纹前缀的只读静态资源目录（附 `.litang_sha256` 标记）
 /// - `state.json`：启停状态、安装时间与高敏权限授权
 /// - `kv/<id>.json`：插件隔离的全局/账号 KV 数据
 class ExtStore {
@@ -27,9 +30,14 @@ class ExtStore {
   static const String _secureKeyPrefix = 'ext_secure_kv_v1_';
   static const String _unpackedShaMarker = '.litang_sha256';
   static const String _unpackedIndexFile = '.litang_index.json';
-  static const int _unpackedIndexVersion = 1;
+  static const int _unpackedIndexVersion = 2;
+  static const int _shortShaLength = 16;
   static const int _maxUnpackedIndexBytes = 2 * 1024 * 1024;
   static const int _maxShaMarkerBytes = 256;
+  static const int _loadAllMaxConcurrency = 4;
+  static const int _isolateOffloadBytesThreshold = 64 * 1024;
+  static final RegExp _shortShaPattern = RegExp(r'^[a-f0-9]{12,64}$');
+  static final RegExp _fullShaPattern = RegExp(r'^[a-f0-9]{64}$');
 
   /// 随应用内置并在首次启动自动预装的扩展清单。
   static const List<({String id, String assetPath})> bundledExtensions =
@@ -49,6 +57,10 @@ class ExtStore {
 
   @visibleForTesting
   static Map<String, String>? secureStorageOverride;
+
+  @visibleForTesting
+  static Future<void> Function(File tmp, File target)?
+  replacePackageFileOverride;
 
   static const FlutterSecureStorage _secureStorage = kDefaultSecureStorage;
 
@@ -127,6 +139,44 @@ class ExtStore {
     '${base.path}${Platform.pathSeparator}unpacked${Platform.pathSeparator}$id',
   );
 
+  static String _shortSha(String sha256Fingerprint) {
+    final lower = sha256Fingerprint.trim().toLowerCase();
+    return lower.length >= _shortShaLength
+        ? lower.substring(0, _shortShaLength)
+        : lower;
+  }
+
+  Directory _versionedUnpackedDirFor(
+    Directory base,
+    String id,
+    String sha256Fingerprint,
+  ) => Directory(
+    '${_unpackedDirFor(base, id).path}${Platform.pathSeparator}${_shortSha(sha256Fingerprint)}',
+  );
+
+  void _clearCachesForRoot(String? rootPath) {
+    if (rootPath == null || rootPath.isEmpty) return;
+    ExtAssetResolver.clearCache(rootPath: rootPath);
+    ExtAssetServer.clearStaticCache(rootPath: rootPath);
+  }
+
+  Future<void> _clearCachesAndDeleteContainer(
+    Directory containerDir, {
+    String? knownActiveRoot,
+  }) async {
+    _clearCachesForRoot(knownActiveRoot);
+    _clearCachesForRoot(containerDir.path);
+    if (!await containerDir.exists()) return;
+    try {
+      await for (final entity in containerDir.list(followLinks: false)) {
+        if (entity is Directory) {
+          _clearCachesForRoot(entity.path);
+        }
+      }
+    } catch (_) {}
+    await _deleteDirectoryQuietly(containerDir);
+  }
+
   Future<void> _deleteDirectoryQuietly(Directory dir) async {
     if (!await dir.exists()) return;
     try {
@@ -136,27 +186,114 @@ class ExtStore {
     }
   }
 
-  Future<void> _cleanupStaleTempDirs(Directory base) async {
-    final unpackedRoot = Directory(
-      '${base.path}${Platform.pathSeparator}unpacked',
-    );
-    if (!await unpackedRoot.exists()) return;
+  Future<void> _cleanupContainerExcept(
+    Directory containerDir, {
+    required String keepDirName,
+  }) async {
+    if (!await containerDir.exists()) return;
     try {
-      await for (final entity in unpackedRoot.list()) {
-        if (entity is! Directory) continue;
-        final name = entity.uri.pathSegments
-            .where((s) => s.isNotEmpty)
-            .lastOrNull;
-        if (name != null &&
-            (name.contains('.tmp-') || name.contains('.old-'))) {
-          await _deleteDirectoryQuietly(entity);
+      await for (final entity in containerDir.list(followLinks: false)) {
+        final name = _entityName(entity.path);
+        if (name.isEmpty || name == _unpackedIndexFile || name == keepDirName) {
+          continue;
+        }
+        try {
+          if (entity is Link) {
+            await entity.delete();
+          } else if (entity is Directory) {
+            _clearCachesForRoot(entity.path);
+            await entity.delete(recursive: true);
+          } else if (entity is File) {
+            await entity.delete();
+          }
+        } catch (_) {
+          // 忽略 Windows 偶发短暂文件锁，下次启动继续清扫。
         }
       }
     } catch (_) {}
   }
 
-  Future<void> _writeUnpackedIndexAndMarker(
-    Directory dir, {
+  static String _entityName(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    var end = normalized.length;
+    while (end > 0 && normalized.codeUnitAt(end - 1) == 0x2F) {
+      end--;
+    }
+    if (end == 0) return '';
+    final idx = normalized.lastIndexOf('/', end - 1);
+    return normalized.substring(idx + 1, end);
+  }
+
+  /// 清扫残留临时目录并返回 `unpacked/` 下各容器目录名及其剩余子项名（不含 `.litang_index.json`）。
+  Future<Map<String, Set<String>>> _cleanupStaleTempDirs(Directory base) async {
+    final unpackedRoot = Directory(
+      '${base.path}${Platform.pathSeparator}unpacked',
+    );
+    final activeContainers = <String, Set<String>>{};
+    if (!await unpackedRoot.exists()) return activeContainers;
+    try {
+      await for (final entity in unpackedRoot.list(followLinks: false)) {
+        if (entity is Link) {
+          final name = _entityName(entity.path);
+          if (name.contains('.tmp-') || name.contains('.old-')) {
+            try {
+              await entity.delete();
+            } catch (_) {}
+          }
+          continue;
+        }
+        if (entity is! Directory) continue;
+        final name = _entityName(entity.path);
+        if (name.isEmpty) continue;
+        if (name.contains('.tmp-') || name.contains('.old-')) {
+          await _deleteDirectoryQuietly(entity);
+          continue;
+        }
+        final remainingChildren = <String>{};
+        // 清扫容器内遗留的临时/旧版本替换目录，同时记录其余子项以省去后续重复 list()。
+        try {
+          await for (final child in entity.list(followLinks: false)) {
+            final childName = _entityName(child.path);
+            if (childName.isEmpty || childName == _unpackedIndexFile) {
+              continue;
+            }
+            if (childName.contains('.tmp-') || childName.contains('.old-')) {
+              if (child is Link) {
+                try {
+                  await child.delete();
+                } catch (_) {
+                  remainingChildren.add(childName);
+                }
+              } else if (child is Directory) {
+                _clearCachesForRoot(child.path);
+                await _deleteDirectoryQuietly(child);
+                if (await child.exists()) {
+                  remainingChildren.add(childName);
+                }
+              } else {
+                remainingChildren.add(childName);
+              }
+              continue;
+            }
+            remainingChildren.add(childName);
+          }
+        } catch (_) {}
+        activeContainers[name] = remainingChildren;
+      }
+    } catch (_) {}
+    return activeContainers;
+  }
+
+  Future<void> _writeShaMarker(Directory dir, String sha256Fingerprint) async {
+    final marker = File(
+      '${dir.path}${Platform.pathSeparator}$_unpackedShaMarker',
+    );
+    await marker.writeAsString(sha256Fingerprint, flush: true);
+  }
+
+  Future<void> _writeUnpackedIndex(
+    Directory containerDir, {
+    required String dirName,
     required String sha256Fingerprint,
     required int packageBytes,
     required int packageMtimeMs,
@@ -164,6 +301,7 @@ class ExtStore {
   }) async {
     final indexPayload = jsonEncode(<String, dynamic>{
       'v': _unpackedIndexVersion,
+      'dir': dirName,
       'sha256': sha256Fingerprint,
       'packageBytes': packageBytes,
       'packageMtimeMs': packageMtimeMs,
@@ -172,42 +310,67 @@ class ExtStore {
       ],
     });
     final indexFile = File(
-      '${dir.path}${Platform.pathSeparator}$_unpackedIndexFile',
+      '${containerDir.path}${Platform.pathSeparator}$_unpackedIndexFile',
     );
-    await indexFile.writeAsString(indexPayload, flush: true);
-    final marker = File(
-      '${dir.path}${Platform.pathSeparator}$_unpackedShaMarker',
-    );
-    await marker.writeAsString(sha256Fingerprint, flush: true);
+    final tmpIndex = File('${indexFile.path}.tmp');
+    try {
+      await tmpIndex.writeAsString(indexPayload, flush: true);
+      await _replaceFileAtomically(tmpIndex, indexFile);
+    } catch (_) {
+      if (await tmpIndex.exists()) {
+        try {
+          await tmpIndex.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
-  Future<({String sha256, List<ExtAssetEntry> assets})?> _tryReadUnpackedIndex(
-    Directory unpackedDir, {
+  static Future<String?> _readBoundedUtf8File(File file, int maxBytes) async {
+    final RandomAccessFile raf;
+    try {
+      raf = await file.open();
+    } on FileSystemException {
+      return null;
+    }
+    try {
+      final len = await raf.length();
+      if (len <= 0 || len > maxBytes) return null;
+      final bytes = await raf.read(len);
+      if (bytes.length != len) return null;
+      return utf8.decode(bytes);
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await raf.close();
+      } catch (_) {}
+    }
+  }
+
+  static ({String dirName, ExtPackage package})? _tryFastLoadZipFromIndexRaw({
+    required String rawIndexJson,
+    required String containerPath,
+    required String? expectedId,
     required int expectedBytes,
     required int expectedMtimeMs,
-  }) async {
-    final indexFile = File(
-      '${unpackedDir.path}${Platform.pathSeparator}$_unpackedIndexFile',
-    );
-    final markerFile = File(
-      '${unpackedDir.path}${Platform.pathSeparator}$_unpackedShaMarker',
-    );
-    if (!await indexFile.exists() || !await markerFile.exists()) return null;
+  }) {
     try {
-      if (await indexFile.length() > _maxUnpackedIndexBytes ||
-          await markerFile.length() > _maxShaMarkerBytes) {
-        return null;
-      }
-      final decoded = jsonDecode(await indexFile.readAsString());
+      final decoded = jsonDecode(rawIndexJson);
       if (decoded is! Map) return null;
       if (decoded['v'] != _unpackedIndexVersion) return null;
       if (decoded['packageBytes'] != expectedBytes ||
           decoded['packageMtimeMs'] != expectedMtimeMs) {
         return null;
       }
-      final sha = '${decoded['sha256'] ?? ''}'.trim();
-      final markerSha = (await markerFile.readAsString()).trim();
-      if (sha.isEmpty || sha != markerSha) return null;
+      final rawDir = decoded['dir'];
+      final rawSha = decoded['sha256'];
+      if (rawDir is! String || rawSha is! String) return null;
+      final sha = rawSha.trim().toLowerCase();
+      if (!_fullShaPattern.hasMatch(sha)) return null;
+      if (!_shortShaPattern.hasMatch(rawDir) || rawDir != _shortSha(sha)) {
+        return null;
+      }
       final rawAssets = decoded['assets'];
       if (rawAssets is! List || rawAssets.length > kExtMaxArchiveFiles) {
         return null;
@@ -239,29 +402,70 @@ class ExtStore {
           ),
         );
       }
-      return (sha256: sha, assets: List<ExtAssetEntry>.unmodifiable(assets));
+      final unpackedDir = Directory(
+        '$containerPath${Platform.pathSeparator}$rawDir',
+      );
+      final pkg = ExtVerifier.verifyUnpackedDirectoryFast(
+        unpackedDir,
+        sha256Fingerprint: sha,
+        packageByteLength: expectedBytes,
+        cachedAssets: List<ExtAssetEntry>.unmodifiable(assets),
+      );
+      if (expectedId != null && pkg.id != expectedId) {
+        return null;
+      }
+      return (dirName: rawDir, package: pkg);
     } catch (_) {
       return null;
     }
   }
 
-  Future<ExtPackage> _extractArchiveFileAtomically(
+  static Future<({String dirName, ExtPackage package})?>
+  _tryFastLoadZipFromIndex({
+    required String containerPath,
+    required String? expectedId,
+    required int expectedBytes,
+    required int expectedMtimeMs,
+  }) async {
+    final indexFile = File(
+      '$containerPath${Platform.pathSeparator}$_unpackedIndexFile',
+    );
+    // 先在异步 I/O 路径读取索引文件，缺失或损坏时免于无谓创建 Isolate。
+    final raw = await _readBoundedUtf8File(indexFile, _maxUnpackedIndexBytes);
+    if (raw == null) return null;
+    return Isolate.run<({String dirName, ExtPackage package})?>(
+      () => _tryFastLoadZipFromIndexRaw(
+        rawIndexJson: raw,
+        containerPath: containerPath,
+        expectedId: expectedId,
+        expectedBytes: expectedBytes,
+        expectedMtimeMs: expectedMtimeMs,
+      ),
+    );
+  }
+
+  /// 将归档文件流式解压到版本化目录 `unpacked/<id>/<shortSha>/`，并支持先提交 `.ltplug` 后切换索引。
+  Future<_StagedArchive> _stageArchiveFile(
     Directory base, {
     required String id,
     required File sourceFile,
-    required int packageBytes,
-    required int packageMtimeMs,
     String? precomputedSha256,
   }) async {
     final unpackedRoot = await _unpackedBaseDir(base);
+    final containerDir = Directory(
+      '${unpackedRoot.path}${Platform.pathSeparator}$id',
+    );
+    if (!await containerDir.exists()) {
+      await containerDir.create(recursive: true);
+    }
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final tmpDir = Directory(
-      '${unpackedRoot.path}${Platform.pathSeparator}$id.tmp-$stamp',
+      '${containerDir.path}${Platform.pathSeparator}stage.tmp-$stamp',
     );
-    final targetDir = _unpackedDirFor(base, id);
-    final oldDir = Directory(
-      '${unpackedRoot.path}${Platform.pathSeparator}$id.old-$stamp',
-    );
+    Directory? targetDir;
+    Directory? oldDir;
+    var promoted = false;
+    var movedOld = false;
 
     try {
       final extractedPkg =
@@ -273,30 +477,106 @@ class ExtStore {
       if (extractedPkg.id != id) {
         throw const ExtException.parse('扩展包 ID 不匹配');
       }
-      await _writeUnpackedIndexAndMarker(
-        tmpDir,
-        sha256Fingerprint: extractedPkg.sha256Fingerprint,
-        packageBytes: packageBytes,
-        packageMtimeMs: packageMtimeMs,
-        assets: extractedPkg.assetEntries,
-      );
+      final dirName = _shortSha(extractedPkg.sha256Fingerprint);
+      await _writeShaMarker(tmpDir, extractedPkg.sha256Fingerprint);
 
+      targetDir = Directory(
+        '${containerDir.path}${Platform.pathSeparator}$dirName',
+      );
+      oldDir = Directory(
+        '${containerDir.path}${Platform.pathSeparator}$dirName.old-$stamp',
+      );
       if (await targetDir.exists()) {
-        try {
-          await targetDir.rename(oldDir.path);
-        } catch (_) {
-          await targetDir.delete(recursive: true);
-        }
+        await targetDir.rename(oldDir.path);
+        movedOld = true;
       }
       await tmpDir.rename(targetDir.path);
-      ExtAssetResolver.clearCache(rootPath: targetDir.path);
-      ExtAssetServer.clearStaticCache(rootPath: targetDir.path);
-      await _deleteDirectoryQuietly(oldDir);
-      return extractedPkg.copyWithUnpacked(unpackedRootPath: targetDir.path);
+      promoted = true;
+
+      return _StagedArchive(
+        containerDir: containerDir,
+        targetDir: targetDir,
+        oldDir: movedOld ? oldDir : null,
+        dirName: dirName,
+        package: extractedPkg.copyWithUnpacked(
+          unpackedRootPath: targetDir.path,
+        ),
+      );
     } catch (_) {
+      if (promoted && targetDir != null) {
+        await _deleteDirectoryQuietly(targetDir);
+      }
+      if (movedOld && oldDir != null && targetDir != null) {
+        try {
+          if (await oldDir.exists() && !await targetDir.exists()) {
+            await oldDir.rename(targetDir.path);
+          }
+        } catch (_) {}
+      }
       await _deleteDirectoryQuietly(tmpDir);
       rethrow;
     }
+  }
+
+  Future<void> _rollbackStagedArchive(_StagedArchive staged) async {
+    _clearCachesForRoot(staged.targetDir.path);
+    await _deleteDirectoryQuietly(staged.targetDir);
+    final oldDir = staged.oldDir;
+    if (oldDir != null) {
+      try {
+        if (await oldDir.exists() && !await staged.targetDir.exists()) {
+          await oldDir.rename(staged.targetDir.path);
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<ExtPackage> _commitStagedArchive(
+    _StagedArchive staged, {
+    required int packageBytes,
+    required int packageMtimeMs,
+    String? previousRootPath,
+  }) async {
+    await _writeUnpackedIndex(
+      staged.containerDir,
+      dirName: staged.dirName,
+      sha256Fingerprint: staged.package.sha256Fingerprint,
+      packageBytes: packageBytes,
+      packageMtimeMs: packageMtimeMs,
+      assets: staged.package.assetEntries,
+    );
+    _clearCachesForRoot(previousRootPath);
+    _clearCachesForRoot(staged.targetDir.path);
+    if (staged.oldDir != null) {
+      _clearCachesForRoot(staged.oldDir!.path);
+      await _deleteDirectoryQuietly(staged.oldDir!);
+    }
+    await _cleanupContainerExcept(
+      staged.containerDir,
+      keepDirName: staged.dirName,
+    );
+    return staged.package;
+  }
+
+  Future<ExtPackage> _extractArchiveFileAtomically(
+    Directory base, {
+    required String id,
+    required File sourceFile,
+    required int packageBytes,
+    required int packageMtimeMs,
+    String? precomputedSha256,
+  }) async {
+    final staged = await _stageArchiveFile(
+      base,
+      id: id,
+      sourceFile: sourceFile,
+      precomputedSha256: precomputedSha256,
+    );
+    return _commitStagedArchive(
+      staged,
+      packageBytes: packageBytes,
+      packageMtimeMs: packageMtimeMs,
+    );
   }
 
   Future<bool> _fileHasZipMagic(File file) async {
@@ -309,81 +589,103 @@ class ExtStore {
     }
   }
 
-  Future<ExtPackage> _loadPackageFromFile(
+  Future<({ExtPackage package, DateTime mtime})> _loadPackageWithStat(
     Directory base,
     File file, {
     String? expectedId,
+    bool? hasUnpackedDir,
+    Set<String>? knownContainerChildren,
+    bool cleanupStaleSiblings = false,
   }) async {
     final stat = await file.stat();
     final len = stat.size;
-    if (await _fileHasZipMagic(file)) {
+    final mtime = stat.modified;
+    final mtimeMs = mtime.millisecondsSinceEpoch;
+    final idGuess =
+        expectedId ??
+        (() {
+          final name = _entityName(file.path);
+          return name.endsWith('.ltplug')
+              ? name.substring(0, name.length - '.ltplug'.length)
+              : '';
+        })();
+    final checkIndex = idGuess.isNotEmpty && (hasUnpackedDir ?? true);
+
+    // 1. 极速路径：直接尝试读取 `.litang_index.json` 并在后台 Isolate 完成校验与入口加载，
+    // 跳过 `_fileHasZipMagic` 额外开文件与 `.litang_sha256` 冗余双读。
+    if (checkIndex) {
+      final containerDir = _unpackedDirFor(base, idGuess);
+      final fastResult = await _tryFastLoadZipFromIndex(
+        containerPath: containerDir.path,
+        expectedId: expectedId,
+        expectedBytes: len,
+        expectedMtimeMs: mtimeMs,
+      );
+      if (fastResult != null) {
+        final hasUnexpectedSibling = knownContainerChildren == null
+            ? true
+            : knownContainerChildren.any((n) => n != fastResult.dirName);
+        if (cleanupStaleSiblings && hasUnexpectedSibling) {
+          await _cleanupContainerExcept(
+            containerDir,
+            keepDirName: fastResult.dirName,
+          );
+        }
+        return (package: fastResult.package, mtime: mtime);
+      }
+    }
+
+    // 2. 尚未命中索引：小体积文件单次读入后直接检查魔数，避免额外开文件读 4 字节。
+    Uint8List? preReadBytes;
+    final bool isZip;
+    if (len <= kExtMaxPackageBytes) {
+      preReadBytes = await file.readAsBytes();
+      isZip = ExtVerifier.isZipBytes(preReadBytes);
+    } else {
+      isZip = await _fileHasZipMagic(file);
+    }
+
+    if (isZip) {
       if (len > kExtMaxArchiveBytes) {
         throw const ExtException.parse('多文件扩展包体积超出 64 MB 上限');
       }
-      final mtimeMs = stat.modified.millisecondsSinceEpoch;
-      final idGuess =
-          expectedId ??
-          (() {
-            final name = file.uri.pathSegments.last;
-            return name.endsWith('.ltplug')
-                ? name.substring(0, name.length - '.ltplug'.length)
-                : '';
-          })();
+      final fingerprint = preReadBytes != null
+          ? (preReadBytes.length > _isolateOffloadBytesThreshold
+                ? await Isolate.run(
+                    () => sha256.convert(preReadBytes!).toString(),
+                  )
+                : sha256.convert(preReadBytes).toString())
+          : await ExtVerifier.computeFileSha256InIsolate(file.path);
 
-      // 1. 极速路径：文件 size + mtime 命中 `.litang_index.json`，跳过全量 SHA-256 与 4000 文件扫描。
       if (idGuess.isNotEmpty) {
-        final unpackedDir = _unpackedDirFor(base, idGuess);
-        final cached = await _tryReadUnpackedIndex(
-          unpackedDir,
-          expectedBytes: len,
-          expectedMtimeMs: mtimeMs,
+        final containerDir = _unpackedDirFor(base, idGuess);
+        final targetDir = _versionedUnpackedDirFor(base, idGuess, fingerprint);
+        final marker = File(
+          '${targetDir.path}${Platform.pathSeparator}$_unpackedShaMarker',
         );
-        if (cached != null) {
+        final savedSha = (await _readBoundedUtf8File(
+          marker,
+          _maxShaMarkerBytes,
+        ))?.trim();
+        if (savedSha == fingerprint) {
           try {
-            final pkg = ExtVerifier.verifyUnpackedDirectoryFast(
-              unpackedDir,
-              sha256Fingerprint: cached.sha256,
+            final pkg = await ExtVerifier.verifyUnpackedDirectoryInIsolate(
+              targetDir.path,
+              sha256Fingerprint: fingerprint,
               packageByteLength: len,
-              cachedAssets: cached.assets,
             );
             if (expectedId == null || pkg.id == expectedId) {
-              return pkg;
-            }
-          } catch (_) {
-            // 索引或入口文件受损，降级到完整校验与自愈重建。
-          }
-        }
-      }
-
-      // 2. 回退路径：后台 Isolate 计算 SHA-256，校验既有解压目录并补写索引，或自动重建解压目录。
-      final fingerprint = await ExtVerifier.computeFileSha256InIsolate(
-        file.path,
-      );
-      if (idGuess.isNotEmpty) {
-        final unpackedDir = _unpackedDirFor(base, idGuess);
-        final marker = File(
-          '${unpackedDir.path}${Platform.pathSeparator}$_unpackedShaMarker',
-        );
-        if (await marker.exists() &&
-            await marker.length() <= _maxShaMarkerBytes) {
-          try {
-            final savedSha = (await marker.readAsString()).trim();
-            if (savedSha == fingerprint) {
-              final pkg = await ExtVerifier.verifyUnpackedDirectoryInIsolate(
-                unpackedDir.path,
+              final dirName = _shortSha(fingerprint);
+              await _writeUnpackedIndex(
+                containerDir,
+                dirName: dirName,
                 sha256Fingerprint: fingerprint,
-                packageByteLength: len,
+                packageBytes: len,
+                packageMtimeMs: mtimeMs,
+                assets: pkg.assetEntries,
               );
-              if (expectedId == null || pkg.id == expectedId) {
-                await _writeUnpackedIndexAndMarker(
-                  unpackedDir,
-                  sha256Fingerprint: fingerprint,
-                  packageBytes: len,
-                  packageMtimeMs: mtimeMs,
-                  assets: pkg.assetEntries,
-                );
-                return pkg;
-              }
+              await _cleanupContainerExcept(containerDir, keepDirName: dirName);
+              return (package: pkg, mtime: mtime);
             }
           } catch (_) {
             // 解压目录损坏或结构过期时，自动从原始 .ltplug 重建。
@@ -398,7 +700,7 @@ class ExtStore {
       if (expectedId != null && preview.id != expectedId) {
         throw const ExtException.parse('扩展包 ID 不匹配');
       }
-      return _extractArchiveFileAtomically(
+      final extracted = await _extractArchiveFileAtomically(
         base,
         id: preview.id,
         sourceFile: file,
@@ -406,17 +708,35 @@ class ExtStore {
         packageMtimeMs: mtimeMs,
         precomputedSha256: fingerprint,
       );
+      return (package: extracted, mtime: mtime);
     }
 
     if (len > kExtMaxPackageBytes) {
       throw const ExtException.parse('扩展包体积超出 2 MB 上限');
     }
-    final raw = await file.readAsString();
-    final pkg = ExtVerifier.verifyAndParse(raw);
+    final bytes = preReadBytes ?? await file.readAsBytes();
+    final pkg = bytes.length > _isolateOffloadBytesThreshold
+        ? await Isolate.run(() => ExtVerifier.verifyAndParseBytes(bytes))
+        : ExtVerifier.verifyAndParseBytes(bytes);
     if (expectedId != null && pkg.id != expectedId) {
       throw const ExtException.parse('扩展包 ID 不匹配');
     }
-    return pkg;
+    return (package: pkg, mtime: mtime);
+  }
+
+  Future<ExtPackage> _loadPackageFromFile(
+    Directory base,
+    File file, {
+    String? expectedId,
+    bool? hasUnpackedDir,
+  }) async {
+    final loaded = await _loadPackageWithStat(
+      base,
+      file,
+      expectedId: expectedId,
+      hasUnpackedDir: hasUnpackedDir,
+    );
+    return loaded.package;
   }
 
   Future<T> _serializeState<T>(Future<T> Function() action) {
@@ -624,27 +944,47 @@ class ExtStore {
   Future<List<ExtRecord>> loadAll() {
     return _serializeState(() async {
       final base = await _baseDir();
-      await _cleanupStaleTempDirs(base);
+      final containerChildren = await _cleanupStaleTempDirs(base);
       await _recoverBackupPackages(base);
       final stateMap = await _readStateMap(base);
       final entities = await base.list().toList();
-      final records = <ExtRecord>[];
+      final candidates = <({File file, String name, String expectedId})>[];
 
       for (final entity in entities) {
         if (entity is! File) continue;
-        final name = entity.uri.pathSegments.last;
+        final name = _entityName(entity.path);
         if (!name.endsWith('.ltplug')) continue;
-        final expectedId = name.substring(0, name.length - '.ltplug'.length);
-        try {
-          final pkg = await _loadPackageFromFile(
-            base,
-            entity,
-            expectedId: expectedId,
-          );
-          if (name != '${pkg.id}.ltplug') continue;
-          final saved = stateMap[pkg.id];
-          records.add(
-            ExtRecord(
+        candidates.add((
+          file: entity,
+          name: name,
+          expectedId: name.substring(0, name.length - '.ltplug'.length),
+        ));
+      }
+
+      if (candidates.isEmpty) return <ExtRecord>[];
+
+      final results = List<ExtRecord?>.filled(candidates.length, null);
+      var nextIndex = 0;
+
+      Future<void> worker() async {
+        while (true) {
+          final idx = nextIndex++;
+          if (idx >= candidates.length) return;
+          final candidate = candidates[idx];
+          try {
+            final children = containerChildren[candidate.expectedId];
+            final loaded = await _loadPackageWithStat(
+              base,
+              candidate.file,
+              expectedId: candidate.expectedId,
+              hasUnpackedDir: children != null,
+              knownContainerChildren: children,
+              cleanupStaleSiblings: true,
+            );
+            final pkg = loaded.package;
+            if (candidate.name != '${pkg.id}.ltplug') continue;
+            final saved = stateMap[pkg.id];
+            results[idx] = ExtRecord(
               package: pkg,
               grantedHighRiskPermissions: Set.unmodifiable(
                 pkg.highRiskPermissions.intersection(
@@ -652,22 +992,167 @@ class ExtStore {
                 ),
               ),
               enabled: saved?.enabled ?? true,
-              installedAt: saved?.installedAt ?? (await entity.stat()).modified,
-            ),
-          );
-        } catch (e) {
-          debugPrint('[ext] 跳过无效的扩展 $name: $e');
+              installedAt: saved?.installedAt ?? loaded.mtime,
+            );
+          } catch (e) {
+            debugPrint('[ext] 跳过无效的扩展 ${candidate.name}: $e');
+          }
         }
       }
 
+      final workerCount = candidates.length < _loadAllMaxConcurrency
+          ? candidates.length
+          : _loadAllMaxConcurrency;
+      await Future.wait(<Future<void>>[
+        for (var i = 0; i < workerCount; i++) worker(),
+      ]);
+
+      final records = <ExtRecord>[for (final record in results) ?record];
       records.sort((a, b) => a.installedAt.compareTo(b.installedAt));
       return records;
     });
   }
 
+  static String _copyFileAndComputeSha256Sync({
+    required String sourceFilePath,
+    required String destFilePath,
+    required int maxBytes,
+    required String overflowMessage,
+  }) {
+    final source = File(sourceFilePath);
+    if (!source.existsSync()) {
+      throw const ExtException.parse('扩展包文件不存在');
+    }
+    final dest = File(destFilePath);
+    final srcRaf = source.openSync();
+    RandomAccessFile? dstRaf;
+    var failed = false;
+    try {
+      dstRaf = dest.openSync(mode: FileMode.write);
+      Digest? result;
+      final sink = sha256.startChunkedConversion(
+        _StoreDigestSink((d) => result = d),
+      );
+      final buffer = Uint8List(256 * 1024);
+      var total = 0;
+      while (true) {
+        final count = srcRaf.readIntoSync(buffer);
+        if (count <= 0) break;
+        total += count;
+        if (total > maxBytes) {
+          throw ExtException.parse(overflowMessage);
+        }
+        final chunk = count == buffer.length
+            ? buffer
+            : Uint8List.sublistView(buffer, 0, count);
+        dstRaf.writeFromSync(chunk);
+        sink.add(chunk);
+      }
+      dstRaf.flushSync();
+      sink.close();
+      return result!.toString();
+    } catch (_) {
+      failed = true;
+      rethrow;
+    } finally {
+      try {
+        srcRaf.closeSync();
+      } catch (_) {}
+      try {
+        dstRaf?.closeSync();
+      } catch (_) {}
+      if (failed) {
+        try {
+          if (dest.existsSync()) dest.deleteSync();
+        } catch (_) {}
+      }
+    }
+  }
+
+  static Future<String> _copyFileAndComputeSha256InIsolate({
+    required String sourceFilePath,
+    required String destFilePath,
+    required int maxBytes,
+    required String overflowMessage,
+  }) {
+    return Isolate.run<String>(
+      () => _copyFileAndComputeSha256Sync(
+        sourceFilePath: sourceFilePath,
+        destFilePath: destFilePath,
+        maxBytes: maxBytes,
+        overflowMessage: overflowMessage,
+      ),
+    );
+  }
+
+  static String _computeFileSha256BoundedSync({
+    required String sourceFilePath,
+    required int maxBytes,
+    required String overflowMessage,
+  }) {
+    final source = File(sourceFilePath);
+    if (!source.existsSync()) {
+      throw const ExtException.parse('扩展包文件不存在');
+    }
+    final srcRaf = source.openSync();
+    try {
+      final len = srcRaf.lengthSync();
+      if (len > maxBytes) {
+        throw ExtException.parse(overflowMessage);
+      }
+      Digest? result;
+      final sink = sha256.startChunkedConversion(
+        _StoreDigestSink((d) => result = d),
+      );
+      final buffer = Uint8List(256 * 1024);
+      var total = 0;
+      while (true) {
+        final count = srcRaf.readIntoSync(buffer);
+        if (count <= 0) break;
+        total += count;
+        if (total > maxBytes) {
+          throw ExtException.parse(overflowMessage);
+        }
+        sink.add(
+          count == buffer.length
+              ? buffer
+              : Uint8List.sublistView(buffer, 0, count),
+        );
+      }
+      sink.close();
+      return result!.toString();
+    } finally {
+      try {
+        srcRaf.closeSync();
+      } catch (_) {}
+    }
+  }
+
+  static Future<String> _computeFileSha256BoundedInIsolate({
+    required String sourceFilePath,
+    required int maxBytes,
+    required String overflowMessage,
+  }) {
+    return Isolate.run<String>(
+      () => _computeFileSha256BoundedSync(
+        sourceFilePath: sourceFilePath,
+        maxBytes: maxBytes,
+        overflowMessage: overflowMessage,
+      ),
+    );
+  }
+
+  static Future<String> _computeBytesSha256(Uint8List bytes) {
+    if (bytes.length > _isolateOffloadBytesThreshold) {
+      return Isolate.run<String>(() => sha256.convert(bytes).toString());
+    }
+    return Future<String>.value(sha256.convert(bytes).toString());
+  }
+
   /// 从本地文件流式安装（或覆盖升级）`.ltplug`（大体积 ZIP 包免全量读入主线程内存）。
   ///
-  /// 若调用方已完成预览校验（如 `ExtPage` 导入弹窗），可传入 [preverifiedPreview] 跳过重复哈希与预览解析。
+  /// 若调用方已完成预览校验（如 `ExtPage` 导入弹窗），可传入 [preverifiedPreview]。
+  /// 安装时会边流式复制边重新计算实际 SHA-256 并与预览指纹核对，防止预览与确认之间的 TOCTOU 篡改。
   Future<ExtInstallResult> installFileWithResult(
     File sourceFile, {
     Set<ExtPermission>? grantedHighRiskPermissions,
@@ -676,10 +1161,34 @@ class ExtStore {
     final parsedPkg =
         preverifiedPreview ??
         await ExtVerifier.inspectFileForPreview(sourceFile);
+    final maxBytes = parsedPkg.isArchive
+        ? kExtMaxArchiveBytes
+        : kExtMaxPackageBytes;
+    final overflowMessage = parsedPkg.isArchive
+        ? '多文件扩展包体积超出 64 MB 上限'
+        : '扩展包体积超出 2 MB 上限';
     return _installCore(
       parsedPkg: parsedPkg,
+      verifyUnchangedSource: () async {
+        final actualSha = await _computeFileSha256BoundedInIsolate(
+          sourceFilePath: sourceFile.path,
+          maxBytes: maxBytes,
+          overflowMessage: overflowMessage,
+        );
+        if (actualSha != parsedPkg.sha256Fingerprint) {
+          throw const ExtException.parse('扩展包文件在预览后已发生变化，请重新导入');
+        }
+      },
       writePackageToTmp: (tmpFile) async {
-        await sourceFile.copy(tmpFile.path);
+        final actualSha = await _copyFileAndComputeSha256InIsolate(
+          sourceFilePath: sourceFile.path,
+          destFilePath: tmpFile.path,
+          maxBytes: maxBytes,
+          overflowMessage: overflowMessage,
+        );
+        if (actualSha != parsedPkg.sha256Fingerprint) {
+          throw const ExtException.parse('扩展包文件在预览后已发生变化，请重新导入');
+        }
       },
       grantedHighRiskPermissions: grantedHighRiskPermissions,
     );
@@ -691,11 +1200,43 @@ class ExtStore {
     Set<ExtPermission>? grantedHighRiskPermissions,
     ExtPackage? preverifiedPreview,
   }) async {
-    final parsedPkg =
-        preverifiedPreview ?? ExtVerifier.verifyAndParseBytes(rawBytes);
+    final ExtPackage parsedPkg =
+        preverifiedPreview ??
+        (rawBytes.length > _isolateOffloadBytesThreshold ||
+                ExtVerifier.isZipBytes(rawBytes)
+            ? await Isolate.run<ExtPackage>(
+                () => ExtVerifier.verifyAndParseBytes(rawBytes),
+              )
+            : ExtVerifier.verifyAndParseBytes(rawBytes));
+    final maxBytes = parsedPkg.isArchive
+        ? kExtMaxArchiveBytes
+        : kExtMaxPackageBytes;
+    final overflowMessage = parsedPkg.isArchive
+        ? '多文件扩展包体积超出 64 MB 上限'
+        : '扩展包体积超出 2 MB 上限';
     return _installCore(
       parsedPkg: parsedPkg,
+      verifyUnchangedSource: preverifiedPreview == null
+          ? null
+          : () async {
+              if (rawBytes.length > maxBytes) {
+                throw ExtException.parse(overflowMessage);
+              }
+              final actualSha = await _computeBytesSha256(rawBytes);
+              if (actualSha != parsedPkg.sha256Fingerprint) {
+                throw const ExtException.parse('扩展包内容在预览后已发生变化，请重新导入');
+              }
+            },
       writePackageToTmp: (tmpFile) async {
+        if (preverifiedPreview != null) {
+          if (rawBytes.length > maxBytes) {
+            throw ExtException.parse(overflowMessage);
+          }
+          final actualSha = await _computeBytesSha256(rawBytes);
+          if (actualSha != parsedPkg.sha256Fingerprint) {
+            throw const ExtException.parse('扩展包内容在预览后已发生变化，请重新导入');
+          }
+        }
         await tmpFile.writeAsBytes(rawBytes, flush: true);
       },
       grantedHighRiskPermissions: grantedHighRiskPermissions,
@@ -705,6 +1246,7 @@ class ExtStore {
   Future<ExtInstallResult> _installCore({
     required ExtPackage parsedPkg,
     required Future<void> Function(File tmpFile) writePackageToTmp,
+    Future<void> Function()? verifyUnchangedSource,
     Set<ExtPermission>? grantedHighRiskPermissions,
   }) {
     return _serializeState(() async {
@@ -765,47 +1307,46 @@ class ExtStore {
         ),
       );
 
+      final replaceFn = replacePackageFileOverride ?? _replaceFileAtomically;
       final unchanged = outcome == ExtInstallOutcome.unchanged;
       var effectivePkg = parsedPkg;
       if (!unchanged) {
         final tmp = File('${target.path}.tmp');
+        _StagedArchive? staged;
+        var targetCommitted = false;
         try {
           await writePackageToTmp(tmp);
           if (parsedPkg.isArchive) {
-            // 先在临时文件上完成流式解压与全量内容校验，再提交替换，保证失败可完全回滚。
-            final tmpStat = await tmp.stat();
-            final extracted = await _extractArchiveFileAtomically(
+            // 先在独立版本化目录完成流式解压与全量校验，再原子替换 `.ltplug`，最后提交索引并清理旧版本目录。
+            staged = await _stageArchiveFile(
               base,
               id: parsedPkg.id,
               sourceFile: tmp,
-              packageBytes: tmpStat.size,
-              packageMtimeMs: tmpStat.modified.millisecondsSinceEpoch,
               precomputedSha256: parsedPkg.sha256Fingerprint,
             );
-            await _replaceFileAtomically(tmp, target);
+            await replaceFn(tmp, target);
+            targetCommitted = true;
             final committedStat = await target.stat();
-            final targetUnpackedDir = _unpackedDirFor(base, parsedPkg.id);
-            if (committedStat.modified.millisecondsSinceEpoch !=
-                    tmpStat.modified.millisecondsSinceEpoch ||
-                committedStat.size != tmpStat.size) {
-              await _writeUnpackedIndexAndMarker(
-                targetUnpackedDir,
-                sha256Fingerprint: extracted.sha256Fingerprint,
-                packageBytes: committedStat.size,
-                packageMtimeMs: committedStat.modified.millisecondsSinceEpoch,
-                assets: extracted.assetEntries,
-              );
-            }
-            effectivePkg = extracted;
+            effectivePkg = await _commitStagedArchive(
+              staged,
+              packageBytes: committedStat.size,
+              packageMtimeMs: committedStat.modified.millisecondsSinceEpoch,
+              previousRootPath: existing?.unpackedRootPath,
+            );
           } else {
-            await _replaceFileAtomically(tmp, target);
-            // 从 ZIP 切换回单文件 JSON 扩展时清理遗留解压目录。
-            final unpacked = _unpackedDirFor(base, parsedPkg.id);
-            ExtAssetResolver.clearCache(rootPath: unpacked.path);
-            ExtAssetServer.clearStaticCache(rootPath: unpacked.path);
-            await _deleteDirectoryQuietly(unpacked);
+            await replaceFn(tmp, target);
+            targetCommitted = true;
+            // 从 ZIP 切换回单文件 JSON 扩展时清理遗留解压容器目录。
+            final container = _unpackedDirFor(base, parsedPkg.id);
+            await _clearCachesAndDeleteContainer(
+              container,
+              knownActiveRoot: existing?.unpackedRootPath,
+            );
           }
         } catch (_) {
+          if (staged != null && !targetCommitted) {
+            await _rollbackStagedArchive(staged);
+          }
           if (await tmp.exists()) {
             try {
               await tmp.delete();
@@ -813,28 +1354,44 @@ class ExtStore {
           }
           rethrow;
         }
-      } else if (parsedPkg.isArchive) {
-        final targetStat = await target.stat();
-        final unpackedDir = _unpackedDirFor(base, parsedPkg.id);
-        final marker = File(
-          '${unpackedDir.path}${Platform.pathSeparator}$_unpackedShaMarker',
-        );
-        if (!await marker.exists() ||
-            await marker.length() > _maxShaMarkerBytes ||
-            (await marker.readAsString()).trim() !=
-                parsedPkg.sha256Fingerprint) {
-          effectivePkg = await _extractArchiveFileAtomically(
-            base,
-            id: parsedPkg.id,
-            sourceFile: target,
-            packageBytes: targetStat.size,
-            packageMtimeMs: targetStat.modified.millisecondsSinceEpoch,
-            precomputedSha256: parsedPkg.sha256Fingerprint,
+      } else {
+        if (verifyUnchangedSource != null) {
+          await verifyUnchangedSource();
+        }
+        if (parsedPkg.isArchive) {
+          final containerDir = _unpackedDirFor(base, parsedPkg.id);
+          final dirName = _shortSha(parsedPkg.sha256Fingerprint);
+          final unpackedDir = Directory(
+            '${containerDir.path}${Platform.pathSeparator}$dirName',
           );
-        } else {
-          effectivePkg = parsedPkg.copyWithUnpacked(
-            unpackedRootPath: unpackedDir.path,
-          );
+          if (existing != null &&
+              existing.isArchive &&
+              existing.unpackedRootPath == unpackedDir.path) {
+            effectivePkg = existing;
+          } else {
+            final targetStat = await target.stat();
+            final marker = File(
+              '${unpackedDir.path}${Platform.pathSeparator}$_unpackedShaMarker',
+            );
+            final savedSha = (await _readBoundedUtf8File(
+              marker,
+              _maxShaMarkerBytes,
+            ))?.trim();
+            if (savedSha != parsedPkg.sha256Fingerprint) {
+              effectivePkg = await _extractArchiveFileAtomically(
+                base,
+                id: parsedPkg.id,
+                sourceFile: target,
+                packageBytes: targetStat.size,
+                packageMtimeMs: targetStat.modified.millisecondsSinceEpoch,
+                precomputedSha256: parsedPkg.sha256Fingerprint,
+              );
+            } else {
+              effectivePkg = parsedPkg.copyWithUnpacked(
+                unpackedRootPath: unpackedDir.path,
+              );
+            }
+          }
         }
       }
 
@@ -948,10 +1505,8 @@ class ExtStore {
       if (await file.exists()) {
         await file.delete();
       }
-      final unpacked = _unpackedDirFor(base, id);
-      ExtAssetResolver.clearCache(rootPath: unpacked.path);
-      ExtAssetServer.clearStaticCache(rootPath: unpacked.path);
-      await _deleteDirectoryQuietly(unpacked);
+      final container = _unpackedDirFor(base, id);
+      await _clearCachesAndDeleteContainer(container);
       final stateMap = await _readStateMap(base);
       if (stateMap.remove(id) != null) {
         await _writeStateMap(base, stateMap);
@@ -1216,6 +1771,34 @@ class ExtStore {
       await clearKv(id, accountScopedOnly: true);
     }
   }
+}
+
+class _StagedArchive {
+  const _StagedArchive({
+    required this.containerDir,
+    required this.targetDir,
+    required this.oldDir,
+    required this.dirName,
+    required this.package,
+  });
+
+  final Directory containerDir;
+  final Directory targetDir;
+  final Directory? oldDir;
+  final String dirName;
+  final ExtPackage package;
+}
+
+class _StoreDigestSink implements Sink<Digest> {
+  _StoreDigestSink(this._onValue);
+
+  final void Function(Digest digest) _onValue;
+
+  @override
+  void add(Digest data) => _onValue(data);
+
+  @override
+  void close() {}
 }
 
 class _PersistedState {

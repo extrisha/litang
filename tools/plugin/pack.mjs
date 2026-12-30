@@ -42,16 +42,17 @@ const WINDOWS_RESERVED_NAMES = new Set([
 
 const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const VALID_TLD_PATTERN = /\.[a-z]{2,}$/;
 
 function isValidAllowedHostEntry(raw) {
   const host = String(raw ?? '').trim().toLowerCase();
-  if (!host || host === 'localhost' || IPV4_PATTERN.test(host) || !/[a-z]/.test(host)) {
+  if (!host || host === 'localhost' || IPV4_PATTERN.test(host) || !VALID_TLD_PATTERN.test(host)) {
     return false;
   }
   if (host.startsWith('*.')) {
     const suffix = host.slice(2);
     if (!suffix || suffix.includes('*') || suffix === 'localhost' ||
-        IPV4_PATTERN.test(suffix) || !/[a-z]/.test(suffix) || !HOST_PATTERN.test(suffix)) {
+        IPV4_PATTERN.test(suffix) || !VALID_TLD_PATTERN.test(suffix) || !HOST_PATTERN.test(suffix)) {
       return false;
     }
     return suffix.split('.').length >= 3;
@@ -128,25 +129,25 @@ const ALLOWED_ICONS = new Set([
   'key', 'shield', 'logout', 'trending_up', 'analytics',
 ]);
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) {
-      c = (c & 1) !== 0 ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
+const crc32 = typeof zlib.crc32 === 'function'
+  ? (buf) => zlib.crc32(buf) >>> 0
+  : (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) !== 0 ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+      }
+      return (buf) => {
+        let c = 0xffffffff;
+        for (let i = 0; i < buf.length; i++) {
+          c = table[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+        }
+        return (c ^ 0xffffffff) >>> 0;
+      };
+    })();
 
 function writeZipToFile(outPath, entries) {
   let fd = fs.openSync(outPath, 'w');
@@ -324,6 +325,16 @@ function encodeIconFile(filePath) {
   const buf = fs.readFileSync(filePath);
   const mime = validateIconBuffer(buf, filePath);
   return `data:${mime};base64,${buf.toString('base64')}`;
+}
+
+function isInsideRootRel(relFromRoot) {
+  return Boolean(
+    relFromRoot &&
+    relFromRoot !== '..' &&
+    !relFromRoot.startsWith(`..${path.sep}`) &&
+    !relFromRoot.startsWith('../') &&
+    !path.isAbsolute(relFromRoot),
+  );
 }
 
 function normalizeRelPath(raw) {
@@ -535,9 +546,10 @@ let iconForZip;
 if (args.icon) {
   iconFilePath = path.resolve(args.icon);
   const dataUri = encodeIconFile(iconFilePath);
-  const relOrName = path.relative(rootDir, iconFilePath).startsWith('..')
-    ? path.basename(iconFilePath)
-    : normalizeRelPath(path.relative(rootDir, iconFilePath));
+  const relFromRoot = path.relative(rootDir, iconFilePath);
+  const relOrName = isInsideRootRel(relFromRoot)
+    ? normalizeRelPath(relFromRoot)
+    : path.basename(iconFilePath);
   if (manifest.icon && typeof manifest.icon === 'object' && manifest.icon.role) {
     const role = String(manifest.icon.role).trim();
     if (!ALLOWED_THEME_ROLES.has(role)) {
@@ -734,7 +746,7 @@ const zipFiles = new Map(dirFiles);
 function registerEntryFile(absPath, defaultRel) {
   if (!absPath) return undefined;
   const relFromRoot = path.relative(rootDir, absPath);
-  const rel = relFromRoot && !relFromRoot.startsWith('..') && !path.isAbsolute(relFromRoot)
+  const rel = isInsideRootRel(relFromRoot)
     ? normalizeRelPath(relFromRoot)
     : normalizeRelPath(defaultRel);
   zipFiles.set(rel, { absPath });

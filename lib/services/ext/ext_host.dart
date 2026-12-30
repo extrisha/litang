@@ -845,6 +845,7 @@ class ExtHost {
                 sandboxedEntryBytes: sandboxedHtmlBytes,
                 requestUrl: request.url,
                 csp: csp,
+                method: request.method,
               )
             : null,
         onWebViewCreated: (controller) {
@@ -1068,6 +1069,10 @@ class ExtHost {
 
   void onAppResumed() {
     _isPaused = false;
+    if (usesLoopbackAssetServer &&
+        (assetServer.isRunning || _hasActiveArchiveLoopbackConsumer())) {
+      unawaited(_recoverAssetServerOnResume());
+    }
     for (final entry in _timerIntervals.entries) {
       final id = entry.key;
       if (_timers.containsKey(id)) continue;
@@ -1085,6 +1090,39 @@ class ExtHost {
           'state': 'resumed',
         }),
       );
+    }
+  }
+
+  bool _hasActiveArchiveLoopbackConsumer() {
+    for (final record in records.value) {
+      if (record.enabled &&
+          record.package.isArchive &&
+          (_workers.containsKey(record.id) ||
+              _startingWorkers.containsKey(record.id) ||
+              _uiControllers.containsKey(record.id) ||
+              _mountedNativeSlots.containsKey(record.id))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _recoverAssetServerOnResume() async {
+    try {
+      final restarted = await assetServer.recoverIfDead();
+      if (!restarted) return;
+      for (final record in records.value) {
+        if (record.enabled &&
+            record.package.isArchive &&
+            record.package.hasWorker &&
+            (_workers.containsKey(record.id) ||
+                _startingWorkers.containsKey(record.id)) &&
+            AppWebViewEnv.isSupported) {
+          unawaited(_startWorker(record.package));
+        }
+      }
+    } catch (e) {
+      debugPrint('[ext] 恢复回环资源服务失败: ${e.runtimeType}');
     }
   }
 

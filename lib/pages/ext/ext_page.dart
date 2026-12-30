@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show compute, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -169,7 +170,9 @@ class _ExtPageState extends State<ExtPage> {
   }
 
   Future<void> _confirmInstallBytes(Uint8List bytes) async {
-    final pkg = ExtVerifier.verifyAndParseBytes(bytes);
+    final pkg = (bytes.length > 64 * 1024 || ExtVerifier.isZipBytes(bytes))
+        ? await compute(ExtVerifier.verifyAndParseBytes, bytes)
+        : ExtVerifier.verifyAndParseBytes(bytes);
     await _confirmInstallParsed(
       pkg,
       performInstall: (selected) => ExtHost.instance.installFromBytesWithResult(

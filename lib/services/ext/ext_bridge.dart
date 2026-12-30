@@ -863,7 +863,7 @@ class ExtBridge {
     int startIdx = 0;
     int endIdx = all.length;
     if (normalizedPrefix.isNotEmpty) {
-      // `pkg.assetEntries` 已按 path 升序排列，用二分定位 [startIdx, endIdx) 区间。
+      // `pkg.assetEntries` 已按 path 升序排列，用两次二分定位 [startIdx, endIdx) 区间。
       var lo = 0;
       var hi = all.length;
       while (lo < hi) {
@@ -875,25 +875,31 @@ class ExtBridge {
         }
       }
       startIdx = lo;
-      endIdx = lo;
-      while (endIdx < all.length &&
-          all[endIdx].path.startsWith(normalizedPrefix)) {
-        endIdx++;
+
+      lo = startIdx;
+      hi = all.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >>> 1;
+        if (all[mid].path.startsWith(normalizedPrefix)) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
       }
+      endIdx = lo;
     }
 
-    // 计算区间内排除 `manifest.json` 后的总数并零中间列表切片。
+    // 计算区间内排除 `manifest.json` 后的总数并按 O(log N + limit) 直接定位分页起点。
     final manifestIdx = _findManifestIndex(all, startIdx, endIdx);
     final total = (endIdx - startIdx) - (manifestIdx >= 0 ? 1 : 0);
     final items = <Map<String, dynamic>>[];
     if (offset < total) {
-      var skipped = 0;
-      for (var i = startIdx; i < endIdx && items.length < limit; i++) {
+      var i = startIdx + offset;
+      if (manifestIdx >= 0 && manifestIdx <= i) {
+        i++;
+      }
+      for (; i < endIdx && items.length < limit; i++) {
         if (i == manifestIdx) continue;
-        if (skipped < offset) {
-          skipped++;
-          continue;
-        }
         final entry = all[i];
         items.add(<String, dynamic>{
           'path': entry.path,

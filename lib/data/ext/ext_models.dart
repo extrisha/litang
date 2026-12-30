@@ -61,16 +61,45 @@ class ExtAssetEntry {
   final String mimeType;
 }
 
-const Set<String> _extWindowsReservedNames = <String>{
-  'con', 'prn', 'aux', 'nul',
-  'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
-  'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
-};
-
-bool _isWindowsReservedSegment(String segment) {
-  final dot = segment.indexOf('.');
-  final stem = (dot >= 0 ? segment.substring(0, dot) : segment).toLowerCase();
-  return _extWindowsReservedNames.contains(stem);
+bool _isWindowsReservedSegmentRange(String s, int start, int end) {
+  final first = s.codeUnitAt(start) | 0x20;
+  // 快速首字符筛查：所有保留设备名均以 a/c/l/n/p 开头，其余 90%+ 路径段零分配直接返回。
+  if (first != 0x61 && // a
+      first != 0x63 && // c
+      first != 0x6C && // l
+      first != 0x6E && // n
+      first != 0x70) {
+    // p
+    return false;
+  }
+  var stemEnd = end;
+  for (var j = start + 1; j < end; j++) {
+    if (s.codeUnitAt(j) == 0x2E) {
+      stemEnd = j;
+      break;
+    }
+    if (j - start >= 4) {
+      return false;
+    }
+  }
+  final stemLen = stemEnd - start;
+  if (stemLen == 3) {
+    final c1 = s.codeUnitAt(start + 1) | 0x20;
+    final c2 = s.codeUnitAt(start + 2) | 0x20;
+    return (first == 0x63 && c1 == 0x6F && c2 == 0x6E) || // con
+        (first == 0x70 && c1 == 0x72 && c2 == 0x6E) || // prn
+        (first == 0x61 && c1 == 0x75 && c2 == 0x78) || // aux
+        (first == 0x6E && c1 == 0x75 && c2 == 0x6C); // nul
+  }
+  if (stemLen == 4) {
+    final c3 = s.codeUnitAt(start + 3);
+    if (c3 < 0x31 || c3 > 0x39) return false; // '1'..'9'
+    final c1 = s.codeUnitAt(start + 1) | 0x20;
+    final c2 = s.codeUnitAt(start + 2) | 0x20;
+    return (first == 0x63 && c1 == 0x6F && c2 == 0x6D) || // com1..com9
+        (first == 0x6C && c1 == 0x70 && c2 == 0x74); // lpt1..lpt9
+  }
+  return false;
 }
 
 /// 校验并规范化扩展包内的相对资源路径；非法时返回 `null`。
@@ -139,9 +168,8 @@ String? tryNormalizeExtAssetPath(String raw, {bool allowEmpty = false}) {
           trimmed.startsWith('.litang_', segStart)) {
         return null;
       }
-      if (segLen >= 3) {
-        final seg = trimmed.substring(segStart, i);
-        if (_isWindowsReservedSegment(seg)) return null;
+      if (segLen >= 3 && _isWindowsReservedSegmentRange(trimmed, segStart, i)) {
+        return null;
       }
       segStart = i + 1;
     }

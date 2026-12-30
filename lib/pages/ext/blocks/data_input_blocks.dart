@@ -402,6 +402,20 @@ class _ImageBlockWidget extends StatelessWidget {
       return (logicalDim * dpr).round().clamp(64, 2048);
     }
 
+    ImageProvider<Object> resizeIfNeeded(
+      ImageProvider<Object> provider,
+      int? cacheWidth,
+      int? cacheHeight,
+    ) {
+      if (cacheWidth == null && cacheHeight == null) return provider;
+      return ResizeImage(
+        provider,
+        width: cacheWidth,
+        height: cacheHeight,
+        policy: ResizeImagePolicy.fit,
+      );
+    }
+
     Widget buildImageWidget({
       double? width,
       double? height,
@@ -409,13 +423,11 @@ class _ImageBlockWidget extends StatelessWidget {
       int? cacheHeight,
     }) {
       if (file != null) {
-        return Image.file(
-          file,
+        return Image(
           key: ValueKey<String>(resolved!.cacheKey),
+          image: resizeIfNeeded(FileImage(file), cacheWidth, cacheHeight),
           width: width,
           height: height,
-          cacheWidth: cacheWidth,
-          cacheHeight: cacheHeight,
           fit: boxFit,
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
@@ -424,12 +436,10 @@ class _ImageBlockWidget extends StatelessWidget {
         );
       }
       if (bytes != null) {
-        return Image.memory(
-          bytes,
+        return Image(
+          image: resizeIfNeeded(MemoryImage(bytes), cacheWidth, cacheHeight),
           width: width,
           height: height,
-          cacheWidth: cacheWidth,
-          cacheHeight: cacheHeight,
           fit: boxFit,
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1745,6 +1747,186 @@ void main() {
       events.any((e) => e.$1 == 'ui.action' && e.$2['actionId'] == 'tap_b40'),
       isTrue,
     );
+  });
+
+  testWidgets('image 积木使用 ResizeImagePolicy.fit 避免非正方形图片解码拉伸', (tester) async {
+    // 400x100 (4:1) PNG
+    const png400x100B64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAZAAAABkCAYAAACoy2Z3AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAF7SURBVHhe7dWhAQAgDMCw/f/08CiojojpA52dWQD4NXcAgBcGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkBgJAYiAAJAYCQGIgACQGAkBiIAAkB7hmWbr09gu6AAAAAElFTkSuQmCC';
+    final pngBytes = base64Decode(png400x100B64);
+
+    Future<ui.Image> decodeWithProvider(ResizeImage provider) async {
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      final completer = Completer<ui.Image>();
+      final streamCompleter = provider.loadImage(
+        key,
+        (buf, {getTargetSize}) => PaintingBinding.instance
+            .instantiateImageCodecWithSize(buf, getTargetSize: getTargetSize),
+      );
+      final listener = ImageStreamListener(
+        (info, _) {
+          if (!completer.isCompleted) completer.complete(info.image.clone());
+        },
+        onError: (err, st) {
+          if (!completer.isCompleted) completer.completeError(err, st);
+        },
+      );
+      streamCompleter.addListener(listener);
+      try {
+        return await completer.future.timeout(const Duration(seconds: 10));
+      } finally {
+        streamCompleter.removeListener(listener);
+      }
+    }
+
+    final assetDir = Directory.systemTemp.createTempSync('ext_native_img_fit_');
+    addTearDown(() {
+      PaintingBinding.instance.imageCache.clear();
+      if (assetDir.existsSync()) {
+        try {
+          assetDir.deleteSync(recursive: true);
+        } on PathAccessException {
+          // Windows 异步文件句柄尚未释放时忽略临时目录清理错误
+        }
+      }
+    });
+    final imgFile = File(
+      '${assetDir.path}${Platform.pathSeparator}assets${Platform.pathSeparator}wide.png',
+    );
+    imgFile.parent.createSync(recursive: true);
+    imgFile.writeAsBytesSync(pngBytes);
+
+    const id = 'com.litang.ext.native.asset_img_fit';
+    final pkg = ExtPackage(
+      schemaVersion: kExtSchemaVersion,
+      id: id,
+      name: '图片比例保持测试',
+      version: '1.0.0',
+      minHostApi: kExtHostApiVersion,
+      description: '',
+      permissions: const <ExtPermission>{},
+      uiMode: ExtUiMode.native,
+      workerHtml: '<html></html>',
+      uiHtml: null,
+      rawEnvelopeJson: '{}',
+      sha256Fingerprint: 'b' * 64,
+      format: ExtPackageFormat.archive,
+      workerEntryPath: 'worker.html',
+      unpackedRootPath: assetDir.path,
+    );
+    ExtHost.instance.records.value = <ExtRecord>[
+      ExtRecord(package: pkg, enabled: true, installedAt: DateTime(2026)),
+    ];
+
+    ExtHost.instance.setNativeUiStateForTesting(
+      id,
+      ExtNativeUiState(
+        slots: <String, ExtNativePageSpec>{
+          kExtNativeMainSlot: ExtNativePageSpec.fromJson(<String, dynamic>{
+            'title': '比例测试',
+            'blocks': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'type': 'image',
+                'asset': 'assets/wide.png',
+                'size': 100,
+              },
+              <String, dynamic>{
+                'type': 'image',
+                'asset': 'assets/wide.png',
+                'fullWidth': true,
+              },
+              <String, dynamic>{
+                'type': 'image',
+                'dataUri': 'data:image/png;base64,$png400x100B64',
+                'fullWidth': true,
+              },
+              <String, dynamic>{
+                'type': 'image',
+                'asset': 'assets/wide.png',
+                'fullWidth': true,
+                'aspectRatio': 1.5,
+              },
+            ],
+          }),
+        },
+      ),
+    );
+
+    tester.view.devicePixelRatio = 2.0;
+    // 180px logical width ensures fullWidth cacheWidth < 400 so both FileImage
+    // and MemoryImage actually downsample the 400x100 source PNG.
+    tester.view.physicalSize = const Size(360, 1200);
+    addTearDown(() {
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPhysicalSize();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: ExtNativeView(pluginId: id)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final images = tester.widgetList<Image>(find.byType(Image)).toList();
+    expect(images, hasLength(4));
+
+    final fixedFileResize = images[0].image as ResizeImage;
+    expect(fixedFileResize.policy, ResizeImagePolicy.fit);
+    expect(fixedFileResize.imageProvider, isA<FileImage>());
+    expect(fixedFileResize.width, 200);
+    expect(fixedFileResize.height, 200);
+
+    final fullFileResize = images[1].image as ResizeImage;
+    expect(fullFileResize.policy, ResizeImagePolicy.fit);
+    expect(fullFileResize.imageProvider, isA<FileImage>());
+    expect(fullFileResize.width, isNotNull);
+    expect(fullFileResize.width!, lessThan(400));
+    expect(fullFileResize.height, 1040);
+
+    final fullMemResize = images[2].image as ResizeImage;
+    expect(fullMemResize.policy, ResizeImagePolicy.fit);
+    expect(fullMemResize.imageProvider, isA<MemoryImage>());
+    expect(fullMemResize.width, isNotNull);
+    expect(fullMemResize.width!, lessThan(400));
+    expect(fullMemResize.height, 1040);
+
+    final aspectFileResize = images[3].image as ResizeImage;
+    expect(aspectFileResize.policy, ResizeImagePolicy.fit);
+    expect(aspectFileResize.imageProvider, isA<FileImage>());
+    expect(aspectFileResize.width, isNotNull);
+    expect(aspectFileResize.width!, lessThan(400));
+    expect(aspectFileResize.height, isNull);
+
+    final decodedFixed = await tester.runAsync(
+      () => decodeWithProvider(fixedFileResize),
+    );
+    expect(decodedFixed, isNotNull);
+    expect(decodedFixed!.width, 200);
+    expect(decodedFixed.height, 50);
+    decodedFixed.dispose();
+
+    final decodedFullFile = await tester.runAsync(
+      () => decodeWithProvider(fullFileResize),
+    );
+    expect(decodedFullFile, isNotNull);
+    expect(decodedFullFile!.width, fullFileResize.width);
+    expect(decodedFullFile.height, lessThan(100));
+    expect(decodedFullFile.width / decodedFullFile.height, closeTo(4.0, 0.08));
+    decodedFullFile.dispose();
+
+    final decodedMem = await tester.runAsync(
+      () => decodeWithProvider(fullMemResize),
+    );
+    expect(decodedMem, isNotNull);
+    expect(decodedMem!.width, fullMemResize.width);
+    expect(decodedMem.height, lessThan(100));
+    expect(decodedMem.width / decodedMem.height, closeTo(4.0, 0.08));
+    decodedMem.dispose();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    PaintingBinding.instance.imageCache.clear();
   });
 }
 

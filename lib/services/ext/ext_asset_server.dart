@@ -3,8 +3,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../data/ext/ext_asset_resolver.dart';
@@ -20,18 +20,35 @@ class ExtAssetServer {
   final ExtPackage? Function(String pluginId) packageLookup;
 
   static const int _maxEntryHtmlCache = 32;
-  static const int _maxSingleCachedAssetBytes = 256 * 1024;
-  static const int _maxStaticAssetCacheBytes = 8 * 1024 * 1024;
+  static const int _maxSingleCachedAssetBytes = 512 * 1024;
+  static const int _maxStaticAssetCacheBytes = 12 * 1024 * 1024;
 
   static final LinkedHashMap<String, Uint8List> _staticAssetCache =
       LinkedHashMap<String, Uint8List>();
+  static final Map<String, Future<Uint8List?>> _inFlightReads =
+      <String, Future<Uint8List?>>{};
   static int _staticAssetCacheBytes = 0;
 
   HttpServer? _server;
   String? _sessionToken;
   Future<void>? _starting;
+  Future<bool>? _recovering;
+  int _stopGeneration = 0;
   final LinkedHashMap<String, Uint8List> _entryHtmlCache =
       LinkedHashMap<String, Uint8List>();
+  final ValueNotifier<int> _loopbackRevision = ValueNotifier<int>(0);
+
+  /// 回环服务启动、停止、意外断开或重启时递增，供已挂载视图感知端口/令牌变化。
+  ValueListenable<int> get loopbackRevision => _loopbackRevision;
+
+  void _bumpRevision() {
+    _loopbackRevision.value = _loopbackRevision.value + 1;
+  }
+
+  /// 测试钩子：覆盖回环服务存活探测实现。
+  @visibleForTesting
+  Future<bool> Function(InternetAddress address, int port, Duration timeout)?
+  debugLivenessProbeOverride;
 
   bool get isRunning => _server != null && _sessionToken != null;
   int? get port => _server?.port;
@@ -47,6 +64,7 @@ class ExtAssetServer {
   static void clearStaticCache({String? rootPath}) {
     if (rootPath == null) {
       _staticAssetCache.clear();
+      _inFlightReads.clear();
       _staticAssetCacheBytes = 0;
       return;
     }
@@ -61,6 +79,7 @@ class ExtAssetServer {
         _staticAssetCacheBytes -= removed.length;
       }
     }
+    _inFlightReads.removeWhere((key, _) => key.startsWith(normPrefix));
     if (_staticAssetCacheBytes < 0) _staticAssetCacheBytes = 0;
   }
 
@@ -107,6 +126,43 @@ class ExtAssetServer {
       _staticAssetCacheBytes -= removed.length;
       if (_staticAssetCacheBytes < 0) _staticAssetCacheBytes = 0;
     }
+  }
+
+  /// 并发去重读盘：同一静态资源在飞行中只触发一次 `readAsBytes()`。
+  static Future<Uint8List?> _readAssetDeduplicated(
+    ExtPackage package,
+    String normalizedPath,
+    String cacheKey,
+    File file, {
+    int? expectedLen,
+  }) {
+    final existing = _inFlightReads[cacheKey];
+    if (existing != null) return existing;
+
+    late final Future<Uint8List?> future;
+    future =
+        () async {
+          try {
+            final data = await file.readAsBytes();
+            if (!identical(_inFlightReads[cacheKey], future)) {
+              return data;
+            }
+            if (expectedLen == null || data.length == expectedLen) {
+              _putCachedAsset(cacheKey, data);
+            }
+            return data;
+          } on FileSystemException {
+            ExtAssetResolver.evictFile(package, normalizedPath);
+            _evictCachedAsset(cacheKey);
+            return null;
+          }
+        }().whenComplete(() {
+          if (identical(_inFlightReads[cacheKey], future)) {
+            _inFlightReads.remove(cacheKey);
+          }
+        });
+    _inFlightReads[cacheKey] = future;
+    return future;
   }
 
   /// 驱逐指定扩展的入口 HTML 与静态热缓存（扩展升级或卸载时调用）。
@@ -156,6 +212,7 @@ class ExtAssetServer {
     required Uint8List sandboxedEntryBytes,
     required WebUri requestUrl,
     required String csp,
+    String? method,
   }) async {
     final scheme = requestUrl.scheme.toLowerCase();
     if (scheme == 'blob' || scheme == 'data' || scheme == 'about') {
@@ -168,6 +225,15 @@ class ExtAssetServer {
         requestUrl.host.toLowerCase() != origin.host.toLowerCase()) {
       return _forbiddenResponse();
     }
+
+    final normalizedMethod = method?.trim().toUpperCase();
+    if (normalizedMethod != null &&
+        normalizedMethod.isNotEmpty &&
+        normalizedMethod != 'GET' &&
+        normalizedMethod != 'HEAD') {
+      return _methodNotAllowedResponse();
+    }
+    final isHead = normalizedMethod == 'HEAD';
 
     final decodedPath = _decodeRawUrlPath(requestUrl.path);
     final normalizedPath = tryNormalizeExtAssetPath(
@@ -194,7 +260,7 @@ class ExtAssetServer {
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'no-store',
         },
-        data: sandboxedEntryBytes,
+        data: isHead ? Uint8List(0) : sandboxedEntryBytes,
       );
     }
 
@@ -210,14 +276,28 @@ class ExtAssetServer {
       if (file == null) {
         return _notFoundResponse();
       }
-      try {
-        bytes = await file.readAsBytes();
-      } on FileSystemException {
-        ExtAssetResolver.evictFile(package, normalizedPath);
-        _evictCachedAsset(cacheKey);
-        return _notFoundResponse();
+      if (isHead) {
+        try {
+          final stat = await file.stat();
+          if (stat.type != FileSystemEntityType.file) {
+            ExtAssetResolver.evictFile(package, normalizedPath);
+            return _notFoundResponse();
+          }
+        } on FileSystemException {
+          ExtAssetResolver.evictFile(package, normalizedPath);
+          return _notFoundResponse();
+        }
+      } else {
+        bytes = await _readAssetDeduplicated(
+          package,
+          normalizedPath,
+          cacheKey,
+          file,
+        );
+        if (bytes == null) {
+          return _notFoundResponse();
+        }
       }
-      _putCachedAsset(cacheKey, bytes);
     }
 
     final headers = <String, String>{
@@ -231,20 +311,32 @@ class ExtAssetServer {
       statusCode: 200,
       reasonPhrase: 'OK',
       headers: headers,
-      data: bytes,
+      data: isHead ? Uint8List(0) : bytes!,
     );
   }
 
   /// 懒启动本地回环 HTTP 服务（主要供 iOS WKWebView 提供标准 HTTP 语义）。
   Future<void> ensureStarted() {
     if (isRunning) return Future<void>.value();
-    return _starting ??= _startInternal().whenComplete(() {
-      _starting = null;
+    final existing = _starting;
+    if (existing != null) return existing;
+    late final Future<void> future;
+    future = _startInternal().whenComplete(() {
+      if (identical(_starting, future)) {
+        _starting = null;
+      }
     });
+    _starting = future;
+    return future;
   }
 
   Future<void> _startInternal() async {
+    final gen = _stopGeneration;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    if (gen != _stopGeneration) {
+      await server.close(force: true);
+      return;
+    }
     final rng = math.Random.secure();
     final token = List<String>.generate(
       16,
@@ -252,16 +344,96 @@ class ExtAssetServer {
     ).join();
     _server = server;
     _sessionToken = token;
+    _bumpRevision();
     unawaited(_serveLoop(server));
   }
 
+  /// 轻量探测回环监听 socket 是否仍存活；若已停止或被系统回收则自动重启。
+  /// 返回 `true` 表示本次执行了重启/启动，`false` 表示原服务健康或已被显式停止。
+  Future<bool> recoverIfDead({
+    Duration timeout = const Duration(milliseconds: 500),
+  }) {
+    final existing = _recovering;
+    if (existing != null) return existing;
+    late final Future<bool> future;
+    future = _recoverIfDeadInternal(timeout).whenComplete(() {
+      if (identical(_recovering, future)) {
+        _recovering = null;
+      }
+    });
+    _recovering = future;
+    return future;
+  }
+
+  Future<bool> _recoverIfDeadInternal(Duration timeout) async {
+    final gen = _stopGeneration;
+    final current = _server;
+    if (current == null || _sessionToken == null) {
+      await ensureStarted();
+      return gen == _stopGeneration && isRunning;
+    }
+    bool alive;
+    try {
+      final probe = debugLivenessProbeOverride;
+      if (probe != null) {
+        alive = await probe(
+          InternetAddress.loopbackIPv4,
+          current.port,
+          timeout,
+        );
+      } else {
+        final socket = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          current.port,
+          timeout: timeout,
+        );
+        socket.destroy();
+        alive = true;
+      }
+    } on Object {
+      alive = false;
+    }
+    if (gen != _stopGeneration) {
+      return false;
+    }
+    if (alive && identical(_server, current)) {
+      return false;
+    }
+    final wasCurrent = identical(_server, current);
+    if (wasCurrent) {
+      await _closeCurrentServer(notify: false);
+      if (gen != _stopGeneration) {
+        return false;
+      }
+    }
+    try {
+      await ensureStarted();
+    } catch (_) {
+      if (wasCurrent && !isRunning) {
+        _bumpRevision();
+      }
+      rethrow;
+    }
+    return gen == _stopGeneration && isRunning;
+  }
+
   /// 停止回环服务并释放端口。
-  Future<void> stop() async {
+  Future<void> stop() {
+    _stopGeneration++;
+    _recovering = null;
+    return _closeCurrentServer(notify: true);
+  }
+
+  Future<void> _closeCurrentServer({required bool notify}) async {
     final server = _server;
+    final hadServer = server != null || _sessionToken != null;
     _server = null;
     _sessionToken = null;
     _starting = null;
     _entryHtmlCache.clear();
+    if (notify && hadServer) {
+      _bumpRevision();
+    }
     if (server != null) {
       await server.close(force: true);
     }
@@ -290,8 +462,19 @@ class ExtAssetServer {
   }
 
   Future<void> _serveLoop(HttpServer server) async {
-    await for (final request in server) {
-      unawaited(_handleHttpRequest(request));
+    try {
+      await for (final request in server) {
+        unawaited(_handleHttpRequest(request));
+      }
+    } catch (_) {
+      // 监听 socket 异常（如 iOS 后台挂起回收）时在 finally 中清理状态等待恢复。
+    } finally {
+      if (identical(_server, server)) {
+        _server = null;
+        _sessionToken = null;
+        _entryHtmlCache.clear();
+        _bumpRevision();
+      }
     }
   }
 
@@ -347,10 +530,7 @@ class ExtAssetServer {
       }
 
       final relRaw = segments.sublist(3).join('/');
-      final normalizedPath = tryNormalizeExtAssetPath(
-        relRaw,
-        allowEmpty: true,
-      );
+      final normalizedPath = tryNormalizeExtAssetPath(relRaw, allowEmpty: true);
       if (normalizedPath == null) {
         response.statusCode = HttpStatus.notFound;
         await response.close();
@@ -401,15 +581,40 @@ class ExtAssetServer {
         return;
       }
 
-      final file = ExtAssetResolver.resolvePackageFile(package, normalizedPath);
-      if (file == null) {
-        response.statusCode = HttpStatus.notFound;
-        await response.close();
-        return;
-      }
-
       final etag = _etagFor(package);
       final ifNoneMatch = request.headers.value(HttpHeaders.ifNoneMatchHeader);
+      final cacheKey = _staticCacheKey(package, normalizedPath);
+      final cached = _getCachedAsset(cacheKey);
+      File? file;
+      final int totalLen;
+      if (cached != null) {
+        totalLen = cached.length;
+      } else {
+        file = ExtAssetResolver.resolvePackageFile(package, normalizedPath);
+        if (file == null) {
+          response.statusCode = HttpStatus.notFound;
+          await response.close();
+          return;
+        }
+        // 缓存未命中时先校验磁盘文件存在，再响应 304，确保已删除文件返回 404。
+        final FileStat stat;
+        try {
+          stat = await file.stat();
+          if (stat.type != FileSystemEntityType.file) {
+            ExtAssetResolver.evictFile(package, normalizedPath);
+            response.statusCode = HttpStatus.notFound;
+            await response.close();
+            return;
+          }
+        } on FileSystemException {
+          ExtAssetResolver.evictFile(package, normalizedPath);
+          response.statusCode = HttpStatus.notFound;
+          await response.close();
+          return;
+        }
+        totalLen = stat.size;
+      }
+
       if (ifNoneMatch != null && _etagMatches(ifNoneMatch, etag)) {
         response.statusCode = HttpStatus.notModified;
         response.headers.set('ETag', etag);
@@ -418,23 +623,6 @@ class ExtAssetServer {
         return;
       }
 
-      final FileStat stat;
-      try {
-        stat = await file.stat();
-        if (stat.type != FileSystemEntityType.file) {
-          ExtAssetResolver.evictFile(package, normalizedPath);
-          response.statusCode = HttpStatus.notFound;
-          await response.close();
-          return;
-        }
-      } on FileSystemException {
-        ExtAssetResolver.evictFile(package, normalizedPath);
-        response.statusCode = HttpStatus.notFound;
-        await response.close();
-        return;
-      }
-
-      final totalLen = stat.size;
       final mime = ExtAssetResolver.mimeTypeForPath(normalizedPath);
       response.headers.set('Content-Type', mime);
       response.headers.set('Accept-Ranges', 'bytes');
@@ -460,10 +648,14 @@ class ExtAssetServer {
           response.headers.set('Content-Range', 'bytes $start-$end/$totalLen');
           response.headers.set('Content-Length', chunkLen.toString());
           if (request.method == 'GET') {
-            try {
-              await response.addStream(file.openRead(start, end + 1));
-            } on FileSystemException {
-              ExtAssetResolver.evictFile(package, normalizedPath);
+            if (cached != null) {
+              response.add(Uint8List.sublistView(cached, start, end + 1));
+            } else {
+              try {
+                await response.addStream(file!.openRead(start, end + 1));
+              } on FileSystemException {
+                ExtAssetResolver.evictFile(package, normalizedPath);
+              }
             }
           }
           await response.close();
@@ -473,25 +665,22 @@ class ExtAssetServer {
       }
 
       if (request.method == 'GET') {
-        final cacheKey = _staticCacheKey(package, normalizedPath);
-        final cached = _getCachedAsset(cacheKey);
-        if (cached != null && cached.length == totalLen) {
+        if (cached != null) {
           response.statusCode = HttpStatus.ok;
           response.headers.set('Content-Length', totalLen.toString());
           response.add(cached);
         } else if (totalLen <= _maxSingleCachedAssetBytes) {
-          final Uint8List data;
-          try {
-            data = await file.readAsBytes();
-          } on FileSystemException {
-            ExtAssetResolver.evictFile(package, normalizedPath);
-            _evictCachedAsset(cacheKey);
+          final data = await _readAssetDeduplicated(
+            package,
+            normalizedPath,
+            cacheKey,
+            file!,
+            expectedLen: totalLen,
+          );
+          if (data == null) {
             response.statusCode = HttpStatus.notFound;
             await response.close();
             return;
-          }
-          if (data.length == totalLen) {
-            _putCachedAsset(cacheKey, data);
           }
           response.statusCode = HttpStatus.ok;
           response.headers.set('Content-Length', data.length.toString());
@@ -500,7 +689,7 @@ class ExtAssetServer {
           response.statusCode = HttpStatus.ok;
           response.headers.set('Content-Length', totalLen.toString());
           try {
-            await response.addStream(file.openRead());
+            await response.addStream(file!.openRead());
           } on FileSystemException {
             ExtAssetResolver.evictFile(package, normalizedPath);
           }
@@ -606,6 +795,14 @@ class ExtAssetServer {
     contentType: 'text/plain',
     statusCode: 403,
     reasonPhrase: 'Forbidden',
+    data: Uint8List(0),
+  );
+
+  static WebResourceResponse _methodNotAllowedResponse() => WebResourceResponse(
+    contentType: 'text/plain',
+    statusCode: 405,
+    reasonPhrase: 'Method Not Allowed',
+    headers: const <String, String>{'Allow': 'GET, HEAD'},
     data: Uint8List(0),
   );
 
