@@ -9,7 +9,7 @@ import 'ext_theme_spec.dart';
 const String kExtDocsUrl = 'https://docs.sawayaka516.top';
 
 /// 宿主当前支持的扩展协议版本。
-const int kExtHostApiVersion = 8;
+const int kExtHostApiVersion = 9;
 
 /// 当前宿主支持的扩展包结构协议版本。
 const int kExtSchemaVersion = 2;
@@ -17,17 +17,176 @@ const int kExtSchemaVersion = 2;
 /// `schemaVersion == 2` 要求声明的最低宿主接口版本。
 const int kExtMinHostApiForSchema2 = 8;
 
+/// ZIP 多文件归档扩展要求声明的最低宿主接口版本。
+const int kExtMinHostApiForArchive = 9;
+
 /// 插件自定义图片图标解码后的最大字节数（64 KB）。
 const int kExtMaxIconBytes = 64 * 1024;
 
 /// 插件自定义图片图标 Data URI 最大字符长度（96 KB）。
 const int kExtMaxIconDataUriLength = 96 * 1024;
 
-/// 单个 `.ltplug` 文件的最大字节数（2 MB）。
+/// 单个纯 JSON `.ltplug` 文件的最大字节数（2 MB）。
 const int kExtMaxPackageBytes = 2 * 1024 * 1024;
+
+/// 单个 ZIP 多文件 `.ltplug` 压缩包的最大字节数（64 MB）。
+const int kExtMaxArchiveBytes = 64 * 1024 * 1024;
+
+/// ZIP 多文件 `.ltplug` 解压后的总字节上限（128 MB）。
+const int kExtMaxArchiveUnpackedBytes = 128 * 1024 * 1024;
+
+/// ZIP 多文件 `.ltplug` 允许包含的最大文件条目数。
+const int kExtMaxArchiveFiles = 4000;
+
+/// ZIP 包内单个文本入口文件（`manifest.json` / `worker.html` / `ui.html` / `theme.json`）上限（4 MB）。
+const int kExtMaxTextEntryBytes = 4 * 1024 * 1024;
 
 /// `net.fetch` 二进制有界流式读取的最大字节上限（4 MB）。
 const int kExtMaxFetchBinaryBytes = 4 * 1024 * 1024;
+
+/// 扩展包载体格式。
+enum ExtPackageFormat { json, archive }
+
+/// 包内静态资源条目元数据（供 `assets.list` 及包详情统计使用）。
+@immutable
+class ExtAssetEntry {
+  const ExtAssetEntry({
+    required this.path,
+    required this.size,
+    required this.mimeType,
+  });
+
+  final String path;
+  final int size;
+  final String mimeType;
+}
+
+bool _isWindowsReservedSegmentRange(String s, int start, int end) {
+  final first = s.codeUnitAt(start) | 0x20;
+  // 快速首字符筛查：所有保留设备名均以 a/c/l/n/p 开头，其余 90%+ 路径段零分配直接返回。
+  if (first != 0x61 && // a
+      first != 0x63 && // c
+      first != 0x6C && // l
+      first != 0x6E && // n
+      first != 0x70) {
+    // p
+    return false;
+  }
+  var stemEnd = end;
+  for (var j = start + 1; j < end; j++) {
+    if (s.codeUnitAt(j) == 0x2E) {
+      stemEnd = j;
+      break;
+    }
+    if (j - start >= 4) {
+      return false;
+    }
+  }
+  final stemLen = stemEnd - start;
+  if (stemLen == 3) {
+    final c1 = s.codeUnitAt(start + 1) | 0x20;
+    final c2 = s.codeUnitAt(start + 2) | 0x20;
+    return (first == 0x63 && c1 == 0x6F && c2 == 0x6E) || // con
+        (first == 0x70 && c1 == 0x72 && c2 == 0x6E) || // prn
+        (first == 0x61 && c1 == 0x75 && c2 == 0x78) || // aux
+        (first == 0x6E && c1 == 0x75 && c2 == 0x6C); // nul
+  }
+  if (stemLen == 4) {
+    final c3 = s.codeUnitAt(start + 3);
+    if (c3 < 0x31 || c3 > 0x39) return false; // '1'..'9'
+    final c1 = s.codeUnitAt(start + 1) | 0x20;
+    final c2 = s.codeUnitAt(start + 2) | 0x20;
+    return (first == 0x63 && c1 == 0x6F && c2 == 0x6D) || // com1..com9
+        (first == 0x6C && c1 == 0x70 && c2 == 0x74); // lpt1..lpt9
+  }
+  return false;
+}
+
+/// 校验并规范化扩展包内的相对资源路径；非法时返回 `null`。
+///
+/// 统一使用 POSIX `/` 分隔符，剥离前导 `./`，拒绝绝对路径、盘符、`.`、`..`、空段、
+/// 控制字符、Windows 非法文件名字符/保留设备名/段尾点或空格及宿主内部保留文件（`.litang_*`）。
+String? tryNormalizeExtAssetPath(String raw, {bool allowEmpty = false}) {
+  if (raw.isEmpty) return allowEmpty ? '' : null;
+  final trimmed = raw;
+
+  var start = 0;
+  final len = trimmed.length;
+  // 拒绝前导 `/` 或 `\` 及 Windows 盘符 `C:`
+  final c0 = trimmed.codeUnitAt(0);
+  if (c0 == 0x2F || c0 == 0x5C) return null;
+  if (len >= 2 &&
+      trimmed.codeUnitAt(1) == 0x3A &&
+      ((c0 >= 0x41 && c0 <= 0x5A) || (c0 >= 0x61 && c0 <= 0x7A))) {
+    return null;
+  }
+
+  // 剥离所有前导 `./` 或 `.\`
+  while (start + 1 < len &&
+      trimmed.codeUnitAt(start) == 0x2E &&
+      (trimmed.codeUnitAt(start + 1) == 0x2F ||
+          trimmed.codeUnitAt(start + 1) == 0x5C)) {
+    start += 2;
+  }
+  if (start >= len) return allowEmpty ? '' : null;
+
+  // 单遍码元扫描：同时校验非法字符、空段、`.`、`..`、段尾点/空格、保留名、`.litang_*`。
+  var hasBackslash = false;
+  var segStart = start;
+  for (var i = start; i <= len; i++) {
+    final isEnd = i == len;
+    final cu = isEnd ? 0x2F : trimmed.codeUnitAt(i);
+    if (!isEnd) {
+      if (cu <= 0x1F || cu == 0x7F) return null;
+      if (cu == 0x5C) {
+        hasBackslash = true;
+      } else if (cu == 0x3C || // <
+          cu == 0x3E || // >
+          cu == 0x3A || // :
+          cu == 0x22 || // "
+          cu == 0x7C || // |
+          cu == 0x3F || // ?
+          cu == 0x2A) {
+        // *
+        return null;
+      }
+    }
+    if (isEnd || cu == 0x2F || cu == 0x5C) {
+      final segLen = i - segStart;
+      if (segLen == 0) return null;
+      final lastCu = trimmed.codeUnitAt(i - 1);
+      // 拒绝段尾点或空格（NTFS 会隐式剥离导致绕过或冲突）
+      if (lastCu == 0x2E || lastCu == 0x20) return null;
+      if (segLen == 1 && trimmed.codeUnitAt(segStart) == 0x2E) return null;
+      if (segLen == 2 &&
+          trimmed.codeUnitAt(segStart) == 0x2E &&
+          trimmed.codeUnitAt(segStart + 1) == 0x2E) {
+        return null;
+      }
+      if (segLen >= 8 &&
+          trimmed.codeUnitAt(segStart) == 0x2E &&
+          trimmed.startsWith('.litang_', segStart)) {
+        return null;
+      }
+      if (segLen >= 3 && _isWindowsReservedSegmentRange(trimmed, segStart, i)) {
+        return null;
+      }
+      segStart = i + 1;
+    }
+  }
+
+  final slice = start == 0 ? trimmed : trimmed.substring(start);
+  return hasBackslash ? slice.replaceAll('\\', '/') : slice;
+}
+
+/// 校验并规范化扩展包内的相对资源路径；非法时抛出 [ExtException.parse]。
+String normalizeExtAssetPath(String raw, {String fieldLabel = '资源路径'}) {
+  final normalized = tryNormalizeExtAssetPath(raw);
+  if (normalized == null) {
+    throw ExtException.parse('非法的扩展$fieldLabel：$raw');
+  }
+  return normalized;
+}
 
 /// 主导航第 4 格（可由扩展接管）的槽位标识。
 const String kExtNavSlot3 = 'nav.slot3';
@@ -130,6 +289,7 @@ class ExtPackageIcon {
       );
 
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
 
   final ExtPackageIconKind kind;
   final Uint8List? imageBytes;
@@ -173,7 +333,7 @@ class ExtPackageIcon {
       );
     }
     final comma = trimmed.indexOf(',');
-    final b64 = trimmed.substring(comma + 1).replaceAll(RegExp(r'\s+'), '');
+    final b64 = trimmed.substring(comma + 1).replaceAll(_whitespacePattern, '');
     if (b64.isEmpty) {
       throw const ExtException.parse('扩展图标 Base64 内容为空');
     }
@@ -203,6 +363,36 @@ class ExtPackageIcon {
       throw ExtException.parse('不支持的扩展图标语义色角色：$role');
     }
     return role;
+  }
+
+  /// 从本地 PNG / WebP 原始字节校验并构造图片图标（供 ZIP 多文件扩展使用）。
+  static ExtPackageIcon fromBinaryImage(
+    Uint8List bytes, {
+    required String path,
+    String? role,
+  }) {
+    final lower = path.trim().toLowerCase();
+    final isPng = lower.endsWith('.png');
+    final isWebp = lower.endsWith('.webp');
+    if (!isPng && !isWebp) {
+      throw ExtException.parse('扩展图标文件仅支持 .png 或 .webp 格式：$path');
+    }
+    if (bytes.isEmpty || bytes.length > kExtMaxIconBytes) {
+      throw const ExtException.parse('扩展图标体积须在 1 B ~ 64 KB 之间');
+    }
+    if (isPng && !_isPng(bytes)) {
+      throw const ExtException.parse('扩展图标文件头与 PNG 格式不符');
+    }
+    if (isWebp && !_isWebP(bytes)) {
+      throw const ExtException.parse('扩展图标文件头与 WebP 格式不符');
+    }
+    final parsedRole = _parseRole(role);
+    final mime = isPng ? 'image/png' : 'image/webp';
+    final uri = 'data:$mime;base64,${base64Encode(bytes)}';
+    if (uri.length > kExtMaxIconDataUriLength) {
+      throw const ExtException.parse('扩展图标 Data URI 超过 96 KB 上限');
+    }
+    return ExtPackageIcon.image(bytes: bytes, dataUri: uri, role: parsedRole);
   }
 
   static ExtPackageIcon fromJson(Object? raw) {
@@ -421,6 +611,12 @@ class ExtPackage {
     required this.uiHtml,
     required this.rawEnvelopeJson,
     required this.sha256Fingerprint,
+    this.format = ExtPackageFormat.json,
+    this.workerEntryPath,
+    this.uiEntryPath,
+    this.unpackedRootPath,
+    this.packageByteLength = 0,
+    this.assetEntries = const <ExtAssetEntry>[],
   });
 
   static final RegExp idPattern = RegExp(r'^[a-z0-9][a-z0-9._-]{2,63}$');
@@ -428,13 +624,18 @@ class ExtPackage {
     r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$',
   );
   static final RegExp _ipv4Pattern = RegExp(r'^\d{1,3}(?:\.\d{1,3}){3}$');
+  static final RegExp _validTldPattern = RegExp(r'\.[a-z]{2,}$');
 
   /// 校验 `manifest.allowedHosts` 单项是否合法。
   ///
-  /// 支持精确域名或安全子域通配符（`*.a.b.c`，后缀至少包含 3 段标签，拒绝 `*.edu.cn`、`*.com.cn` 等过宽域）。
+  /// 支持精确域名或安全子域通配符（`*.a.b.c`，后缀至少包含 3 段标签，拒绝 `*.edu.cn`、`*.com.cn` 等过宽域），
+  /// 并拒绝 `localhost`、标准 IPv4 及 `127.1`/`0x7f.1` 等数字/十六进制简写 IP。
   static bool isValidAllowedHostEntry(String raw) {
     final host = raw.trim().toLowerCase();
-    if (host.isEmpty || host == 'localhost' || _ipv4Pattern.hasMatch(host)) {
+    if (host.isEmpty ||
+        host == 'localhost' ||
+        _ipv4Pattern.hasMatch(host) ||
+        !_validTldPattern.hasMatch(host)) {
       return false;
     }
     if (host.startsWith('*.')) {
@@ -443,6 +644,7 @@ class ExtPackage {
           suffix.contains('*') ||
           suffix == 'localhost' ||
           _ipv4Pattern.hasMatch(suffix) ||
+          !_validTldPattern.hasMatch(suffix) ||
           !_hostPattern.hasMatch(suffix)) {
         return false;
       }
@@ -454,7 +656,10 @@ class ExtPackage {
   /// 判断目标主机名是否命中 `allowedHosts`（支持精确匹配与纯子域 `*.suffix` 匹配）。
   static bool isHostAllowed(String host, Set<String> allowedHosts) {
     final lower = host.trim().toLowerCase();
-    if (lower.isEmpty || lower == 'localhost' || _ipv4Pattern.hasMatch(lower)) {
+    if (lower.isEmpty ||
+        lower == 'localhost' ||
+        _ipv4Pattern.hasMatch(lower) ||
+        !_validTldPattern.hasMatch(lower)) {
       return false;
     }
     if (allowedHosts.contains(lower)) return true;
@@ -488,12 +693,71 @@ class ExtPackage {
   final String? uiHtml;
   final String rawEnvelopeJson;
   final String sha256Fingerprint;
+  final ExtPackageFormat format;
+  final String? workerEntryPath;
+  final String? uiEntryPath;
+  final String? unpackedRootPath;
+  final int packageByteLength;
+  final List<ExtAssetEntry> assetEntries;
 
+  bool get isArchive => format == ExtPackageFormat.archive;
   bool get hasWorker => workerHtml != null && workerHtml!.trim().isNotEmpty;
   bool get isNativeUi => uiMode == ExtUiMode.native;
   bool get isTheme => uiMode == ExtUiMode.theme && themeSpec != null;
   bool get hasWebUi => uiHtml != null && uiHtml!.trim().isNotEmpty;
   bool get hasUi => isTheme ? false : (isNativeUi ? hasWorker : hasWebUi);
+
+  /// 使用有序二分在 O(log N) 内判定相对路径是否存在于已知静态资源清单中。
+  bool containsAssetPath(String normalizedPath) {
+    var lo = 0;
+    var hi = assetEntries.length - 1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >>> 1;
+      final cmp = assetEntries[mid].path.compareTo(normalizedPath);
+      if (cmp == 0) return true;
+      if (cmp < 0) {
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return false;
+  }
+
+  ExtPackage copyWithUnpacked({
+    String? unpackedRootPath,
+    List<ExtAssetEntry>? assetEntries,
+    int? packageByteLength,
+  }) {
+    return ExtPackage(
+      schemaVersion: schemaVersion,
+      id: id,
+      name: name,
+      version: version,
+      minHostApi: minHostApi,
+      keyId: keyId,
+      description: description,
+      permissions: permissions,
+      allowedHosts: allowedHosts,
+      navSlot: navSlot,
+      icon: icon,
+      uiMode: uiMode,
+      cardSlots: cardSlots,
+      themeSpec: themeSpec,
+      workerHtml: workerHtml,
+      uiHtml: uiHtml,
+      rawEnvelopeJson: rawEnvelopeJson,
+      sha256Fingerprint: sha256Fingerprint,
+      format: format,
+      workerEntryPath: workerEntryPath,
+      uiEntryPath: uiEntryPath,
+      unpackedRootPath: unpackedRootPath ?? this.unpackedRootPath,
+      packageByteLength: packageByteLength ?? this.packageByteLength,
+      assetEntries: assetEntries != null
+          ? List<ExtAssetEntry>.unmodifiable(assetEntries)
+          : this.assetEntries,
+    );
+  }
 
   Set<ExtPermission> get highRiskPermissions =>
       permissions.where((p) => p.isHighRisk).toSet();
@@ -506,6 +770,13 @@ class ExtPackage {
     required String keyId,
     required String rawEnvelopeJson,
     required String sha256Fingerprint,
+    ExtPackageFormat format = ExtPackageFormat.json,
+    String? workerEntryPath,
+    String? uiEntryPath,
+    String? unpackedRootPath,
+    int packageByteLength = 0,
+    List<ExtAssetEntry> assetEntries = const <ExtAssetEntry>[],
+    ExtPackageIcon? iconOverride,
   }) {
     final rawSchema = map['schemaVersion'];
     if (rawSchema is! int) {
@@ -525,9 +796,15 @@ class ExtPackage {
     if (rawMinHostApi is! int) {
       throw ExtException.parse('扩展包缺少合法的 minHostApi 整数声明：$rawMinHostApi');
     }
-    if (rawMinHostApi < kExtMinHostApiForSchema2) {
+    final requiredMinHostApi = format == ExtPackageFormat.archive
+        ? kExtMinHostApiForArchive
+        : kExtMinHostApiForSchema2;
+    if (rawMinHostApi < requiredMinHostApi) {
+      final scopeLabel = format == ExtPackageFormat.archive
+          ? '多文件归档扩展'
+          : 'schemaVersion $kExtSchemaVersion';
       throw ExtException.parse(
-        '扩展包声明的 minHostApi 过低（schemaVersion $kExtSchemaVersion 要求至少 v$kExtMinHostApiForSchema2，当前声明 v$rawMinHostApi）',
+        '扩展包声明的 minHostApi 过低（$scopeLabel 要求至少 v$requiredMinHostApi，当前声明 v$rawMinHostApi）',
       );
     }
     if (rawMinHostApi > kExtHostApiVersion) {
@@ -594,10 +871,12 @@ class ExtPackage {
       navSlot = ExtNavSlot.fromJson(rawNavSlot);
     }
 
-    ExtPackageIcon? icon;
-    final rawIcon = map['icon'];
-    if (rawIcon != null) {
-      icon = ExtPackageIcon.fromJson(rawIcon);
+    ExtPackageIcon? icon = iconOverride;
+    if (icon == null) {
+      final rawIcon = map['icon'];
+      if (rawIcon != null) {
+        icon = ExtPackageIcon.fromJson(rawIcon);
+      }
     }
 
     final uiMode = ExtUiMode.parse(map['uiMode']);
@@ -682,6 +961,12 @@ class ExtPackage {
       uiHtml: uiHtml,
       rawEnvelopeJson: rawEnvelopeJson,
       sha256Fingerprint: sha256Fingerprint,
+      format: format,
+      workerEntryPath: workerEntryPath,
+      uiEntryPath: uiEntryPath,
+      unpackedRootPath: unpackedRootPath,
+      packageByteLength: packageByteLength,
+      assetEntries: List<ExtAssetEntry>.unmodifiable(assetEntries),
     );
   }
 }

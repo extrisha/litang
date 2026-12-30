@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -10,6 +11,7 @@ import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_native_ui_models.dart';
 import '../../data/ext/ext_store.dart';
 import '../webview_env.dart';
+import 'ext_asset_server.dart';
 import 'ext_bridge.dart';
 import 'ext_notifications.dart';
 import 'ext_sso_helper.dart';
@@ -77,6 +79,9 @@ class ExtHost {
       <String, HeadlessInAppWebView>{};
   final Map<String, InAppWebViewController> _workerControllers =
       <String, InAppWebViewController>{};
+  final Set<String> _loadedWorkers = <String>{};
+  final Map<String, int> _workerGenerations = <String, int>{};
+  final Map<String, Future<void>> _startingWorkers = <String, Future<void>>{};
   final Map<String, InAppWebViewController> _uiControllers =
       <String, InAppWebViewController>{};
   final Map<String, int> _timerIntervals = <String, int>{};
@@ -99,6 +104,20 @@ class ExtHost {
   @visibleForTesting
   void Function(String pluginId, String event, Map<String, dynamic> data)?
   debugEventObserver;
+
+  late final ExtAssetServer assetServer = ExtAssetServer(
+    packageLookup: (id) {
+      final record = findRecord(id);
+      if (record == null || !record.enabled) return null;
+      return record.package;
+    },
+  );
+
+  /// iOS WKWebView 不支持 `shouldInterceptRequest` 拦截 HTTPS，对多文件 ZIP 扩展使用本地回环服务。
+  static bool get usesLoopbackAssetServer =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  Future<void> ensureAssetServerStarted() => assetServer.ensureStarted();
 
   late final ExtBridge bridge = ExtBridge(
     isPermissionGrantedOverride: isPermissionGranted,
@@ -143,6 +162,11 @@ class ExtHost {
     for (final id in _workers.keys.toList()) {
       await _disposeWorker(id);
     }
+    _loadedWorkers.clear();
+    _workerGenerations.clear();
+    _startingWorkers.clear();
+    await assetServer.stop();
+    ExtAssetServer.clearStaticCache();
     _uiControllers.clear();
     for (final n in _nativeUiStates.values) {
       n.value = const ExtNativeUiState();
@@ -164,9 +188,16 @@ class ExtHost {
   static WebUri pluginOrigin(String pluginId) =>
       WebUri('https://$pluginId.plugin.litang.invalid/');
 
-  /// 放行当前扩展虚拟源，以及 Windows WebView2 `NavigateToString` 使用的 `about:blank`。
-  static bool isAllowedPluginUri(WebUri? uri, WebUri origin) {
+  /// 放行当前扩展虚拟源、iOS 回环隔离前缀，以及 Windows WebView2 `NavigateToString` 使用的 `about:blank`。
+  static bool isAllowedPluginUri(
+    WebUri? uri,
+    WebUri origin, {
+    String? allowedPrefix,
+  }) {
     if (uri == null) return false;
+    if (allowedPrefix != null && allowedPrefix.isNotEmpty) {
+      return uri.toString().startsWith(allowedPrefix);
+    }
     if (uri.host == origin.host) return true;
     return uri.toString().toLowerCase() == 'about:blank';
   }
@@ -197,14 +228,51 @@ class ExtHost {
 
       final envOk = await AppWebViewEnv.ensureInitialized();
       if (!envOk) return;
-      for (final record in loaded) {
-        if (record.enabled && record.package.hasWorker) {
-          await _startWorker(record.package);
-        }
+      final toStart = <ExtPackage>[
+        for (final record in loaded)
+          if (record.enabled && record.package.hasWorker) record.package,
+      ];
+      // 有界并发（每次最多 2 个 Worker），兼顾多插件冷启速度与 WebView 内存峰值。
+      const maxConcurrency = 2;
+      for (var i = 0; i < toStart.length; i += maxConcurrency) {
+        final end = (i + maxConcurrency) < toStart.length
+            ? i + maxConcurrency
+            : toStart.length;
+        await Future.wait(<Future<void>>[
+          for (var j = i; j < end; j++) _startWorker(toStart[j]),
+        ]);
       }
     } catch (e) {
       debugPrint('[ext] 扩展宿主启动失败: ${e.runtimeType}');
     }
+  }
+
+  Future<ExtInstallResult> installFromFileWithResult(
+    File sourceFile, {
+    Set<ExtPermission>? grantedHighRiskPermissions,
+    ExtPackage? preverifiedPreview,
+  }) async {
+    final result = await ExtStore.instance.installFileWithResult(
+      sourceFile,
+      grantedHighRiskPermissions: grantedHighRiskPermissions,
+      preverifiedPreview: preverifiedPreview,
+    );
+    await _applyInstalledRecord(result);
+    return result;
+  }
+
+  Future<ExtInstallResult> installFromBytesWithResult(
+    Uint8List rawBytes, {
+    Set<ExtPermission>? grantedHighRiskPermissions,
+    ExtPackage? preverifiedPreview,
+  }) async {
+    final result = await ExtStore.instance.installBytesWithResult(
+      rawBytes,
+      grantedHighRiskPermissions: grantedHighRiskPermissions,
+      preverifiedPreview: preverifiedPreview,
+    );
+    await _applyInstalledRecord(result);
+    return result;
   }
 
   Future<ExtInstallResult> installFromJsonWithResult(
@@ -215,6 +283,11 @@ class ExtHost {
       rawJson,
       grantedHighRiskPermissions: grantedHighRiskPermissions,
     );
+    await _applyInstalledRecord(result);
+    return result;
+  }
+
+  Future<void> _applyInstalledRecord(ExtInstallResult result) async {
     final record = result.record;
     final next = List<ExtRecord>.of(records.value)
       ..removeWhere((r) => r.id == record.id)
@@ -223,6 +296,10 @@ class ExtHost {
     records.value = List<ExtRecord>.unmodifiable(next);
 
     if (result.changed) {
+      assetServer.invalidate(
+        record.id,
+        unpackedRootPath: record.package.unpackedRootPath,
+      );
       await _disposeWorker(record.id);
       if (record.enabled &&
           record.package.hasWorker &&
@@ -234,12 +311,12 @@ class ExtHost {
     } else if (record.enabled &&
         record.package.hasWorker &&
         !_workers.containsKey(record.id) &&
+        !_startingWorkers.containsKey(record.id) &&
         AppWebViewEnv.isSupported) {
       if (await AppWebViewEnv.ensureInitialized()) {
         await _startWorker(record.package);
       }
     }
-    return result;
   }
 
   Future<ExtRecord> installFromJson(String rawJson) async {
@@ -308,6 +385,8 @@ class ExtHost {
   }
 
   Future<void> uninstall(String id) async {
+    final existingRoot = findRecord(id)?.package.unpackedRootPath;
+    assetServer.invalidate(id, unpackedRootPath: existingRoot);
     await _disposeWorker(id);
     await ExtNotifications.instance.cancelForPlugin(id);
     await ExtStore.instance.uninstall(id);
@@ -573,14 +652,22 @@ class ExtHost {
         record.enabled &&
         record.package.hasWorker &&
         !_workers.containsKey(pluginId) &&
+        !_startingWorkers.containsKey(pluginId) &&
         AppWebViewEnv.isSupported) {
       unawaited(_ensureWorkerRunning(record.package));
     }
 
-    await _dispatchPluginEvent(pluginId, 'ui.mount', <String, dynamic>{
-      'slot': slot,
-      'widthClass': widthClass,
-    });
+    // 若真实 Worker 已创建但尚未触发 onLoadStop，交由 onLoadStop 统一派发一次 ui.mount 防双发；
+    // 若无真实控制器（测试环境）或已加载完成，正常派发。
+    final waitingInitialLoad =
+        _workerControllers.containsKey(pluginId) &&
+        !_loadedWorkers.contains(pluginId);
+    if (!waitingInitialLoad) {
+      await _dispatchPluginEvent(pluginId, 'ui.mount', <String, dynamic>{
+        'slot': slot,
+        'widthClass': widthClass,
+      });
+    }
   }
 
   Future<void> notifyNativeUnmount(
@@ -668,130 +755,188 @@ class ExtHost {
     if (InAppWebViewPlatform.instance == null) return;
     final workerHtml = package.workerHtml;
     if (workerHtml == null || workerHtml.trim().isEmpty) return;
-    await _disposeWorker(package.id);
 
-    final origin = pluginOrigin(package.id);
-    final sdkScript = ExtBridge.buildSdkScript(
-      package,
-      ExtEndpointSource.worker,
-    );
-    final sandboxedHtml = ExtBridge.buildSandboxedHtml(
-      workerHtml,
-      sdkScript: sdkScript,
-    );
-    final sandboxedHtmlBytes = AppWebViewEnv.isWindows
-        ? Uint8List.fromList(utf8.encode(sandboxedHtml))
-        : null;
-    final headless = HeadlessInAppWebView(
-      webViewEnvironment: AppWebViewEnv.environment,
-      initialSettings: InAppWebViewSettings(
-        javaScriptEnabled: true,
-        useShouldOverrideUrlLoading: true,
-        useShouldInterceptRequest: AppWebViewEnv.isWindows,
-        mediaPlaybackRequiresUserGesture: false,
-        supportMultipleWindows: false,
-      ),
-      initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
-        UserScript(
-          source: sdkScript,
-          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-        ),
-      ]),
-      shouldInterceptRequest: AppWebViewEnv.isWindows
-          ? (controller, request) async {
-              final uri = request.url;
-              final scheme = uri.scheme.toLowerCase();
-              if (scheme == 'blob' || scheme == 'data' || scheme == 'about') {
-                return null;
-              }
-              final isMainDoc =
-                  scheme == 'https' &&
-                  uri.host.toLowerCase() == origin.host.toLowerCase() &&
-                  (uri.path.isEmpty || uri.path == '/');
-              if (isMainDoc && sandboxedHtmlBytes != null) {
-                // 不设置 contentEncoding，避免 Windows WebView2 插件将其误写为 Content-Encoding 响应头。
-                return WebResourceResponse(
-                  contentType: 'text/html; charset=utf-8',
-                  statusCode: 200,
-                  reasonPhrase: 'OK',
-                  headers: const <String, String>{
-                    'Content-Security-Policy': ExtBridge.pluginCsp,
-                  },
-                  data: sandboxedHtmlBytes,
-                );
-              }
-              return WebResourceResponse(
-                contentType: 'text/plain',
-                statusCode: 403,
-                reasonPhrase: 'Forbidden',
-                data: Uint8List(0),
-              );
-            }
-          : null,
-      onWebViewCreated: (controller) {
-        _workerControllers[package.id] = controller;
-        controller.addJavaScriptHandler(
-          handlerName: 'litangBridge',
-          callback: (args) async {
-            final req = args.isNotEmpty && args.first is Map
-                ? (args.first as Map).map((k, v) => MapEntry(k.toString(), v))
-                : const <String, dynamic>{};
-            final method = '${req['method'] ?? ''}';
-            final rawParams = req['params'];
-            final params = rawParams is Map
-                ? rawParams.map((k, v) => MapEntry(k.toString(), v))
-                : const <String, dynamic>{};
-            return bridge.handleCall(
-              package,
-              ExtEndpointSource.worker,
-              method,
-              params,
-            );
-          },
-        );
-        unawaited(
-          AppWebViewEnv.isWindows
-              ? controller.loadUrl(urlRequest: URLRequest(url: origin))
-              : controller.loadData(
-                  data: sandboxedHtml,
-                  baseUrl: origin,
-                  historyUrl: origin,
-                ),
-        );
-      },
-      onLoadStop: (controller, _) async {
-        await _dispatchEvent(controller, 'lifecycle', <String, dynamic>{
-          'state': _isPaused ? 'paused' : 'resumed',
-        });
-        final mounted = _mountedNativeSlots[package.id];
-        if (mounted != null) {
-          for (final entry in mounted.entries.toList()) {
-            await _dispatchEvent(controller, 'ui.mount', <String, dynamic>{
-              'slot': entry.key,
-              'widthClass': entry.value,
-            });
-          }
-        }
-      },
-      shouldOverrideUrlLoading: (controller, action) async {
-        final uri = action.request.url;
-        if (isAllowedPluginUri(uri, origin)) {
-          return NavigationActionPolicy.ALLOW;
-        }
-        return NavigationActionPolicy.CANCEL;
-      },
-    );
+    while (true) {
+      final existingStart = _startingWorkers[package.id];
+      if (existingStart == null) break;
+      await existingStart;
+    }
 
-    _workers[package.id] = headless;
+    final gen = (_workerGenerations[package.id] ?? 0) + 1;
+    _workerGenerations[package.id] = gen;
+
+    bool isStale() {
+      if (_workerGenerations[package.id] != gen) return true;
+      final rec = findRecord(package.id);
+      if (rec != null &&
+          (!rec.enabled ||
+              rec.package.sha256Fingerprint != package.sha256Fingerprint)) {
+        return true;
+      }
+      return false;
+    }
+
+    final completer = Completer<void>();
+    _startingWorkers[package.id] = completer.future;
     try {
-      await headless.run();
-    } catch (e) {
-      debugPrint('[ext] 启动扩展后台脚本失败 ${package.id}: ${e.runtimeType}');
-      await _disposeWorker(package.id);
+      await _disposeWorkerInternal(package.id, bumpGeneration: false);
+      if (isStale()) return;
+
+      final origin = pluginOrigin(package.id);
+      final useLoopback = package.isArchive && usesLoopbackAssetServer;
+      final useIntercept =
+          !useLoopback && (package.isArchive || AppWebViewEnv.isWindows);
+      String? loopbackPrefix;
+      late final WebUri entryUri;
+      if (useLoopback) {
+        await ensureAssetServerStarted();
+        if (isStale()) return;
+        loopbackPrefix = assetServer.prefixUrlFor(
+          package,
+          ExtEndpointSource.worker,
+        );
+        entryUri = assetServer.loopbackEntryUri(
+          package,
+          ExtEndpointSource.worker,
+        );
+      } else {
+        entryUri = ExtAssetServer.virtualEntryUri(
+          package,
+          ExtEndpointSource.worker,
+          origin,
+        );
+      }
+
+      final csp = package.isArchive
+          ? ExtBridge.buildArchiveCsp(selfSource: loopbackPrefix ?? "'self'")
+          : ExtBridge.pluginCsp;
+      final sdkScript = ExtBridge.buildSdkScript(
+        package,
+        ExtEndpointSource.worker,
+      );
+      final sandboxedHtml = ExtBridge.buildSandboxedHtml(
+        workerHtml,
+        sdkScript: sdkScript,
+        csp: csp,
+      );
+      final sandboxedHtmlBytes = useIntercept
+          ? Uint8List.fromList(utf8.encode(sandboxedHtml))
+          : null;
+      final headless = HeadlessInAppWebView(
+        webViewEnvironment: AppWebViewEnv.environment,
+        initialSettings: InAppWebViewSettings(
+          javaScriptEnabled: true,
+          useShouldOverrideUrlLoading: true,
+          useShouldInterceptRequest: useIntercept,
+          mediaPlaybackRequiresUserGesture: false,
+          supportMultipleWindows: false,
+        ),
+        initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
+          UserScript(
+            source: sdkScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          ),
+        ]),
+        shouldInterceptRequest: useIntercept && sandboxedHtmlBytes != null
+            ? (controller, request) => ExtAssetServer.interceptPluginRequest(
+                package: package,
+                source: ExtEndpointSource.worker,
+                origin: origin,
+                sandboxedEntryBytes: sandboxedHtmlBytes,
+                requestUrl: request.url,
+                csp: csp,
+                method: request.method,
+              )
+            : null,
+        onWebViewCreated: (controller) {
+          if (isStale()) return;
+          _workerControllers[package.id] = controller;
+          controller.addJavaScriptHandler(
+            handlerName: 'litangBridge',
+            callback: (args) async {
+              final req = args.isNotEmpty && args.first is Map
+                  ? (args.first as Map).map((k, v) => MapEntry(k.toString(), v))
+                  : const <String, dynamic>{};
+              final method = '${req['method'] ?? ''}';
+              final rawParams = req['params'];
+              final params = rawParams is Map
+                  ? rawParams.map((k, v) => MapEntry(k.toString(), v))
+                  : const <String, dynamic>{};
+              return bridge.handleCall(
+                package,
+                ExtEndpointSource.worker,
+                method,
+                params,
+              );
+            },
+          );
+          unawaited(
+            (useLoopback || useIntercept)
+                ? controller.loadUrl(urlRequest: URLRequest(url: entryUri))
+                : controller.loadData(
+                    data: sandboxedHtml,
+                    baseUrl: origin,
+                    historyUrl: origin,
+                  ),
+          );
+        },
+        onLoadStop: (controller, _) async {
+          if (isStale()) return;
+          _loadedWorkers.add(package.id);
+          await _dispatchEvent(controller, 'lifecycle', <String, dynamic>{
+            'state': _isPaused ? 'paused' : 'resumed',
+          });
+          final mounted = _mountedNativeSlots[package.id];
+          if (mounted != null) {
+            for (final entry in mounted.entries.toList()) {
+              await _dispatchEvent(controller, 'ui.mount', <String, dynamic>{
+                'slot': entry.key,
+                'widthClass': entry.value,
+              });
+            }
+          }
+        },
+        shouldOverrideUrlLoading: (controller, action) async {
+          final uri = action.request.url;
+          if (isAllowedPluginUri(uri, origin, allowedPrefix: loopbackPrefix)) {
+            return NavigationActionPolicy.ALLOW;
+          }
+          return NavigationActionPolicy.CANCEL;
+        },
+      );
+
+      if (isStale()) return;
+      _workers[package.id] = headless;
+      try {
+        await headless.run();
+        if (isStale()) {
+          await _disposeWorkerInternal(package.id, bumpGeneration: false);
+        }
+      } catch (e) {
+        debugPrint('[ext] 启动扩展后台脚本失败 ${package.id}: ${e.runtimeType}');
+        await _disposeWorkerInternal(package.id, bumpGeneration: false);
+      }
+    } finally {
+      if (identical(_startingWorkers[package.id], completer.future)) {
+        _startingWorkers.remove(package.id);
+      }
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
     }
   }
 
-  Future<void> _disposeWorker(String id) async {
+  Future<void> _disposeWorker(String id) =>
+      _disposeWorkerInternal(id, bumpGeneration: true);
+
+  Future<void> _disposeWorkerInternal(
+    String id, {
+    required bool bumpGeneration,
+  }) async {
+    if (bumpGeneration) {
+      _workerGenerations[id] = (_workerGenerations[id] ?? 0) + 1;
+    }
+    _loadedWorkers.remove(id);
     _timers.remove(id)?.cancel();
     _timerIntervals.remove(id);
     _workerControllers.remove(id);
@@ -924,6 +1069,10 @@ class ExtHost {
 
   void onAppResumed() {
     _isPaused = false;
+    if (usesLoopbackAssetServer &&
+        (assetServer.isRunning || _hasActiveArchiveLoopbackConsumer())) {
+      unawaited(_recoverAssetServerOnResume());
+    }
     for (final entry in _timerIntervals.entries) {
       final id = entry.key;
       if (_timers.containsKey(id)) continue;
@@ -941,6 +1090,39 @@ class ExtHost {
           'state': 'resumed',
         }),
       );
+    }
+  }
+
+  bool _hasActiveArchiveLoopbackConsumer() {
+    for (final record in records.value) {
+      if (record.enabled &&
+          record.package.isArchive &&
+          (_workers.containsKey(record.id) ||
+              _startingWorkers.containsKey(record.id) ||
+              _uiControllers.containsKey(record.id) ||
+              _mountedNativeSlots.containsKey(record.id))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _recoverAssetServerOnResume() async {
+    try {
+      final restarted = await assetServer.recoverIfDead();
+      if (!restarted) return;
+      for (final record in records.value) {
+        if (record.enabled &&
+            record.package.isArchive &&
+            record.package.hasWorker &&
+            (_workers.containsKey(record.id) ||
+                _startingWorkers.containsKey(record.id)) &&
+            AppWebViewEnv.isSupported) {
+          unawaited(_startWorker(record.package));
+        }
+      }
+    } catch (e) {
+      debugPrint('[ext] 恢复回环资源服务失败: ${e.runtimeType}');
     }
   }
 

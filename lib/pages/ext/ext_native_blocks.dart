@@ -1,10 +1,16 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
+import '../../data/ext/ext_asset_resolver.dart';
 import '../../data/ext/ext_native_ui_models.dart';
+import '../../services/ext/ext_host.dart';
 import '../../widgets/app_alert.dart';
 import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_data_image.dart';
@@ -261,6 +267,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
     super.key,
     required this.block,
     required this.onAction,
+    this.pluginId,
     this.inSheet = false,
     this.inPanel = false,
     this.textFieldControllerFor,
@@ -270,6 +277,9 @@ class ExtNativeBlockWidget extends StatelessWidget {
 
   final ExtNativeBlock block;
   final ExtNativeActionCallback onAction;
+
+  /// 当前所属扩展 ID（用于解析包内相对路径静态资源，如 `image.asset`）。
+  final String? pluginId;
 
   /// 是否渲染在白底 Sheet 内；为 true 时卡片/分组自动加 1px 描边以区分层次
   final bool inSheet;
@@ -296,6 +306,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
         return _PanelWidget(
           block: b,
           onAction: onAction,
+          pluginId: pluginId,
           inSheet: inSheet,
           textFieldControllerFor: textFieldControllerFor,
           textFieldFocusNodeFor: textFieldFocusNodeFor,
@@ -389,6 +400,7 @@ class ExtNativeBlockWidget extends StatelessWidget {
       case ExtNativeImageBlock b:
         return _ImageBlockWidget(
           block: b,
+          pluginId: pluginId,
           onAction: onAction,
           inSheet: inSheet,
           inPanel: inPanel,

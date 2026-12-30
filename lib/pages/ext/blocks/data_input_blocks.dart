@@ -299,33 +299,246 @@ class _ImageBlockWidget extends StatelessWidget {
     required this.block,
     required this.onAction,
     required this.inSheet,
+    this.pluginId,
     this.inPanel = false,
   });
 
   final ExtNativeImageBlock block;
+  final String? pluginId;
   final ExtNativeActionCallback onAction;
   final bool inSheet;
   final bool inPanel;
 
+  static const double _maxFullWidthHeight = 520.0;
+  static const int _maxBase64Length = 384 * 1024;
+  static const int _maxDecodedDataUriCache = 64;
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
+  static final LinkedHashMap<String, Uint8List> _decodedDataUriCache =
+      LinkedHashMap<String, Uint8List>();
+
+  ({File file, String cacheKey})? _resolveAssetFile() {
+    final asset = block.asset;
+    final id = pluginId;
+    if (asset == null || id == null || id.isEmpty) return null;
+    final pkg = ExtHost.instance.findRecord(id)?.package;
+    if (pkg == null) return null;
+    final file = ExtAssetResolver.resolveNativeImageFile(pkg, asset);
+    if (file == null) return null;
+    return (file: file, cacheKey: '${pkg.id}|${pkg.sha256Fingerprint}|$asset');
+  }
+
+  static Uint8List? _decodeDataUri(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed.length > _maxBase64Length) return null;
+    final cached = _decodedDataUriCache.remove(trimmed);
+    if (cached != null) {
+      _decodedDataUriCache[trimmed] = cached;
+      return cached;
+    }
+    if (!trimmed.startsWith('data:image/png;base64,') &&
+        !trimmed.startsWith('data:image/webp;base64,') &&
+        !trimmed.startsWith('data:image/jpeg;base64,') &&
+        !trimmed.startsWith('data:image/jpg;base64,') &&
+        !trimmed.startsWith('data:image/gif;base64,')) {
+      return null;
+    }
+    final comma = trimmed.indexOf(',');
+    final b64 = trimmed.substring(comma + 1).replaceAll(_whitespacePattern, '');
+    if (b64.isEmpty) return null;
+    try {
+      final bytes = base64Decode(b64);
+      if (bytes.isEmpty) return null;
+      if (_decodedDataUriCache.length >= _maxDecodedDataUriCache) {
+        _decodedDataUriCache.remove(_decodedDataUriCache.keys.first);
+      }
+      _decodedDataUriCache[trimmed] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildErrorPlaceholder(AppPalette p, {double? width, double? height}) {
+    return SizedBox(
+      width: width ?? block.size,
+      height: height ?? (block.fullWidth ? 160.0 : block.size),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.broken_image_outlined, size: 28, color: p.textMuted),
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              '图片加载失败',
+              style: TextStyle(fontSize: AppType.caption1, color: p.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEnhancedImage(BuildContext context, AppPalette p) {
+    final resolved = _resolveAssetFile();
+    final file = resolved?.file;
+    final bytes = file == null ? _decodeDataUri(block.dataUri) : null;
+    final boxFit = block.fit == ExtNativeImageFit.cover
+        ? BoxFit.cover
+        : BoxFit.contain;
+    final hasFixedBg = block.background != ExtNativeImageBackground.auto;
+    final pad = hasFixedBg ? AppSpace.md : 0.0;
+    final bgColor = (file == null && bytes == null)
+        ? p.surfaceSubtle
+        : switch (block.background) {
+            ExtNativeImageBackground.light => AppPalette.light.card,
+            ExtNativeImageBackground.dark => p.hud,
+            ExtNativeImageBackground.auto => p.surfaceSubtle,
+          };
+
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    int? computeCacheDim(double logicalDim) {
+      if (!logicalDim.isFinite || logicalDim <= 0) return null;
+      return (logicalDim * dpr).round().clamp(64, 2048);
+    }
+
+    ImageProvider<Object> resizeIfNeeded(
+      ImageProvider<Object> provider,
+      int? cacheWidth,
+      int? cacheHeight,
+    ) {
+      if (cacheWidth == null && cacheHeight == null) return provider;
+      return ResizeImage(
+        provider,
+        width: cacheWidth,
+        height: cacheHeight,
+        policy: ResizeImagePolicy.fit,
+      );
+    }
+
+    Widget buildImageWidget({
+      double? width,
+      double? height,
+      int? cacheWidth,
+      int? cacheHeight,
+    }) {
+      if (file != null) {
+        return Image(
+          key: ValueKey<String>(resolved!.cacheKey),
+          image: resizeIfNeeded(FileImage(file), cacheWidth, cacheHeight),
+          width: width,
+          height: height,
+          fit: boxFit,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) =>
+              _buildErrorPlaceholder(p, width: width, height: height),
+        );
+      }
+      if (bytes != null) {
+        return Image(
+          image: resizeIfNeeded(MemoryImage(bytes), cacheWidth, cacheHeight),
+          width: width,
+          height: height,
+          fit: boxFit,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) =>
+              _buildErrorPlaceholder(p, width: width, height: height),
+        );
+      }
+      return _buildErrorPlaceholder(p, width: width, height: height);
+    }
+
+    Widget imageBody;
+    if (block.fullWidth) {
+      final aspect = block.aspectRatio;
+      final maxCacheH = computeCacheDim(_maxFullWidthHeight);
+      imageBody = LayoutBuilder(
+        builder: (_, constraints) {
+          final cw = computeCacheDim(constraints.maxWidth);
+          return aspect != null
+              ? AspectRatio(
+                  aspectRatio: aspect,
+                  child: buildImageWidget(
+                    width: double.infinity,
+                    height: double.infinity,
+                    cacheWidth: cw,
+                  ),
+                )
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxHeight: _maxFullWidthHeight,
+                  ),
+                  child: buildImageWidget(
+                    width: double.infinity,
+                    cacheWidth: cw,
+                    cacheHeight: maxCacheH,
+                  ),
+                );
+        },
+      );
+    } else {
+      final dim = computeCacheDim(block.size);
+      imageBody = buildImageWidget(
+        width: block.size,
+        height: block.size,
+        cacheWidth: dim,
+        cacheHeight: dim,
+      );
+    }
+
+    Widget framed = ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: ColoredBox(
+        color: bgColor,
+        child: Padding(padding: EdgeInsets.all(pad), child: imageBody),
+      ),
+    );
+
+    if (block.actionId != null) {
+      framed = AppPressable(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => onAction(block.actionId!, payload: block.payload),
+        child: framed,
+      );
+    }
+
+    final semantic = Semantics(
+      image: true,
+      label: block.tooltip ?? block.caption ?? '图片',
+      child: framed,
+    );
+    return block.fullWidth ? semantic : Center(child: semantic);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final img = Center(
-      child: AppDataImage(
-        dataUri: block.dataUri,
-        size: block.size,
-        background: _mapImageBackground(block.background),
-        semanticLabel: block.tooltip ?? block.caption ?? '图片',
-        onTap: block.actionId == null
-            ? null
-            : () => onAction(block.actionId!, payload: block.payload),
-      ),
-    );
+    final useLegacyDataImage =
+        block.asset == null && !block.fullWidth && block.dataUri != null;
+    final img = useLegacyDataImage
+        ? Center(
+            child: AppDataImage(
+              dataUri: block.dataUri!,
+              size: block.size,
+              background: _mapImageBackground(block.background),
+              semanticLabel: block.tooltip ?? block.caption ?? '图片',
+              onTap: block.actionId == null
+                  ? null
+                  : () => onAction(block.actionId!, payload: block.payload),
+            ),
+          )
+        : _buildEnhancedImage(context, p);
+
     if (block.caption == null) {
       return img;
     }
     final inner = Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: block.fullWidth
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.center,
       children: <Widget>[
         img,
         const SizedBox(height: AppSpace.md),

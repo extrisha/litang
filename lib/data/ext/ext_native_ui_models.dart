@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'ext_asset_resolver.dart';
 import 'ext_models.dart';
 
 part 'native_ui/ext_native_block_models.dart';
@@ -86,10 +87,142 @@ class ExtNativePayloadTooLargeException implements Exception {
 }
 
 /// 校验 `ui.*` 调用参数的 JSON 序列化大小是否不超过 [kExtNativeMaxPayloadBytes]。
+///
+/// 采用零分配精确 UTF-8 JSON 字节累加器，并在超出上限时立即短路，避免每次 `ui.render`
+/// 都分配双份大缓冲（`jsonEncode` 字符串 + `utf8.encode` 字节数组）。
 void validateExtNativePayloadSize(Object? raw) {
-  final encoded = utf8.encode(jsonEncode(raw));
-  if (encoded.length > kExtNativeMaxPayloadBytes) {
-    throw ExtNativePayloadTooLargeException(encoded.length);
+  final counter = _JsonUtf8ByteCounter(kExtNativeMaxPayloadBytes);
+  counter.visit(raw);
+}
+
+class _JsonUtf8ByteCounter {
+  _JsonUtf8ByteCounter(this.limit);
+
+  static const int _maxDepth = 128;
+
+  final int limit;
+  int bytes = 0;
+
+  void _add(int n) {
+    bytes += n;
+    if (bytes > limit) {
+      throw ExtNativePayloadTooLargeException(bytes);
+    }
+  }
+
+  void visit(Object? value, {int depth = 0}) {
+    if (depth > _maxDepth) {
+      throw const FormatException('原生界面载荷嵌套层级过深或存在循环引用');
+    }
+    if (value == null) {
+      _add(4); // null
+      return;
+    }
+    if (value is bool) {
+      _add(value ? 4 : 5); // true / false
+      return;
+    }
+    if (value is int) {
+      _add(_intAsciiLength(value));
+      return;
+    }
+    if (value is double) {
+      if (!value.isFinite) {
+        throw JsonUnsupportedObjectError(value);
+      }
+      _add(value.toString().length);
+      return;
+    }
+    if (value is String) {
+      _visitString(value);
+      return;
+    }
+    if (value is List) {
+      _add(2); // []
+      final len = value.length;
+      if (len > 1) _add(len - 1); // commas
+      final nextDepth = depth + 1;
+      for (var i = 0; i < len; i++) {
+        visit(value[i], depth: nextDepth);
+      }
+      return;
+    }
+    if (value is Map) {
+      _add(2); // {}
+      var first = true;
+      final nextDepth = depth + 1;
+      for (final entry in value.entries) {
+        if (!first) _add(1); // ,
+        first = false;
+        final key = entry.key;
+        if (key is! String) {
+          throw JsonUnsupportedObjectError(key);
+        }
+        _visitString(key);
+        _add(1); // :
+        visit(entry.value, depth: nextDepth);
+      }
+      return;
+    }
+    // 非常规自定义对象回退至标准 JSON 编码长度。
+    _add(utf8.encode(jsonEncode(value)).length);
+  }
+
+  static int _intAsciiLength(int v) {
+    if (v == 0) return 1;
+    var n = v;
+    var count = 0;
+    if (n < 0) {
+      count = 1;
+      // 避开最小 int64 溢出
+      if (n == -9223372036854775808) return 20;
+      n = -n;
+    }
+    while (n > 0) {
+      count++;
+      n ~/= 10;
+    }
+    return count;
+  }
+
+  void _visitString(String s) {
+    var acc = 2; // quotes ""
+    final len = s.length;
+    for (var i = 0; i < len; i++) {
+      final cu = s.codeUnitAt(i);
+      if (cu < 0x80) {
+        if (cu == 0x22 || // "
+            cu == 0x5C || // \
+            cu == 0x08 || // \b
+            cu == 0x0C || // \f
+            cu == 0x0A || // \n
+            cu == 0x0D || // \r
+            cu == 0x09) {
+          // \t
+          acc += 2;
+        } else if (cu < 0x20) {
+          acc += 6; // \u00xx
+        } else {
+          acc += 1;
+        }
+      } else if (cu < 0x800) {
+        acc += 2;
+      } else if (cu >= 0xD800 && cu <= 0xDBFF && i + 1 < len) {
+        final next = s.codeUnitAt(i + 1);
+        if (next >= 0xDC00 && next <= 0xDFFF) {
+          acc += 4; // UTF-16 surrogate pair -> 4 UTF-8 bytes
+          i++;
+        } else {
+          acc += 3;
+        }
+      } else {
+        acc += 3;
+      }
+      if (bytes + acc > limit) {
+        _add(acc);
+      }
+    }
+    _add(acc);
   }
 }
 

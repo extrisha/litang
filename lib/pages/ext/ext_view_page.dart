@@ -12,6 +12,7 @@ import '../../app_skin.dart';
 import '../../app_tokens.dart';
 import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_native_ui_models.dart';
+import '../../services/ext/ext_asset_server.dart';
 import '../../services/ext/ext_bridge.dart';
 import '../../services/ext/ext_host.dart';
 import '../../services/webview_env.dart';
@@ -45,7 +46,14 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   bool _envReady = false;
   bool _envSupported = false;
   bool _loading = true;
+  bool _loopbackStarting = false;
+  bool _loopbackScheduled = false;
+  bool _loopbackStartFailed = false;
   Object? _lastThemeSignature;
+  Object? _cachedHtmlKey;
+  String? _cachedSdkScript;
+  String? _cachedSandboxedHtml;
+  Uint8List? _cachedSandboxedHtmlBytes;
 
   final Object _delegateToken = Object();
 
@@ -69,8 +77,25 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   @override
   void initState() {
     super.initState();
+    ExtHost.instance.assetServer.loopbackRevision.addListener(
+      _onAssetServerChanged,
+    );
     _registerDelegate(widget.pluginId);
     unawaited(_prepare());
+  }
+
+  void _onAssetServerChanged() {
+    if (!mounted || !ExtHost.usesLoopbackAssetServer) return;
+    final pkg = _record?.package;
+    if (pkg == null || !pkg.isArchive) return;
+    _loopbackStartFailed = false;
+    _loading = true;
+    final oldController = _controller;
+    if (oldController != null) {
+      ExtHost.instance.detachUiController(pkg.id, oldController);
+      _controller = null;
+    }
+    setState(() {});
   }
 
   @override
@@ -88,6 +113,8 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
       );
       _registerDelegate(widget.pluginId);
       _loading = true;
+      _loopbackStartFailed = false;
+      unawaited(_ensureLoopbackIfNeeded());
     }
   }
 
@@ -159,6 +186,9 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
 
   @override
   void dispose() {
+    ExtHost.instance.assetServer.loopbackRevision.removeListener(
+      _onAssetServerChanged,
+    );
     _routeAnim?.removeStatusListener(_onRouteAnimStatus);
     _routeAnim = null;
     final c = _controller;
@@ -172,11 +202,48 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
   Future<void> _prepare() async {
     await ExtHost.instance.bootstrap();
     final ok = await AppWebViewEnv.ensureInitialized();
+    if (ok) {
+      await _ensureLoopbackIfNeeded();
+    }
     if (!mounted) return;
     setState(() {
       _envReady = true;
       _envSupported = ok;
     });
+  }
+
+  void _scheduleLoopbackEnsure() {
+    if (_loopbackStarting || _loopbackScheduled || _loopbackStartFailed) {
+      return;
+    }
+    _loopbackScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loopbackScheduled = false;
+      if (!mounted) return;
+      unawaited(_ensureLoopbackIfNeeded());
+    });
+  }
+
+  Future<void> _ensureLoopbackIfNeeded() async {
+    final pkg = _record?.package;
+    if (pkg == null ||
+        !pkg.isArchive ||
+        !ExtHost.usesLoopbackAssetServer ||
+        ExtHost.instance.assetServer.isRunning ||
+        _loopbackStarting) {
+      return;
+    }
+    _loopbackStarting = true;
+    try {
+      await ExtHost.instance.ensureAssetServerStarted();
+      _loopbackStartFailed = false;
+    } catch (_) {
+      // 标记失败，避免在 build 内无限重试。
+      _loopbackStartFailed = true;
+    } finally {
+      _loopbackStarting = false;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<String?> _scanQr() async {
@@ -282,7 +349,17 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     final c = _controller;
     final pkg = _record?.package;
     final html = pkg?.uiHtml;
-    if (c == null || pkg == null || html == null) return;
+    if (c == null) {
+      if (pkg != null &&
+          pkg.isArchive &&
+          ExtHost.usesLoopbackAssetServer &&
+          !ExtHost.instance.assetServer.isRunning) {
+        _loopbackStartFailed = false;
+        await _ensureLoopbackIfNeeded();
+      }
+      return;
+    }
+    if (pkg == null || html == null) return;
     try {
       final handled = await c.evaluateJavascript(
         source:
@@ -297,6 +374,25 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
     }
     final origin = ExtHost.pluginOrigin(pkg.id);
     if (mounted) setState(() => _loading = true);
+    if (pkg.isArchive) {
+      if (ExtHost.usesLoopbackAssetServer) {
+        _loopbackStartFailed = false;
+        await ExtHost.instance.ensureAssetServerStarted();
+        final entryUri = ExtHost.instance.assetServer.loopbackEntryUri(
+          pkg,
+          ExtEndpointSource.ui,
+        );
+        await c.loadUrl(urlRequest: URLRequest(url: entryUri));
+      } else {
+        final entryUri = ExtAssetServer.virtualEntryUri(
+          pkg,
+          ExtEndpointSource.ui,
+          origin,
+        );
+        await c.loadUrl(urlRequest: URLRequest(url: entryUri));
+      }
+      return;
+    }
     await c.loadData(
       data: ExtBridge.buildSandboxedHtml(
         html,
@@ -413,25 +509,114 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
 
     final pkg = record.package;
     final origin = ExtHost.pluginOrigin(pkg.id);
+    final useLoopback = pkg.isArchive && ExtHost.usesLoopbackAssetServer;
+    if (useLoopback && !ExtHost.instance.assetServer.isRunning) {
+      if (_loopbackStartFailed) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xxl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '本地资源服务启动失败，请重试',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                TextButton(
+                  onPressed: () {
+                    setState(() => _loopbackStartFailed = false);
+                    unawaited(_ensureLoopbackIfNeeded());
+                  },
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      _scheduleLoopbackEnsure();
+      return ColoredBox(
+        color: p.bg,
+        child: const Align(
+          alignment: Alignment.topCenter,
+          child: AppProgressBar(),
+        ),
+      );
+    }
+    _loopbackStartFailed = false;
+
+    final useIntercept = !useLoopback && pkg.isArchive;
+    final loopbackPrefix = useLoopback
+        ? ExtHost.instance.assetServer.prefixUrlFor(pkg, ExtEndpointSource.ui)
+        : null;
+    final entryUri = useLoopback
+        ? ExtHost.instance.assetServer.loopbackEntryUri(
+            pkg,
+            ExtEndpointSource.ui,
+          )
+        : ExtAssetServer.virtualEntryUri(pkg, ExtEndpointSource.ui, origin);
+    final csp = pkg.isArchive
+        ? ExtBridge.buildArchiveCsp(selfSource: loopbackPrefix ?? "'self'")
+        : ExtBridge.pluginCsp;
+    final htmlCacheKey = (
+      pkg.id,
+      pkg.sha256Fingerprint,
+      useIntercept,
+      loopbackPrefix,
+    );
+    if (_cachedHtmlKey != htmlCacheKey) {
+      final sdk = ExtBridge.buildSdkScript(pkg, ExtEndpointSource.ui);
+      final html = ExtBridge.buildSandboxedHtml(
+        uiHtml,
+        sdkScript: sdk,
+        csp: csp,
+      );
+      _cachedHtmlKey = htmlCacheKey;
+      _cachedSdkScript = sdk;
+      _cachedSandboxedHtml = html;
+      _cachedSandboxedHtmlBytes = useIntercept
+          ? Uint8List.fromList(utf8.encode(html))
+          : null;
+    }
+    final sdkScript = _cachedSdkScript!;
+    final sandboxedHtml = _cachedSandboxedHtml!;
+    final sandboxedHtmlBytes = _cachedSandboxedHtmlBytes;
 
     return Stack(
       children: <Widget>[
         InAppWebView(
           key: ValueKey<String>(
-            'ext-webview-${pkg.id}-${pkg.sha256Fingerprint}',
+            'ext-webview-${pkg.id}-${pkg.sha256Fingerprint}-${loopbackPrefix ?? ''}',
           ),
           webViewEnvironment: AppWebViewEnv.environment,
           initialSettings: InAppWebViewSettings(
             javaScriptEnabled: true,
             useShouldOverrideUrlLoading: true,
+            useShouldInterceptRequest: useIntercept,
             supportMultipleWindows: false,
           ),
           initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
             UserScript(
-              source: ExtBridge.buildSdkScript(pkg, ExtEndpointSource.ui),
+              source: sdkScript,
               injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
             ),
           ]),
+          shouldInterceptRequest: useIntercept && sandboxedHtmlBytes != null
+              ? (controller, request) => ExtAssetServer.interceptPluginRequest(
+                  package: pkg,
+                  source: ExtEndpointSource.ui,
+                  origin: origin,
+                  sandboxedEntryBytes: sandboxedHtmlBytes,
+                  requestUrl: request.url,
+                  csp: csp,
+                  method: request.method,
+                )
+              : null,
           onWebViewCreated: (controller) {
             _controller = controller;
             ExtHost.instance.attachUiController(pkg.id, controller);
@@ -466,17 +651,13 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
               },
             );
             unawaited(
-              controller.loadData(
-                data: ExtBridge.buildSandboxedHtml(
-                  uiHtml,
-                  sdkScript: ExtBridge.buildSdkScript(
-                    pkg,
-                    ExtEndpointSource.ui,
-                  ),
-                ),
-                baseUrl: origin,
-                historyUrl: origin,
-              ),
+              (useLoopback || useIntercept)
+                  ? controller.loadUrl(urlRequest: URLRequest(url: entryUri))
+                  : controller.loadData(
+                      data: sandboxedHtml,
+                      baseUrl: origin,
+                      historyUrl: origin,
+                    ),
             );
           },
           onLoadStop: (controller, url) async {
@@ -487,7 +668,11 @@ class ExtEmbeddedViewState extends State<ExtEmbeddedView> {
           },
           shouldOverrideUrlLoading: (controller, action) async {
             final uri = action.request.url;
-            if (ExtHost.isAllowedPluginUri(uri, origin)) {
+            if (ExtHost.isAllowedPluginUri(
+              uri,
+              origin,
+              allowedPrefix: loopbackPrefix,
+            )) {
               return NavigationActionPolicy.ALLOW;
             }
             return NavigationActionPolicy.CANCEL;
