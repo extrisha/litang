@@ -1,21 +1,21 @@
 {
-  "version": "1.0.4",
-  "versionCode": 114,
+  "version": "1.1.0",
+  "versionCode": 115,
   "minVersionCode": 0,
-  "notes": "① 优化扩展原生卡片排版：支持 panel 单层扁平化容器，融合高亮状态、标题角标与底部操作栏，消除多层卡片套娃视觉冗余；② 扩展输入框新增搜索样式（style: search）与尾随快捷图标按钮，与内置搜索框视觉统一；③ 补充扩展原生 UI 扁平化渲染组件测试与样式守卫验证。",
-  "apk_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.4/app-release.apk",
-  "apk_gitee": "https://dl.sawayaka516.top/1.0.4/app-release.apk",
-  "sha256": "c1c0549f20dc1154790804bd5563f0d200f06a511c65b25fb712762adbb2eeb0",
+  "notes": "① 新增「今日」页日程导出功能：支持导出当前学期课表、教务考试与未完成作业 DDL 为标准 .ics 日历文件（RFC 5545 RRULE 压缩），并支持 Android 幂等同步至系统/Google 账号日历与后台自动静默同步；② 升级扩展宿主至 Host API v9/v10：支持多文件 ZIP 扩展包、三端本地静态资源服务、data.calendar 作息表、data:schedule 只读日程与 schedule.updated 静默同步事件；③ 同步提供 Google 日历 OAuth PKCE 同步示例扩展与新版在线开发者文档。",
+  "apk_github": "https://github.com/extrisha/litang/releases/download/1.1.0/app-release.apk",
+  "apk_gitee": "https://dl.sawayaka516.top/1.1.0/app-release.apk",
+  "sha256": "b98a247c25a63245cb010c1bb5b8b153644c5f7ea91872e672840c87b995db23",
   "windows": {
-    "version": "1.0.4",
-    "versionCode": 114,
+    "version": "1.1.0",
+    "versionCode": 115,
     "minVersionCode": 0,
-    "notes": "① 优化扩展原生卡片排版：支持 panel 单层扁平化容器，融合高亮状态、标题角标与底部操作栏，消除多层卡片套娃视觉冗余；② 扩展输入框新增搜索样式（style: search）与尾随快捷图标按钮，与内置搜索框视觉统一；③ 补充扩展原生 UI 扁平化渲染组件测试与样式守卫验证。",
-    "setup_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.4/litang-windows-x64-setup.exe",
-    "setup_cdn": "https://dl.sawayaka516.top/1.0.4/litang-windows-x64-setup.exe",
-    "setup_sha256": "48d4975cc2e4c8e6396e80ddb36e1fd83d697bd5f836db6ffd5242d98ff6d680",
-    "portable_github": "https://github.com/extrisha/Sawayaka516/releases/download/1.0.4/litang-windows-x64-portable.zip",
-    "portable_cdn": "https://dl.sawayaka516.top/1.0.4/litang-windows-x64-portable.zip",
-    "portable_sha256": "03e56d5bb67beb326ab4763e84524cee1ffe796b72380ef10e3aa66c122aaa71"
+    "notes": "① 新增「今日」页日程导出功能：支持导出当前学期课表、教务考试与未完成作业 DDL 为标准 .ics 日历文件（RFC 5545 RRULE 压缩），并支持 Android 幂等同步至系统/Google 账号日历与后台自动静默同步；② 升级扩展宿主至 Host API v9/v10：支持多文件 ZIP 扩展包、三端本地静态资源服务、data.calendar 作息表、data:schedule 只读日程与 schedule.updated 静默同步事件；③ 同步提供 Google 日历 OAuth PKCE 同步示例扩展与新版在线开发者文档。",
+    "setup_github": "https://github.com/extrisha/litang/releases/download/1.1.0/litang-windows-x64-setup.exe",
+    "setup_cdn": "https://dl.sawayaka516.top/1.1.0/litang-windows-x64-setup.exe",
+    "setup_sha256": "8fc9f32f8c83681c8d7086d2301b7c0e96f23d07e7034b917d2c4d8e0ff2324c",
+    "portable_github": "https://github.com/extrisha/litang/releases/download/1.1.0/litang-windows-x64-portable.zip",
+    "portable_cdn": "https://dl.sawayaka516.top/1.1.0/litang-windows-x64-portable.zip",
+    "portable_sha256": "37ae570980b41f0e2998ca8787a5c5d5c5466f7869f1c2d3a94e05de6b65b46d"
   }
 }
