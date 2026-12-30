@@ -19,8 +19,10 @@ import '../../data/http/api_client.dart';
 import '../../data/jwc/classroom_api.dart';
 import '../../data/jwc/course_repository.dart';
 import '../../data/jwc/grade_repository.dart';
+import '../../data/jwc/jwgl_schedule.dart';
 import '../../data/jwc/school_schedule_store.dart';
 import '../../data/notice_source.dart';
+import '../schedule_export_service.dart';
 import 'ext_notifications.dart';
 import 'ext_sso_helper.dart';
 
@@ -63,6 +65,9 @@ typedef ExtCoursesFn = Future<Map<String, dynamic>> Function({
   required bool syncIfMissing,
   required bool forceSync,
   required bool includeHistory,
+});
+typedef ExtScheduleFn = Future<Map<String, dynamic>> Function({
+  required bool syncIfMissing,
 });
 typedef ExtOpenBrowserFn = Future<void> Function(
   Uri uri, {
@@ -179,6 +184,7 @@ class ExtBridge {
     this.calendarOverride,
     this.noticesOverride,
     this.coursesOverride,
+    this.scheduleOverride,
     this.openBrowserOverride,
     this.uiRenderOverride,
     this.uiOpenDetailOverride,
@@ -219,6 +225,7 @@ class ExtBridge {
   final ExtCalendarFn? calendarOverride;
   final ExtNoticesFn? noticesOverride;
   final ExtCoursesFn? coursesOverride;
+  final ExtScheduleFn? scheduleOverride;
   final ExtOpenBrowserFn? openBrowserOverride;
   final ExtUiRenderFn? uiRenderOverride;
   final ExtUiOpenDetailFn? uiOpenDetailOverride;
@@ -513,6 +520,10 @@ class ExtBridge {
       case 'data.courses':
         _requirePermission(pkg, ExtPermission.dataCourses);
         return _handleDataCourses(pkg, params);
+
+      case 'data.schedule':
+        _requirePermission(pkg, ExtPermission.dataSchedule);
+        return _handleDataSchedule(params);
 
       case 'browser.open':
         _requirePermission(pkg, ExtPermission.browserOpen);

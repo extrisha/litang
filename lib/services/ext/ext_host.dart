@@ -1182,4 +1182,39 @@ class ExtHost {
       );
     }
   }
+
+  /// 返回所有已启用、非主题且声明了 `data:schedule` 权限的扩展记录（供「今日」页导出弹窗快捷跳转）。
+  List<ExtRecord> scheduleSyncRecords() {
+    return records.value
+        .where(
+          (r) =>
+              r.enabled &&
+              !r.package.isTheme &&
+              r.package.hasPermission(ExtPermission.dataSchedule),
+        )
+        .toList(growable: false);
+  }
+
+  /// 当课表、考试、作业或校历缓存更新时，向声明了 `data:schedule` 的已启用扩展派发静默同步事件。
+  void notifyScheduleUpdated({String reason = 'update'}) {
+    final payload = <String, dynamic>{
+      'reason': reason,
+      'timestamp': DateTime.now().toIso8601String(),
+    };
+    for (final record in records.value) {
+      if (!record.enabled ||
+          !record.package.hasPermission(ExtPermission.dataSchedule)) {
+        continue;
+      }
+      debugEventObserver?.call(record.id, 'schedule.updated', payload);
+      final worker = _workerControllers[record.id];
+      if (worker != null) {
+        unawaited(_dispatchEvent(worker, 'schedule.updated', payload));
+      }
+      final ui = _uiControllers[record.id];
+      if (ui != null) {
+        unawaited(_dispatchEvent(ui, 'schedule.updated', payload));
+      }
+    }
+  }
 }

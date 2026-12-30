@@ -38,6 +38,7 @@ import '../widgets/app_routes.dart';
 import 'map_page.dart';
 import 'today/models/course_theme.dart';
 import 'today/widgets/course_detail_sheet.dart';
+import 'today/widgets/schedule_export_sheet.dart';
 import 'today/widgets/schedule_grid.dart';
 import 'today/widgets/today_header_bar.dart';
 import 'today/widgets/today_placeholders.dart';
@@ -1050,6 +1051,19 @@ class _TodayPageState extends State<TodayPage>
     );
   }
 
+  void _openScheduleExport() {
+    if ((_account ?? '').isEmpty && !_auth.isLoggedIn) {
+      showAuthToast(context, AuthGate.jwgl);
+      return;
+    }
+    unawaited(
+      showScheduleExportSheet(
+        context,
+        isViewingHistoryTerm: !_isViewingCurrentTerm,
+      ),
+    );
+  }
+
   /// 打开校园地图。地图功能有总开关（维护中时只提示，不 push）。
   void _openMap() {
     if (!kMapFeatureEnabled) {
@@ -1102,6 +1116,7 @@ class _TodayPageState extends State<TodayPage>
                       onOpenWeekMenu: _openWeekMenu,
                       onBackToCurrentWeek: () => _goWeek(_currentWeek),
                       onOpenMap: showMapShortcut ? _openMap : null,
+                      onExportSchedule: _openScheduleExport,
                       maxWeek: _maxWeek,
                       onPrevWeek: () => _goWeek(_selectedWeek - 1),
                       onNextWeek: () => _goWeek(_selectedWeek + 1),

@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>Google 日历同步</title></head>
+<body>
+<script>
+(function () {
+  const B = window.LitangBridge;
+  const DEFAULT_REDIRECT = 'https://www.googleapis.com/litang-oauth-callback';
+  const SCOPE = 'https://www.googleapis.com/auth/calendar';
+
+  const state = {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: DEFAULT_REDIRECT,
+    accessToken: '',
+    refreshToken: '',
+    expiresAt: 0,
+    calendarId: 'primary',
+    calendarName: '主日历 (primary)',
+    calendars: [],
+    autoSync: false,
+    lastSyncAt: '',
+    lastHash: '',
+    busy: false,
+    statusMessage: '',
+    schedule: null,
+    logs: [],
+  };
+
+  function log(msg) {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    state.logs.unshift('[' + hh + ':' + mm + ':' + ss + '] ' + msg);
+    if (state.logs.length > 30) state.logs.length = 30;
+  }
+
+  function base64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function createPkcePair() {
+    const rand = new Uint8Array(32);
+    crypto.getRandomValues(rand);
+    const verifier = base64Url(rand);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = base64Url(new Uint8Array(digest));
+    return { verifier, challenge };
+  }
+
+  async function loadPersisted() {
+    const cfg = (await B.call('storage.get', { key: 'gcal_config', accountScoped: true })) || {};
+    state.clientId = String(cfg.clientId || '');
+    state.redirectUri = String(cfg.redirectUri || DEFAULT_REDIRECT);
+    state.calendarId = String(cfg.calendarId || 'primary');
+    state.calendarName = String(cfg.calendarName || '主日历 (primary)');
+    state.autoSync = cfg.autoSync === true;
+    state.lastSyncAt = String(cfg.lastSyncAt || '');
+    state.lastHash = String(cfg.lastHash || '');
+
+    const secret = await B.call('storage.get', {
+      key: 'gcal_client_secret',
+      accountScoped: true,
+      secure: true,
+    });
+    state.clientSecret = secret ? String(secret) : '';
+
+    const tok = (await B.call('storage.get', {
+      key: 'gcal_oauth_token',
+      accountScoped: true,
+      secure: true,
+    })) || {};
+    state.accessToken = String(tok.accessToken || '');
+    state.refreshToken = String(tok.refreshToken || '');
+    state.expiresAt = Number(tok.expiresAt || 0);
+  }
+
+  async function saveConfig() {
+    await B.call('storage.set', {
+      key: 'gcal_config',
+      accountScoped: true,
+      value: {
+        clientId: state.clientId.trim(),
+        redirectUri: state.redirectUri.trim() || DEFAULT_REDIRECT,
+        calendarId: state.calendarId,
+        calendarName: state.calendarName,
+        autoSync: state.autoSync,
+        lastSyncAt: state.lastSyncAt,
+        lastHash: state.lastHash,
+      },
+    });
+    await B.call('storage.set', {
+      key: 'gcal_client_secret',
+      accountScoped: true,
+      secure: true,
+      value: state.clientSecret.trim(),
+    });
+  }
+
+  async function saveTokens() {
+    await B.call('storage.set', {
+      key: 'gcal_oauth_token',
+      accountScoped: true,
+      secure: true,
+      value: {
+        accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
+        expiresAt: state.expiresAt,
+      },
+    });
+  }
+
+  function formEncode(obj) {
+    return Object.keys(obj)
+      .filter((k) => obj[k] !== undefined && obj[k] !== null && obj[k] !== '')
+      .map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(String(obj[k])))
+      .join('&');
+  }
+
+  async function ensureAccessToken() {
+    if (state.accessToken && Date.now() < state.expiresAt - 60000) {
+      return state.accessToken;
+    }
+    if (!state.refreshToken || !state.clientId.trim()) {
+      throw new Error('Google 账号未授权或会话已失效，请重新登录授权');
+    }
+    const body = formEncode({
+      client_id: state.clientId.trim(),
+      client_secret: state.clientSecret.trim() || undefined,
+      refresh_token: state.refreshToken,
+      grant_type: 'refresh_token',
+    });
+    const res = await B.call('net.fetch', {
+      method: 'POST',
+      url: 'https://oauth2.googleapis.com/token',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const json = JSON.parse(res.body || '{}');
+    if (res.status < 200 || res.status >= 300 || !json.access_token) {
+      throw new Error(json.error_description || '刷新 Google 授权令牌失败，请重新授权');
+    }
+    state.accessToken = String(json.access_token);
+    state.expiresAt = Date.now() + Number(json.expires_in || 3600) * 1000;
+    await saveTokens();
+    return state.accessToken;
+  }
+
+  async function gcalRequest(method, path, bodyObj) {
+    const token = await ensureAccessToken();
+    const headers = {
+      Authorization: 'Bearer ' + token,
+    };
+    let body;
+    if (bodyObj !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(bodyObj);
+    }
+    const res = await B.call('net.fetch', {
+      method,
+      url: 'https://www.googleapis.com/calendar/v3' + path,
+      headers,
+      body,
+      timeoutMs: 12000,
+    });
+    if (res.status === 204) return null;
+    const parsed = res.body ? JSON.parse(res.body) : {};
+    if (res.status < 200 || res.status >= 300) {
+      const msg = (parsed && parsed.error && parsed.error.message) || ('HTTP ' + res.status);
+      throw new Error(msg);
+    }
+    return parsed;
+  }
+
+  async function loadSchedule() {
+    state.schedule = await B.call('data.schedule', { syncIfMissing: false });
+  }
+
+  async function loadCalendars() {
+    const data = await gcalRequest('GET', '/users/me/calendarList?minAccessRole=writer');
+    const items = Array.isArray(data && data.items) ? data.items : [];
+    state.calendars = items.map((c) => ({
+      id: String(c.id || ''),
+      summary: String(c.summary || c.id || ''),
+      primary: c.primary === true,
+    })).filter((c) => c.id);
+    const matched = state.calendars.find((c) => c.id === state.calendarId);
+    if (matched) {
+      state.calendarName = matched.summary;
+    } else if (state.calendars.length > 0) {
+      state.calendarId = state.calendars[0].id;
+      state.calendarName = state.calendars[0].summary;
+    }
+    await saveConfig();
+  }
+
+  async function startOAuth() {
+    const clientId = state.clientId.trim();
+    if (!clientId) {
+      await B.call('toast.show', { message: '请先填写 Google OAuth Client ID' });
+      return;
+    }
+    await saveConfig();
+    const redirectUri = state.redirectUri.trim() || DEFAULT_REDIRECT;
+    const pkce = await createPkcePair();
+    const authUrl =
+      'https://accounts.google.com/o/oauth2/v2/auth?' +
+      formEncode({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: SCOPE,
+        access_type: 'offline',
+        prompt: 'consent',
+        code_challenge: pkce.challenge,
+        code_challenge_method: 'S256',
+      });
+
+    const callbackUrl = await B.call('web.openAuthFlow', {
+      url: authUrl,
+      callbackPrefix: redirectUri,
+      title: '登录 Google 账号授权',
+    });
+    if (!callbackUrl) return;
+    const parsed = new URL(callbackUrl);
+    const code = parsed.searchParams.get('code');
+    if (!code) {
+      const err = parsed.searchParams.get('error') || '未获取到授权码';
+      throw new Error('Google 授权失败：' + err);
+    }
+    const tokenRes = await B.call('net.fetch', {
+      method: 'POST',
+      url: 'https://oauth2.googleapis.com/token',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formEncode({
+        client_id: clientId,
+        client_secret: state.clientSecret.trim() || undefined,
+        code,
+        code_verifier: pkce.verifier,
+        grant_type: 'authorization_code',
+        redirect_uri: redirectUri,
+      }),
+    });
+    const tokenJson = JSON.parse(tokenRes.body || '{}');
+    if (tokenRes.status < 200 || tokenRes.status >= 300 || !tokenJson.access_token) {
+      throw new Error(tokenJson.error_description || '换取访问令牌失败');
+    }
+    state.accessToken = String(tokenJson.access_token);
+    if (tokenJson.refresh_token) state.refreshToken = String(tokenJson.refresh_token);
+    state.expiresAt = Date.now() + Number(tokenJson.expires_in || 3600) * 1000;
+    await saveTokens();
+    log('Google 账号授权成功');
+    await loadCalendars();
+    await B.call('toast.show', { message: 'Google 账号已授权' });
+  }
+
+  function toGoogleEventPayload(ev) {
+    const startObj = ev.allDay
+      ? { date: String(ev.start).slice(0, 10) }
+      : { dateTime: ev.start, timeZone: 'Asia/Shanghai' };
+    const endObj = ev.allDay
+      ? { date: String(ev.end).slice(0, 10) }
+      : { dateTime: ev.end, timeZone: 'Asia/Shanghai' };
+    const reminders = Array.isArray(ev.reminderMinutes)
+      ? ev.reminderMinutes.filter((m) => Number(m) > 0).map((m) => ({
+          method: 'popup',
+          minutes: Number(m),
+        }))
+      : [];
+    const payload = {
+      summary: ev.title,
+      location: ev.location || '',
+      description: ev.description || '',
+      start: startObj,
+      end: endObj,
+      reminders: { useDefault: false, overrides: reminders },
+      extendedProperties: {
+        private: {
+          litangSource: 'litang',
+          litangUid: ev.uid,
+        },
+      },
+    };
+    if (ev.rrule) {
+      payload.recurrence = ['RRULE:' + ev.rrule];
+    }
+    return payload;
+  }
+
+  async function syncNow(silent) {
+    if (state.busy) return;
+    if (!state.accessToken && !state.refreshToken) {
+      if (!silent) await B.call('toast.show', { message: '请先完成 Google 账号授权' });
+      return;
+    }
+    state.busy = true;
+    await render();
+    try {
+      await loadSchedule();
+      const sch = state.schedule;
+      const events = (sch && Array.isArray(sch.events)) ? sch.events : [];
+      const hash = (sch && sch.summary && sch.summary.contentHash) || '';
+      if (silent && hash && hash === state.lastHash) {
+        return;
+      }
+      if (events.length === 0) {
+        if (!silent) await B.call('toast.show', { message: '当前学期暂无可同步日程' });
+        return;
+      }
+
+      const calEncoded = encodeURIComponent(state.calendarId || 'primary');
+      const existingByUid = new Map();
+      let pageToken = '';
+      do {
+        const query =
+          '/calendars/' + calEncoded +
+          '/events?privateExtendedProperty=' + encodeURIComponent('litangSource=litang') +
+          '&maxResults=250&singleEvents=false' +
+          (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+        const listRes = await gcalRequest('GET', query);
+        const items = (listRes && Array.isArray(listRes.items)) ? listRes.items : [];
+        for (const item of items) {
+          const uid =
+            item &&
+            item.extendedProperties &&
+            item.extendedProperties.private &&
+            item.extendedProperties.private.litangUid;
+          if (uid) existingByUid.set(String(uid), item);
+        }
+        pageToken = (listRes && listRes.nextPageToken) || '';
+      } while (pageToken);
+
+      let inserted = 0;
+      let updated = 0;
+      let deleted = 0;
+
+      for (const ev of events) {
+        const payload = toGoogleEventPayload(ev);
+        const prev = existingByUid.get(ev.uid);
+        existingByUid.delete(ev.uid);
+        if (!prev) {
+          await gcalRequest('POST', '/calendars/' + calEncoded + '/events', payload);
+          inserted++;
+        } else {
+          const prevStart = (prev.start && (prev.start.dateTime || prev.start.date)) || '';
+          const nextStart = payload.start.dateTime || payload.start.date || '';
+          const prevRrule = Array.isArray(prev.recurrence) ? prev.recurrence.join(';') : '';
+          const nextRrule = Array.isArray(payload.recurrence) ? payload.recurrence.join(';') : '';
+          const changed =
+            prev.summary !== payload.summary ||
+            (prev.location || '') !== payload.location ||
+            (prev.description || '') !== payload.description ||
+            prevStart.slice(0, 16) !== nextStart.slice(0, 16) ||
+            prevRrule !== nextRrule;
+          if (changed) {
+            await gcalRequest(
+              'PATCH',
+              '/calendars/' + calEncoded + '/events/' + encodeURIComponent(prev.id),
+              payload
+            );
+            updated++;
+          }
+        }
+      }
+
+      for (const stale of existingByUid.values()) {
+        await gcalRequest(
+          'DELETE',
+          '/calendars/' + calEncoded + '/events/' + encodeURIComponent(stale.id)
+        );
+        deleted++;
+      }
+
+      state.lastHash = hash;
+      state.lastSyncAt = new Date().toLocaleString('zh-CN');
+      await saveConfig();
+      const msg = '同步完成：新增 ' + inserted + '，更新 ' + updated + '，移除 ' + deleted;
+      log(msg);
+      if (!silent) {
+        await B.call('toast.show', { message: msg });
+      }
+    } catch (err) {
+      const msg = (err && err.message) || '同步失败';
+      log('同步异常：' + msg);
+      if (!silent) {
+        await B.call('toast.show', { message: msg });
+      }
+    } finally {
+      state.busy = false;
+      await render();
+    }
+  }
+
+  async function syncTimerState() {
+    if (state.autoSync && (state.accessToken || state.refreshToken)) {
+      await B.call('timer.set', { intervalSeconds: 1800 });
+    } else {
+      await B.call('timer.clear');
+    }
+  }
+
+  async function render() {
+    const sch = state.schedule;
+    const summary = (sch && sch.summary) || {
+      courseCount: 0,
+      examCount: 0,
+      deadlineCount: 0,
+      eventCount: 0,
+    };
+    const authed = Boolean(state.accessToken || state.refreshToken);
+    const termLabel = (sch && sch.term && sch.term.label) || '当前学期';
+
+    const blocks = [
+      {
+        type: 'status_card',
+        title: authed ? '已连接 Google 日历' : '未连接 Google 账号',
+        subtitle: termLabel + ' · 目标日历：' + state.calendarName,
+        tone: authed ? 'success' : 'neutral',
+        icon: 'calendar',
+        badge: state.busy ? '同步中' : (state.autoSync ? '自动同步已开' : '手动'),
+        metrics: [
+          { label: '课程', value: String(summary.courseCount || 0) },
+          { label: '考试', value: String(summary.examCount || 0) },
+          { label: '待办DDL', value: String(summary.deadlineCount || 0) },
+          { label: '总日程', value: String(summary.eventCount || 0) },
+        ],
+        primaryAction: authed
+          ? { id: 'sync_now', label: state.busy ? '同步中…' : '立即同步', disabled: state.busy }
+          : { id: 'oauth_login', label: '登录授权 Google', disabled: state.busy },
+      },
+      {
+        type: 'panel',
+        title: 'OAuth 凭据配置',
+        subtitle: '需在 Google Cloud Console 创建 OAuth Client ID 并启用 Calendar API',
+        icon: 'settings',
+        tone: 'neutral',
+        children: [
+          {
+            type: 'text_field',
+            id: 'client_id',
+            label: 'Google OAuth Client ID',
+            placeholder: 'xxxx.apps.googleusercontent.com',
+            value: state.clientId,
+          },
+          {
+            type: 'text_field',
+            id: 'client_secret',
+            label: 'Client Secret（可选，Web 客户端需要）',
+            placeholder: '留空则按纯 PKCE 流程',
+            value: state.clientSecret,
+          },
+          {
+            type: 'button_row',
+            buttons: [
+              { id: 'save_cfg', label: '保存配置', tone: 'neutral' },
+              { id: 'oauth_login', label: authed ? '重新授权' : '前往授权', tone: 'accent' },
+            ],
+          },
+        ],
+      },
+    ];
+
+    if (authed) {
+      if (state.calendars.length > 0) {
+        blocks.push({
+          type: 'chips_card',
+          title: '同步目标日历',
+          actionId: 'pick_calendar',
+          selected: state.calendarId,
+          options: state.calendars.slice(0, 8).map((c) => ({
+            value: c.id,
+            label: c.summary,
+          })),
+        });
+      }
+      blocks.push({
+        type: 'section_group',
+        items: [
+          {
+            type: 'switch',
+            id: 'toggle_auto_sync',
+            title: '静默自动同步',
+            subtitle: '课表、考试或作业更新时自动增量同步至 Google 日历',
+            value: state.autoSync,
+          },
+          {
+            type: 'kv',
+            title: '上次同步时间',
+            value: state.lastSyncAt || '尚未同步',
+          },
+          {
+            type: 'action',
+            id: 'logout',
+            title: '断开 Google 账号连接',
+            tone: 'danger',
+          },
+        ],
+      });
+    }
+
+    blocks.push({
+      type: 'mono_box',
+      title: '同步日志',
+      lines: state.logs,
+      emptyText: '暂无同步记录',
+    });
+
+    await B.call('ui.render', {
+      slot: 'main',
+      page: {
+        title: 'Google 日历同步',
+        refreshable: true,
+        refreshActionId: 'refresh',
+        headerActions: [{ id: 'refresh', icon: 'refresh', tooltip: '刷新' }],
+        blocks,
+      },
+    });
+  }
+
+  B.on('ui.mount', async function () {
+    await loadSchedule();
+    await render();
+  });
+
+  B.on('ui.refresh', async function () {
+    await loadSchedule();
+    if (state.accessToken || state.refreshToken) {
+      try { await loadCalendars(); } catch (_) {}
+    }
+    await render();
+  });
+
+  B.on('ui.queryChanged', function (evt) {
+    if (!evt) return;
+    if (evt.id === 'client_id') state.clientId = String(evt.value || '');
+    if (evt.id === 'client_secret') state.clientSecret = String(evt.value || '');
+  });
+
+  B.on('ui.action', async function (evt) {
+    if (!evt) return;
+    try {
+      switch (evt.actionId) {
+        case 'refresh':
+          await loadSchedule();
+          await render();
+          break;
+        case 'save_cfg':
+          await saveConfig();
+          await B.call('toast.show', { message: '配置已保存' });
+          break;
+        case 'oauth_login':
+          await startOAuth();
+          await syncTimerState();
+          await render();
+          break;
+        case 'sync_now':
+          await syncNow(false);
+          break;
+        case 'pick_calendar':
+          if (evt.value) {
+            state.calendarId = String(evt.value);
+            const found = state.calendars.find((c) => c.id === state.calendarId);
+            state.calendarName = found ? found.summary : state.calendarId;
+            state.lastHash = '';
+            await saveConfig();
+            await render();
+          }
+          break;
+        case 'toggle_auto_sync':
+          state.autoSync = evt.value === true;
+          await saveConfig();
+          await syncTimerState();
+          await render();
+          if (state.autoSync) await syncNow(true);
+          break;
+        case 'logout':
+          state.accessToken = '';
+          state.refreshToken = '';
+          state.expiresAt = 0;
+          state.autoSync = false;
+          state.lastHash = '';
+          await saveTokens();
+          await saveConfig();
+          await syncTimerState();
+          log('已断开 Google 账号连接');
+          await render();
+          break;
+      }
+    } catch (err) {
+      await B.call('toast.show', { message: (err && err.message) || '操作失败' });
+    }
+  });
+
+  B.on('schedule.updated', async function (evt) {
+    if (!state.autoSync) return;
+    log('收到日程变更事件：' + ((evt && evt.reason) || 'update'));
+    await syncNow(true);
+  });
+
+  B.on('timer.tick', async function () {
+    if (!state.autoSync) return;
+    await syncNow(true);
+  });
+
+  (async function init() {
+    try {
+      await loadPersisted();
+      await loadSchedule();
+      await syncTimerState();
+      await render();
+    } catch (err) {
+      log('初始化失败：' + ((err && err.message) || err));
+      await render();
+    }
+  })();
+})();
+</script>
+</body>
+</html>

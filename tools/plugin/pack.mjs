@@ -18,6 +18,7 @@ const ALLOWED_PERMISSIONS = new Set([
   'data:places',
   'data:notices',
   'data:courses',
+  'data:schedule',
   'data:courseHistory',
   'browser:open',
 ]);
@@ -25,7 +26,7 @@ const ALLOWED_PERMISSIONS = new Set([
 const SCHEMA_VERSION = 2;
 const MIN_HOST_API = 8;
 const MIN_ARCHIVE_HOST_API = 9;
-const MAX_HOST_API = 9;
+const MAX_HOST_API = 10;
 
 const MAX_JSON_PACKAGE_BYTES = 2 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;

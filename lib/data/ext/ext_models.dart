@@ -9,7 +9,7 @@ import 'ext_theme_spec.dart';
 const String kExtDocsUrl = 'https://docs.sawayaka516.top';
 
 /// 宿主当前支持的扩展协议版本。
-const int kExtHostApiVersion = 9;
+const int kExtHostApiVersion = 10;
 
 /// 当前宿主支持的扩展包结构协议版本。
 const int kExtSchemaVersion = 2;
@@ -504,6 +504,11 @@ enum ExtPermission {
     code: 'data:courses',
     label: '课表与课程目录',
     description: '只读读取本机已缓存的当前学期课程信息（不含分数）',
+  ),
+  dataSchedule(
+    code: 'data:schedule',
+    label: '当前学期日程',
+    description: '只读读取当前学期课表、教务考试与未完成作业 DDL（不含成绩与敏感凭据）',
   ),
   dataCourseHistory(
     code: 'data:courseHistory',

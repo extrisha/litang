@@ -17,6 +17,7 @@ import '../data/auth/cas_client.dart';
 import '../data/auth/jwgl_auth.dart';
 import '../data/calendar/calendar_service.dart';
 import '../data/chaoxing/chaoxing_auth.dart';
+import '../data/chaoxing/chaoxing_cache.dart';
 import '../data/chaoxing/chaoxing_client.dart';
 import '../data/life_cache.dart';
 import '../data/lms/homework_api.dart';
@@ -218,6 +219,15 @@ class ReminderService {
       final todos = await LmsApi(client).fetchTodos();
       final submitted = await fetchSubmittedIds(client, todos);
       await syncHomework(todos: todos, submittedActivityIds: submitted);
+      try {
+        await LifeCache.writeSubmittedTodoIds(
+          submitted,
+          username: jwgl.savedUsername,
+        );
+        await LifeCache.writeTodos(todos, username: jwgl.savedUsername);
+      } catch (e) {
+        debugPrint('[reminders] 缓存后台待办失败: ${e.runtimeType}');
+      }
 
       // 教务考试日程：失败不影响作业提醒
       try {
@@ -248,6 +258,14 @@ class ReminderService {
             final courses = await cxClient.fetchCourses();
             final works = await cxClient.fetchWorks(courses);
             await syncChaoxingWorks(works);
+            try {
+              final cxAccount = jwgl.savedUsername;
+              if (cxAccount.isNotEmpty) {
+                await ChaoxingCache.writeWorks(cxAccount, works);
+              }
+            } catch (e) {
+              debugPrint('[reminders] 缓存后台学习通作业失败: ${e.runtimeType}');
+            }
           }
         }
       } catch (_) {

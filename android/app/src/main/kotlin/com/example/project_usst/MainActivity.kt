@@ -35,5 +35,17 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         PdfTrimHandler.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         DownloadExportHandler.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        CalendarExportHandler.register(flutterEngine.dartExecutor.binaryMessenger, this)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (CalendarExportHandler.onRequestPermissionsResult(requestCode, grantResults)) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 }

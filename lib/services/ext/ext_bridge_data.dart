@@ -56,6 +56,10 @@ extension _ExtBridgeData on ExtBridge {
     return <String, dynamic>{
       'academicYear': cal?.academicYear ?? '',
       'currentWeek': cal?.currentWeek,
+      'periods': <Map<String, dynamic>>[
+        for (final p in JwglSchedule.periods)
+          <String, dynamic>{'period': p.period, 'start': p.start, 'end': p.end},
+      ],
       'term': term == null
           ? null
           : <String, dynamic>{
@@ -72,6 +76,46 @@ extension _ExtBridgeData on ExtBridge {
               'startDate': vacation.start.toIso8601String(),
               'endDate': vacation.end.toIso8601String(),
             },
+    };
+  }
+
+  Future<Map<String, dynamic>> _handleDataSchedule(
+    Map<String, dynamic> params,
+  ) async {
+    final syncIfMissing = params['syncIfMissing'] == true;
+    final override = scheduleOverride;
+    if (override != null) {
+      return override(syncIfMissing: syncIfMissing);
+    }
+    final snapshot = await ScheduleExportService.instance.collectCurrentTerm(
+      syncIfMissing: syncIfMissing,
+    );
+    final bundle = snapshot.bundle;
+    final term = snapshot.term;
+    return <String, dynamic>{
+      'loggedIn': snapshot.loggedIn,
+      'generatedAt': bundle.generatedAt.toIso8601String(),
+      'term': <String, dynamic>{
+        'id': bundle.termId,
+        'label': bundle.termLabel,
+        'startDate': term?.week1Monday.toIso8601String(),
+        'endDate': term?.endDate.toIso8601String(),
+        'weeks': bundle.totalWeeks,
+      },
+      'periods': <Map<String, dynamic>>[
+        for (final p in JwglSchedule.periods)
+          <String, dynamic>{'period': p.period, 'start': p.start, 'end': p.end},
+      ],
+      'summary': <String, dynamic>{
+        'courseCount': bundle.courseCount,
+        'examCount': bundle.examCount,
+        'deadlineCount': bundle.deadlineCount,
+        'eventCount': bundle.events.length,
+        'contentHash': bundle.contentHash,
+      },
+      'events': <Map<String, dynamic>>[
+        for (final e in bundle.events) e.toPluginJson(),
+      ],
     };
   }
 

@@ -169,7 +169,9 @@ void main() {
         throwsA(isA<ExtException>()),
       );
       expect(
-        () => parsePayload(validPayload()..['minHostApi'] = 10),
+        () => parsePayload(
+          validPayload()..['minHostApi'] = kExtHostApiVersion + 1,
+        ),
         throwsA(isA<ExtException>()),
       );
       expect(
@@ -199,7 +201,7 @@ void main() {
         );
 
     test('native 模式支持全部对称槽位与新增只读数据权限', () {
-      expect(kExtHostApiVersion, 9);
+      expect(kExtHostApiVersion, 10);
       expect(kExtSchemaVersion, 2);
       final pkg = parsePayload(<String, dynamic>{
         'schemaVersion': kExtSchemaVersion,
@@ -335,7 +337,9 @@ void main() {
         'bolt',
       );
       expect(
-        () => parsePayload(validPayload()..['minHostApi'] = 10),
+        () => parsePayload(
+          validPayload()..['minHostApi'] = kExtHostApiVersion + 1,
+        ),
         throwsA(isA<ExtException>()),
       );
 

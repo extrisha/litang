@@ -27,6 +27,7 @@ class TodayHeaderBar extends StatelessWidget {
     this.onOpenTermMenu,
     this.onBackToCurrentTerm,
     this.onOpenMap,
+    this.onExportSchedule,
     this.maxWeek = 20,
     this.onPrevWeek,
     this.onNextWeek,
@@ -52,6 +53,7 @@ class TodayHeaderBar extends StatelessWidget {
   final VoidCallback onOpenWeekMenu;
   final VoidCallback onBackToCurrentWeek;
   final VoidCallback? onOpenMap;
+  final VoidCallback? onExportSchedule;
   final int maxWeek;
   final VoidCallback? onPrevWeek;
   final VoidCallback? onNextWeek;
@@ -226,6 +228,14 @@ class TodayHeaderBar extends StatelessWidget {
                   )
                 : const SizedBox.shrink(key: ValueKey<String>('no-back')),
           ),
+          if (onExportSchedule != null) ...<Widget>[
+            const SizedBox(width: AppSpace.sm),
+            TodayHeaderAction(
+              icon: Icons.event_available_outlined,
+              tooltip: '导出日程',
+              onTap: onExportSchedule!,
+            ),
+          ],
           if (onOpenMap != null) ...<Widget>[
             const SizedBox(width: AppSpace.sm),
             TodayHeaderAction(

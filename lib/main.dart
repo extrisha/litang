@@ -48,6 +48,7 @@ import 'pages/update_page.dart';
 import 'services/desktop_font_loader.dart';
 import 'services/ext/ext_host.dart';
 import 'services/reminder_service.dart';
+import 'services/schedule_export_service.dart';
 import 'services/update_service.dart';
 import 'services/widget_sync_service.dart';
 import 'data/jwc/course_repository.dart';
@@ -88,6 +89,9 @@ Future<void> main() async {
   // 首帧后异步读内部测试开关、加载扩展与刷新小组件
   unawaited(InternalMode.instance.ensureLoaded());
   unawaited(ExtHost.instance.bootstrap());
+  ScheduleExportService.instance.onScheduleUpdated = (reason) =>
+      ExtHost.instance.notifyScheduleUpdated(reason: reason);
+  unawaited(ScheduleExportService.instance.ensureLoadedAndListen());
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
     unawaited(
       DesktopWindowPrefs.instance.ensureLoaded().then(

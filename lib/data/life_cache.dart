@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'cache_store.dart';
 import 'lms/rollcall_api.dart';
 import 'lms/todo_api.dart';
@@ -13,8 +15,12 @@ class LifeCache {
   LifeCache._();
 
   static const String _todosKey = 'life_todos_v1';
+  static const String _submittedTodosKey = 'life_submitted_todos_v1';
   static const String _examsKey = 'life_exams_v1';
   static const String _rollcallsKey = 'life_rollcalls_v1';
+
+  /// 一网畅学待办缓存更新通知（供静默日程同步与扩展宿主监听）。
+  static final ValueNotifier<int> todoChanges = ValueNotifier<int>(0);
 
   static String _key(String base, String username) {
     final user = username.trim();
@@ -29,11 +35,37 @@ class LifeCache {
   static Future<List<LmsTodo>?> readTodos({String username = ''}) =>
       _readList(_key(_todosKey, username), LmsTodo.fromCacheJson);
 
-  static Future<void> writeTodos(List<LmsTodo> items, {String username = ''}) =>
-      _writeList(
-        _key(_todosKey, username),
-        items.map((e) => e.toCacheJson()).toList(),
-      );
+  static Future<void> writeTodos(
+    List<LmsTodo> items, {
+    String username = '',
+  }) async {
+    await _writeList(
+      _key(_todosKey, username),
+      items.map((e) => e.toCacheJson()).toList(),
+    );
+    todoChanges.value++;
+  }
+
+  static Future<Set<int>> readSubmittedTodoIds({String username = ''}) async {
+    final entry = await CacheStore.read(_key(_submittedTodosKey, username));
+    final data = entry?.data;
+    if (data is! List) return const <int>{};
+    final out = <int>{};
+    for (final raw in data) {
+      if (raw is num) {
+        out.add(raw.toInt());
+      } else if (raw is String) {
+        final v = int.tryParse(raw);
+        if (v != null) out.add(v);
+      }
+    }
+    return out;
+  }
+
+  static Future<void> writeSubmittedTodoIds(
+    Set<int> ids, {
+    String username = '',
+  }) => CacheStore.write(_key(_submittedTodosKey, username), ids.toList());
 
   // ------------------------------------------------------------------ 考试
 

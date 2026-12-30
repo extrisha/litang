@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../cache_store.dart';
 import 'chaoxing_client.dart';
 
@@ -29,6 +31,9 @@ class ChaoxingCache {
   static const String _coursesKey = 'chaoxing_courses_v1';
   static const String _worksKey = 'chaoxing_works_v1';
   static const String _activitiesKey = 'chaoxing_activities_v1';
+
+  /// 学习通作业缓存更新通知（供静默日程同步与扩展宿主监听）。
+  static final ValueNotifier<int> workChanges = ValueNotifier<int>(0);
 
   static String _key(String base, String username) {
     final user = username.trim();
@@ -75,11 +80,14 @@ class ChaoxingCache {
     String username,
     List<ChaoxingWork> value, {
     List<String> failedCourses = const [],
-  }) => _writeList(
-    _key(_worksKey, username),
-    value.map((e) => e.toCacheJson()).toList(),
-    failedCourses: failedCourses,
-  );
+  }) async {
+    await _writeList(
+      _key(_worksKey, username),
+      value.map((e) => e.toCacheJson()).toList(),
+      failedCourses: failedCourses,
+    );
+    workChanges.value++;
+  }
 
   static Future<void> writeActivities(
     String username,

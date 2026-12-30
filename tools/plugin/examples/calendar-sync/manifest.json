@@ -1,0 +1,25 @@
+{
+  "id": "com.example.calendar-sync",
+  "name": "Google 日历同步",
+  "version": "1.0.0",
+  "minHostApi": 10,
+  "uiMode": "native",
+  "description": "通过 Google Calendar API 将当前学期课表、教务考试与未完成作业 DDL 幂等静默同步至 Google 日历（需自行配置 Google OAuth Client ID）",
+  "icon": {
+    "name": "calendar",
+    "role": "academic"
+  },
+  "permissions": [
+    "data:schedule",
+    "storage",
+    "web:auth",
+    "net:fetch",
+    "notify"
+  ],
+  "allowedHosts": [
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+  ],
+  "worker": "worker.html"
+}
