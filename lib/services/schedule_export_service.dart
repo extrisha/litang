@@ -84,16 +84,27 @@ class CalendarSyncResult {
     required this.inserted,
     required this.updated,
     required this.deleted,
+    this.skippedDeleted = 0,
+    this.skippedDeletedUids = const <String>[],
+    this.matchedRecords = const <String, ({int? eventId, String syncId})>{},
   });
 
   final int inserted;
   final int updated;
   final int deleted;
+  final int skippedDeleted;
+  final List<String> skippedDeletedUids;
+  final Map<String, ({int? eventId, String syncId})> matchedRecords;
 
   int get totalChanged => inserted + updated + deleted;
 
   String get summaryText {
-    if (totalChanged == 0) return '系统日历已是最新，无需更新';
+    if (totalChanged == 0) {
+      if (skippedDeleted > 0) {
+        return '系统日历已是最新（保留 $skippedDeleted 条手动删除）';
+      }
+      return '系统日历已是最新，无需更新';
+    }
     final parts = <String>[
       if (inserted > 0) '新增 $inserted 条',
       if (updated > 0) '更新 $updated 条',
@@ -119,15 +130,91 @@ class IcsExportResult {
   final bool cancelled;
 }
 
-/// 当前账号的系统日历静默同步配置。
+/// 单条已同步日程的本地源快照与系统日历 ID 映射（用于字段级 diff、身份兜底与尊重外部删除）。
 @immutable
-class ScheduleSyncPrefs {
-  const ScheduleSyncPrefs({
+class SyncedEventRecord {
+  const SyncedEventRecord({
+    this.eventId,
+    this.syncId = '',
+    required this.title,
+    required this.startMillis,
+    required this.endMillis,
+    required this.allDay,
+    required this.location,
+    required this.description,
+    required this.rrule,
+  });
+
+  factory SyncedEventRecord.fromEvent(
+    ScheduleExportEvent event, {
+    int? eventId,
+    String syncId = '',
+  }) {
+    return SyncedEventRecord(
+      eventId: eventId,
+      syncId: syncId,
+      title: event.title,
+      startMillis: event.start.millisecondsSinceEpoch,
+      endMillis: event.end.millisecondsSinceEpoch,
+      allDay: event.allDay,
+      location: event.location,
+      description: event.description,
+      rrule: event.rrule ?? '',
+    );
+  }
+
+  final int? eventId;
+  final String syncId;
+  final String title;
+  final int startMillis;
+  final int endMillis;
+  final bool allDay;
+  final String location;
+  final String description;
+  final String rrule;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    if (eventId != null && eventId! > 0) 'eventId': eventId,
+    if (syncId.isNotEmpty) 'syncId': syncId,
+    'title': title,
+    'startMillis': startMillis,
+    'endMillis': endMillis,
+    'allDay': allDay,
+    'location': location,
+    'description': description,
+    'rrule': rrule,
+  };
+
+  static SyncedEventRecord? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final startMillis = (raw['startMillis'] as num?)?.toInt();
+    final endMillis = (raw['endMillis'] as num?)?.toInt();
+    if (startMillis == null || endMillis == null) return null;
+    final rawId = (raw['eventId'] as num?)?.toInt();
+    return SyncedEventRecord(
+      eventId: (rawId != null && rawId > 0) ? rawId : null,
+      syncId: '${raw['syncId'] ?? ''}'.trim(),
+      title: '${raw['title'] ?? ''}',
+      startMillis: startMillis,
+      endMillis: endMillis,
+      allDay: raw['allDay'] == true,
+      location: '${raw['location'] ?? ''}',
+      description: '${raw['description'] ?? ''}',
+      rrule: '${raw['rrule'] ?? ''}',
+    );
+  }
+}
+
+/// 单个日程分组（课表与考试 / 作业 DDL）的系统日历绑定与同步配置。
+@immutable
+class ScheduleGroupSyncPrefs {
+  const ScheduleGroupSyncPrefs({
     this.calendarId,
     this.calendarName = '',
     this.autoSyncEnabled = false,
     this.lastSyncedAt,
     this.lastSyncedHash = '',
+    this.syncedRecords = const <String, SyncedEventRecord>{},
   });
 
   final int? calendarId;
@@ -135,10 +222,14 @@ class ScheduleSyncPrefs {
   final bool autoSyncEnabled;
   final DateTime? lastSyncedAt;
   final String lastSyncedHash;
+  final Map<String, SyncedEventRecord> syncedRecords;
 
   bool get hasCalendar => calendarId != null && calendarId! > 0;
 
-  ScheduleSyncPrefs copyWith({
+  /// 是否曾同步过日程（用于当作业 DDL 归零时仍触发清理日历中最后一条残留待办）。
+  bool get hasSyncedHistory => lastSyncedAt != null || syncedRecords.isNotEmpty;
+
+  ScheduleGroupSyncPrefs copyWith({
     int? calendarId,
     bool clearCalendar = false,
     String? calendarName,
@@ -146,8 +237,9 @@ class ScheduleSyncPrefs {
     DateTime? lastSyncedAt,
     bool clearLastSyncedAt = false,
     String? lastSyncedHash,
+    Map<String, SyncedEventRecord>? syncedRecords,
   }) {
-    return ScheduleSyncPrefs(
+    return ScheduleGroupSyncPrefs(
       calendarId: clearCalendar ? null : (calendarId ?? this.calendarId),
       calendarName: clearCalendar ? '' : (calendarName ?? this.calendarName),
       autoSyncEnabled: autoSyncEnabled ?? this.autoSyncEnabled,
@@ -155,6 +247,7 @@ class ScheduleSyncPrefs {
           ? null
           : (lastSyncedAt ?? this.lastSyncedAt),
       lastSyncedHash: lastSyncedHash ?? this.lastSyncedHash,
+      syncedRecords: syncedRecords ?? this.syncedRecords,
     );
   }
 
@@ -164,16 +257,113 @@ class ScheduleSyncPrefs {
     'autoSyncEnabled': autoSyncEnabled,
     'lastSyncedAt': lastSyncedAt?.toIso8601String(),
     'lastSyncedHash': lastSyncedHash,
+    'syncedRecords': <String, dynamic>{
+      for (final entry in syncedRecords.entries)
+        entry.key: entry.value.toJson(),
+    },
   };
 
-  static ScheduleSyncPrefs fromJson(Object? raw) {
-    if (raw is! Map) return const ScheduleSyncPrefs();
-    return ScheduleSyncPrefs(
+  static ScheduleGroupSyncPrefs fromJson(Object? raw) {
+    if (raw is! Map) return const ScheduleGroupSyncPrefs();
+    final parsedRecords = <String, SyncedEventRecord>{};
+    final rawRecords = raw['syncedRecords'];
+    if (rawRecords is Map) {
+      for (final entry in rawRecords.entries) {
+        final uid = '${entry.key}'.trim();
+        if (uid.isEmpty) continue;
+        final rec = SyncedEventRecord.fromJson(entry.value);
+        if (rec != null) parsedRecords[uid] = rec;
+      }
+    }
+    return ScheduleGroupSyncPrefs(
       calendarId: (raw['calendarId'] as num?)?.toInt(),
       calendarName: '${raw['calendarName'] ?? ''}'.trim(),
       autoSyncEnabled: raw['autoSyncEnabled'] == true,
       lastSyncedAt: DateTime.tryParse('${raw['lastSyncedAt'] ?? ''}'),
       lastSyncedHash: '${raw['lastSyncedHash'] ?? ''}'.trim(),
+      syncedRecords: Map<String, SyncedEventRecord>.unmodifiable(parsedRecords),
+    );
+  }
+}
+
+/// 当前账号的系统日历同步与提醒配置（v2：按「课表与考试」/「作业 DDL」独立管理，兼容 v1 自动迁移）。
+@immutable
+class ScheduleSyncPrefs {
+  const ScheduleSyncPrefs({
+    this.academic = const ScheduleGroupSyncPrefs(),
+    this.deadline = const ScheduleGroupSyncPrefs(),
+    this.reminders = ScheduleReminderPrefs.defaults,
+  });
+
+  final ScheduleGroupSyncPrefs academic;
+  final ScheduleGroupSyncPrefs deadline;
+  final ScheduleReminderPrefs reminders;
+
+  ScheduleGroupSyncPrefs group(ScheduleExportGroup g) => switch (g) {
+    ScheduleExportGroup.academic => academic,
+    ScheduleExportGroup.deadline => deadline,
+  };
+
+  bool get anyAutoSyncEnabled =>
+      (academic.autoSyncEnabled && academic.hasCalendar) ||
+      (deadline.autoSyncEnabled && deadline.hasCalendar);
+
+  ScheduleSyncPrefs copyWith({
+    ScheduleGroupSyncPrefs? academic,
+    ScheduleGroupSyncPrefs? deadline,
+    ScheduleReminderPrefs? reminders,
+  }) {
+    return ScheduleSyncPrefs(
+      academic: academic ?? this.academic,
+      deadline: deadline ?? this.deadline,
+      reminders: reminders ?? this.reminders,
+    );
+  }
+
+  ScheduleSyncPrefs copyWithGroup(
+    ScheduleExportGroup g,
+    ScheduleGroupSyncPrefs next,
+  ) => switch (g) {
+    ScheduleExportGroup.academic => copyWith(academic: next),
+    ScheduleExportGroup.deadline => copyWith(deadline: next),
+  };
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'version': 2,
+    'academic': academic.toJson(),
+    'deadline': deadline.toJson(),
+    'reminders': reminders.toJson(),
+  };
+
+  static ScheduleSyncPrefs fromJson(Object? raw) {
+    if (raw is! Map) return const ScheduleSyncPrefs();
+    final version = (raw['version'] as num?)?.toInt() ?? 1;
+    if (version >= 2 ||
+        raw.containsKey('academic') ||
+        raw.containsKey('deadline')) {
+      return ScheduleSyncPrefs(
+        academic: ScheduleGroupSyncPrefs.fromJson(raw['academic']),
+        deadline: ScheduleGroupSyncPrefs.fromJson(raw['deadline']),
+        reminders: ScheduleReminderPrefs.fromJson(raw['reminders']),
+      );
+    }
+
+    // v1 平滑迁移：两个分组继承旧目标日历与开关，清空旧哈希以便首次增量对齐并无重复认领历史事件。
+    final legacyCalendarId = (raw['calendarId'] as num?)?.toInt();
+    final legacyCalendarName = '${raw['calendarName'] ?? ''}'.trim();
+    final legacyAutoSync = raw['autoSyncEnabled'] == true;
+    final legacyLastSyncedAt = DateTime.tryParse('${raw['lastSyncedAt'] ?? ''}');
+    final migratedGroup = ScheduleGroupSyncPrefs(
+      calendarId: legacyCalendarId,
+      calendarName: legacyCalendarName,
+      autoSyncEnabled: legacyAutoSync,
+      lastSyncedAt: legacyLastSyncedAt,
+      lastSyncedHash: '',
+    );
+    return ScheduleSyncPrefs(
+      academic: migratedGroup,
+      deadline: migratedGroup,
+      reminders: ScheduleReminderPrefs.defaults,
     );
   }
 }
@@ -249,14 +439,32 @@ class ScheduleExportService {
   Future<DeviceCalendarAccount?> Function()? createLocalCalendarOverride;
 
   @visibleForTesting
-  Future<CalendarSyncResult> Function(
-    ScheduleExportBundle bundle,
-    int calendarId,
-  )?
+  Future<CalendarSyncResult> Function({
+    required ScheduleExportBundle bundle,
+    required ScheduleExportGroup group,
+    required int calendarId,
+    required Map<String, SyncedEventRecord> previousSnapshots,
+    required bool restoreMissing,
+  })?
   syncChannelOverride;
 
   @visibleForTesting
-  Future<int> Function(int calendarId)? clearChannelOverride;
+  Future<int> Function({
+    required ScheduleExportGroup group,
+    required int calendarId,
+    required List<int> knownEventIds,
+    required List<String> knownSyncIds,
+  })?
+  clearChannelOverride;
+
+  @visibleForTesting
+  Future<int> Function({
+    required ScheduleExportBundle bundle,
+    required ScheduleExportGroup group,
+    required int calendarId,
+    required Map<String, SyncedEventRecord> knownRecords,
+  })?
+  applyRemindersChannelOverride;
 
   @visibleForTesting
   bool? systemCalendarSupportedOverride;
@@ -374,18 +582,25 @@ class ScheduleExportService {
   }
 
   /// 供单元测试或外部在刷新后直接触发一次静默同步检查。
-  Future<void> triggerSilentSyncIfEnabled() {
+  Future<void> triggerSilentSyncIfEnabled({ScheduleExportGroup? onlyGroup}) {
     if (!_effectiveSystemCalendarSupported) return Future<void>.value();
     final current = prefs.value;
-    if (!current.autoSyncEnabled || !current.hasCalendar) {
+    if (onlyGroup != null) {
+      final gp = current.group(onlyGroup);
+      if (!gp.autoSyncEnabled || !gp.hasCalendar) {
+        return Future<void>.value();
+      }
+    } else if (!current.anyAutoSyncEnabled) {
       return Future<void>.value();
     }
-    return _silentSyncInFlight ??= _runSilentSync().whenComplete(() {
+    return _silentSyncInFlight ??= _runSilentSync(
+      onlyGroup: onlyGroup,
+    ).whenComplete(() {
       _silentSyncInFlight = null;
     });
   }
 
-  Future<void> _runSilentSync() async {
+  Future<void> _runSilentSync({ScheduleExportGroup? onlyGroup}) async {
     try {
       final account = await _resolveAccount();
       if (account.isEmpty) return;
@@ -393,31 +608,45 @@ class ScheduleExportService {
         await reloadPrefs();
       }
       final current = prefs.value;
-      if (!current.autoSyncEnabled || !current.hasCalendar) return;
+      final groups = onlyGroup != null
+          ? <ScheduleExportGroup>[onlyGroup]
+          : ScheduleExportGroup.values;
+      final activeGroups = groups.where((g) {
+        final gp = current.group(g);
+        return gp.autoSyncEnabled && gp.hasCalendar;
+      }).toList();
+      if (activeGroups.isEmpty) return;
 
       final perm = await checkCalendarPermission();
       if (!perm.granted) return;
 
       final snapshot = await collectCurrentTerm();
-      if (snapshot.bundle.isEmpty) return;
-      if (snapshot.bundle.contentHash == current.lastSyncedHash) {
-        return;
-      }
+      for (final group in activeGroups) {
+        final gp = prefs.value.group(group);
+        if (!gp.autoSyncEnabled || !gp.hasCalendar) continue;
+        final groupBundle = snapshot.bundle.forGroup(group);
+        if (groupBundle.isEmpty && !gp.hasSyncedHistory) continue;
+        if (groupBundle.contentHash == gp.lastSyncedHash) continue;
 
-      await syncToSystemCalendar(
-        snapshot.bundle,
-        calendarId: current.calendarId!,
-        calendarName: current.calendarName,
-        updatePrefs: true,
-      );
-      debugPrint('[schedule_sync] 静默同步完成: ${snapshot.bundle.events.length} 条');
+        await syncToSystemCalendar(
+          groupBundle,
+          group: group,
+          calendarId: gp.calendarId!,
+          calendarName: gp.calendarName,
+          updatePrefs: true,
+          restoreMissing: false,
+        );
+        debugPrint(
+          '[schedule_sync] 静默同步完成 (${group.name}): ${groupBundle.events.length} 条',
+        );
+      }
     } catch (e) {
       // 静默后台同步失败不打扰用户，保留日志排查
       debugPrint('[schedule_sync] 静默同步失败: ${e.runtimeType}');
     }
   }
 
-  /// 汇总当前学期课表、教务考试与未完成作业 DDL。
+  /// 汇总当前学期课表、教务考试与未完成作业 DDL（应用当前账号自定义提醒配置）。
   Future<ScheduleCollectionSnapshot> collectCurrentTerm({
     bool syncIfMissing = false,
   }) async {
@@ -501,6 +730,7 @@ class ScheduleExportService {
       tronTodos: tronTodos,
       submittedTronTodoIds: submittedIds,
       chaoxingWorks: chaoxingWorks,
+      reminders: prefs.value.reminders,
     );
 
     return ScheduleCollectionSnapshot(
@@ -515,16 +745,33 @@ class ScheduleExportService {
     );
   }
 
-  /// 生成并导出 `.ics` 文件（Android 写入 `Download/理堂/`，桌面端弹出「另存为」）。
-  Future<IcsExportResult> exportIcs(ScheduleExportBundle bundle) async {
-    if (bundle.isEmpty) {
-      throw const AppException(AppFailure.unknown, '当前学期暂无可导出的课程、考试或待办');
+  /// 生成并导出 `.ics` 文件（支持按大类分组导出或全量导出）。
+  Future<IcsExportResult> exportIcs(
+    ScheduleExportBundle bundle, {
+    ScheduleExportGroup? group,
+  }) async {
+    final targetBundle = group == null ? bundle : bundle.forGroup(group);
+    if (targetBundle.isEmpty) {
+      final emptyMsg = switch (group) {
+        ScheduleExportGroup.academic => '当前学期暂无可导出的课程或考试',
+        ScheduleExportGroup.deadline => '当前暂无未完成的作业 DDL',
+        null => '当前学期暂无可导出的课程、考试或待办',
+      };
+      throw AppException(AppFailure.unknown, emptyMsg);
     }
-    final content = IcsGenerator.generate(bundle);
+    final calName = group == null
+        ? '理堂日程 · ${targetBundle.termLabel}'
+        : '理堂${group.label} · ${targetBundle.termLabel}';
+    final content = IcsGenerator.generate(targetBundle, calendarName: calName);
     final safeTerm = AttachmentCache.safeFilename(
-      bundle.termId.isEmpty ? 'schedule' : bundle.termId,
+      targetBundle.termId.isEmpty ? 'schedule' : targetBundle.termId,
     );
-    final fileName = '理堂日程_$safeTerm.ics';
+    final prefix = switch (group) {
+      ScheduleExportGroup.academic => '理堂课表与考试',
+      ScheduleExportGroup.deadline => '理堂作业DDL',
+      null => '理堂日程',
+    };
+    final fileName = '${prefix}_$safeTerm.ics';
 
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
@@ -685,39 +932,66 @@ class ScheduleExportService {
     }
   }
 
-  /// 幂等增量同步日程至指定系统日历。
+  /// 按大类分组幂等增量同步日程至指定系统日历。
+  ///
+  /// - [restoreMissing] 为 `false`（静默同步）时尊重用户在外部日历手动删除的事件，不再重建；
+  ///   为 `true`（手动点「立即同步」）时会补回缺失事件。
+  /// - 当「作业 DDL」待办归零但此前有同步记录时，允许下发空列表以自动清除残留的已完成 DDL。
   Future<CalendarSyncResult> syncToSystemCalendar(
     ScheduleExportBundle bundle, {
+    required ScheduleExportGroup group,
     required int calendarId,
     required String calendarName,
     bool updatePrefs = true,
+    bool restoreMissing = true,
   }) async {
     if (!_effectiveSystemCalendarSupported) {
       throw const AppException(AppFailure.unknown, '当前平台暂不支持直写系统日历');
     }
-    if (bundle.isEmpty) {
-      throw const AppException(AppFailure.unknown, '当前学期暂无可同步的日程');
+    final groupBundle = bundle.forGroup(group);
+    final currentGroupPrefs = prefs.value.group(group);
+    final sameCalendar = currentGroupPrefs.calendarId == calendarId;
+    final previousRecords = sameCalendar
+        ? currentGroupPrefs.syncedRecords
+        : const <String, SyncedEventRecord>{};
+
+    if (groupBundle.isEmpty && !currentGroupPrefs.hasSyncedHistory) {
+      if (!restoreMissing) {
+        return const CalendarSyncResult(inserted: 0, updated: 0, deleted: 0);
+      }
+      final emptyMsg = group == ScheduleExportGroup.academic
+          ? '当前学期暂无可同步的课程或考试'
+          : '当前暂无未完成的作业 DDL';
+      throw AppException(AppFailure.unknown, emptyMsg);
     }
 
     final CalendarSyncResult result;
     if (syncChannelOverride != null) {
-      result = await syncChannelOverride!(bundle, calendarId);
+      result = await syncChannelOverride!(
+        bundle: groupBundle,
+        group: group,
+        calendarId: calendarId,
+        previousSnapshots: previousRecords,
+        restoreMissing: restoreMissing,
+      );
     } else {
       try {
         final raw = await _channel.invokeMapMethod<Object?, Object?>(
           'syncEvents',
           <String, dynamic>{
             'calendarId': calendarId,
+            'group': group.name,
+            'restoreMissing': restoreMissing,
             'events': <Map<String, dynamic>>[
-              for (final e in bundle.events) e.toChannelJson(),
+              for (final e in groupBundle.events) e.toChannelJson(),
             ],
+            'previousSnapshots': <String, dynamic>{
+              for (final entry in previousRecords.entries)
+                entry.key: entry.value.toJson(),
+            },
           },
         );
-        result = CalendarSyncResult(
-          inserted: (raw?['inserted'] as num?)?.toInt() ?? 0,
-          updated: (raw?['updated'] as num?)?.toInt() ?? 0,
-          deleted: (raw?['deleted'] as num?)?.toInt() ?? 0,
-        );
+        result = _parseSyncResult(raw);
       } on PlatformException catch (e) {
         throw AppException(
           AppFailure.unknown,
@@ -728,30 +1002,170 @@ class ScheduleExportService {
     }
 
     if (updatePrefs) {
-      final next = prefs.value.copyWith(
-        calendarId: calendarId,
-        calendarName: calendarName,
-        lastSyncedAt: DateTime.now(),
-        lastSyncedHash: bundle.contentHash,
-      );
-      await _savePrefs(next);
+      final skippedSet = result.skippedDeletedUids.toSet();
+      final nextRecords = <String, SyncedEventRecord>{};
+      for (final ev in groupBundle.events) {
+        if (skippedSet.contains(ev.uid)) {
+          final prev = previousRecords[ev.uid];
+          if (prev != null) nextRecords[ev.uid] = prev;
+          continue;
+        }
+        final matched = result.matchedRecords[ev.uid];
+        final prev = previousRecords[ev.uid];
+        nextRecords[ev.uid] = SyncedEventRecord.fromEvent(
+          ev,
+          eventId: matched?.eventId ?? prev?.eventId,
+          syncId: (matched != null && matched.syncId.isNotEmpty)
+              ? matched.syncId
+              : (prev?.syncId ?? ''),
+        );
+      }
+
+      final nextGroup = prefs.value
+          .group(group)
+          .copyWith(
+            calendarId: calendarId,
+            calendarName: calendarName,
+            lastSyncedAt: DateTime.now(),
+            lastSyncedHash: groupBundle.contentHash,
+            syncedRecords: Map<String, SyncedEventRecord>.unmodifiable(
+              nextRecords,
+            ),
+          );
+      await _savePrefs(prefs.value.copyWithGroup(group, nextGroup));
     }
     return result;
   }
 
-  /// 仅清除目标日历中由理堂导入的日程，绝不影响用户的其它日程。
-  Future<int> clearSyncedEvents({required int calendarId}) async {
+  CalendarSyncResult _parseSyncResult(Map<Object?, Object?>? raw) {
+    final matchedRecords = <String, ({int? eventId, String syncId})>{};
+    final rawMatched = raw?['matchedRecords'];
+    if (rawMatched is Map) {
+      for (final entry in rawMatched.entries) {
+        final uid = '${entry.key}'.trim();
+        final val = entry.value;
+        if (uid.isEmpty || val is! Map) continue;
+        final eid = (val['eventId'] as num?)?.toInt();
+        final sid = '${val['syncId'] ?? ''}'.trim();
+        matchedRecords[uid] = (
+          eventId: (eid != null && eid > 0) ? eid : null,
+          syncId: sid,
+        );
+      }
+    }
+    final skippedUids = <String>[];
+    final rawSkipped = raw?['skippedDeletedUids'];
+    if (rawSkipped is List) {
+      for (final item in rawSkipped) {
+        final uid = '$item'.trim();
+        if (uid.isNotEmpty) skippedUids.add(uid);
+      }
+    }
+    return CalendarSyncResult(
+      inserted: (raw?['inserted'] as num?)?.toInt() ?? 0,
+      updated: (raw?['updated'] as num?)?.toInt() ?? 0,
+      deleted: (raw?['deleted'] as num?)?.toInt() ?? 0,
+      skippedDeleted: (raw?['skippedDeleted'] as num?)?.toInt() ?? 0,
+      skippedDeletedUids: List<String>.unmodifiable(skippedUids),
+      matchedRecords: Map<String, ({int? eventId, String syncId})>.unmodifiable(
+        matchedRecords,
+      ),
+    );
+  }
+
+  /// 将当前提醒配置显式应用到指定分组已同步到系统日历的事件（不修改事件正文、时间与地点）。
+  Future<int> applyRemindersToSystemCalendar(
+    ScheduleExportBundle bundle, {
+    required ScheduleExportGroup group,
+  }) async {
+    if (!_effectiveSystemCalendarSupported) {
+      throw const AppException(AppFailure.unknown, '当前平台暂不支持修改系统日历提醒');
+    }
+    final gp = prefs.value.group(group);
+    if (!gp.hasCalendar) {
+      throw const AppException(AppFailure.unknown, '请先绑定目标系统日历');
+    }
+    final groupBundle = bundle.forGroup(group);
+    if (groupBundle.isEmpty) return 0;
+
+    if (applyRemindersChannelOverride != null) {
+      return applyRemindersChannelOverride!(
+        bundle: groupBundle,
+        group: group,
+        calendarId: gp.calendarId!,
+        knownRecords: gp.syncedRecords,
+      );
+    }
+
+    try {
+      final targets = <Map<String, dynamic>>[
+        for (final ev in groupBundle.events)
+          <String, dynamic>{
+            'uid': ev.uid,
+            'syncTag': ev.syncTag,
+            'kind': ev.kind.name,
+            'reminderMinutes': ev.effectiveReminderMinutes,
+            'useCalendarDefaultReminder':
+                ev.useCalendarDefaultReminder ||
+                ev.effectiveReminderMinutes.isEmpty,
+            if (gp.syncedRecords[ev.uid]?.eventId != null)
+              'knownEventId': gp.syncedRecords[ev.uid]!.eventId,
+            if ((gp.syncedRecords[ev.uid]?.syncId ?? '').isNotEmpty)
+              'knownSyncId': gp.syncedRecords[ev.uid]!.syncId,
+          },
+      ];
+      return (await _channel.invokeMethod<int>(
+            'applyReminders',
+            <String, dynamic>{
+              'calendarId': gp.calendarId!,
+              'group': group.name,
+              'targets': targets,
+            },
+          )) ??
+          0;
+    } on PlatformException catch (e) {
+      throw AppException(
+        AppFailure.unknown,
+        e.message?.isNotEmpty == true ? e.message! : '更新已同步事件提醒失败，请重试',
+        e,
+      );
+    }
+  }
+
+  /// 仅清除目标日历中由理堂导入且属于 [group] 的日程，绝不影响另一分类与用户的个人日程。
+  Future<int> clearSyncedEvents({
+    required ScheduleExportGroup group,
+    required int calendarId,
+  }) async {
     if (!_effectiveSystemCalendarSupported) {
       throw const AppException(AppFailure.unknown, '当前平台暂不支持清理系统日历');
     }
+    final gp = prefs.value.group(group);
+    final knownEventIds = <int>[
+      for (final rec in gp.syncedRecords.values)
+        if (rec.eventId != null && rec.eventId! > 0) rec.eventId!,
+    ];
+    final knownSyncIds = <String>[
+      for (final rec in gp.syncedRecords.values)
+        if (rec.syncId.isNotEmpty) rec.syncId,
+    ];
+
     final int deleted;
     if (clearChannelOverride != null) {
-      deleted = await clearChannelOverride!(calendarId);
+      deleted = await clearChannelOverride!(
+        group: group,
+        calendarId: calendarId,
+        knownEventIds: knownEventIds,
+        knownSyncIds: knownSyncIds,
+      );
     } else {
       try {
         deleted =
             (await _channel.invokeMethod<int>('clearEvents', <String, dynamic>{
               'calendarId': calendarId,
+              'group': group.name,
+              'knownEventIds': knownEventIds,
+              'knownSyncIds': knownSyncIds,
             })) ??
             0;
       } on PlatformException catch (e) {
@@ -762,29 +1176,54 @@ class ScheduleExportService {
         );
       }
     }
-    await _savePrefs(
-      prefs.value.copyWith(lastSyncedHash: '', clearLastSyncedAt: true),
+    final nextGroup = gp.copyWith(
+      lastSyncedHash: '',
+      clearLastSyncedAt: true,
+      syncedRecords: const <String, SyncedEventRecord>{},
     );
+    await _savePrefs(prefs.value.copyWithGroup(group, nextGroup));
     return deleted;
   }
 
-  /// 切换数据刷新时的静默自动同步开关。
-  Future<void> setAutoSyncEnabled(bool enabled) async {
-    await _savePrefs(prefs.value.copyWith(autoSyncEnabled: enabled));
+  /// 切换指定分组在数据刷新时的静默自动同步开关。
+  Future<void> setAutoSyncEnabled(
+    ScheduleExportGroup group,
+    bool enabled,
+  ) async {
+    final nextGroup = prefs.value
+        .group(group)
+        .copyWith(autoSyncEnabled: enabled);
+    await _savePrefs(prefs.value.copyWithGroup(group, nextGroup));
     if (enabled) {
-      unawaited(triggerSilentSyncIfEnabled());
+      unawaited(triggerSilentSyncIfEnabled(onlyGroup: group));
     }
   }
 
-  /// 切换绑定的目标日历账户（清空旧哈希以便立即重新增量对齐）。
-  Future<void> selectTargetCalendar(DeviceCalendarAccount account) async {
-    await _savePrefs(
-      prefs.value.copyWith(
-        calendarId: account.id,
-        calendarName: account.displayName,
-        lastSyncedHash: '',
-      ),
+  /// 切换指定分组绑定的目标日历账户（更换到不同日历时清空旧同步映射与哈希）。
+  Future<void> selectTargetCalendar(
+    ScheduleExportGroup group,
+    DeviceCalendarAccount account,
+  ) async {
+    final prev = prefs.value.group(group);
+    final changedCalendar = prev.calendarId != account.id;
+    final nextGroup = prev.copyWith(
+      calendarId: account.id,
+      calendarName: account.displayName,
+      lastSyncedHash: '',
+      syncedRecords: changedCalendar
+          ? const <String, SyncedEventRecord>{}
+          : prev.syncedRecords,
     );
+    await _savePrefs(prefs.value.copyWithGroup(group, nextGroup));
+  }
+
+  /// 更新单类日程（课程 / 考试 / 作业 DDL）的默认提醒配置（默认仅作用于后续新建事件）。
+  Future<void> setReminderConfig(
+    ExportEventKind kind,
+    EventReminderConfig config,
+  ) async {
+    final nextReminders = prefs.value.reminders.copyWithKind(kind, config);
+    await _savePrefs(prefs.value.copyWith(reminders: nextReminders));
   }
 
   @visibleForTesting
@@ -803,6 +1242,7 @@ class ScheduleExportService {
     createLocalCalendarOverride = null;
     syncChannelOverride = null;
     clearChannelOverride = null;
+    applyRemindersChannelOverride = null;
     systemCalendarSupportedOverride = null;
     silentSyncDebounceOverride = _silentSyncDebounce;
     useMemoryPrefsForTest = false;

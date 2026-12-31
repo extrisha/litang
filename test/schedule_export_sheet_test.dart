@@ -62,7 +62,7 @@ void main() {
     expect(tapped, isTrue);
   });
 
-  testWidgets('showScheduleExportSheet 展示当前学期统计、系统日历同步与扩展入口', (tester) async {
+  testWidgets('showScheduleExportSheet 支持分段切换课表/DDL、独立同步与自定义提醒', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -73,10 +73,20 @@ void main() {
     service.systemCalendarSupportedOverride = true;
     service.checkPermissionOverride = () async =>
         (granted: true, permanentlyDenied: false);
-    var syncCount = 0;
-    service.syncChannelOverride = (bundle, calendarId) async {
-      syncCount++;
-      return const CalendarSyncResult(inserted: 3, updated: 0, deleted: 0);
+    final syncedGroups = <(ScheduleExportGroup, int)>[];
+    service.syncChannelOverride = ({
+      required bundle,
+      required group,
+      required calendarId,
+      required previousSnapshots,
+      required restoreMissing,
+    }) async {
+      syncedGroups.add((group, calendarId));
+      return CalendarSyncResult(
+        inserted: bundle.events.length,
+        updated: 0,
+        deleted: 0,
+      );
     };
     service.collectOverride = ({bool syncIfMissing = false}) async {
       final bundle = ScheduleExportBundle(
@@ -88,11 +98,18 @@ void main() {
         deadlineCount: 3,
         events: <ScheduleExportEvent>[
           ScheduleExportEvent(
-            uid: 'litang-u1@litang.local',
+            uid: 'litang-course-u1@litang.local',
             kind: ExportEventKind.course,
             title: '高等数学',
             start: DateTime(2026, 9, 7, 8, 0),
             end: DateTime(2026, 9, 7, 9, 25),
+          ),
+          ScheduleExportEvent(
+            uid: 'litang-ddl-u2@litang.local',
+            kind: ExportEventKind.deadline,
+            title: '[DDL] 作业一',
+            start: DateTime(2026, 10, 15, 23, 29),
+            end: DateTime(2026, 10, 15, 23, 59),
           ),
         ],
       );
@@ -109,12 +126,22 @@ void main() {
     };
 
     await service.selectTargetCalendar(
+      ScheduleExportGroup.academic,
       const DeviceCalendarAccount(
         id: 9,
-        displayName: 'Google 主日历',
+        displayName: 'Google 课表日历',
         accountName: 'test@gmail.com',
         accountType: 'com.google',
         isPrimary: true,
+      ),
+    );
+    await service.selectTargetCalendar(
+      ScheduleExportGroup.deadline,
+      const DeviceCalendarAccount(
+        id: 10,
+        displayName: 'Google DDL 日历',
+        accountName: 'test@gmail.com',
+        accountType: 'com.google',
       ),
     );
 
@@ -157,19 +184,52 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
+    // 默认选中「课表与考试」分段
     expect(find.text('导出日程'), findsOneWidget);
-    expect(find.textContaining('8 门课程 · 2 场考试 · 3 项待办'), findsOneWidget);
-    expect(find.textContaining('正在浏览历史学期'), findsOneWidget);
-    expect(find.text('导出到系统日历'), findsOneWidget);
-    expect(find.text('数据更新时静默同步'), findsOneWidget);
-    expect(find.text('导出 .ics 日历文件'), findsOneWidget);
+    expect(find.text('课表与考试'), findsOneWidget);
+    expect(find.text('作业 DDL'), findsOneWidget);
+    expect(find.textContaining('8 门课程 · 2 场考试'), findsOneWidget);
+    expect(find.textContaining('Google 课表日历'), findsWidgets);
+    expect(find.text('课程默认提醒'), findsOneWidget);
+    expect(find.text('考试默认提醒'), findsOneWidget);
+    expect(find.text('导出课表与考试 .ics'), findsOneWidget);
+    expect(find.text('导出全部日程 .ics'), findsOneWidget);
     expect(find.text('Google 日历同步'), findsOneWidget);
 
+    // 同步当前分段（课表与考试 -> id 9）
     await tester.tap(find.text('导出到系统日历'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(syncCount, 1);
-    // 让 AppToast 的 1.8s 计时器走完，避免遗留 pending timer
+    expect(syncedGroups, <(ScheduleExportGroup, int)>[(ScheduleExportGroup.academic, 9)]);
+
+    // 切换到「作业 DDL」分段
+    await tester.tap(find.text('作业 DDL'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.textContaining('3 项待办'), findsOneWidget);
+    expect(find.textContaining('Google DDL 日历'), findsWidgets);
+    expect(find.text('作业 DDL 默认提醒'), findsOneWidget);
+    expect(find.text('导出作业 DDL .ics'), findsOneWidget);
+
+    // 同步作业 DDL 分段（deadline -> id 10）
+    await tester.tap(find.text('导出到系统日历'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(syncedGroups.length, 2);
+    expect(syncedGroups.last, (ScheduleExportGroup.deadline, 10));
+
+    // 打开作业 DDL 默认提醒弹窗并切换为「跟随日历默认」
+    await tester.ensureVisible(find.text('作业 DDL 默认提醒'));
+    await tester.tap(find.text('作业 DDL 默认提醒'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('跟随日历默认'), findsOneWidget);
+    await tester.tap(find.text('跟随日历默认'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(service.prefs.value.reminders.deadline.isCalendarDefault, isTrue);
+
+    // 让 AppToast 计时器走完，避免遗留 pending timer
     await tester.pump(const Duration(seconds: 3));
   });
 }

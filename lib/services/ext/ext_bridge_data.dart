@@ -90,7 +90,22 @@ extension _ExtBridgeData on ExtBridge {
     final snapshot = await ScheduleExportService.instance.collectCurrentTerm(
       syncIfMissing: syncIfMissing,
     );
-    final bundle = snapshot.bundle;
+    final rawGroups = params['groups'];
+    final allowedGroups = <ScheduleExportGroup>{};
+    if (rawGroups is List) {
+      for (final g in rawGroups) {
+        final name = '$g'.trim();
+        for (final value in ScheduleExportGroup.values) {
+          if (value.name == name) allowedGroups.add(value);
+        }
+      }
+    }
+    final fullBundle = snapshot.bundle;
+    final academicBundle = fullBundle.forGroup(ScheduleExportGroup.academic);
+    final deadlineBundle = fullBundle.forGroup(ScheduleExportGroup.deadline);
+    final bundle = allowedGroups.length == 1
+        ? fullBundle.forGroup(allowedGroups.first)
+        : fullBundle;
     final term = snapshot.term;
     return <String, dynamic>{
       'loggedIn': snapshot.loggedIn,
@@ -112,6 +127,8 @@ extension _ExtBridgeData on ExtBridge {
         'deadlineCount': bundle.deadlineCount,
         'eventCount': bundle.events.length,
         'contentHash': bundle.contentHash,
+        'academicHash': academicBundle.contentHash,
+        'deadlineHash': deadlineBundle.contentHash,
       },
       'events': <Map<String, dynamic>>[
         for (final e in bundle.events) e.toPluginJson(),

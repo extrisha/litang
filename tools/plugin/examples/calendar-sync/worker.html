@@ -8,6 +8,24 @@
   const DEFAULT_REDIRECT = 'https://www.googleapis.com/litang-oauth-callback';
   const SCOPE = 'https://www.googleapis.com/auth/calendar';
 
+  const GROUPS = ['academic', 'deadline'];
+  const GROUP_LABEL = {
+    academic: '课表与考试',
+    deadline: '作业 DDL',
+  };
+
+  function defaultGroupState() {
+    return {
+      calendarId: 'primary',
+      calendarName: '主日历 (primary)',
+      autoSync: false,
+      lastSyncAt: '',
+      lastHash: '',
+      hasSyncedHistory: false,
+      syncedSnapshots: {},
+    };
+  }
+
   const state = {
     clientId: '',
     clientSecret: '',
@@ -15,12 +33,12 @@
     accessToken: '',
     refreshToken: '',
     expiresAt: 0,
-    calendarId: 'primary',
-    calendarName: '主日历 (primary)',
+    activeGroup: 'academic',
+    groups: {
+      academic: defaultGroupState(),
+      deadline: defaultGroupState(),
+    },
     calendars: [],
-    autoSync: false,
-    lastSyncAt: '',
-    lastHash: '',
     busy: false,
     statusMessage: '',
     schedule: null,
@@ -34,6 +52,22 @@
     const ss = String(now.getSeconds()).padStart(2, '0');
     state.logs.unshift('[' + hh + ':' + mm + ':' + ss + '] ' + msg);
     if (state.logs.length > 30) state.logs.length = 30;
+  }
+
+  function eventGroupOf(ev) {
+    if (ev && (ev.group === 'academic' || ev.group === 'deadline')) return ev.group;
+    if (ev && ev.kind === 'deadline') return 'deadline';
+    if (ev && typeof ev.uid === 'string' && ev.uid.indexOf('litang-ddl-') === 0) return 'deadline';
+    return 'academic';
+  }
+
+  function remoteGroupOf(item) {
+    const priv = (item && item.extendedProperties && item.extendedProperties.private) || {};
+    if (priv.litangGroup === 'academic' || priv.litangGroup === 'deadline') {
+      return priv.litangGroup;
+    }
+    const uid = String(priv.litangUid || '');
+    return uid.indexOf('litang-ddl-') === 0 ? 'deadline' : 'academic';
   }
 
   function base64Url(bytes) {
@@ -51,15 +85,41 @@
     return { verifier, challenge };
   }
 
+  function parseGroupCfg(raw, fallback) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    return {
+      calendarId: String(src.calendarId || fallback.calendarId || 'primary'),
+      calendarName: String(src.calendarName || fallback.calendarName || '主日历 (primary)'),
+      autoSync: src.autoSync === true,
+      lastSyncAt: String(src.lastSyncAt || ''),
+      lastHash: String(src.lastHash || ''),
+      hasSyncedHistory: src.hasSyncedHistory === true || Boolean(src.lastSyncAt),
+      syncedSnapshots: (src.syncedSnapshots && typeof src.syncedSnapshots === 'object') ? src.syncedSnapshots : {},
+    };
+  }
+
   async function loadPersisted() {
     const cfg = (await B.call('storage.get', { key: 'gcal_config', accountScoped: true })) || {};
     state.clientId = String(cfg.clientId || '');
     state.redirectUri = String(cfg.redirectUri || DEFAULT_REDIRECT);
-    state.calendarId = String(cfg.calendarId || 'primary');
-    state.calendarName = String(cfg.calendarName || '主日历 (primary)');
-    state.autoSync = cfg.autoSync === true;
-    state.lastSyncAt = String(cfg.lastSyncAt || '');
-    state.lastHash = String(cfg.lastHash || '');
+
+    if (cfg.groups && typeof cfg.groups === 'object') {
+      state.groups.academic = parseGroupCfg(cfg.groups.academic, defaultGroupState());
+      state.groups.deadline = parseGroupCfg(cfg.groups.deadline, defaultGroupState());
+    } else {
+      // 兼容旧版单一目标日历配置
+      const legacy = {
+        calendarId: String(cfg.calendarId || 'primary'),
+        calendarName: String(cfg.calendarName || '主日历 (primary)'),
+        autoSync: cfg.autoSync === true,
+        lastSyncAt: String(cfg.lastSyncAt || ''),
+        lastHash: '',
+        hasSyncedHistory: Boolean(cfg.lastSyncAt),
+        syncedSnapshots: {},
+      };
+      state.groups.academic = parseGroupCfg(legacy, defaultGroupState());
+      state.groups.deadline = parseGroupCfg(legacy, defaultGroupState());
+    }
 
     const secret = await B.call('storage.get', {
       key: 'gcal_client_secret',
@@ -83,13 +143,10 @@
       key: 'gcal_config',
       accountScoped: true,
       value: {
+        version: 2,
         clientId: state.clientId.trim(),
         redirectUri: state.redirectUri.trim() || DEFAULT_REDIRECT,
-        calendarId: state.calendarId,
-        calendarName: state.calendarName,
-        autoSync: state.autoSync,
-        lastSyncAt: state.lastSyncAt,
-        lastHash: state.lastHash,
+        groups: state.groups,
       },
     });
     await B.call('storage.set', {
@@ -187,12 +244,15 @@
       summary: String(c.summary || c.id || ''),
       primary: c.primary === true,
     })).filter((c) => c.id);
-    const matched = state.calendars.find((c) => c.id === state.calendarId);
-    if (matched) {
-      state.calendarName = matched.summary;
-    } else if (state.calendars.length > 0) {
-      state.calendarId = state.calendars[0].id;
-      state.calendarName = state.calendars[0].summary;
+    for (const g of GROUPS) {
+      const gp = state.groups[g];
+      const matched = state.calendars.find((c) => c.id === gp.calendarId);
+      if (matched) {
+        gp.calendarName = matched.summary;
+      } else if (state.calendars.length > 0) {
+        gp.calendarId = state.calendars[0].id;
+        gp.calendarName = state.calendars[0].summary;
+      }
     }
     await saveConfig();
   }
@@ -257,40 +317,190 @@
     await B.call('toast.show', { message: 'Google 账号已授权' });
   }
 
-  function toGoogleEventPayload(ev) {
+  function sourceSnapshotOf(ev) {
+    return {
+      title: ev.title || '',
+      start: ev.start || '',
+      end: ev.end || '',
+      allDay: ev.allDay === true,
+      location: ev.location || '',
+      description: ev.description || '',
+      rrule: ev.rrule || '',
+    };
+  }
+
+  function toGoogleEventPayload(ev, group, includeReminders) {
     const startObj = ev.allDay
       ? { date: String(ev.start).slice(0, 10) }
       : { dateTime: ev.start, timeZone: 'Asia/Shanghai' };
     const endObj = ev.allDay
       ? { date: String(ev.end).slice(0, 10) }
       : { dateTime: ev.end, timeZone: 'Asia/Shanghai' };
-    const reminders = Array.isArray(ev.reminderMinutes)
-      ? ev.reminderMinutes.filter((m) => Number(m) > 0).map((m) => ({
-          method: 'popup',
-          minutes: Number(m),
-        }))
-      : [];
     const payload = {
       summary: ev.title,
       location: ev.location || '',
       description: ev.description || '',
       start: startObj,
       end: endObj,
-      reminders: { useDefault: false, overrides: reminders },
       extendedProperties: {
         private: {
           litangSource: 'litang',
           litangUid: ev.uid,
+          litangGroup: group,
         },
       },
     };
+    if (includeReminders) {
+      const reminders = Array.isArray(ev.reminderMinutes)
+        ? ev.reminderMinutes.filter((m) => Number(m) > 0).map((m) => ({
+            method: 'popup',
+            minutes: Number(m),
+          }))
+        : [];
+      if (ev.useCalendarDefaultReminder === true || reminders.length === 0) {
+        payload.reminders = { useDefault: true };
+      } else {
+        payload.reminders = { useDefault: false, overrides: reminders };
+      }
+    }
     if (ev.rrule) {
       payload.recurrence = ['RRULE:' + ev.rrule];
     }
     return payload;
   }
 
-  async function syncNow(silent) {
+  function buildPatchIfSourceChanged(ev, group, prevSnap) {
+    if (!prevSnap) return null;
+    const nextSnap = sourceSnapshotOf(ev);
+    const patch = {};
+    if (prevSnap.title !== nextSnap.title) patch.summary = nextSnap.title;
+    if (prevSnap.location !== nextSnap.location) patch.location = nextSnap.location;
+    if (prevSnap.description !== nextSnap.description) patch.description = nextSnap.description;
+    if (
+      prevSnap.start !== nextSnap.start ||
+      prevSnap.end !== nextSnap.end ||
+      prevSnap.allDay !== nextSnap.allDay ||
+      prevSnap.rrule !== nextSnap.rrule
+    ) {
+      patch.start = nextSnap.allDay
+        ? { date: String(nextSnap.start).slice(0, 10) }
+        : { dateTime: nextSnap.start, timeZone: 'Asia/Shanghai' };
+      patch.end = nextSnap.allDay
+        ? { date: String(nextSnap.end).slice(0, 10) }
+        : { dateTime: nextSnap.end, timeZone: 'Asia/Shanghai' };
+      patch.recurrence = nextSnap.rrule ? ['RRULE:' + nextSnap.rrule] : [];
+    }
+    if (Object.keys(patch).length === 0) return null;
+    // 永不向 PATCH 写入 reminders，保护用户在 Google 日历或 Gemini 里的提醒修改
+    patch.extendedProperties = {
+      private: {
+        litangSource: 'litang',
+        litangUid: ev.uid,
+        litangGroup: group,
+      },
+    };
+    return patch;
+  }
+
+  async function syncGroup(group, silent) {
+    const gp = state.groups[group];
+    const sch = state.schedule;
+    const allEvents = (sch && Array.isArray(sch.events)) ? sch.events : [];
+    const events = allEvents.filter((ev) => eventGroupOf(ev) === group);
+    const summary = (sch && sch.summary) || {};
+    const hash = group === 'academic'
+      ? String(summary.academicHash || summary.contentHash || '')
+      : String(summary.deadlineHash || summary.contentHash || '');
+
+    if (silent && hash && hash === gp.lastHash) {
+      return null;
+    }
+    if (events.length === 0 && !gp.hasSyncedHistory) {
+      if (!silent) {
+        await B.call('toast.show', { message: '当前暂无可同步的' + GROUP_LABEL[group] });
+      }
+      return null;
+    }
+
+    const calEncoded = encodeURIComponent(gp.calendarId || 'primary');
+    const existingByUid = new Map();
+    let pageToken = '';
+    do {
+      const query =
+        '/calendars/' + calEncoded +
+        '/events?privateExtendedProperty=' + encodeURIComponent('litangSource=litang') +
+        '&maxResults=250&singleEvents=false' +
+        (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+      const listRes = await gcalRequest('GET', query);
+      const items = (listRes && Array.isArray(listRes.items)) ? listRes.items : [];
+      for (const item of items) {
+        if (item.status === 'cancelled') continue;
+        if (remoteGroupOf(item) !== group) continue;
+        const uid =
+          item &&
+          item.extendedProperties &&
+          item.extendedProperties.private &&
+          item.extendedProperties.private.litangUid;
+        if (uid) existingByUid.set(String(uid), item);
+      }
+      pageToken = (listRes && listRes.nextPageToken) || '';
+    } while (pageToken);
+
+    let inserted = 0;
+    let updated = 0;
+    let deleted = 0;
+    let skippedDeleted = 0;
+    const prevSnapshots = gp.syncedSnapshots || {};
+    const nextSnapshots = {};
+
+    for (const ev of events) {
+      const prev = existingByUid.get(ev.uid);
+      existingByUid.delete(ev.uid);
+      const prevSnap = prevSnapshots[ev.uid] || null;
+      if (!prev) {
+        if (silent && prevSnap) {
+          skippedDeleted++;
+          nextSnapshots[ev.uid] = prevSnap;
+          continue;
+        }
+        const payload = toGoogleEventPayload(ev, group, true);
+        await gcalRequest('POST', '/calendars/' + calEncoded + '/events', payload);
+        inserted++;
+        nextSnapshots[ev.uid] = sourceSnapshotOf(ev);
+      } else {
+        const patch = buildPatchIfSourceChanged(ev, group, prevSnap);
+        if (patch) {
+          await gcalRequest(
+            'PATCH',
+            '/calendars/' + calEncoded + '/events/' + encodeURIComponent(prev.id),
+            patch
+          );
+          updated++;
+        }
+        nextSnapshots[ev.uid] = sourceSnapshotOf(ev);
+      }
+    }
+
+    for (const stale of existingByUid.values()) {
+      await gcalRequest(
+        'DELETE',
+        '/calendars/' + calEncoded + '/events/' + encodeURIComponent(stale.id)
+      );
+      deleted++;
+    }
+
+    gp.lastHash = hash;
+    gp.lastSyncAt = new Date().toLocaleString('zh-CN');
+    gp.hasSyncedHistory = true;
+    gp.syncedSnapshots = nextSnapshots;
+    await saveConfig();
+    const msg = GROUP_LABEL[group] + '同步完成：新增 ' + inserted + '，更新 ' + updated + '，移除 ' + deleted +
+      (skippedDeleted > 0 ? '，保留手动删除 ' + skippedDeleted : '');
+    log(msg);
+    return msg;
+  }
+
+  async function syncNow(silent, targetGroup) {
     if (state.busy) return;
     if (!state.accessToken && !state.refreshToken) {
       if (!silent) await B.call('toast.show', { message: '请先完成 Google 账号授权' });
@@ -300,87 +510,16 @@
     await render();
     try {
       await loadSchedule();
-      const sch = state.schedule;
-      const events = (sch && Array.isArray(sch.events)) ? sch.events : [];
-      const hash = (sch && sch.summary && sch.summary.contentHash) || '';
-      if (silent && hash && hash === state.lastHash) {
-        return;
+      const targetGroups = targetGroup
+        ? [targetGroup]
+        : GROUPS.filter((g) => !silent || state.groups[g].autoSync);
+      let lastMsg = '';
+      for (const g of targetGroups) {
+        const msg = await syncGroup(g, silent);
+        if (msg) lastMsg = msg;
       }
-      if (events.length === 0) {
-        if (!silent) await B.call('toast.show', { message: '当前学期暂无可同步日程' });
-        return;
-      }
-
-      const calEncoded = encodeURIComponent(state.calendarId || 'primary');
-      const existingByUid = new Map();
-      let pageToken = '';
-      do {
-        const query =
-          '/calendars/' + calEncoded +
-          '/events?privateExtendedProperty=' + encodeURIComponent('litangSource=litang') +
-          '&maxResults=250&singleEvents=false' +
-          (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
-        const listRes = await gcalRequest('GET', query);
-        const items = (listRes && Array.isArray(listRes.items)) ? listRes.items : [];
-        for (const item of items) {
-          const uid =
-            item &&
-            item.extendedProperties &&
-            item.extendedProperties.private &&
-            item.extendedProperties.private.litangUid;
-          if (uid) existingByUid.set(String(uid), item);
-        }
-        pageToken = (listRes && listRes.nextPageToken) || '';
-      } while (pageToken);
-
-      let inserted = 0;
-      let updated = 0;
-      let deleted = 0;
-
-      for (const ev of events) {
-        const payload = toGoogleEventPayload(ev);
-        const prev = existingByUid.get(ev.uid);
-        existingByUid.delete(ev.uid);
-        if (!prev) {
-          await gcalRequest('POST', '/calendars/' + calEncoded + '/events', payload);
-          inserted++;
-        } else {
-          const prevStart = (prev.start && (prev.start.dateTime || prev.start.date)) || '';
-          const nextStart = payload.start.dateTime || payload.start.date || '';
-          const prevRrule = Array.isArray(prev.recurrence) ? prev.recurrence.join(';') : '';
-          const nextRrule = Array.isArray(payload.recurrence) ? payload.recurrence.join(';') : '';
-          const changed =
-            prev.summary !== payload.summary ||
-            (prev.location || '') !== payload.location ||
-            (prev.description || '') !== payload.description ||
-            prevStart.slice(0, 16) !== nextStart.slice(0, 16) ||
-            prevRrule !== nextRrule;
-          if (changed) {
-            await gcalRequest(
-              'PATCH',
-              '/calendars/' + calEncoded + '/events/' + encodeURIComponent(prev.id),
-              payload
-            );
-            updated++;
-          }
-        }
-      }
-
-      for (const stale of existingByUid.values()) {
-        await gcalRequest(
-          'DELETE',
-          '/calendars/' + calEncoded + '/events/' + encodeURIComponent(stale.id)
-        );
-        deleted++;
-      }
-
-      state.lastHash = hash;
-      state.lastSyncAt = new Date().toLocaleString('zh-CN');
-      await saveConfig();
-      const msg = '同步完成：新增 ' + inserted + '，更新 ' + updated + '，移除 ' + deleted;
-      log(msg);
-      if (!silent) {
-        await B.call('toast.show', { message: msg });
+      if (!silent && lastMsg) {
+        await B.call('toast.show', { message: lastMsg });
       }
     } catch (err) {
       const msg = (err && err.message) || '同步失败';
@@ -395,7 +534,8 @@
   }
 
   async function syncTimerState() {
-    if (state.autoSync && (state.accessToken || state.refreshToken)) {
+    const anyAuto = GROUPS.some((g) => state.groups[g].autoSync);
+    if (anyAuto && (state.accessToken || state.refreshToken)) {
       await B.call('timer.set', { intervalSeconds: 1800 });
     } else {
       await B.call('timer.clear');
@@ -412,15 +552,17 @@
     };
     const authed = Boolean(state.accessToken || state.refreshToken);
     const termLabel = (sch && sch.term && sch.term.label) || '当前学期';
+    const activeGroup = state.activeGroup;
+    const gp = state.groups[activeGroup];
 
     const blocks = [
       {
         type: 'status_card',
         title: authed ? '已连接 Google 日历' : '未连接 Google 账号',
-        subtitle: termLabel + ' · 目标日历：' + state.calendarName,
+        subtitle: termLabel + ' · 当前管理：' + GROUP_LABEL[activeGroup] + ' → ' + gp.calendarName,
         tone: authed ? 'success' : 'neutral',
         icon: 'calendar',
-        badge: state.busy ? '同步中' : (state.autoSync ? '自动同步已开' : '手动'),
+        badge: state.busy ? '同步中' : (gp.autoSync ? '自动同步已开' : '手动'),
         metrics: [
           { label: '课程', value: String(summary.courseCount || 0) },
           { label: '考试', value: String(summary.examCount || 0) },
@@ -428,8 +570,18 @@
           { label: '总日程', value: String(summary.eventCount || 0) },
         ],
         primaryAction: authed
-          ? { id: 'sync_now', label: state.busy ? '同步中…' : '立即同步', disabled: state.busy }
+          ? { id: 'sync_active_group', label: state.busy ? '同步中…' : ('立即同步' + GROUP_LABEL[activeGroup]), disabled: state.busy }
           : { id: 'oauth_login', label: '登录授权 Google', disabled: state.busy },
+      },
+      {
+        type: 'chips_card',
+        title: '分类管理',
+        actionId: 'pick_group',
+        selected: activeGroup,
+        options: [
+          { value: 'academic', label: '课表与考试' },
+          { value: 'deadline', label: '作业 DDL' },
+        ],
       },
       {
         type: 'panel',
@@ -467,9 +619,9 @@
       if (state.calendars.length > 0) {
         blocks.push({
           type: 'chips_card',
-          title: '同步目标日历',
+          title: GROUP_LABEL[activeGroup] + '目标日历',
           actionId: 'pick_calendar',
-          selected: state.calendarId,
+          selected: gp.calendarId,
           options: state.calendars.slice(0, 8).map((c) => ({
             value: c.id,
             label: c.summary,
@@ -482,14 +634,14 @@
           {
             type: 'switch',
             id: 'toggle_auto_sync',
-            title: '静默自动同步',
-            subtitle: '课表、考试或作业更新时自动增量同步至 Google 日历',
-            value: state.autoSync,
+            title: GROUP_LABEL[activeGroup] + '静默自动同步',
+            subtitle: '仅增量更新本分类，绝不覆盖外部修改的提醒与手动删除',
+            value: gp.autoSync,
           },
           {
             type: 'kv',
             title: '上次同步时间',
-            value: state.lastSyncAt || '尚未同步',
+            value: gp.lastSyncAt || '尚未同步',
           },
           {
             type: 'action',
@@ -556,32 +708,48 @@
           await syncTimerState();
           await render();
           break;
-        case 'sync_now':
-          await syncNow(false);
+        case 'pick_group':
+          if (evt.value === 'academic' || evt.value === 'deadline') {
+            state.activeGroup = evt.value;
+            await render();
+          }
+          break;
+        case 'sync_active_group':
+          await syncNow(false, state.activeGroup);
           break;
         case 'pick_calendar':
           if (evt.value) {
-            state.calendarId = String(evt.value);
-            const found = state.calendars.find((c) => c.id === state.calendarId);
-            state.calendarName = found ? found.summary : state.calendarId;
-            state.lastHash = '';
+            const gp = state.groups[state.activeGroup];
+            const nextId = String(evt.value);
+            if (gp.calendarId !== nextId) {
+              gp.syncedSnapshots = {};
+              gp.hasSyncedHistory = false;
+            }
+            gp.calendarId = nextId;
+            const found = state.calendars.find((c) => c.id === nextId);
+            gp.calendarName = found ? found.summary : nextId;
+            gp.lastHash = '';
             await saveConfig();
             await render();
           }
           break;
-        case 'toggle_auto_sync':
-          state.autoSync = evt.value === true;
+        case 'toggle_auto_sync': {
+          const gp = state.groups[state.activeGroup];
+          gp.autoSync = evt.value === true;
           await saveConfig();
           await syncTimerState();
           await render();
-          if (state.autoSync) await syncNow(true);
+          if (gp.autoSync) await syncNow(true, state.activeGroup);
           break;
+        }
         case 'logout':
           state.accessToken = '';
           state.refreshToken = '';
           state.expiresAt = 0;
-          state.autoSync = false;
-          state.lastHash = '';
+          for (const g of GROUPS) {
+            state.groups[g].autoSync = false;
+            state.groups[g].lastHash = '';
+          }
           await saveTokens();
           await saveConfig();
           await syncTimerState();
@@ -595,13 +763,13 @@
   });
 
   B.on('schedule.updated', async function (evt) {
-    if (!state.autoSync) return;
+    if (!GROUPS.some((g) => state.groups[g].autoSync)) return;
     log('收到日程变更事件：' + ((evt && evt.reason) || 'update'));
     await syncNow(true);
   });
 
   B.on('timer.tick', async function () {
-    if (!state.autoSync) return;
+    if (!GROUPS.some((g) => state.groups[g].autoSync)) return;
     await syncNow(true);
   });
 
