@@ -1,0 +1,356 @@
+# 理堂（LiTang）外置扩展全量开发规范（Host API v10 / schemaVersion: 2）
+
+> 本文档专为 AI 编程助手（Claude Code / Codex / Cursor / Antigravity 等）与开发者设计，单文件涵盖编写、校验并在本地直接打包 `.ltplug` 所需的全部协议与约束。请严格按本文档字段名与白名单生成代码，不要编造不存在的权限、槽位、积木或图标名。
+
+---
+
+## 1. 扩展模式与选型
+
+理堂扩展以 `.ltplug` 文件分发，支持三种 `uiMode`：
+
+| `uiMode` | 适用场景 | 必填入口 | 权限与边界 |
+| --- | --- | --- | --- |
+| `"native"` | 原生页面及首页/校园服务/我的页嵌入式卡片 | `workerHtml`（无头逻辑） | 宿主将 JSON 积木渲染为原生 Flutter UI；禁止传裸颜色/字号/自由布局 |
+| `"theme"` | 整套浅色/深色主题色板、强调色与课程配色 | `theme` 对象或 `theme.json` | 禁止 `workerHtml` / `uiHtml`，禁止声明 `permissions`、`allowedHosts`、`navSlot`、`cardSlots` |
+| `"webview"` | 复杂二维画布、图表或自定义网页交互 | `uiHtml`（可选 `workerHtml`） | 虚拟源强 CSP 隔离，无直连网络，联网须经 `net.publicGet` / `net.fetch` |
+
+---
+
+## 2. 包格式与本地打包（无需网页打包器）
+
+理堂客户端「我的 → 扩展中心 → 导入扩展包」直接接受以下两种 `.ltplug` 格式（均不要求签名）：
+
+### 2.1 单文件 JSON 信封（推荐，Host API v8+，UTF-8 上限 `2 MB`）
+
+文件本身是 UTF-8 JSON：
+
+```json
+{
+  "format": "ltplug",
+  "payload": "<下方 payload 对象的 JSON.stringify 字符串>"
+}
+```
+
+`payload` 对象示例：
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "com.example.term-countdown",
+  "name": "学期进度",
+  "version": "1.0.0",
+  "minHostApi": 8,
+  "description": "展示当前学期教学周进度与剩余天数概览",
+  "permissions": ["data:calendar"],
+  "uiMode": "native",
+  "cardSlots": ["life.top"],
+  "icon": { "name": "calendar", "role": "academic" },
+  "workerHtml": "<!doctype html>..."
+}
+```
+
+### 2.2 多文件 ZIP 归档（Host API v9+，压缩包上限 `64 MB`，解压上限 `128 MB`，最多 `4000` 文件）
+
+标准 ZIP 归档重命名为 `.ltplug`，根目录必须包含 `manifest.json`（其中 `schemaVersion: 2`，`minHostApi` 至少为 `9`），入口字段改用包内相对路径 `"worker": "worker.html"` / `"ui": "ui.html"` / `"theme": "theme.json"`，其余图片/字体/脚本资源可放在任意相对子目录并通过 `assets.list` 与三端本地静态资源服务访问。
+
+### 2.3 本地直接打包方式
+
+**方式 A（推荐）：使用官方零依赖脚本 `pack.mjs`（自带完整 v10 规则校验）**
+
+```bash
+node pack.mjs --manifest manifest.json --out my-extension.ltplug
+# 可选参数：--format auto|json|zip --root <dir> --worker worker.html --ui ui.html --theme theme.json --icon icon.png
+```
+
+**方式 B：无 `pack.mjs` 时用 5 行 Node.js 直接生成单文件 JSON `.ltplug`**
+
+```bash
+node -e "
+const fs = require('fs');
+const m = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+const payload = {
+  schemaVersion: 2,
+  minHostApi: m.minHostApi ?? 8,
+  ...m,
+  ...(m.worker ? { workerHtml: fs.readFileSync(m.worker, 'utf8') } : {}),
+  ...(m.ui ? { uiHtml: fs.readFileSync(m.ui, 'utf8') } : {}),
+  ...(typeof m.theme === 'string' ? { theme: JSON.parse(fs.readFileSync(m.theme, 'utf8')) } : {}),
+};
+delete payload.worker; delete payload.ui;
+fs.writeFileSync(m.id + '.ltplug', JSON.stringify({ format: 'ltplug', payload: JSON.stringify(payload) }));
+"
+```
+
+---
+
+## 3. Manifest 校验规则与白名单
+
+- `schemaVersion`：固定为整数 `2`（旧版 `1` 会被拒绝）。
+- `id`：必填，匹配正则 `^[a-z0-9][a-z0-9._-]{2,63}$`。
+- `name` / `version`：必填非空字符串。
+- `minHostApi`：整数 `8`、`9` 或 `10`（JSON 默认 `8`；ZIP 归档至少 `9`；使用 `data:schedule` / `data.calendar.periods` 时设为 `10`）。
+- `allowedHosts`：仅允许有效公网 HTTPS 域名或三段以上泛域名（如 `*.api.example.com`）；禁止 `localhost`、IPv4 与单段后缀。
+- `navSlot`（可选，`theme` 模式禁用）：`{ "slot": "...", "label": "1~8字", "icon": "<白名单图标>" }`。
+  - 合法 `slot`：`nav.slot3`、`nav.reselect.home`、`nav.reselect.life`、`nav.reselect.today`、`nav.reselect.profile`。
+- `cardSlots`（可选，仅 `uiMode: "native"` 允许）：
+  - 合法槽位：`home.top`、`life.top`、`life.bottom`、`profile.cards`。
+- `icon`（可选）：白名单图标名字符串、`.png`/`.webp`（≤ 64 KB）或对象 `{ name | dataUri | file | emoji, role? }`（四选一）。
+  - 合法语义色 `role`（19 项）：`navNotice`, `navLife`, `navToday`, `navMap`, `navProfile`, `space`, `classroom`, `rollcall`, `exam`, `todo`, `course`, `dorm`, `grades`, `academic`, `rank`, `sport`, `xuegong`, `jwgl`, `scheduleToday`。
+- **完整图标白名单（`kExtAllowedIcons`）**：
+  `home`, `dashboard`, `apps`, `widgets`, `layers`, `explore`, `list`, `grid_view`, `menu`, `more_horiz`, `arrow_forward`, `open_in_new`, `extension`, `add`, `edit`, `delete`, `search`, `filter`, `sort`, `refresh`, `sync`, `check`, `close`, `copy`, `share`, `download`, `upload`, `send`, `play`, `pause`, `restart`, `tune`, `settings`, `calendar`, `event`, `today`, `schedule`, `timer`, `alarm`, `history`, `school`, `book`, `article`, `local_library`, `assignment`, `calculate`, `science`, `translate`, `rate_review`, `restaurant`, `coffee`, `storefront`, `shopping_bag`, `wallet`, `credit_card`, `receipt`, `event_seat`, `building`, `wifi`, `bolt`, `forum`, `chat`, `mail`, `phone`, `notifications`, `person`, `group`, `bookmark`, `bookmark_outline`, `star`, `star_outline`, `favorite`, `favorite_border`, `thumb_up`, `description`, `folder`, `link`, `tag`, `label`, `code`, `terminal`, `palette`, `brush`, `sparkles`, `qr_code`, `photo`, `videocam`, `music_note`, `cloud`, `wb_sunny`, `map`, `location`, `pin`, `radar`, `directions_bus`, `directions_walk`, `info`, `warning`, `help`, `feedback`, `bug_report`, `visibility`, `lock`, `key`, `shield`, `logout`, `trending_up`, `analytics`。
+
+---
+
+## 4. 权限清单与安全防线
+
+### 普通权限（11 项）
+- `net:public`：白名单 HTTPS GET（有界流式，≤ 2 MB）
+- `storage`：插件/账号隔离 KV（支持 `accountScoped`、`secure`）
+- `notify`：独立通知通道 `litang_extensions`
+- `scanner`：移动端前台扫码（仅 `ui` 端可用）
+- `browser:open`：前台打开外部 HTTPS 链接
+- `data:profile`：读取登录态与 `studentId`
+- `data:calendar`：只读本机校历、当前学期、周次及 13 节作息表 `periods`（v10+）
+- `data:places`：只读校园地点名称与归一化坐标
+- `data:notices`：只读本机公开通知缓存摘要
+- `data:courses`：只读当前学期课表（不含成绩）
+- `data:schedule`：只读当前学期统一日程（课表展开实例 + 教务考试 + 未完成作业 DDL，v10+）
+
+### 高敏权限（5 项，默认关闭，fail-closed）
+- `net:fetch`：白名单 HTTPS `GET/POST/PUT/DELETE`
+- `auth:sso`：受控 CAS 单点登录换票
+- `web:auth`：隔离内置网页授权并拦截回调 URI（适用于 OAuth PKCE）
+- `location`：读取设备当前经纬度定位
+- `data:courseHistory`：`data.courses` 传 `{ includeHistory: true }` 读取历史修课目录（不含分数）
+
+### 沙箱硬边界
+1. **强 CSP**：`workerHtml` / `uiHtml` 运行于 `https://<id>.plugin.litang.invalid/`，强制注入 `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';`。禁止在 HTML 中直接用 `fetch` / `XHR` / 外链脚本或图片；外链导航一律拦截。
+2. **凭据零暴露**：插件无法读取 `SessionStore`、教务密码、CAS TGT 或宿主原始 Cookie。
+3. **KV 敏感键强制加密**：键名匹配 `cookie|session|token|auth|secret|credential|jwt|password|ticket` 时自动走系统安全存储。
+4. **覆盖防权限继承**：覆盖安装时若降级、同版本哈希变化或 `allowedHosts` 新增域名，宿主自动清空旧高敏授权并要求重新确认。
+
+---
+
+## 5. `LitangBridge` 方法与事件
+
+扩展仅通过 `window.LitangBridge.call(method, params)` 与 `window.LitangBridge.on(event, handler)` 与宿主交互（旧版 `hooks` / `registerHook` 已移除）。
+
+| 方法 | 权限 | 说明 |
+| --- | --- | --- |
+| `host.info` | 无 | `{ apiVersion, schemaVersion, platform, appVersion, loggedIn, studentId }`（`studentId` 需 `data:profile`） |
+| `assets.list` | 无 | 列出 ZIP 扩展包内静态资源路径、大小与 MIME（v9+） |
+| `data.profile` | `data:profile` | `{ loggedIn, studentId }` |
+| `data.calendar` | `data:calendar` | 校历、当前学期 `term`、`currentWeek`、`academicYear` 与 13 节 `periods`（v10+） |
+| `data.places` | `data:places` | `{ query?, limit? }` -> `{ items: [{ name, x, y }] }` |
+| `data.notices` | `data:notices` | `{ query?, kind?, offset?, limit? }` -> 公开通知缓存摘要 |
+| `data.courses` | `data:courses` | 当前学期课表；`{ includeHistory: true }` 额外要求 `data:courseHistory` |
+| `data.schedule` | `data:schedule` | 当前学期统一日程，含稳定 `uid` 与 `summary.contentHash`（v10+） |
+| `net.publicGet` | `net:public` | `{ url, headers? }`，有界 HTTPS GET（≤ 2 MB） |
+| `net.fetch` | `net:fetch` | `{ url, method?, headers?, body?, responseType?: "text"\|"base64", maxBytes?, timeoutMs?(500..15000), allowPartial? }` |
+| `auth.exchangeSso` | `auth:sso` | 受控 CAS 单点登录换票 |
+| `web.openAuthFlow` | `web:auth` | 打开隔离授权页并拦截回调 |
+| `storage.get` / `storage.set` / `storage.remove` / `storage.keys` | `storage` | 支持 `accountScoped`、`secure` |
+| `notify.show` / `notify.cancel` | `notify` | 独立通知通道 `litang_extensions` |
+| `location.getCurrent` | `location` | 读取当前设备定位 |
+| `scanner.scanQr` | `scanner` | 仅 `ui` 端与移动端可用 |
+| `browser.open` | `browser:open` | 仅前台可见时打开 HTTPS 链接 |
+| `bus.post` | 无 | `worker` 与 `ui` 双向消息 |
+| `timer.set` / `timer.clear` | 无 | 仅 `worker` 端，5~3600 秒原生驱动并随前后台启停 |
+| `clipboard.copy` / `toast.show` | 无 | 剪贴板与前台轻提示 |
+| `ui.render` / `ui.openDetail` / `ui.openSheet` / `ui.openWebPage` | 无 | `native` 模式原生界面渲染协议 |
+
+常见宿主事件（`LitangBridge.on`）：
+- `ui.mount`、`ui.refresh`、`ui.action`（含 `actionId`, `slot`, `payload`）、`ui.queryChanged`（防抖搜索/输入框上报）、`schedule.updated`（v10+ 日程变化静默触发，含 `contentHash`）、`account`（账号变化）。
+
+---
+
+## 6. 原生声明式 UI 积木（`uiMode: "native"`）
+
+- 单次 `ui.*` 载荷序列化上限 `512 KB`，单页 `blocks` 上限 `200`。
+- 语义 `tone` 仅限：`neutral`、`accent`、`success`、`warning`、`danger`、`info`。
+- 顶层 `page` / `detail` / `sheet` 支持 `display: { brightness: "auto" | "high" }`、`refreshable`、`searchBar`、`segmented`、`headerActions`。
+
+| `type` | 用途 | 关键字段 |
+| --- | --- | --- |
+| `status_card` | 状态摘要卡 | `title`, `subtitle?`, `tone`, `icon?`, `badge?`, `tags[]?`, `metrics[]?`, `highlight?`, `primaryAction?`, `cardActionId?`, `actions[]?` |
+| `panel` | 复合容器卡（最多 16 项，禁嵌套 `panel`） | `title?`, `subtitle?`, `icon?`, `tone`, `headerAction?`, `children[]` |
+| `section_header` | 分组标题 | `title`, `trailingText?`, `prominent?` |
+| `section_group` | 列表行组（`switch` / `select` / `action` / `kv`） | `items[]` |
+| `chips_card` | 单选标签组 | `title?`, `actionId`, `selected`, `options[]`, `note?`, `disabled?` |
+| `item_card` | 列表条目卡 | `id`, `title`, `subtitle?`, `badge?`, `badgeTone?`, `tags[]?`, `meta?`, `footnote?`, `trailingIcon?`, `trailingTone?`, `highlighted?`, `actionId?` |
+| `article_card` | 正文段落卡 | `title?`, `badge?`, `badgeTone?`, `meta?`, `tags[]?`, `body` |
+| `banner` | 语义提示条 | `title?`, `message`, `tone`, `action?` |
+| `mono_box` | 等宽文本块（最多 200 行） | `title?`, `subtitle?`, `lines[]`, `emptyText?`, `actions[]?` |
+| `metric_grid` | 自适应指标网格（2~4 列） | `title?`, `columns?`, `items[]` |
+| `progress_card` | 进度卡（`0.0..1.0`） | `title`, `subtitle?`, `value`, `valueLabel?`, `tone?`, `footnote?` |
+| `button_row` | 操作按钮组 | `buttons[]` |
+| `empty_state` | 空状态引导 | `title`, `subtitle?`, `icon?`, `action?` |
+| `text_field` | 输入框（经 `ui.queryChanged` 上报） | `id`, `label?`, `placeholder?`, `value?`, `maxLines?`, `autofocus?` |
+| `image` | 本地 Base64 Data URI 图片 | `dataUri`, `caption?`, `size?`, `background?: "auto"\|"light"\|"dark"`, `actionId?`, `tooltip?` |
+
+---
+
+## 7. 主题皮肤引擎（`uiMode: "theme"`）
+
+`theme.json` 结构（`displayName` ≤ 32 字，`previewSwatches` ≤ 8，`noticeKind` / `coursePalettes` 单风味均 ≤ 32 项）：
+
+```json
+{
+  "displayName": "Catppuccin",
+  "previewSwatches": ["#EFF1F5", "#8839EF", "#1E1E2E", "#CBA6F7"],
+  "style": {
+    "usesMultiAccent": true,
+    "cardBordered": true,
+    "navPillIndicator": true,
+    "searchFilled": true
+  },
+  "light": {
+    "palette": {
+      "usstRed": "#8839EF",
+      "usstRedText": "#722ED1",
+      "bg": "#EFF1F5",
+      "card": "#FFFFFF",
+      "textPrimary": "#4C4F69",
+      "textSecondary": "#6C6F85",
+      "border": "#CCD0DA"
+    },
+    "roles": {
+      "navNotice": { "fg": "#1E66F5", "bg": "#E7F0FF", "border": "#BBD3FF" }
+    },
+    "coursePalettes": [
+      { "bg": "#FCE8EE", "border": "#F3C3D2", "text": "#7D2340", "subText": "#9E405C", "accent": "#EA76CB" }
+    ]
+  },
+  "dark": {
+    "palette": {
+      "usstRed": "#CBA6F7",
+      "usstRedText": "#DDBCF9",
+      "bg": "#1E1E2E",
+      "card": "#262637",
+      "textPrimary": "#CDD6F4",
+      "textSecondary": "#A6ADC8",
+      "border": "#313244"
+    }
+  }
+}
+```
+
+---
+
+## 8. 完整可运行示例
+
+### 示例 1：学期进度（`uiMode: "native"` + `data:calendar` + `life.top`）
+
+`manifest.json`：
+
+```json
+{
+  "id": "com.example.term-countdown",
+  "name": "学期进度",
+  "version": "1.0.0",
+  "minHostApi": 8,
+  "uiMode": "native",
+  "cardSlots": ["life.top"],
+  "description": "展示当前学期教学周进度与剩余天数概览（纯本地只读校历）",
+  "icon": { "name": "calendar", "role": "academic" },
+  "permissions": ["data:calendar"],
+  "worker": "worker.html"
+}
+```
+
+`worker.html`：
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>学期进度</title></head>
+<body>
+<script>
+(function () {
+  const B = window.LitangBridge;
+
+  async function renderAll() {
+    try {
+      const cal = await B.call('data.calendar');
+      const term = cal && cal.term;
+      const blocks = term && term.weeks
+        ? [
+            {
+              type: 'progress_card',
+              title: term.label || '当前学期',
+              subtitle: cal.academicYear ? cal.academicYear + ' 学年' : '学期进度概览',
+              value: Math.min(1, Math.max(0, (cal.currentWeek || 0) / term.weeks)),
+              valueLabel: '第 ' + (cal.currentWeek || 0) + ' / ' + term.weeks + ' 周',
+              tone: 'accent',
+            },
+            {
+              type: 'metric_grid',
+              title: '关键统计',
+              columns: 3,
+              items: [
+                { label: '当前周次', value: String(cal.currentWeek || '-') },
+                { label: '总周数', value: String(term.weeks) },
+                { label: '作息节次', value: String((cal.periods && cal.periods.length) || 13) },
+              ],
+            },
+          ]
+        : [{ type: 'empty_state', title: '暂无校历数据', icon: 'calendar', action: { id: 'refresh', label: '刷新' } }];
+
+      await B.call('ui.render', {
+        slot: 'main',
+        page: { title: '学期进度', refreshable: true, refreshActionId: 'refresh', blocks },
+      });
+      await B.call('ui.render', { slot: 'life.top', page: { blocks: [blocks[0]] } });
+    } catch (err) {
+      await B.call('ui.render', {
+        slot: 'main',
+        page: { title: '学期进度', error: (err && err.message) || '读取校历失败', retryActionId: 'refresh', blocks: [] },
+      });
+    }
+  }
+
+  B.on('ui.mount', renderAll);
+  B.on('ui.refresh', renderAll);
+  B.on('ui.action', (evt) => { if (evt && evt.actionId === 'refresh') renderAll(); });
+  renderAll();
+})();
+</script>
+</body>
+</html>
+```
+
+### 示例 2：Host API v10 统一日程静默同步骨架（`data:schedule` + `schedule.updated`）
+
+`manifest.json`：
+
+```json
+{
+  "id": "com.example.calendar-sync",
+  "name": "日程静默同步",
+  "version": "1.0.0",
+  "minHostApi": 10,
+  "uiMode": "native",
+  "description": "基于 data:schedule 与 schedule.updated 增量同步课表、考试与未完成作业 DDL",
+  "icon": { "name": "calendar", "role": "academic" },
+  "permissions": ["data:schedule", "storage", "web:auth", "net:fetch", "notify"],
+  "allowedHosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"],
+  "worker": "worker.html"
+}
+```
+
+核心监听逻辑：
+
+```javascript
+const B = window.LitangBridge;
+
+async function syncSchedule() {
+  const schedule = await B.call('data.schedule');
+  const hash = schedule?.summary?.contentHash || '';
+  const prevHash = await B.call('storage.get', { key: 'last_hash', accountScoped: true });
+  if (hash && hash === prevHash) return;
+  // 按 schedule.events[] 中稳定 uid 执行幂等增删改
+  await B.call('storage.set', { key: 'last_hash', value: hash, accountScoped: true });
+}
+
+B.on('schedule.updated', syncSchedule);
+```

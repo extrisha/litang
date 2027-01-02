@@ -1,0 +1,119 @@
+/* LiTang Web & Extension Docs Design Tokens
+ * Single source of truth: /DESIGN.md
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Light Palette: Crisp Paper & Ink + Restrained USST Crimson */
+  --bg: #ffffff;
+  --bg-translucent: rgba(255, 255, 255, 0.9);
+  --surface: #f6f7f9;
+  --surface-elevated: #ffffff;
+  --surface-code: #f4f5f7;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  --ink-primary: #111418;
+  --ink-secondary: #4b5563;
+  --ink-muted: #636c7a;
+
+  --accent: #b81d2b;
+  --accent-hover: #9b1622;
+  --accent-text: #a61826;
+  --accent-subtle: #fdf2f3;
+  --accent-border: #f2c6cb;
+  --on-accent: #ffffff;
+
+  --success-text: #136b42;
+  --success-bg: #ecf9f2;
+  --success-border: #b7e4cc;
+
+  --warning-text: #924c00;
+  --warning-bg: #fef6e6;
+  --warning-border: #f3d49b;
+
+  --danger-text: #b42318;
+  --danger-bg: #fef0ee;
+  --danger-border: #f5c2bc;
+
+  /* Typography: LXGW WenKai (UI & prose) + JetBrains Mono (code/API) */
+  --font-sans: "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", ui-monospace, Consolas, monospace;
+
+  /* Strict 3-size body discipline + exempt display/brand */
+  --text-hero: clamp(2.25rem, 4.6vw, 3.5rem);
+  --text-doc-title: clamp(1.75rem, 2.8vw, 2.25rem);
+  --text-brand: 1.0625rem;
+  --text-heading: 1.375rem;
+  --text-body: 1rem;
+  --text-sm: 0.875rem;
+
+  --lh-display: 1.12;
+  --lh-heading: 1.35;
+  --lh-body: 1.78;
+  --lh-ui: 1.55;
+  --lh-code: 1.65;
+
+  --tracking-display: -0.03em;
+  --tracking-heading: -0.02em;
+
+  /* Layout & Spacing */
+  --header-h: 56px;
+  --prose-max: 64ch;
+  --home-max: 1040px;
+  --docs-max: 1320px;
+  --gutter: 32px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Motion */
+  --dur-fast: 150ms;
+  --dur-normal: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0e1116;
+  --bg-translucent: rgba(14, 17, 22, 0.9);
+  --surface: #151a22;
+  --surface-elevated: #1b222c;
+  --surface-code: #131820;
+  --border: #262e3b;
+  --border-strong: #364152;
+
+  --ink-primary: #edf1f7;
+  --ink-secondary: #a0aabb;
+  --ink-muted: #8591a4;
+
+  --accent: #c92a3a;
+  --accent-hover: #dc3848;
+  --accent-text: #f57b87;
+  --accent-subtle: #2a181e;
+  --accent-border: #592a34;
+  --on-accent: #ffffff;
+
+  --success-text: #5ce0a0;
+  --success-bg: #132b21;
+  --success-border: #245440;
+
+  --warning-text: #f4c16b;
+  --warning-bg: #2d2212;
+  --warning-border: #543e1d;
+
+  --danger-text: #ff857a;
+  --danger-bg: #31191c;
+  --danger-border: #5e2c31;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gutter: 20px;
+  }
+}

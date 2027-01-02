@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="理堂（LiTang），上海理工大学跨平台校园助手。">
+  <title>理堂 · LiTang</title>
+  <link rel="icon" type="image/png" href="./assets/img/app-icon.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-bold.css">
+  <script>
+    (function(){try{var t=localStorage.getItem('litang-site-theme');if(!t){t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(_){}})();
+  </script>
+  <link rel="stylesheet" href="./assets/css/tokens.css">
+  <link rel="stylesheet" href="./assets/css/base.css">
+  <link rel="stylesheet" href="./assets/css/home.css">
+</head>
+<body class="home-page">
+  <!-- Minimal Top-Right Tools: Theme Toggle + GitHub only (no top navbar) -->
+  <div class="corner-tools" aria-label="快捷工具">
+    <a href="https://github.com/extrisha/litang" class="icon-btn" target="_blank" rel="noopener" aria-label="访问 GitHub 仓库" title="GitHub">
+      <i data-ph="github-logo"></i>
+    </a>
+    <button type="button" id="theme-toggle" class="icon-btn" aria-label="切换深浅色"></button>
+  </div>
+
+  <!-- Sole Custom Vertical Scroll-Slider Rail (takes over native scrollbar) -->
+  <aside id="scroll-rail" class="scroll-rail" aria-label="页面滚动控制">
+    <div id="scroll-rail-track" class="scroll-rail-track" role="slider" aria-label="页面浏览进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+      <div id="scroll-rail-fill" class="scroll-rail-fill"></div>
+      <div id="scroll-rail-thumb" class="scroll-rail-thumb"></div>
+    </div>
+    <nav class="scroll-rail-list" aria-label="章节跳转">
+      <a href="#intro" class="scroll-rail-item is-active" data-section="intro">理堂</a>
+      <a href="#showcase" class="scroll-rail-item" data-section="showcase">课表与地图</a>
+      <a href="#notices" class="scroll-rail-item" data-section="notices">校园通知</a>
+      <a href="#services" class="scroll-rail-item" data-section="services">校园服务</a>
+      <a href="#extensions" class="scroll-rail-item" data-section="extensions">外置扩展</a>
+      <a href="#download" class="scroll-rail-item" data-section="download">下载</a>
+    </nav>
+  </aside>
+
+  <main class="main-canvas">
+    <!-- Band 0: Quiet, Airy iA Writer-style Opening Screen -->
+    <section id="intro" class="intro-stage" aria-labelledby="intro-title">
+      <img src="./assets/img/app-icon.png" alt="" class="intro-icon" width="56" height="56">
+      <h1 id="intro-title" class="intro-title">理堂</h1>
+      <p class="intro-lead">上海理工大学跨平台校园助手。<br>课表、地图、通知与校园日常，安静收在一处。</p>
+      <a href="#showcase" class="intro-cue">
+        <span>往下看看</span>
+        <i data-ph="arrow-down"></i>
+      </a>
+    </section>
+
+    <!-- Band 1: Enlarged Phone Timetable + Hand-Drawn Campus Map -->
+    <section id="showcase" class="canvas-band canvas-band--hero" aria-label="理堂课表与手绘校园地图">
+      <div class="hero-workbench">
+        <div class="phone-screen" aria-label="理堂手机端课表">
+          <div class="lt-header">
+            <div class="lt-header-left">
+              <button type="button" id="lt-week-btn" class="lt-week-btn" title="点击切换示例周次">
+                <span id="lt-week-label">第9周 (本周)</span>
+                <i data-ph="caret-down"></i>
+              </button>
+              <div class="lt-term-row">
+                <span>2026-2027学年第一学期</span>
+              </div>
+            </div>
+            <a href="#download" class="lt-export-btn" title="日程导出与下载" aria-label="日程导出与下载">
+              <i data-ph="calendar-check"></i>
+            </a>
+          </div>
+
+          <div id="lt-day-bar" class="lt-day-bar"></div>
+
+          <div id="lt-grid-scroll" class="lt-grid-scroll">
+            <div id="lt-grid" class="lt-grid"></div>
+          </div>
+
+          <div class="lt-tabbar" aria-label="客户端底部导航示意">
+            <a href="#notices" class="lt-tab">
+              <span class="lt-tab-icon"><i data-ph="newspaper"></i></span>
+              <span>信息</span>
+            </a>
+            <a href="#services" class="lt-tab">
+              <span class="lt-tab-icon"><i data-ph="bank"></i></span>
+              <span>校园</span>
+            </a>
+            <span class="lt-tab is-active">
+              <span class="lt-tab-icon"><i data-ph="calendar-blank-fill"></i></span>
+              <span>今日</span>
+            </span>
+            <a href="#campus-map" class="lt-tab">
+              <span class="lt-tab-icon"><i data-ph="map-trifold"></i></span>
+              <span>地图</span>
+            </a>
+            <a href="#download" class="lt-tab">
+              <span class="lt-tab-icon"><i data-ph="user"></i></span>
+              <span>我的</span>
+            </a>
+          </div>
+        </div>
+
+        <div id="campus-map" class="map-panel" aria-label="上海理工大学手绘校园地图">
+          <div class="map-hud-top">
+            <div class="map-search-box">
+              <input type="search" id="map-search-input" aria-label="搜索教室或地标" placeholder="搜地标：一教、图文、大礼堂…" autocomplete="off">
+              <div id="map-search-drop" class="map-search-drop" hidden></div>
+            </div>
+            <div class="map-zoom-controls">
+              <button type="button" id="map-zoom-in" class="map-hud-btn" aria-label="放大">+</button>
+              <button type="button" id="map-zoom-out" class="map-hud-btn" aria-label="缩小">-</button>
+              <button type="button" id="map-zoom-reset" class="map-hud-btn">看全景</button>
+            </div>
+          </div>
+
+          <div id="map-viewport" class="map-viewport">
+            <div id="map-stage-transform" class="map-stage-transform">
+              <img src="./assets/img/campus-map.webp" alt="上海理工大学手绘校园地图" class="map-base-img" width="1400" height="1404">
+              <svg id="map-overlay-svg" class="map-overlay-svg"></svg>
+            </div>
+          </div>
+
+          <div class="map-detail-card" aria-live="polite">
+            <p id="mdc-title" class="mdc-title">光电信息与计算机工程学院 · 光电楼402</p>
+            <p id="mdc-sub" class="mdc-sub">数据结构与算法 · 林涛 · 第 6-7 节 · 13:00-14:25</p>
+            <p id="mdc-route" class="mdc-route"></p>
+            <div class="mdc-actions">
+              <button type="button" id="mdc-set-origin" class="mdc-btn mdc-btn--solid">从这里出发</button>
+              <button type="button" id="mdc-overview" class="mdc-btn">看全景</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 2: PC Desktop Campus Notices Window -->
+    <section id="notices" class="canvas-band" aria-labelledby="notices-title">
+      <div class="band-head">
+        <h2 id="notices-title">校园通知</h2>
+      </div>
+
+      <div class="pc-window pc-window--notices" aria-label="理堂 Windows 桌面端校园通知页">
+        <div class="pc-titlebar">
+          <div class="pc-titlebar-left">
+            <img src="./assets/img/app-icon.png" alt="" width="20" height="20" class="pc-titlebar-icon">
+            <span class="pc-titlebar-name">理堂 · Windows</span>
+          </div>
+        </div>
+
+        <div class="pc-shell">
+          <nav class="pc-nav-rail" aria-label="桌面端侧栏示意">
+            <div class="pc-nav-group">
+              <a href="#notices" class="pc-rail-btn is-active" data-role="notice" title="信息" aria-current="page"><i data-ph="newspaper-fill"></i></a>
+              <a href="#services" class="pc-rail-btn" data-role="life" title="校园"><i data-ph="bank"></i></a>
+              <a href="#showcase" class="pc-rail-btn" data-role="today" title="今日"><i data-ph="calendar-blank"></i></a>
+              <a href="#campus-map" class="pc-rail-btn" data-role="map" title="地图"><i data-ph="map-trifold"></i></a>
+              <a href="#download" class="pc-rail-btn" data-role="profile" title="我的"><i data-ph="user"></i></a>
+            </div>
+            <div class="pc-nav-bottom">
+              <div class="pc-rail-div"></div>
+              <a href="#extensions" class="pc-rail-btn" data-role="settings" title="设置与扩展"><i data-ph="gear"></i></a>
+              <a href="#download" class="pc-rail-btn" data-role="about" title="关于"><i data-ph="info"></i></a>
+            </div>
+          </nav>
+
+          <div class="pc-body pc-body--notices">
+            <div class="pc-notices-inner">
+              <!-- Search Field (AppSearchField) -->
+              <div class="pc-search-wrap">
+                <i data-ph="magnifying-glass" data-ph-class="pc-search-icon"></i>
+                <input type="search" id="notice-search" class="pc-search-input" aria-label="搜索校园通知" placeholder="搜索全校 60+ 院系与部门通知…" autocomplete="off">
+                <span class="pc-search-count tabular" id="notice-count"></span>
+              </div>
+
+              <!-- 3:1 Dual Independent Filter Chips (College / Kind) -->
+              <div class="pc-filter-bar">
+                <div class="pc-filter-slot pc-filter-slot--college">
+                  <button type="button" id="notice-college-btn" class="pc-filter-chip" aria-expanded="false" aria-haspopup="listbox">
+                    <span id="notice-college-label">学院</span>
+                    <i data-ph="caret-down"></i>
+                  </button>
+                  <div id="notice-college-panel" class="pc-filter-panel" hidden>
+                    <div class="pc-filter-panel-search">
+                      <input type="search" id="notice-college-search" placeholder="搜索学院或部门…" autocomplete="off">
+                    </div>
+                    <div id="notice-college-list" class="pc-filter-panel-list" role="listbox"></div>
+                  </div>
+                </div>
+
+                <div class="pc-filter-slot pc-filter-slot--kind">
+                  <button type="button" id="notice-kind-btn" class="pc-filter-chip" aria-expanded="false" aria-haspopup="listbox">
+                    <span id="notice-kind-label">全部</span>
+                    <i data-ph="caret-down"></i>
+                  </button>
+                  <div id="notice-kind-panel" class="pc-filter-panel" hidden>
+                    <div id="notice-kind-list" class="pc-filter-panel-list" role="listbox"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Scrollable Notice Feed (NoticeRow list) -->
+              <div id="notice-list" class="pc-notice-list"></div>
+            </div>
+
+            <!-- Inline Notice Preview Sheet inside PC window -->
+            <div id="notice-preview-bar" class="pc-preview-toast" hidden aria-live="polite">
+              <div class="pc-preview-toast-body">
+                <span id="notice-preview-tag" class="pc-notice-tag"></span>
+                <span id="notice-preview-title" class="pc-preview-toast-title"></span>
+              </div>
+              <button type="button" id="notice-preview-close" class="pc-preview-close" aria-label="关闭预览">×</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 3: PC Desktop Campus Services Window (LifePage 2-column dashboard) -->
+    <section id="services" class="canvas-band" aria-labelledby="services-title">
+      <div class="band-head">
+        <h2 id="services-title">校园服务</h2>
+      </div>
+
+      <div class="pc-window pc-window--services" aria-label="理堂 Windows 桌面端校园服务页">
+        <div class="pc-titlebar">
+          <div class="pc-titlebar-left">
+            <img src="./assets/img/app-icon.png" alt="" width="20" height="20" class="pc-titlebar-icon">
+            <span class="pc-titlebar-name">理堂 · Windows</span>
+          </div>
+        </div>
+
+        <div class="pc-shell">
+          <nav class="pc-nav-rail" aria-label="桌面端侧栏示意">
+            <div class="pc-nav-group">
+              <a href="#notices" class="pc-rail-btn" data-role="notice" title="信息"><i data-ph="newspaper"></i></a>
+              <a href="#services" class="pc-rail-btn is-active" data-role="life" title="校园" aria-current="page"><i data-ph="bank-fill"></i></a>
+              <a href="#showcase" class="pc-rail-btn" data-role="today" title="今日"><i data-ph="calendar-blank"></i></a>
+              <a href="#campus-map" class="pc-rail-btn" data-role="map" title="地图"><i data-ph="map-trifold"></i></a>
+              <a href="#download" class="pc-rail-btn" data-role="profile" title="我的"><i data-ph="user"></i></a>
+            </div>
+            <div class="pc-nav-bottom">
+              <div class="pc-rail-div"></div>
+              <a href="#extensions" class="pc-rail-btn" data-role="settings" title="设置与扩展"><i data-ph="gear"></i></a>
+              <a href="#download" class="pc-rail-btn" data-role="about" title="关于"><i data-ph="info"></i></a>
+            </div>
+          </nav>
+
+          <div class="pc-body pc-body--services">
+            <div class="pc-life-inner">
+              <div id="life-toast" class="pc-life-toast" hidden aria-live="polite"></div>
+
+              <!-- 2-Column Dashboard matching LifePage (flex 11 : flex 9) -->
+              <div class="pc-life-grid">
+                <!-- Left Column (flex: 11): Rollcall + Exams + Todos -->
+                <div class="pc-life-col">
+                  <!-- RollcallCard -->
+                  <div class="life-card">
+                    <div class="life-card-head">
+                      <div class="life-card-head-left">
+                        <span class="life-icon-badge life-icon-badge--rollcall" aria-hidden="true"><i data-ph="user-check"></i></span>
+                        <span class="life-card-title">进行中的签到</span>
+                      </div>
+                      <span id="life-sign-count" class="life-card-count tabular">2 个</span>
+                    </div>
+                    <div id="life-rollcall-list" class="life-tile-list life-rollcall-scroll"></div>
+                  </div>
+
+                  <!-- LifeExamCard -->
+                  <div class="life-card">
+                    <div class="life-card-head">
+                      <div class="life-card-head-left">
+                        <span class="life-icon-badge life-icon-badge--exam" aria-hidden="true"><i data-ph="exam"></i></span>
+                        <span class="life-card-title">考试安排</span>
+                      </div>
+                      <span class="life-card-count tabular">3 场</span>
+                    </div>
+                    <div id="life-exam-list" class="life-tile-list"></div>
+                  </div>
+
+                  <!-- LifeTodoCard -->
+                  <div class="life-card">
+                    <div class="life-card-head">
+                      <div class="life-card-head-left">
+                        <span class="life-icon-badge life-icon-badge--todo" aria-hidden="true"><i data-ph="clipboard-text"></i></span>
+                        <span class="life-card-title">待办事项</span>
+                      </div>
+                      <div class="life-card-head-right">
+                        <span id="life-todo-count" class="life-card-count tabular">5 项</span>
+                        <button type="button" id="life-todo-toggle" class="life-chevron-btn" aria-expanded="false" aria-label="展开全部待办">
+                          <i data-ph="caret-down"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="life-todo-list" class="life-tile-list"></div>
+                  </div>
+                </div>
+
+                <!-- Right Column (flex: 9): QuickTools + CourseCard + DormCard -->
+                <div class="pc-life-col">
+                  <!-- QuickToolsRow -->
+                  <div class="life-quick-row">
+                    <button type="button" class="life-quick-tile life-quick-tile--space" data-quick-tool="space">
+                      <span class="life-icon-badge life-icon-badge--space" aria-hidden="true"><i data-ph="armchair"></i></span>
+                      <span class="life-quick-title">空间预约</span>
+                    </button>
+                    <button type="button" class="life-quick-tile life-quick-tile--classroom" data-quick-tool="classroom">
+                      <span class="life-icon-badge life-icon-badge--classroom" aria-hidden="true"><i data-ph="door-open"></i></span>
+                      <span class="life-quick-title">教室与排课</span>
+                    </button>
+                  </div>
+
+                  <!-- LifeCourseCard -->
+                  <div class="life-card">
+                    <div class="life-card-head">
+                      <div class="life-card-head-left">
+                        <span class="life-icon-badge life-icon-badge--course" aria-hidden="true"><i data-ph="book-open"></i></span>
+                        <span class="life-card-title">课程信息</span>
+                      </div>
+                      <div class="life-card-head-right">
+                        <span id="life-course-count" class="life-card-count tabular">5 门</span>
+                        <button type="button" id="life-course-source" class="life-source-pill is-tron" title="切换一网畅学与学习通课程">
+                          <span id="life-course-source-label">一网畅学</span>
+                          <i data-ph="arrows-left-right"></i>
+                        </button>
+                        <button type="button" id="life-course-toggle" class="life-chevron-btn" aria-expanded="false" aria-label="展开全部课程">
+                          <i data-ph="caret-down"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="life-course-list" class="life-tile-list"></div>
+                  </div>
+
+                  <!-- DormElectricityCard -->
+                  <div class="life-card">
+                    <div class="life-dorm-head">
+                      <span class="life-icon-badge life-icon-badge--dorm" aria-hidden="true"><i data-ph="lightning"></i></span>
+                      <div class="life-dorm-meta">
+                        <p class="life-dorm-title tabular">宿舍电费 · 11-04 12:30 更新</p>
+                        <p class="life-dorm-sub">军工路校区 · 南区 4 栋 402 室</p>
+                      </div>
+                    </div>
+                    <div class="life-dorm-rows">
+                      <div class="life-dorm-row">
+                        <span class="life-dorm-label">照明</span>
+                        <span class="life-dorm-kwh tabular">86.4 度</span>
+                        <span class="life-dorm-money tabular">¥ 51.84</span>
+                      </div>
+                      <div class="life-dorm-row">
+                        <span class="life-dorm-label">空调</span>
+                        <span class="life-dorm-kwh tabular">142.0 度</span>
+                        <span class="life-dorm-money tabular">¥ 85.20</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 4: Extensions Showcase -->
+    <section id="extensions" class="canvas-band" aria-labelledby="ext-title">
+      <div class="band-head">
+        <h2 id="ext-title">外置扩展</h2>
+      </div>
+      <div class="ext-band-grid">
+        <div class="theme-preview-box">
+          <div class="theme-preview-bar">
+            <div class="segmented" role="tablist" aria-label="切换声明式主题预览">
+              <button type="button" role="tab" data-theme-preset="litang" aria-selected="true" class="is-active">理堂默认</button>
+              <button type="button" role="tab" data-theme-preset="latte" aria-selected="false">Latte</button>
+              <button type="button" role="tab" data-theme-preset="mocha" aria-selected="false">Mocha</button>
+            </div>
+          </div>
+          <div id="theme-preview-canvas" class="theme-preview-canvas">
+            <div class="tp-card">
+              <div class="tp-card-head">
+                <p class="tp-card-title">学期进度</p>
+                <span class="tp-card-val">56%</span>
+              </div>
+              <p class="tp-card-sub">2026-2027 学年 · 第 9 / 16 周</p>
+              <div class="tp-track"><div class="tp-fill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ext-entry-col">
+          <a href="./docs/" class="ext-entry-link">
+            <span>扩展开发与 AI 规范</span>
+            <span class="ext-entry-meta">Host API v10</span>
+          </a>
+          <a href="./docs/SKILL.md" class="ext-entry-link" download>
+            <span>下载 Agent SKILL.md</span>
+            <span class="ext-entry-meta">本地直出 .ltplug</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 5: Spacious Enlarged Download Finale -->
+    <section id="download" class="canvas-band download-stage" aria-labelledby="download-title">
+      <div class="download-stage-inner">
+        <h2 id="download-title">下载理堂</h2>
+        <p class="download-stage-sub tabular">v1.1.0 · 支持 Android 与 Windows（x64）</p>
+        <div id="download-cards" class="download-cards"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer site-footer--home">
+    <div class="footer-inner footer-inner--home">
+      <p class="footer-note">端侧直连官方教务与学习平台，凭据仅留本机 · GPL-3.0</p>
+      <div class="footer-links">
+        <a href="./docs/">扩展文档</a>
+        <a href="./llms-full.txt">llms-full.txt</a>
+        <a href="https://github.com/extrisha/litang" target="_blank" rel="noopener">GitHub</a>
+        <a href="mailto:litang@victoirex.com">litang@victoirex.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./assets/js/phosphor-icons.js"></script>
+  <script src="./assets/js/theme.js"></script>
+  <script src="./assets/js/release-data.js"></script>
+  <script src="./assets/js/campus-map-data.js"></script>
+  <script src="./assets/js/home.js"></script>
+</body>
+</html>

@@ -62,6 +62,7 @@ android/key.properties
 *.pem
 *.ltplug
 !assets/extensions/*.ltplug
+!site/assets/downloads/*.ltplug
 .env
 .env.*
 

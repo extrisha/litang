@@ -1,0 +1,10 @@
+# 理堂（LiTang）
+
+> 面向上海理工大学师生的跨平台校园助手（Android / Windows，Flutter & Rust，GNU GPL-3.0）。端侧直连官方系统，支持 Host API v10（`schemaVersion: 2`）沙箱化外置扩展（`.ltplug`）。
+
+## AI 开发扩展入口
+
+- [Host API v10 全量规范与可运行示例](./llms-full.txt): 单文件纯 Markdown，包含完整 Manifest 约束、16 项权限、LitangBridge API、15 种原生积木、主题皮肤引擎、本地打包方法与 4 套完整示例。
+- [Agent 技能文件 SKILL.md](./docs/SKILL.md): 可直接放入 Claude Code / Codex / Cursor / Antigravity 的技能文件，含本地校验与直接产出 `.ltplug` 流程。
+- [本地校验与打包脚本 pack.mjs](./docs/pack.mjs): 零依赖 Node.js 单文件脚本，支持单文件 JSON 与多文件 ZIP `.ltplug` 打包。
+- [Catppuccin 主题参考包](./assets/downloads/com.litang.theme.catppuccin.ltplug): 双风味声明式皮肤示例包。

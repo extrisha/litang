@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="理堂外置扩展 Host API v10（schemaVersion 2）AI 开发规范：llms-full.txt、SKILL.md 与本地打包脚本 pack.mjs。">
+  <title>理堂扩展开发 · Host API v10</title>
+  <link rel="icon" type="image/png" href="../assets/img/app-icon.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-bold.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap">
+  <script>
+    (function(){try{var t=localStorage.getItem('litang-site-theme');if(!t){t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(_){}})();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/docs.css">
+</head>
+<body>
+  <div class="docs-corner-tools" aria-label="快捷工具">
+    <a href="../" class="icon-btn" aria-label="返回理堂首页" title="返回首页">
+      <i data-ph="house"></i>
+    </a>
+    <a href="https://github.com/extrisha/litang" class="icon-btn" target="_blank" rel="noopener" aria-label="访问 GitHub 仓库" title="GitHub">
+      <i data-ph="github-logo"></i>
+    </a>
+    <button type="button" id="theme-toggle" class="icon-btn" aria-label="切换深浅色"></button>
+  </div>
+
+  <main class="docs-minimal">
+    <h1>理堂扩展开发</h1>
+    <p class="docs-lead">Host API v10（schemaVersion 2）。直接把规范喂给 AI 编写代码，在本地打包成 <code>.ltplug</code> 后导入理堂即可。</p>
+
+    <div class="docs-primary-row">
+      <button type="button" id="copy-ai-spec" class="btn-primary docs-copy-ai">
+        <i data-ph="copy"></i>
+        <span id="copy-ai-label">复制全量规范给 AI</span>
+      </button>
+      <span id="copy-ai-status" class="docs-status-note" aria-live="polite"></span>
+    </div>
+
+    <ul class="docs-resource-list" aria-label="开发资源下载与直链">
+      <li class="docs-resource-item">
+        <a href="./SKILL.md" class="docs-resource-link" download="SKILL.md">
+          <span class="docs-resource-text">
+            <span class="docs-resource-title">下载 SKILL.md</span>
+            <span class="docs-resource-desc">放入 Claude Code / Codex / Cursor / Antigravity，按 v10 规范编写并本地打包</span>
+          </span>
+          <i data-ph="download-simple" data-ph-class="docs-resource-icon"></i>
+        </a>
+      </li>
+      <li class="docs-resource-item">
+        <a href="../llms-full.txt" class="docs-resource-link">
+          <span class="docs-resource-text">
+            <span class="docs-resource-title">查看 llms-full.txt</span>
+            <span class="docs-resource-desc">单文件纯文本全量协议、白名单与可运行示例，可直接把链接丢给 AI 抓取</span>
+          </span>
+          <i data-ph="arrow-up-right" data-ph-class="docs-resource-icon"></i>
+        </a>
+      </li>
+      <li class="docs-resource-item">
+        <a href="./pack.mjs" class="docs-resource-link" download="pack.mjs">
+          <span class="docs-resource-text">
+            <span class="docs-resource-title">下载 pack.mjs</span>
+            <span class="docs-resource-desc">零依赖 Node.js 本地校验与 JSON / ZIP 打包脚本</span>
+          </span>
+          <i data-ph="download-simple" data-ph-class="docs-resource-icon"></i>
+        </a>
+      </li>
+      <li class="docs-resource-item">
+        <a href="../assets/downloads/com.litang.theme.catppuccin.ltplug" class="docs-resource-link" download="com.litang.theme.catppuccin.ltplug">
+          <span class="docs-resource-text">
+            <span class="docs-resource-title">下载 Catppuccin 主题示例</span>
+            <span class="docs-resource-desc">Latte 浅色与 Mocha 深色双风味声明式皮肤参考包（.ltplug）</span>
+          </span>
+          <i data-ph="download-simple" data-ph-class="docs-resource-icon"></i>
+        </a>
+      </li>
+    </ul>
+
+    <div class="docs-cmd-wrap">
+      <p class="docs-cmd-label">本地打包命令</p>
+      <div class="code-block">
+        <div class="code-block-bar">
+          <span>shell</span>
+          <button type="button" id="copy-cmd-btn" class="code-copy-btn">复制</button>
+        </div>
+        <pre><code id="pack-cmd-code">node pack.mjs --manifest manifest.json --out my-ext.ltplug</code></pre>
+      </div>
+    </div>
+
+    <footer class="docs-footer">
+      <span>理堂 · Host API v10</span>
+      <div class="docs-footer-links">
+        <a href="../">返回首页</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/extrisha/litang" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </footer>
+  </main>
+
+  <script src="../assets/js/phosphor-icons.js"></script>
+  <script src="../assets/js/theme.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var copyBtn = document.getElementById('copy-ai-spec');
+      var copyLabel = document.getElementById('copy-ai-label');
+      var statusEl = document.getElementById('copy-ai-status');
+      var cmdBtn = document.getElementById('copy-cmd-btn');
+      var cmdCode = document.getElementById('pack-cmd-code');
+      var cachedSpec = '';
+
+      if (copyBtn) {
+        copyBtn.addEventListener('click', async function () {
+          try {
+            if (!cachedSpec) {
+              if (statusEl) statusEl.textContent = '读取规范中…';
+              var res = await fetch('../llms-full.txt', { cache: 'no-cache' });
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              cachedSpec = await res.text();
+            }
+            if (window.LitangCopyText) {
+              window.LitangCopyText(cachedSpec, copyLabel);
+            }
+            if (statusEl) statusEl.textContent = '已复制（约 ' + Math.round(cachedSpec.length / 1000) + 'k 字符）';
+          } catch (err) {
+            if (statusEl) statusEl.textContent = '复制失败，请直接打开 llms-full.txt';
+          }
+        });
+      }
+
+      if (cmdBtn && cmdCode) {
+        cmdBtn.addEventListener('click', function () {
+          if (window.LitangCopyText) {
+            window.LitangCopyText(cmdCode.textContent, cmdBtn);
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
