@@ -2,20 +2,20 @@
   "version": "1.1.1",
   "versionCode": 116,
   "minVersionCode": 0,
-  "notes": "① 客户端图标全库统一迁移至与官网同源的 Phosphor Icons 双态体系；② 拍平校园页、全校排课、空间预约、扩展积木及白底弹层内的嵌套卡片与冗余左彩条，去掉入口卡彩色边框，统一设置/关于页同组图标配色并清理扩展页重复入口；③ 桌面端同步启用跟手按压柔光与内容内收反馈。",
+  "notes": "① 课表/考试与作业 DDL 日历同步完全分离：支持分别绑定目标日历、独立静默同步、分类/全量 .ics 导出、自定义默认提醒与批量应用，并修复云端编辑冲突、保护外部修改的提醒与个人笔记；② 客户端图标全库统一迁移至与官网同源的 Phosphor Icons 双态体系，拍平嵌套卡片与冗余左彩条，去掉入口卡彩色边框，统一设置/关于页同组图标配色并清理扩展页重复入口；③ 桌面端同步启用跟手按压柔光与内容内收反馈。",
   "apk_github": "https://github.com/extrisha/litang/releases/download/1.1.1/app-release.apk",
   "apk_gitee": "https://dl.sawayaka516.top/1.1.1/app-release.apk",
-  "sha256": "985064610e87bbc7a636f67593346daaf2b7c18e0cd9783be8a08459fc63f742",
+  "sha256": "baf4e7f5836f4da539295d556963d9c42ec2950da4b3d796b0ec02bf7146de09",
   "windows": {
     "version": "1.1.1",
     "versionCode": 116,
     "minVersionCode": 0,
-    "notes": "① 客户端图标全库统一迁移至与官网同源的 Phosphor Icons 双态体系；② 拍平校园页、全校排课、空间预约、扩展积木及白底弹层内的嵌套卡片与冗余左彩条，去掉入口卡彩色边框，统一设置/关于页同组图标配色并清理扩展页重复入口；③ 桌面端同步启用跟手按压柔光与内容内收反馈。",
+    "notes": "① 课表/考试与作业 DDL 日历同步完全分离：支持分别绑定目标日历、独立静默同步、分类/全量 .ics 导出、自定义默认提醒与批量应用，并修复云端编辑冲突、保护外部修改的提醒与个人笔记；② 客户端图标全库统一迁移至与官网同源的 Phosphor Icons 双态体系，拍平嵌套卡片与冗余左彩条，去掉入口卡彩色边框，统一设置/关于页同组图标配色并清理扩展页重复入口；③ 桌面端同步启用跟手按压柔光与内容内收反馈。",
     "setup_github": "https://github.com/extrisha/litang/releases/download/1.1.1/litang-windows-x64-setup.exe",
     "setup_cdn": "https://dl.sawayaka516.top/1.1.1/litang-windows-x64-setup.exe",
-    "setup_sha256": "19cde812e859b60d131332758dd32f4160ef122944facc4a5dfa49964d141206",
+    "setup_sha256": "6544d0127cedadf1fb2851b61329f3ef8ff46e5cbb8c7c977f3a1d2fcb6bde69",
     "portable_github": "https://github.com/extrisha/litang/releases/download/1.1.1/litang-windows-x64-portable.zip",
     "portable_cdn": "https://dl.sawayaka516.top/1.1.1/litang-windows-x64-portable.zip",
-    "portable_sha256": "899887f581c65fb10c1f4cfabbc828482f7363b5afb594863dcd680b835ea304"
+    "portable_sha256": "63d47eeacff1a4f0bacda7de6ad0bbf9cdac7cb1351177ca96073d0529fd84e2"
   }
 }
