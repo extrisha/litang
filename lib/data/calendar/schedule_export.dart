@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 
 import '../chaoxing/chaoxing_client.dart';
 import '../jwc/jwgl_schedule.dart';
@@ -8,15 +9,220 @@ import '../lms/todo_api.dart';
 import '../models.dart';
 import 'academic_calendar.dart';
 
+/// 日程导出的大类分组（用于独立目标日历绑定、静默同步、分类导出与按类清理）。
+enum ScheduleExportGroup {
+  academic('课表与考试'),
+  deadline('作业 DDL');
+
+  const ScheduleExportGroup(this.label);
+
+  final String label;
+
+  static ScheduleExportGroup fromName(String? raw) {
+    for (final g in values) {
+      if (g.name == raw) return g;
+    }
+    return ScheduleExportGroup.academic;
+  }
+}
+
 /// 导出日程的类别。
 enum ExportEventKind {
-  course('课程'),
-  exam('考试'),
-  deadline('作业DDL');
+  course('课程', ScheduleExportGroup.academic, '课表'),
+  exam('考试', ScheduleExportGroup.academic, '考试'),
+  deadline('作业DDL', ScheduleExportGroup.deadline, 'DDL');
 
-  const ExportEventKind(this.categoryLabel);
+  const ExportEventKind(this.categoryLabel, this.group, this.markerLabel);
 
   final String categoryLabel;
+  final ScheduleExportGroup group;
+  final String markerLabel;
+}
+
+/// 单类日程（课程 / 考试 / 作业 DDL）的默认提醒配置。
+@immutable
+class EventReminderConfig {
+  const EventReminderConfig({
+    this.useCalendarDefault = false,
+    this.minutes = const <int>[],
+  });
+
+  /// true 时理堂不主动写入提醒，交由目标日历（如 Google 日历）默认提醒规则接管。
+  final bool useCalendarDefault;
+
+  /// 自定义提前提醒分钟数列表（正整数）。[useCalendarDefault] 为 true 时忽略。
+  final List<int> minutes;
+
+  /// 实际写入日程的提醒分钟数（升序去重；跟随日历默认时返回空列表）。
+  List<int> get effectiveMinutes {
+    if (useCalendarDefault) return const <int>[];
+    final sorted = minutes.where((m) => m > 0).toSet().toList()..sort();
+    return List<int>.unmodifiable(sorted);
+  }
+
+  /// 是否等效于不写入显式提醒（跟随目标日历默认提醒）。
+  bool get isCalendarDefault => useCalendarDefault || effectiveMinutes.isEmpty;
+
+  String get summaryLabel {
+    if (isCalendarDefault) return '跟随日历默认';
+    return effectiveMinutes.map(formatReminderMinutes).join('、');
+  }
+
+  EventReminderConfig copyWith({bool? useCalendarDefault, List<int>? minutes}) {
+    return EventReminderConfig(
+      useCalendarDefault: useCalendarDefault ?? this.useCalendarDefault,
+      minutes: minutes ?? this.minutes,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'useCalendarDefault': isCalendarDefault,
+    'minutes': effectiveMinutes,
+  };
+
+  static EventReminderConfig fromJson(
+    Object? raw, {
+    required EventReminderConfig fallback,
+  }) {
+    if (raw is! Map) return fallback;
+    final useDefault = raw['useCalendarDefault'] == true;
+    final rawMinutes = raw['minutes'];
+    final parsed = <int>[];
+    if (rawMinutes is List) {
+      for (final item in rawMinutes) {
+        final v = (item as num?)?.toInt();
+        if (v != null && v > 0) parsed.add(v);
+      }
+    }
+    final dedup = parsed.toSet().toList()..sort();
+    if (useDefault || dedup.isEmpty) {
+      return const EventReminderConfig(useCalendarDefault: true);
+    }
+    return EventReminderConfig(useCalendarDefault: false, minutes: dedup);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! EventReminderConfig) return false;
+    return isCalendarDefault == other.isCalendarDefault &&
+        listEquals(effectiveMinutes, other.effectiveMinutes);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(isCalendarDefault, Object.hashAll(effectiveMinutes));
+}
+
+/// 课程、考试、作业 DDL 三项独立的默认提醒配置。
+@immutable
+class ScheduleReminderPrefs {
+  const ScheduleReminderPrefs({
+    this.course = defaultCourse,
+    this.exam = defaultExam,
+    this.deadline = defaultDeadline,
+  });
+
+  static const EventReminderConfig defaultCourse = EventReminderConfig(
+    minutes: <int>[15],
+  );
+  static const EventReminderConfig defaultExam = EventReminderConfig(
+    minutes: <int>[60, 1440],
+  );
+  static const EventReminderConfig defaultDeadline = EventReminderConfig(
+    minutes: <int>[120, 1440],
+  );
+
+  static const ScheduleReminderPrefs defaults = ScheduleReminderPrefs();
+
+  static const List<int> coursePresets = <int>[5, 10, 15, 30, 60, 120];
+  static const List<int> examPresets = <int>[15, 30, 60, 120, 1440, 2880];
+  static const List<int> deadlinePresets = <int>[30, 60, 120, 360, 1440, 2880];
+
+  final EventReminderConfig course;
+  final EventReminderConfig exam;
+  final EventReminderConfig deadline;
+
+  EventReminderConfig configFor(ExportEventKind kind) => switch (kind) {
+    ExportEventKind.course => course,
+    ExportEventKind.exam => exam,
+    ExportEventKind.deadline => deadline,
+  };
+
+  ScheduleReminderPrefs copyWithKind(
+    ExportEventKind kind,
+    EventReminderConfig config,
+  ) => switch (kind) {
+    ExportEventKind.course => copyWith(course: config),
+    ExportEventKind.exam => copyWith(exam: config),
+    ExportEventKind.deadline => copyWith(deadline: config),
+  };
+
+  ScheduleReminderPrefs copyWith({
+    EventReminderConfig? course,
+    EventReminderConfig? exam,
+    EventReminderConfig? deadline,
+  }) {
+    return ScheduleReminderPrefs(
+      course: course ?? this.course,
+      exam: exam ?? this.exam,
+      deadline: deadline ?? this.deadline,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'course': course.toJson(),
+    'exam': exam.toJson(),
+    'deadline': deadline.toJson(),
+  };
+
+  static ScheduleReminderPrefs fromJson(Object? raw) {
+    if (raw is! Map) return defaults;
+    return ScheduleReminderPrefs(
+      course: EventReminderConfig.fromJson(
+        raw['course'],
+        fallback: defaultCourse,
+      ),
+      exam: EventReminderConfig.fromJson(raw['exam'], fallback: defaultExam),
+      deadline: EventReminderConfig.fromJson(
+        raw['deadline'],
+        fallback: defaultDeadline,
+      ),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ScheduleReminderPrefs &&
+        course == other.course &&
+        exam == other.exam &&
+        deadline == other.deadline;
+  }
+
+  @override
+  int get hashCode => Object.hash(course, exam, deadline);
+}
+
+/// 将提前分钟数格式化为中文易读文案（如 `15 分钟`、`1 小时`、`提前 1 天`）。
+String formatReminderMinutes(int minutes) {
+  if (minutes >= 1440 && minutes % 1440 == 0) {
+    return '提前 ${minutes ~/ 1440} 天';
+  }
+  if (minutes >= 60 && minutes % 60 == 0) {
+    return '提前 ${minutes ~/ 60} 小时';
+  }
+  return '提前 $minutes 分钟';
+}
+
+/// 生成云端往返不丢失的短同步令牌（由 UID 确定性派生，10 位十六进制）。
+String computeScheduleSyncTag(String uid) {
+  return sha256.convert(utf8.encode(uid.trim())).toString().substring(0, 10);
+}
+
+/// 生成附在日历事件备注末尾的简短理堂识别标记，用于云端编辑后身份找回与分类隔离。
+String buildScheduleSyncMarker(ExportEventKind kind, String uid) {
+  return '[理堂同步·${kind.markerLabel} #${computeScheduleSyncTag(uid)}]';
 }
 
 /// 一条可导出到 `.ics`、系统日历或扩展插件的标准化日程事件。
@@ -30,6 +236,7 @@ class ScheduleExportEvent {
     this.location = '',
     this.description = '',
     this.reminderMinutes = const <int>[],
+    this.useCalendarDefaultReminder = false,
     this.allDay = false,
     this.rrule,
   });
@@ -45,21 +252,55 @@ class ScheduleExportEvent {
 
   /// 提前提醒分钟数列表（正整数，如 `15`、`60`、`1440`）。
   final List<int> reminderMinutes;
+
+  /// true 时跟随目标日历默认提醒（不写入显式提醒）。
+  final bool useCalendarDefaultReminder;
   final bool allDay;
 
   /// 可选 RFC 5545 重复规则（不含 `RRULE:` 前缀，如 `FREQ=WEEKLY;COUNT=16`）。
   final String? rrule;
 
+  ScheduleExportGroup get group => kind.group;
+
+  /// 云端备注标记使用的短哈希标识。
+  String get syncTag => computeScheduleSyncTag(uid);
+
+  /// 附于日历事件备注末尾的简短标识行。
+  String get syncMarker => buildScheduleSyncMarker(kind, uid);
+
+  /// 实际生效的提醒分钟数（跟随日历默认时为空）。
+  List<int> get effectiveReminderMinutes {
+    if (useCalendarDefaultReminder) return const <int>[];
+    final sorted = reminderMinutes.where((m) => m > 0).toSet().toList()..sort();
+    return List<int>.unmodifiable(sorted);
+  }
+
+  /// 教务/待办源字段的确定性摘要（不含提醒时间，供字段级 diff 保护外部修改）。
+  Map<String, dynamic> toSourceSnapshotJson() => <String, dynamic>{
+    'title': title,
+    'startMillis': start.millisecondsSinceEpoch,
+    'endMillis': end.millisecondsSinceEpoch,
+    'allDay': allDay,
+    'location': location,
+    'description': description,
+    'rrule': rrule ?? '',
+  };
+
   /// 提供给 Android `litang/calendar` 通道的数据结构。
   Map<String, dynamic> toChannelJson() => <String, dynamic>{
     'uid': uid,
+    'syncTag': syncTag,
+    'syncMarker': syncMarker,
     'kind': kind.name,
+    'group': group.name,
     'title': title,
     'startMillis': start.millisecondsSinceEpoch,
     'endMillis': end.millisecondsSinceEpoch,
     'location': location,
     'description': description,
-    'reminderMinutes': reminderMinutes,
+    'reminderMinutes': effectiveReminderMinutes,
+    'useCalendarDefaultReminder':
+        useCalendarDefaultReminder || effectiveReminderMinutes.isEmpty,
     'allDay': allDay,
     if (rrule != null && rrule!.isNotEmpty) 'rrule': rrule,
   };
@@ -68,12 +309,15 @@ class ScheduleExportEvent {
   Map<String, dynamic> toPluginJson() => <String, dynamic>{
     'uid': uid,
     'kind': kind.name,
+    'group': group.name,
     'title': title,
     'start': start.toIso8601String(),
     'end': end.toIso8601String(),
     'location': location,
     'description': description,
-    'reminderMinutes': reminderMinutes,
+    'reminderMinutes': effectiveReminderMinutes,
+    'useCalendarDefaultReminder':
+        useCalendarDefaultReminder || effectiveReminderMinutes.isEmpty,
     'allDay': allDay,
     if (rrule != null && rrule!.isNotEmpty) 'rrule': rrule,
   };
@@ -105,10 +349,42 @@ class ScheduleExportBundle {
   final DateTime? week1Monday;
   final int totalWeeks;
 
-  /// 用于静默同步变更判定的确定性内容哈希。
+  /// 用于静默同步变更判定的确定性内容哈希（仅涵盖日程源内容，不含提醒偏好，避免改默认提醒触发无意义同步）。
   final String contentHash;
 
   bool get isEmpty => events.isEmpty;
+
+  /// 切分出指定大类分组的子包（保留独立统计与独立内容哈希）。
+  ScheduleExportBundle forGroup(ScheduleExportGroup group) {
+    final filtered = events
+        .where((e) => e.group == group)
+        .toList(growable: false);
+    return ScheduleExportBundle(
+      termId: termId,
+      termLabel: termLabel,
+      generatedAt: generatedAt,
+      events: List<ScheduleExportEvent>.unmodifiable(filtered),
+      courseCount: group == ScheduleExportGroup.academic ? courseCount : 0,
+      examCount: group == ScheduleExportGroup.academic ? examCount : 0,
+      deadlineCount: group == ScheduleExportGroup.deadline ? deadlineCount : 0,
+      week1Monday: week1Monday,
+      totalWeeks: totalWeeks,
+    );
+  }
+
+  String summaryLabelFor(ScheduleExportGroup group) {
+    final sub = forGroup(group);
+    if (group == ScheduleExportGroup.academic) {
+      final parts = <String>[
+        if (sub.courseCount > 0) '${sub.courseCount} 门课程',
+        if (sub.examCount > 0) '${sub.examCount} 场考试',
+      ];
+      if (parts.isEmpty) return '暂无可导出的课表或考试';
+      return '${parts.join(' · ')}（共 ${sub.events.length} 条日程）';
+    }
+    if (sub.deadlineCount <= 0) return '当前暂无未完成作业 DDL';
+    return '${sub.deadlineCount} 项待办（共 ${sub.events.length} 条日程）';
+  }
 
   String get summaryLabel {
     final parts = <String>[
@@ -143,9 +419,7 @@ class ScheduleExportBundle {
         ..write('|')
         ..write(e.description)
         ..write('|')
-        ..write(e.rrule ?? '')
-        ..write('|')
-        ..writeln(e.reminderMinutes.join(','));
+        ..writeln(e.rrule ?? '');
     }
     return sha256.convert(utf8.encode(buf.toString())).toString();
   }
@@ -161,6 +435,7 @@ ScheduleExportBundle buildScheduleExportBundle({
   List<LmsTodo> tronTodos = const <LmsTodo>[],
   Set<int> submittedTronTodoIds = const <int>{},
   List<ChaoxingWork> chaoxingWorks = const <ChaoxingWork>[],
+  ScheduleReminderPrefs reminders = ScheduleReminderPrefs.defaults,
   DateTime? now,
 }) {
   final current = now ?? DateTime.now();
@@ -254,7 +529,8 @@ ScheduleExportBundle buildScheduleExportBundle({
             end: end,
             location: room,
             description: description,
-            reminderMinutes: const <int>[15],
+            reminderMinutes: reminders.course.effectiveMinutes,
+            useCalendarDefaultReminder: reminders.course.isCalendarDefault,
             rrule: rrule,
           ),
         );
@@ -294,6 +570,11 @@ ScheduleExportBundle buildScheduleExportBundle({
     final hash = _shortHash(
       '$safeTermId|${exam.courseName}|${exam.examName}|${exam.timeText}|${exam.room}|${exam.seatNumber}',
     );
+    final examReminderMinutes = reminders.exam.isCalendarDefault
+        ? const <int>[]
+        : (allDay && reminders.exam == ScheduleReminderPrefs.defaultExam
+              ? const <int>[1440]
+              : reminders.exam.effectiveMinutes);
     events.add(
       ScheduleExportEvent(
         uid: reserveUid('litang-exam-$safeTermId-$hash@litang.local'),
@@ -303,7 +584,8 @@ ScheduleExportBundle buildScheduleExportBundle({
         end: end,
         location: place,
         description: descLines.join('\n'),
-        reminderMinutes: allDay ? const <int>[1440] : const <int>[1440, 60],
+        reminderMinutes: examReminderMinutes,
+        useCalendarDefaultReminder: reminders.exam.isCalendarDefault,
         allDay: allDay,
       ),
     );
@@ -337,7 +619,8 @@ ScheduleExportBundle buildScheduleExportBundle({
         start: start,
         end: deadline,
         description: description,
-        reminderMinutes: const <int>[1440, 120],
+        reminderMinutes: reminders.deadline.effectiveMinutes,
+        useCalendarDefaultReminder: reminders.deadline.isCalendarDefault,
       ),
     );
   }
@@ -369,7 +652,8 @@ ScheduleExportBundle buildScheduleExportBundle({
         start: start,
         end: deadline,
         description: description,
-        reminderMinutes: const <int>[1440, 120],
+        reminderMinutes: reminders.deadline.effectiveMinutes,
+        useCalendarDefaultReminder: reminders.deadline.isCalendarDefault,
       ),
     );
   }
@@ -401,14 +685,17 @@ class IcsGenerator {
 
   static const String timeZoneId = 'Asia/Shanghai';
 
-  static String generate(ScheduleExportBundle bundle) {
+  static String generate(ScheduleExportBundle bundle, {String? calendarName}) {
+    final calTitle = (calendarName ?? '').trim().isEmpty
+        ? '理堂日程 · ${bundle.termLabel}'
+        : calendarName!.trim();
     final lines = <String>[
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
       'PRODID:-//LiTang//USST Schedule//ZH',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
-      'X-WR-CALNAME:${escapeText('理堂日程 · ${bundle.termLabel}')}',
+      'X-WR-CALNAME:${escapeText(calTitle)}',
       'X-WR-TIMEZONE:$timeZoneId',
       'BEGIN:VTIMEZONE',
       'TZID:$timeZoneId',
@@ -446,8 +733,7 @@ class IcsGenerator {
       }
       lines.add('CATEGORIES:${escapeText(event.kind.categoryLabel)}');
 
-      final dedupReminders =
-          event.reminderMinutes.where((m) => m > 0).toSet().toList()..sort();
+      final dedupReminders = event.effectiveReminderMinutes;
       for (final minutes in dedupReminders) {
         lines.add('BEGIN:VALARM');
         lines.add('ACTION:DISPLAY');

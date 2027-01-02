@@ -260,4 +260,83 @@ void main() {
     expect(split[2].startWeek, 12);
     expect(split[2].rrule, isNull);
   });
+
+  test('按大类切分子包、自定义提醒与跟随日历默认均正确生效，且提醒变更不影响源内容哈希', () {
+    final now = DateTime(2026, 10, 10, 10, 0);
+    final courses = <Course>[
+      const Course(
+        name: '高等数学',
+        day: 0,
+        start: 0,
+        span: 2,
+        room: '一教201',
+        teacher: '张老师',
+        weeks: <int>[1, 2],
+        weeksText: '1-2周',
+      ),
+    ];
+    final tronTodos = <LmsTodo>[
+      LmsTodo(
+        id: 501,
+        courseId: 1,
+        title: '课后作业',
+        courseName: '高等数学',
+        type: 'homework',
+        deadline: DateTime(2026, 10, 15, 23, 59),
+      ),
+    ];
+
+    final defaultBundle = buildScheduleExportBundle(
+      termId: term.id,
+      termLabel: term.label,
+      term: term,
+      courses: courses,
+      tronTodos: tronTodos,
+      now: now,
+    );
+
+    final customReminders = ScheduleReminderPrefs(
+      course: const EventReminderConfig(minutes: <int>[30]),
+      exam: const EventReminderConfig(useCalendarDefault: true),
+      deadline: const EventReminderConfig(useCalendarDefault: true),
+    );
+    final customBundle = buildScheduleExportBundle(
+      termId: term.id,
+      termLabel: term.label,
+      term: term,
+      courses: courses,
+      tronTodos: tronTodos,
+      reminders: customReminders,
+      now: now,
+    );
+
+    // 提醒配置变更不改变源内容哈希，避免触发静默重同步
+    expect(customBundle.contentHash, defaultBundle.contentHash);
+
+    final academic = customBundle.forGroup(ScheduleExportGroup.academic);
+    final deadline = customBundle.forGroup(ScheduleExportGroup.deadline);
+    expect(academic.courseCount, 1);
+    expect(academic.deadlineCount, 0);
+    expect(academic.events.length, 1);
+    expect(academic.events.first.effectiveReminderMinutes, const <int>[30]);
+    expect(academic.events.first.syncMarker, startsWith('[理堂同步·课表 #'));
+
+    expect(deadline.courseCount, 0);
+    expect(deadline.deadlineCount, 1);
+    expect(deadline.events.length, 1);
+    expect(deadline.events.first.useCalendarDefaultReminder, isTrue);
+    expect(deadline.events.first.effectiveReminderMinutes, isEmpty);
+    expect(deadline.events.first.syncMarker, startsWith('[理堂同步·DDL #'));
+
+    // 跟随日历默认时 .ics 不写入 VALARM
+    final deadlineIcs = IcsGenerator.generate(
+      deadline,
+      calendarName: '理堂作业 DDL · ${term.label}',
+    );
+    expect(deadlineIcs, isNot(contains('BEGIN:VALARM')));
+    expect(deadlineIcs, contains('X-WR-CALNAME:理堂作业 DDL'));
+
+    final academicIcs = IcsGenerator.generate(academic);
+    expect(academicIcs, contains('TRIGGER:-PT30M\r\n'));
+  });
 }

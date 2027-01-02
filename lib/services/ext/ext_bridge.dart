@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../data/app_exception.dart';
 import '../../data/auth/jwgl_auth.dart';
 import '../../data/calendar/calendar_service.dart';
+import '../../data/calendar/schedule_export.dart';
 import '../../data/campus_places.dart';
 import '../../data/ext/ext_models.dart';
 import '../../data/ext/ext_native_ui_models.dart';
