@@ -369,13 +369,38 @@
     return payload;
   }
 
-  function buildPatchIfSourceChanged(ev, group, prevSnap) {
+  function mergeDescriptionPreservingUserNotes(existingDescription, prevBaseDescription, nextBaseDescription) {
+    const existing = String(existingDescription || '').trim();
+    const prevBase = String(prevBaseDescription || '').trim();
+    const nextBase = String(nextBaseDescription || '').trim();
+    if (!existing || existing === prevBase || existing === nextBase) {
+      return nextBase;
+    }
+    let userNotes = '';
+    if (!prevBase) {
+      userNotes = existing;
+    } else if (existing.includes(prevBase)) {
+      userNotes = existing.replace(prevBase, '').trim();
+    } else {
+      userNotes = existing;
+    }
+    if (!userNotes) return nextBase;
+    return nextBase ? nextBase + '\n\n' + userNotes : userNotes;
+  }
+
+  function buildPatchIfSourceChanged(ev, group, prevSnap, existingRemote) {
     if (!prevSnap) return null;
     const nextSnap = sourceSnapshotOf(ev);
     const patch = {};
     if (prevSnap.title !== nextSnap.title) patch.summary = nextSnap.title;
     if (prevSnap.location !== nextSnap.location) patch.location = nextSnap.location;
-    if (prevSnap.description !== nextSnap.description) patch.description = nextSnap.description;
+    if (prevSnap.description !== nextSnap.description) {
+      patch.description = mergeDescriptionPreservingUserNotes(
+        existingRemote && existingRemote.description,
+        prevSnap.description,
+        nextSnap.description
+      );
+    }
     if (
       prevSnap.start !== nextSnap.start ||
       prevSnap.end !== nextSnap.end ||
@@ -468,7 +493,7 @@
         inserted++;
         nextSnapshots[ev.uid] = sourceSnapshotOf(ev);
       } else {
-        const patch = buildPatchIfSourceChanged(ev, group, prevSnap);
+        const patch = buildPatchIfSourceChanged(ev, group, prevSnap, prev);
         if (patch) {
           await gcalRequest(
             'PATCH',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -83,35 +84,44 @@ void main() {
     var permGranted = true;
     var currentTitle = '高等数学';
     var includeDeadline = true;
-    final calls = <({ScheduleExportGroup group, int calendarId, bool restoreMissing, int count})>[];
+    final calls =
+        <
+          ({
+            ScheduleExportGroup group,
+            int calendarId,
+            bool restoreMissing,
+            int count,
+          })
+        >[];
 
     service.checkPermissionOverride = () async =>
         (granted: permGranted, permanentlyDenied: false);
     service.collectOverride = ({bool syncIfMissing = false}) async =>
         makeSnapshot(currentTitle, includeDeadline: includeDeadline);
-    service.syncChannelOverride = ({
-      required bundle,
-      required group,
-      required calendarId,
-      required previousSnapshots,
-      required restoreMissing,
-    }) async {
-      calls.add((
-        group: group,
-        calendarId: calendarId,
-        restoreMissing: restoreMissing,
-        count: bundle.events.length,
-      ));
-      return CalendarSyncResult(
-        inserted: bundle.events.length,
-        updated: 0,
-        deleted: 0,
-        matchedRecords: <String, ({int? eventId, String syncId})>{
-          for (var i = 0; i < bundle.events.length; i++)
-            bundle.events[i].uid: (eventId: 100 + i, syncId: 'sync-$i'),
-        },
-      );
-    };
+    service.syncChannelOverride =
+        ({
+          required bundle,
+          required group,
+          required calendarId,
+          required previousSnapshots,
+          required restoreMissing,
+        }) async {
+          calls.add((
+            group: group,
+            calendarId: calendarId,
+            restoreMissing: restoreMissing,
+            count: bundle.events.length,
+          ));
+          return CalendarSyncResult(
+            inserted: bundle.events.length,
+            updated: 0,
+            deleted: 0,
+            matchedRecords: <String, ({int? eventId, String syncId})>{
+              for (var i = 0; i < bundle.events.length; i++)
+                bundle.events[i].uid: (eventId: 100 + i, syncId: 'sync-$i'),
+            },
+          );
+        };
 
     await service.selectTargetCalendar(
       ScheduleExportGroup.academic,
@@ -191,34 +201,35 @@ void main() {
     await service.selectTargetCalendar(ScheduleExportGroup.deadline, cal);
 
     var snap = makeSnapshot('大学物理', includeDeadline: true);
-    service.syncChannelOverride = ({
-      required bundle,
-      required group,
-      required calendarId,
-      required previousSnapshots,
-      required restoreMissing,
-    }) async {
-      if (!restoreMissing &&
-          group == ScheduleExportGroup.academic &&
-          previousSnapshots.containsKey('litang-course-1@litang.local')) {
-        return const CalendarSyncResult(
-          inserted: 0,
-          updated: 0,
-          deleted: 0,
-          skippedDeleted: 1,
-          skippedDeletedUids: <String>['litang-course-1@litang.local'],
-        );
-      }
-      return CalendarSyncResult(
-        inserted: bundle.events.length,
-        updated: 0,
-        deleted: 0,
-        matchedRecords: <String, ({int? eventId, String syncId})>{
-          for (final e in bundle.events)
-            e.uid: (eventId: e.uid.hashCode & 0x7fff, syncId: 's-${e.uid}'),
-        },
-      );
-    };
+    service.syncChannelOverride =
+        ({
+          required bundle,
+          required group,
+          required calendarId,
+          required previousSnapshots,
+          required restoreMissing,
+        }) async {
+          if (!restoreMissing &&
+              group == ScheduleExportGroup.academic &&
+              previousSnapshots.containsKey('litang-course-1@litang.local')) {
+            return const CalendarSyncResult(
+              inserted: 0,
+              updated: 0,
+              deleted: 0,
+              skippedDeleted: 1,
+              skippedDeletedUids: <String>['litang-course-1@litang.local'],
+            );
+          }
+          return CalendarSyncResult(
+            inserted: bundle.events.length,
+            updated: 0,
+            deleted: 0,
+            matchedRecords: <String, ({int? eventId, String syncId})>{
+              for (final e in bundle.events)
+                e.uid: (eventId: e.uid.hashCode & 0x7fff, syncId: 's-${e.uid}'),
+            },
+          );
+        };
 
     // 手动同步两个分组
     await service.syncToSystemCalendar(
@@ -258,15 +269,16 @@ void main() {
 
     // 仅清除课表与考试，作业 DDL 的同步记录不受影响
     ScheduleExportGroup? clearedGroup;
-    service.clearChannelOverride = ({
-      required group,
-      required calendarId,
-      required knownEventIds,
-      required knownSyncIds,
-    }) async {
-      clearedGroup = group;
-      return 1;
-    };
+    service.clearChannelOverride =
+        ({
+          required group,
+          required calendarId,
+          required knownEventIds,
+          required knownSyncIds,
+        }) async {
+          clearedGroup = group;
+          return 1;
+        };
     final deleted = await service.clearSyncedEvents(
       group: ScheduleExportGroup.academic,
       calendarId: 12,
@@ -278,15 +290,16 @@ void main() {
 
     // 显式批量应用提醒仅透传对应分组
     ScheduleExportGroup? appliedGroup;
-    service.applyRemindersChannelOverride = ({
-      required bundle,
-      required group,
-      required calendarId,
-      required knownRecords,
-    }) async {
-      appliedGroup = group;
-      return bundle.events.length;
-    };
+    service.applyRemindersChannelOverride =
+        ({
+          required bundle,
+          required group,
+          required calendarId,
+          required knownRecords,
+        }) async {
+          appliedGroup = group;
+          return bundle.events.length;
+        };
     final updatedCount = await service.applyRemindersToSystemCalendar(
       snap.bundle,
       group: ScheduleExportGroup.deadline,
@@ -449,12 +462,94 @@ void main() {
         permPkg,
         ExtEndpointSource.worker,
         'data.schedule',
-        const <String, dynamic>{'groups': <String>['deadline']},
+        const <String, dynamic>{
+          'groups': <String>['deadline'],
+        },
       );
       expect(ddlOnlyRes['ok'], isTrue);
-      final ddlEvents = (ddlOnlyRes['data'] as Map<String, dynamic>)['events'] as List;
+      final ddlEvents =
+          (ddlOnlyRes['data'] as Map<String, dynamic>)['events'] as List;
       expect(ddlEvents.length, 1);
       expect((ddlEvents.first as Map)['group'], 'deadline');
     },
   );
+
+  test('并发触发不同分组静默同步时排队补跑，不跳过后到达分组', () async {
+    final service = ScheduleExportService.instance;
+    service.accountOverride = () async => '20260002';
+    service.systemCalendarSupportedOverride = true;
+    var permGranted = false;
+    service.checkPermissionOverride = () async =>
+        (granted: permGranted, permanentlyDenied: false);
+
+    await service.selectTargetCalendar(
+      ScheduleExportGroup.academic,
+      const DeviceCalendarAccount(
+        id: 11,
+        displayName: '课表日历',
+        accountName: 'local',
+        accountType: 'LOCAL',
+      ),
+    );
+    await service.selectTargetCalendar(
+      ScheduleExportGroup.deadline,
+      const DeviceCalendarAccount(
+        id: 22,
+        displayName: '作业日历',
+        accountName: 'local',
+        accountType: 'LOCAL',
+      ),
+    );
+    await service.setAutoSyncEnabled(ScheduleExportGroup.academic, true);
+    await service.setAutoSyncEnabled(ScheduleExportGroup.deadline, true);
+    // 等待开关自带的初始静默检查在无权限态快速结束
+    await service.triggerSilentSyncIfEnabled();
+
+    permGranted = true;
+    service.collectOverride = ({bool syncIfMissing = false}) async =>
+        makeSnapshot('高等数学', includeDeadline: true);
+
+    final academicEntered = Completer<void>();
+    final academicGate = Completer<void>();
+    final syncedGroups = <ScheduleExportGroup>[];
+    service.syncChannelOverride =
+        ({
+          required bundle,
+          required group,
+          required calendarId,
+          required previousSnapshots,
+          required restoreMissing,
+        }) async {
+          syncedGroups.add(group);
+          if (group == ScheduleExportGroup.academic) {
+            if (!academicEntered.isCompleted) academicEntered.complete();
+            await academicGate.future;
+          }
+          return CalendarSyncResult(
+            inserted: bundle.events.length,
+            updated: 0,
+            deleted: 0,
+            matchedRecords: <String, ({int? eventId, String syncId})>{
+              for (var i = 0; i < bundle.events.length; i++)
+                bundle.events[i].uid: (eventId: 200 + i, syncId: 'sync-$i'),
+            },
+          );
+        };
+
+    final first = service.triggerSilentSyncIfEnabled(
+      onlyGroup: ScheduleExportGroup.academic,
+    );
+    await academicEntered.future;
+    // academic 尚在执行中，此时触发 deadline 组静默同步
+    final second = service.triggerSilentSyncIfEnabled(
+      onlyGroup: ScheduleExportGroup.deadline,
+    );
+    academicGate.complete();
+    await Future.wait<void>(<Future<void>>[first, second]);
+
+    expect(syncedGroups, <ScheduleExportGroup>[
+      ScheduleExportGroup.academic,
+      ScheduleExportGroup.deadline,
+    ]);
+  });
 }

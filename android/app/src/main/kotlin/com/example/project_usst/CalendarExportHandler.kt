@@ -430,18 +430,39 @@ object CalendarExportHandler {
     }
 
     /**
-     * 当理堂源备注本身发生变化时更新备注，但保留用户在标记行之后（例如在 Gemini 里）追加的个人笔记。
+     * 当理堂源备注本身发生变化时更新备注，保留用户在标记行前、正文间或标记行之后追加的个人笔记。
      */
     private fun mergeDescriptionPreservingUserNotes(
         existingDescription: String,
+        previousBaseDescription: String,
         newBaseDescription: String,
         marker: String,
     ): String {
         val baseWithMarker = buildMarkedDescription(newBaseDescription, marker)
-        val match = MARKER_REGEX.find(existingDescription) ?: return baseWithMarker
-        val trailing = existingDescription.substring(match.range.last + 1).trim()
-        if (trailing.isEmpty()) return baseWithMarker
-        return "$baseWithMarker\n$trailing"
+        val match = MARKER_REGEX.find(existingDescription)
+        val beforeMarker = if (match != null) {
+            existingDescription.substring(0, match.range.first).trim()
+        } else {
+            existingDescription.trim()
+        }
+        val afterMarker = if (match != null) {
+            existingDescription.substring(match.range.last + 1).trim()
+        } else {
+            ""
+        }
+        val prevBase = previousBaseDescription.trim()
+        val newBase = newBaseDescription.trim()
+        val beforeNotes = when {
+            beforeMarker.isEmpty() || beforeMarker == prevBase || beforeMarker == newBase -> ""
+            prevBase.isEmpty() -> beforeMarker
+            beforeMarker.contains(prevBase) -> beforeMarker.replaceFirst(prevBase, "").trim()
+            else -> beforeMarker
+        }
+        val userNotes = listOf(beforeNotes, afterMarker)
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+        if (userNotes.isEmpty()) return baseWithMarker
+        return "$baseWithMarker\n$userNotes"
     }
 
     /**
@@ -807,8 +828,13 @@ object CalendarExportHandler {
                 val uri = resolver.insert(CalendarContract.Events.CONTENT_URI, values)
                 val newId = uri?.let { ContentUris.parseId(it) } ?: -1L
                 if (newId > 0) {
-                    if (!useDefaultReminder && reminders.isNotEmpty()) {
-                        replaceReminders(resolver, newId, reminders)
+                    if (useDefaultReminder || reminders.isNotEmpty()) {
+                        replaceReminders(
+                            resolver = resolver,
+                            eventId = newId,
+                            minutesList = reminders,
+                            useCalendarDefault = useDefaultReminder,
+                        )
                     }
                     inserted++
                     claimedIds.add(newId)
@@ -868,6 +894,7 @@ object CalendarExportHandler {
                             CalendarContract.Events.DESCRIPTION,
                             mergeDescriptionPreservingUserNotes(
                                 existingDescription = existing.description,
+                                previousBaseDescription = prevDescription,
                                 newBaseDescription = baseDescription,
                                 marker = syncMarker,
                             ),
@@ -907,7 +934,11 @@ object CalendarExportHandler {
                 CalendarContract.Events.CONTENT_URI,
                 stale.id,
             )
-            deleted += resolver.delete(deleteUri, null, null)
+            try {
+                deleted += resolver.delete(deleteUri, null, null)
+            } catch (e: Exception) {
+                Log.w(TAG, "删除过期日程失败 (id=${stale.id}): ${e.message}")
+            }
         }
 
         if (inserted > 0 || updated > 0 || deleted > 0) {
@@ -976,7 +1007,12 @@ object CalendarExportHandler {
                 ?: continue
 
             if (!touchedIds.add(row.id)) continue
-            replaceReminders(resolver, row.id, reminders)
+            replaceReminders(
+                resolver = resolver,
+                eventId = row.id,
+                minutesList = reminders,
+                useCalendarDefault = useDefault,
+            )
             updatedCount++
         }
 
@@ -990,12 +1026,28 @@ object CalendarExportHandler {
         resolver: ContentResolver,
         eventId: Long,
         minutesList: List<Int>,
+        useCalendarDefault: Boolean = false,
     ) {
         resolver.delete(
             CalendarContract.Reminders.CONTENT_URI,
             "${CalendarContract.Reminders.EVENT_ID} = ?",
             arrayOf(eventId.toString()),
         )
+        if (useCalendarDefault) {
+            val values = ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, eventId)
+                put(
+                    CalendarContract.Reminders.MINUTES,
+                    CalendarContract.Reminders.MINUTES_DEFAULT,
+                )
+                put(
+                    CalendarContract.Reminders.METHOD,
+                    CalendarContract.Reminders.METHOD_DEFAULT,
+                )
+            }
+            resolver.insert(CalendarContract.Reminders.CONTENT_URI, values)
+            return
+        }
         for (minutes in minutesList) {
             val values = ContentValues().apply {
                 put(CalendarContract.Reminders.EVENT_ID, eventId)
@@ -1036,7 +1088,11 @@ object CalendarExportHandler {
                 CalendarContract.Events.CONTENT_URI,
                 row.id,
             )
-            deleted += resolver.delete(deleteUri, null, null)
+            try {
+                deleted += resolver.delete(deleteUri, null, null)
+            } catch (e: Exception) {
+                Log.w(TAG, "清理日程失败 (id=${row.id}): ${e.message}")
+            }
         }
 
         if (deleted > 0) {

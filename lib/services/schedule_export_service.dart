@@ -352,7 +352,9 @@ class ScheduleSyncPrefs {
     final legacyCalendarId = (raw['calendarId'] as num?)?.toInt();
     final legacyCalendarName = '${raw['calendarName'] ?? ''}'.trim();
     final legacyAutoSync = raw['autoSyncEnabled'] == true;
-    final legacyLastSyncedAt = DateTime.tryParse('${raw['lastSyncedAt'] ?? ''}');
+    final legacyLastSyncedAt = DateTime.tryParse(
+      '${raw['lastSyncedAt'] ?? ''}',
+    );
     final migratedGroup = ScheduleGroupSyncPrefs(
       calendarId: legacyCalendarId,
       calendarName: legacyCalendarName,
@@ -413,6 +415,8 @@ class ScheduleExportService {
   Timer? _debounceTimer;
   String _pendingReason = 'update';
   Future<void>? _silentSyncInFlight;
+  final Set<ScheduleExportGroup> _pendingSilentSyncGroups =
+      <ScheduleExportGroup>{};
 
   /// 当课表/考试/作业数据更新时触发的可选外部回调（供 `ExtHost` 派发 `schedule.updated`）。
   void Function(String reason)? onScheduleUpdated;
@@ -582,25 +586,44 @@ class ScheduleExportService {
   }
 
   /// 供单元测试或外部在刷新后直接触发一次静默同步检查。
+  ///
+  /// 按分组排队补跑：若某一分组正在同步时触发了另一分组或全量同步，
+  /// 不会复用旧 Future 而跳过新分组，而是在当前批次结束后继续排空队列。
   Future<void> triggerSilentSyncIfEnabled({ScheduleExportGroup? onlyGroup}) {
     if (!_effectiveSystemCalendarSupported) return Future<void>.value();
     final current = prefs.value;
-    if (onlyGroup != null) {
-      final gp = current.group(onlyGroup);
-      if (!gp.autoSyncEnabled || !gp.hasCalendar) {
-        return Future<void>.value();
+    final candidates = onlyGroup != null
+        ? <ScheduleExportGroup>[onlyGroup]
+        : ScheduleExportGroup.values;
+    var enqueued = false;
+    for (final group in candidates) {
+      final gp = current.group(group);
+      if (gp.autoSyncEnabled && gp.hasCalendar) {
+        _pendingSilentSyncGroups.add(group);
+        enqueued = true;
       }
-    } else if (!current.anyAutoSyncEnabled) {
-      return Future<void>.value();
     }
-    return _silentSyncInFlight ??= _runSilentSync(
-      onlyGroup: onlyGroup,
-    ).whenComplete(() {
-      _silentSyncInFlight = null;
-    });
+    if (!enqueued) {
+      return _silentSyncInFlight ?? Future<void>.value();
+    }
+    return _silentSyncInFlight ??= _drainSilentSyncQueue();
   }
 
-  Future<void> _runSilentSync({ScheduleExportGroup? onlyGroup}) async {
+  Future<void> _drainSilentSyncQueue() async {
+    try {
+      while (_pendingSilentSyncGroups.isNotEmpty) {
+        final batch = _pendingSilentSyncGroups.toList(growable: false);
+        _pendingSilentSyncGroups.clear();
+        await _runSilentSync(groups: batch);
+      }
+    } finally {
+      _silentSyncInFlight = null;
+    }
+  }
+
+  Future<void> _runSilentSync({
+    required List<ScheduleExportGroup> groups,
+  }) async {
     try {
       final account = await _resolveAccount();
       if (account.isEmpty) return;
@@ -608,9 +631,6 @@ class ScheduleExportService {
         await reloadPrefs();
       }
       final current = prefs.value;
-      final groups = onlyGroup != null
-          ? <ScheduleExportGroup>[onlyGroup]
-          : ScheduleExportGroup.values;
       final activeGroups = groups.where((g) {
         final gp = current.group(g);
         return gp.autoSyncEnabled && gp.hasCalendar;
@@ -1231,6 +1251,7 @@ class ScheduleExportService {
     _debounceTimer?.cancel();
     _debounceTimer = null;
     _silentSyncInFlight = null;
+    _pendingSilentSyncGroups.clear();
     _loadedAccount = '';
     prefs.value = const ScheduleSyncPrefs();
     onScheduleUpdated = null;
