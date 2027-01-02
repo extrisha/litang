@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -379,7 +380,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
                   child: Center(
                     child: AsyncStateView(
                       emptyText: '没有找到匹配的教室',
-                      emptyIcon: Icons.inbox_outlined,
+                      emptyIcon: PhosphorIconsRegular.tray,
                     ),
                   ),
                 )
@@ -439,8 +440,8 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
               AppChoiceChip(
                 label: '隐藏占用',
                 icon: _onlyFree
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked,
+                    ? PhosphorIconsFill.checkCircle
+                    : PhosphorIconsRegular.circle,
                 selected: _onlyFree,
                 tone: AppChoiceTone.success,
                 minHeight: 40,
@@ -454,7 +455,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
             children: <Widget>[
               AppFilterPill(
                 key: _buildingPillKey,
-                icon: Icons.apartment_outlined,
+                icon: PhosphorIconsRegular.buildings,
                 label: _displayBuilding,
                 isFiltered: _selectedBuilding != '全部教学楼',
                 open: _openMenu == 'building',
@@ -463,7 +464,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
               const SizedBox(width: AppSpace.sm),
               AppFilterPill(
                 key: _sectionPillKey,
-                icon: Icons.access_time_outlined,
+                icon: PhosphorIconsRegular.clock,
                 label: _displaySection,
                 isFiltered: _selectedSectionIndex != _allSectionsIndex,
                 open: _openMenu == 'section',
@@ -476,7 +477,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
             children: <Widget>[
               AppFilterPill(
                 key: _dayPillKey,
-                icon: Icons.calendar_today_outlined,
+                icon: PhosphorIconsRegular.calendarBlank,
                 label: kCourseDays[_selectedDay - 1].name,
                 isFiltered: _selectedDay != _defaultDay,
                 open: _openMenu == 'day',
@@ -485,7 +486,7 @@ class _EmptyClassroomTabState extends State<EmptyClassroomTab>
               const SizedBox(width: AppSpace.sm),
               AppFilterPill(
                 key: _weekPillKey,
-                icon: Icons.date_range_outlined,
+                icon: PhosphorIconsRegular.calendarDots,
                 label: '第$_selectedWeek周',
                 isFiltered: _selectedWeek != _currentWeek,
                 open: _openMenu == 'week',

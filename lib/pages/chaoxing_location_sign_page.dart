@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -258,7 +259,7 @@ class _ChaoxingLocationSignPageState extends State<ChaoxingLocationSignPage> {
               const Spacer(),
               OutlinedButton.icon(
                 onPressed: _locating || _submitting ? null : _locate,
-                icon: const Icon(Icons.my_location, size: 18),
+                icon: const Icon(PhosphorIconsRegular.crosshair, size: 18),
                 label: const Text('重新定位'),
               ),
               const SizedBox(height: AppSpace.sm),

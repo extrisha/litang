@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -199,15 +200,22 @@ class _LifeTodoCardState extends State<LifeTodoCard>
     final err = widget.todosError ?? widget.cxError;
 
     return AppCard(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           AppCardTitle(
             '待办事项',
-            icon: Icons.assignment_outlined,
+            icon: PhosphorIconsRegular.clipboardText,
             iconRole: AppAccentRole.todo,
             count: '$total 项',
+            padding: EdgeInsets.only(
+              left: AppSpace.lg,
+              top: AppSpace.lg,
+              right: AppSpace.lg,
+              bottom: items.isEmpty ? AppSpace.md : AppSpace.snug,
+            ),
             trailing: collapsible
                 ? AppChevronButton(
                     open: _expanded,
@@ -216,24 +224,36 @@ class _LifeTodoCardState extends State<LifeTodoCard>
                   )
                 : null,
           ),
-          const SizedBox(height: AppSpace.md),
           if (items.isEmpty)
-            Center(
-              child: err != null
-                  ? AsyncStateView(
-                      compact: true,
-                      error: err,
-                      onRetry: widget.onRetry,
-                    )
-                  : const AsyncStateView(compact: true, emptyText: '暂无待办作业'),
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpace.lg,
+                right: AppSpace.lg,
+                bottom: AppSpace.lg,
+              ),
+              child: Center(
+                child: err != null
+                    ? AsyncStateView(
+                        compact: true,
+                        error: err,
+                        onRetry: widget.onRetry,
+                      )
+                    : const AsyncStateView(compact: true, emptyText: '暂无待办作业'),
+              ),
             )
-          else
+          else ...<Widget>[
+            const AppInsetDivider(indent: AppSpace.lg, endIndent: AppSpace.lg),
             AppExpandableList(
               itemCount: items.length,
               expanded: _expanded,
               collapsedCount: _collapsedCount,
+              separator: const AppInsetDivider(
+                indent: AppSpace.lg,
+                endIndent: AppSpace.lg,
+              ),
               itemBuilder: (context, i) => _TodoRow(item: items[i], now: now),
             ),
+          ],
         ],
       ),
     );
@@ -348,89 +368,82 @@ class _TodoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final isTron = item.source == '一网畅学';
-    return Container(
+    return AppPressable(
       key: ValueKey<String>('todo-row-${item.id}'),
-      decoration: BoxDecoration(
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: AppPressable(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        tooltip: '打开${item.typeLabel}：${item.title}',
-        onTap: item.onTap,
-        builder: (context, pressed) => PressScaleContent(
-          pressed: pressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.md,
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
-                          height: AppType.lineSnug,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpace.xs),
-                      Row(
-                        children: <Widget>[
-                          AppTag(
-                            item.source,
-                            color: isTron ? p.info : p.usstRedText,
-                            background: isTron ? p.infoBg : p.redTintBg,
-                            dense: true,
-                          ),
-                          if (item.isExam) ...<Widget>[
-                            const SizedBox(width: AppSpace.xs),
-                            AppTag(
-                              item.typeLabel,
-                              color: p.warningText,
-                              background: p.warningBg,
-                              dense: true,
-                            ),
-                          ],
-                          const SizedBox(width: AppSpace.tight),
-                          Expanded(
-                            child: Text(
-                              item.course,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: AppType.caption1,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if (item.deadlineText.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(left: AppSpace.sm),
-                    child: Text(
-                      item.deadlineText,
+      tooltip: '打开${item.typeLabel}：${item.title}',
+      onTap: item.onTap,
+      builder: (context, pressed) => PressScaleContent(
+        pressed: pressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: AppSpace.md,
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: AppType.caption1,
+                        fontSize: AppType.body,
                         fontWeight: FontWeight.w600,
-                        color: _deadlineColor(context),
+                        color: p.textPrimary,
+                        height: AppType.lineSnug,
                       ),
                     ),
+                    const SizedBox(height: AppSpace.xs),
+                    Row(
+                      children: <Widget>[
+                        AppTag(
+                          item.source,
+                          color: isTron ? p.info : p.usstRedText,
+                          background: isTron ? p.infoBg : p.redTintBg,
+                          dense: true,
+                        ),
+                        if (item.isExam) ...<Widget>[
+                          const SizedBox(width: AppSpace.xs),
+                          AppTag(
+                            item.typeLabel,
+                            color: p.warningText,
+                            background: p.warningBg,
+                            dense: true,
+                          ),
+                        ],
+                        const SizedBox(width: AppSpace.tight),
+                        Expanded(
+                          child: Text(
+                            item.course,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.caption1,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (item.deadlineText.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpace.sm),
+                  child: Text(
+                    item.deadlineText,
+                    style: TextStyle(
+                      fontSize: AppType.caption1,
+                      fontWeight: FontWeight.w600,
+                      color: _deadlineColor(context),
+                    ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

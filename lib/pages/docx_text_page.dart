@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../widgets/app_layout.dart';
@@ -119,7 +120,7 @@ class _DocxTextPageState extends State<DocxTextPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '下载 / 用其他应用打开',
-            icon: const Icon(Icons.download_outlined, size: 20),
+            icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 20),
             onPressed: _openExternal,
           ),
         ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_skin.dart';
@@ -103,19 +104,19 @@ void showExamDetailModal(
                 if (exam.examName.isNotEmpty)
                   _buildDetailTile(
                     modalContext,
-                    icon: Icons.event_note_outlined,
+                    icon: PhosphorIconsRegular.exam,
                     title: '考试名称',
                     content: exam.examName,
                   ),
                 _buildDetailTile(
                   modalContext,
-                  icon: Icons.access_time_rounded,
+                  icon: PhosphorIconsRegular.clock,
                   title: '考试时间',
                   content: exam.timePending ? '时间待公布' : exam.timeText,
                 ),
                 _buildDetailTile(
                   modalContext,
-                  icon: Icons.location_on_outlined,
+                  icon: PhosphorIconsRegular.mapPin,
                   title: '考场地点',
                   content: locationText,
                   subtitle: place != null ? '属于【${place.name}】' : null,
@@ -123,14 +124,14 @@ void showExamDetailModal(
                 if (exam.teacher.isNotEmpty)
                   _buildDetailTile(
                     modalContext,
-                    icon: Icons.person_outline,
+                    icon: PhosphorIconsRegular.user,
                     title: '任课教师',
                     content: exam.teacher,
                   ),
                 if (exam.examMode.isNotEmpty)
                   _buildDetailTile(
                     modalContext,
-                    icon: Icons.assignment_outlined,
+                    icon: PhosphorIconsRegular.clipboardText,
                     title: '考试方式',
                     content: exam.examMode,
                   ),
@@ -142,7 +143,7 @@ void showExamDetailModal(
                     subtitle: '将在考前 1 天与考前 1 小时提醒',
                     enabledToast: '已开启考试提醒',
                     disabledToast: '已关闭考试提醒',
-                    bordered: true,
+                    flat: true,
                     onSchedule: () =>
                         ReminderService.instance.scheduleExamOne(exam),
                   ),
@@ -168,7 +169,10 @@ void showExamDetailModal(
                             Navigator.of(modalContext).pop();
                             onLocateOnMap();
                           },
-                          icon: const Icon(Icons.map_outlined, size: 18),
+                          icon: const Icon(
+                            PhosphorIconsRegular.mapTrifold,
+                            size: 18,
+                          ),
                           label: const Text('在地图中定位考场'),
                         ),
                       ),

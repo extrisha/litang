@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -121,7 +122,7 @@ class NoticeRow extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpace.xs),
                       Icon(
-                        Icons.chevron_right,
+                        PhosphorIconsRegular.caretRight,
                         size: 16,
                         color: p.textSecondary,
                       ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/app_search_field.dart';
 
@@ -31,18 +32,18 @@ void main() {
     );
 
     expect(find.text('搜索教室名'), findsOneWidget);
-    expect(find.byIcon(Icons.cancel), findsNothing);
+    expect(find.byIcon(PhosphorIconsFill.xCircle), findsNothing);
 
     await tester.enterText(find.byType(TextField), '一教');
     await tester.pump();
     expect(changes, contains('一教'));
-    expect(find.byIcon(Icons.cancel), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsFill.xCircle), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.cancel));
+    await tester.tap(find.byIcon(PhosphorIconsFill.xCircle));
     await tester.pump();
     expect(controller.text, isEmpty);
     expect(changes.last, isEmpty);
-    expect(find.byIcon(Icons.cancel), findsNothing);
+    expect(find.byIcon(PhosphorIconsFill.xCircle), findsNothing);
   });
 
   testWidgets('2x 字号下不溢出', (tester) async {
@@ -78,9 +79,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField), '测试');
     await tester.pump();
-    expect(find.byIcon(Icons.cancel), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsFill.xCircle), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.cancel));
+    await tester.tap(find.byIcon(PhosphorIconsFill.xCircle));
     await tester.pump();
     expect(controller.text, isEmpty);
     expect(cleared, isTrue);

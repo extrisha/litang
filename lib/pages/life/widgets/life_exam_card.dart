@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -65,48 +66,70 @@ class LifeExamCard extends StatelessWidget {
 
     final body = visible.isEmpty
         // 没有数据 + 失败：和「待办」「签到」一样交给 AsyncStateView
-        ? Center(
-            child: AsyncStateView(
-              compact: true,
-              error: error,
-              onRetry: onRetry,
+        ? Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpace.lg,
+              right: AppSpace.lg,
+              bottom: AppSpace.lg,
+            ),
+            child: Center(
+              child: AsyncStateView(
+                compact: true,
+                error: error,
+                onRetry: onRetry,
+              ),
             ),
           )
         : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               if (error != null) ...<Widget>[
-                const SizedBox(height: AppSpace.sm),
-                AppNoticeBlock(
-                  tone: AppNoticeTone.warning,
-                  dense: true,
-                  margin: EdgeInsets.zero,
-                  message: '$error（下面是上次的结果）',
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: AppSpace.lg,
+                    right: AppSpace.lg,
+                    bottom: AppSpace.sm,
+                  ),
+                  child: AppNoticeBlock(
+                    tone: AppNoticeTone.warning,
+                    dense: true,
+                    margin: EdgeInsets.zero,
+                    message: '$error（下面是上次的结果）',
+                  ),
                 ),
               ],
-              const SizedBox(height: AppSpace.snug),
+              const AppInsetDivider(
+                indent: AppSpace.lg,
+                endIndent: AppSpace.lg,
+              ),
               for (var i = 0; i < visible.length; i++) ...<Widget>[
-                if (i > 0) const SizedBox(height: AppSpace.sm),
+                if (i > 0)
+                  const AppInsetDivider(
+                    indent: AppSpace.lg,
+                    endIndent: AppSpace.lg,
+                  ),
                 _examTile(context, visible[i], currentNow),
               ],
             ],
           );
 
     return AppCard(
-      padding: const EdgeInsets.only(
-        left: AppSpace.lg,
-        top: AppSpace.lg,
-        right: AppSpace.lg,
-        bottom: AppSpace.md,
-      ),
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           AppCardTitle(
             '考试安排',
-            icon: Icons.event_note_outlined,
+            icon: PhosphorIconsRegular.exam,
             iconRole: AppAccentRole.exam,
             count: visible.isEmpty ? null : '${visible.length} 场',
+            padding: EdgeInsets.only(
+              left: AppSpace.lg,
+              top: AppSpace.lg,
+              right: AppSpace.lg,
+              bottom: visible.isEmpty ? AppSpace.md : AppSpace.snug,
+            ),
           ),
           // 错误 → 数据 的切换是淡入淡出，不是"啪"地换一块
           MotionSwitcher(
@@ -141,15 +164,10 @@ class LifeExamCard extends StatelessWidget {
       if (exam.teacher.isNotEmpty) exam.teacher,
     ];
 
-    final tile = Container(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
+        horizontal: AppSpace.lg,
         vertical: AppSpace.md,
-      ),
-      decoration: BoxDecoration(
-        // 和「待办」「签到」的行一样：浅灰底 + 中圆角
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,12 +235,12 @@ class LifeExamCard extends StatelessWidget {
 
     final onTap = onTapExam;
     if (onTap == null) {
-      return tile;
+      return content;
     }
     return AppPressable(
-      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: () => onTap(exam),
-      child: tile,
+      builder: (context, pressed) =>
+          PressScaleContent(pressed: pressed, child: content),
     );
   }
 }

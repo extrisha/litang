@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -20,7 +21,7 @@ class AppChevronFlip extends StatelessWidget {
     required this.open,
     this.size = 18,
     this.color,
-    this.icon = Icons.keyboard_arrow_down_rounded,
+    this.icon = PhosphorIconsRegular.caretDown,
     this.turns = 0.5,
   });
 

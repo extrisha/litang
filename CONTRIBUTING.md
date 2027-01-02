@@ -23,7 +23,7 @@ flutter run
 | `lib/data/` | 认证会话、HTTP、解析、模型与缓存。教务、学习通、一网畅学分别位于 `jwc/`、`chaoxing/`、`lms/`。 |
 | `lib/pages/`、`lib/widgets/` | 业务页面与跨页面复用组件。 |
 | `lib/services/` | 提醒、更新、小组件同步及扩展宿主等跨页面服务。 |
-| `lib/data/ext/`、`lib/services/ext/` | 扩展模型、声明式 UI 协议与宿主能力，参见[扩展文档](https://docs.sawayaka516.top)。 |
+| `lib/data/ext/`、`lib/services/ext/` | 扩展模型、声明式 UI 协议与宿主能力，参见[扩展文档](https://litang.sawayaka516.top/docs/)。 |
 | `lib/data/geo/`、`tools/map/` | 地图坐标与几何处理、底图配准。 |
 | `native/pdf_trim/` | Dart 通过 FFI 调用的 Rust PDF 裁剪模块。 |
 | `test/` | 单元测试与 Widget 测试。 |

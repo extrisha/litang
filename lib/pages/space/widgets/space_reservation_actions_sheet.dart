@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -76,18 +77,18 @@ Future<void> showSpaceReservationActions(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _SheetDetailRow(Icons.event_outlined, res.date),
-                  _SheetDetailRow(Icons.schedule, res.timeRange),
+                  _SheetDetailRow(PhosphorIconsRegular.calendar, res.date),
+                  _SheetDetailRow(PhosphorIconsRegular.clock, res.timeRange),
                   if (res.dictName.isNotEmpty)
-                    _SheetDetailRow(Icons.label_outline, res.dictName),
+                    _SheetDetailRow(PhosphorIconsRegular.tag, res.dictName),
                   if (res.minSignTime.isNotEmpty)
                     _SheetDetailRow(
-                      Icons.pin_outlined,
+                      PhosphorIconsRegular.pushPin,
                       '签到窗口 ${res.minSignTime} - ${res.maxSignTime}',
                     ),
                   if (res.signInTime.isNotEmpty || res.signOutTime.isNotEmpty)
                     _SheetDetailRow(
-                      Icons.how_to_reg_outlined,
+                      PhosphorIconsRegular.userCheck,
                       <String>[
                         if (res.signInTime.isNotEmpty) '签到 ${res.signInTime}',
                         if (res.signOutTime.isNotEmpty) '签退 ${res.signOutTime}',
@@ -100,28 +101,28 @@ Future<void> showSpaceReservationActions(
             const AppInsetDivider(indent: 0, height: 12),
             if (res.isUpcoming || res.isInProgress)
               AppTile(
-                icon: Icons.qr_code,
+                icon: PhosphorIconsRegular.qrCode,
                 title: '签到凭证',
                 subtitle: '出示二维码 / 核验码',
                 onTap: () => run(onShowSignCode),
               ),
             if (res.canAfk)
               AppTile(
-                icon: Icons.pause_circle_outline,
+                icon: PhosphorIconsRegular.pauseCircle,
                 title: '暂离',
                 subtitle: '临时离开，座位保留一段时间',
                 onTap: () => run(onAfk),
               ),
             if (res.canSignOut)
               AppTile(
-                icon: Icons.logout,
+                icon: PhosphorIconsRegular.signOut,
                 title: '立即签退',
                 subtitle: '结束本次使用',
                 onTap: () => run(onSignOut),
               ),
             if (res.canCancel)
               AppTile(
-                icon: Icons.cancel_outlined,
+                icon: PhosphorIconsRegular.xCircle,
                 title: '取消预约',
                 subtitle: '名额释放，频繁取消会影响信用',
                 destructive: true,

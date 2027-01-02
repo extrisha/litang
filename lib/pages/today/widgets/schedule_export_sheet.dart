@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../../app_palette.dart';
@@ -186,16 +187,16 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                   ),
                   const SizedBox(height: AppSpace.lg),
                   AppListGroup(
-                    bordered: true,
+                    flat: true,
                     children: <Widget>[
                       for (final cal in calendars)
                         AppTile(
                           leading: AppIconBadge(
                             icon: cal.isLitangLocal
-                                ? Icons.school_outlined
+                                ? PhosphorIconsRegular.graduationCap
                                 : (cal.isGoogle
-                                      ? Icons.cloud_sync_outlined
-                                      : Icons.calendar_today_outlined),
+                                      ? PhosphorIconsRegular.cloudArrowUp
+                                      : PhosphorIconsRegular.calendarBlank),
                             tone: cal.isLitangLocal
                                 ? AppIconTone.brand
                                 : (cal.isGoogle
@@ -205,7 +206,7 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                           title: cal.displayName,
                           subtitle: cal.subtitle,
                           trailing: Icon(
-                            Icons.chevron_right_rounded,
+                            PhosphorIconsRegular.caretRight,
                             size: 18,
                             color: p.textMuted,
                           ),
@@ -214,7 +215,7 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                       if (!hasLocalLitang)
                         AppTile(
                           leading: const AppIconBadge(
-                            icon: Icons.add_circle_outline_rounded,
+                            icon: PhosphorIconsRegular.plusCircle,
                             tone: AppIconTone.brand,
                           ),
                           title: '新建「理堂日程」本地日历',
@@ -492,11 +493,11 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                   ],
                   const SizedBox(height: AppSpace.lg),
                   AppListGroup(
-                    bordered: true,
+                    flat: true,
                     children: <Widget>[
                       AppTile(
                         leading: const AppIconBadge(
-                          icon: Icons.calendar_month_outlined,
+                          icon: PhosphorIconsRegular.calendarDots,
                           tone: AppIconTone.brand,
                         ),
                         title: '导出到系统日历',
@@ -504,7 +505,7 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                         busy: _busy,
                         trailing: systemCalSupported
                             ? Icon(
-                                Icons.chevron_right_rounded,
+                                PhosphorIconsRegular.caretRight,
                                 size: 18,
                                 color: p.textMuted,
                               )
@@ -516,7 +517,7 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                       if (systemCalSupported && syncPrefs.hasCalendar)
                         AppTile(
                           leading: const AppIconBadge(
-                            icon: Icons.sync_outlined,
+                            icon: PhosphorIconsRegular.arrowsClockwise,
                             tone: AppIconTone.success,
                           ),
                           title: '数据更新时静默同步',
@@ -532,14 +533,14 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                         ),
                       AppTile(
                         leading: const AppIconBadge(
-                          icon: Icons.file_download_outlined,
+                          icon: PhosphorIconsRegular.downloadSimple,
                           tone: AppIconTone.info,
                         ),
                         title: '导出 .ics 日历文件',
                         subtitle: '生成标准 .ics 文件，支持导入 Google 日历或其他日历',
                         busy: _busy,
                         trailing: Icon(
-                          Icons.chevron_right_rounded,
+                          PhosphorIconsRegular.caretRight,
                           size: 18,
                           color: p.textMuted,
                         ),
@@ -550,10 +551,10 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                   if (systemCalSupported && syncPrefs.hasCalendar) ...<Widget>[
                     const AppGroupHeader('系统日历管理'),
                     AppListGroup(
-                      bordered: true,
+                      flat: true,
                       children: <Widget>[
                         AppTile(
-                          icon: Icons.swap_horiz_rounded,
+                          icon: PhosphorIconsRegular.arrowsLeftRight,
                           title: '更换目标日历',
                           subtitle: syncPrefs.calendarName.isEmpty
                               ? '重新选择系统或 Google 账号日历'
@@ -565,7 +566,7 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                                 ),
                         ),
                         AppTile(
-                          icon: Icons.delete_outline_rounded,
+                          icon: PhosphorIconsRegular.trash,
                           title: '清除已导入日程',
                           subtitle: '仅移除理堂写入的事件，不影响其他日程',
                           destructive: true,
@@ -577,12 +578,12 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                   if (widget.syncExtensions.isNotEmpty) ...<Widget>[
                     const AppGroupHeader('日历同步扩展'),
                     AppListGroup(
-                      bordered: true,
+                      flat: true,
                       children: <Widget>[
                         for (final record in widget.syncExtensions)
                           AppTile(
                             leading: const AppIconBadge(
-                              icon: Icons.extension_outlined,
+                              icon: PhosphorIconsRegular.puzzlePiece,
                               tone: AppIconTone.info,
                             ),
                             title: record.package.name,
@@ -590,7 +591,7 @@ class _ScheduleExportSheetBodyState extends State<_ScheduleExportSheetBody> {
                                 ? '通过扩展同步当前学期日程'
                                 : record.package.description,
                             trailing: Icon(
-                              Icons.chevron_right_rounded,
+                              PhosphorIconsRegular.caretRight,
                               size: 18,
                               color: p.textMuted,
                             ),

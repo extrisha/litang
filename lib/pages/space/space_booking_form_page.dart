@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
@@ -298,7 +299,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '改用官方网页端',
-            icon: const Icon(Icons.open_in_browser_rounded, size: 20),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 20),
             onPressed: () =>
                 Navigator.of(context).pop(const SpaceBookingWebFallback()),
           ),
@@ -381,18 +382,18 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
           ),
           const SizedBox(height: AppSpace.xs),
           _summaryRow(
-            Icons.event_outlined,
+            PhosphorIconsRegular.calendar,
             '$dateText · ${widget.room.shortBuildingName} ${widget.room.floor}',
           ),
           const SizedBox(height: AppSpace.xs),
           _summaryRow(
-            Icons.schedule,
+            PhosphorIconsRegular.clock,
             '${widget.selection.startLabel} - ${widget.selection.endLabel}'
             '（${widget.selection.durationHours} 小时）',
           ),
           const SizedBox(height: AppSpace.xs),
           _summaryRow(
-            Icons.label_outline,
+            PhosphorIconsRegular.tag,
             _draft.purpose == null ? '用途：系统默认' : '用途：${_draft.purpose!.label}',
           ),
         ],
@@ -478,7 +479,7 @@ class _SpaceBookingFormPageState extends State<SpaceBookingFormPage> {
               '${widget.api.realName ?? '本人'} (主约人)',
               color: p.usstRedText,
               background: p.redTintBg,
-              leading: Icons.person,
+              leading: PhosphorIconsFill.user,
             ),
             for (final memberId in _draft.memberIds)
               AppTag(

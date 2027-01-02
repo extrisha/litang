@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_notice.dart';
@@ -237,7 +238,11 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
             AppCard(
               child: Row(
                 children: <Widget>[
-                  Icon(Icons.schedule, size: 16, color: p.textSecondary),
+                  Icon(
+                    PhosphorIconsRegular.clock,
+                    size: 16,
+                    color: p.textSecondary,
+                  ),
                   const SizedBox(width: AppSpace.sm),
                   Text(
                     exam.remaining,
@@ -254,7 +259,11 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
           AppCard(
             child: Row(
               children: <Widget>[
-                Icon(Icons.info_outline, size: 16, color: p.textSecondary),
+                Icon(
+                  PhosphorIconsRegular.info,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
@@ -273,7 +282,7 @@ class _ChaoxingExamDetailPageState extends State<ChaoxingExamDetailPage> {
           const SizedBox(height: AppSpace.lg),
           FilledButton.icon(
             onPressed: () => _openWebExam(context),
-            icon: const Icon(Icons.open_in_new, size: 18),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 18),
             label: const Text('去网页查看 / 参加考试'),
             style: FilledButton.styleFrom(
               backgroundColor: p.usstRed,

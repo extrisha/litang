@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
@@ -215,7 +216,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
       ),
       tabs: <Widget>[
         Tab(
-          icon: const Icon(Icons.meeting_room_outlined, size: 20),
+          icon: const Icon(PhosphorIconsRegular.doorOpen, size: 20),
           iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 44),
@@ -226,7 +227,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
           ),
         ),
         Tab(
-          icon: const Icon(Icons.calendar_today_outlined, size: 20),
+          icon: const Icon(PhosphorIconsRegular.calendarBlank, size: 20),
           iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 44),
@@ -245,7 +246,7 @@ class _SpaceBookingPageState extends State<SpaceBookingPage>
         actions: <Widget>[
           IconButton(
             tooltip: '在官方网页端打开',
-            icon: const Icon(Icons.open_in_browser_rounded, size: 20),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 20),
             onPressed: _openWebBooking,
           ),
         ],

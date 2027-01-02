@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/models.dart';
 import 'package:project_usst/pages/home/widgets/notice_row.dart';
@@ -93,7 +94,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 点最右侧（时间/箭头那一列），整行也该响应
-    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.caretRight));
     await tester.pumpAndSettle();
     expect(taps, 1);
   });

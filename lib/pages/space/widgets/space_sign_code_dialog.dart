@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app_palette.dart';
@@ -23,7 +24,7 @@ Future<void> showSpaceSignCodeDialog(
       titleWidget: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Icon(Icons.qr_code_2_rounded, color: p.usstRedText, size: 24),
+          Icon(PhosphorIconsFill.qrCode, color: p.usstRedText, size: 24),
           const SizedBox(width: AppSpace.sm),
           const Text(
             '签到凭证与核验码',
@@ -92,7 +93,7 @@ Future<void> showSpaceSignCodeDialog(
           if (res.qrCode.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.snug),
             TextButton.icon(
-              icon: const Icon(Icons.copy, size: 14),
+              icon: const Icon(PhosphorIconsRegular.copy, size: 14),
               label: const Text(
                 '复制核销码',
                 style: TextStyle(fontSize: AppType.footnote),

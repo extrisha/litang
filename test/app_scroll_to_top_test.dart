@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_palette.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/models.dart';
@@ -63,7 +64,7 @@ void main() {
     expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
     expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
     final icon = tester.widget<Icon>(
-      find.byIcon(Icons.vertical_align_top_rounded),
+      find.byIcon(PhosphorIconsRegular.arrowLineUp),
     );
     expect(icon.color, tester.element(button).palette.usstRedText);
 

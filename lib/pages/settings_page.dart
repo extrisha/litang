@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../widgets/app_alert.dart';
@@ -157,7 +158,7 @@ class _SettingsPageState extends State<SettingsPage> {
               AppListGroup(
                 children: <Widget>[
                   _tile(
-                    icon: Icons.extension_outlined,
+                    icon: PhosphorIconsRegular.puzzlePiece,
                     title: '扩展管理',
                     subtitle: '导入与管理本地扩展包',
                     role: AppAccentRole.grades,
@@ -207,7 +208,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       AppListGroup(
                         children: <Widget>[
                           _tile(
-                            icon: Icons.science_outlined,
+                            icon: PhosphorIconsRegular.flask,
                             title: '地图采样与定位诊断',
                             role: AppAccentRole.space,
                             onTap: () => Navigator.of(context).push(
@@ -245,7 +246,11 @@ class _SettingsPageState extends State<SettingsPage> {
       onTap: onTap,
       trailing:
           trailing ??
-          Icon(Icons.chevron_right, size: 18, color: context.palette.textMuted),
+          Icon(
+            PhosphorIconsRegular.caretRight,
+            size: 18,
+            color: context.palette.textMuted,
+          ),
     );
   }
 
@@ -310,7 +315,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _skinTile(String skinId) {
     return _tile(
-      icon: Icons.style_outlined,
+      icon: PhosphorIconsRegular.swatches,
       title: '界面风格',
       role: AppAccentRole.todo,
       trailing: ConstrainedBox(
@@ -323,7 +328,7 @@ class _SettingsPageState extends State<SettingsPage> {
             dense: true,
             fitLabel: true,
             open: _pickingSkin,
-            trailingIcon: Icons.keyboard_arrow_down_rounded,
+            trailingIcon: PhosphorIconsRegular.caretDown,
           ),
         ),
       ),
@@ -336,10 +341,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final skin = context.skin;
     final swatches = skin.previewSwatches.take(8).toList(growable: false);
     return _tile(
-      icon: Icons.palette_outlined,
+      icon: PhosphorIconsRegular.palette,
       title: '当前配色色板',
       subtitle: '来自已启用的主题扩展包',
-      role: AppAccentRole.navToday,
+      role: AppAccentRole.todo,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -400,9 +405,9 @@ class _SettingsPageState extends State<SettingsPage> {
   /// 深色模式：三选一（跟随系统 / 浅色 / 深色），点击弹出就地下拉浮层。
   Widget _appearanceTile(AppearanceMode mode) {
     return _tile(
-      icon: Icons.dark_mode_outlined,
+      icon: PhosphorIconsRegular.moon,
       title: '深色模式',
-      role: AppAccentRole.academic,
+      role: AppAccentRole.todo,
       trailing: KeyedSubtree(
         key: _appearancePillKey,
         child: AppChoiceChip(
@@ -410,7 +415,7 @@ class _SettingsPageState extends State<SettingsPage> {
           selected: false,
           dense: true,
           open: _pickingAppearance,
-          trailingIcon: Icons.keyboard_arrow_down_rounded,
+          trailingIcon: PhosphorIconsRegular.caretDown,
         ),
       ),
       onTap: _pickAppearance,
@@ -424,9 +429,9 @@ class _SettingsPageState extends State<SettingsPage> {
         : AppPalette.lightWithAccent(custom).usstRed;
     final hex = _formatHex(resolved);
     return _tile(
-      icon: Icons.palette_outlined,
+      icon: PhosphorIconsRegular.palette,
       title: isDark ? '深色主题色' : '浅色主题色',
-      role: AppAccentRole.navToday,
+      role: AppAccentRole.todo,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -575,7 +580,7 @@ class _SettingsPageState extends State<SettingsPage> {
       onTap: disabled ? null : onTap,
       trailing: disabled
           ? null
-          : Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+          : Icon(PhosphorIconsRegular.caretRight, size: 18, color: p.textMuted),
     );
   }
 
@@ -585,10 +590,10 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context, value, _) {
         final effective = value ?? DownloadDestination.appCache;
         return _tile(
-          icon: Icons.folder_outlined,
+          icon: PhosphorIconsRegular.folder,
           title: '课件下载位置',
           subtitle: effective.title,
-          role: AppAccentRole.exam,
+          role: AppAccentRole.jwgl,
           onTap: () async {
             final picked = await showDownloadDestinationSheet(
               context,
@@ -604,10 +609,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _openDownloadsDirTile() {
     return _tile(
-      icon: Icons.folder_open_outlined,
+      icon: PhosphorIconsRegular.folderOpen,
       title: '打开系统下载目录',
       subtitle: 'Download/理堂/',
-      role: AppAccentRole.rank,
+      role: AppAccentRole.jwgl,
       onTap: () async {
         final ok = await openSystemDownloadsFolder();
         if (!ok && mounted) {
@@ -623,7 +628,7 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context, bytes, _) {
         final hasData = bytes > 0;
         return _storageTile(
-          icon: Icons.drive_file_move_outlined,
+          icon: PhosphorIconsRegular.folderSimplePlus,
           title: '转移下载文件',
           subtitle: hasData
               ? '移至系统 Download/理堂/（${_formatBytes(bytes, emptyLabel: '暂无文件')}）'
@@ -631,7 +636,7 @@ class _SettingsPageState extends State<SettingsPage> {
           hasData: hasData,
           busy: _transferringDownloads,
           disableWhenEmpty: true,
-          role: AppAccentRole.space,
+          role: AppAccentRole.jwgl,
           onTap: () => _transferDownloads(bytes),
         );
       },
@@ -642,12 +647,12 @@ class _SettingsPageState extends State<SettingsPage> {
     return ValueListenableBuilder<int>(
       valueListenable: AttachmentCache.sizeNotifier,
       builder: (context, bytes, _) => _storageTile(
-        icon: Icons.file_download_outlined,
+        icon: PhosphorIconsRegular.downloadSimple,
         title: '清理下载',
         subtitle: '已下载附件：${_formatBytes(bytes, emptyLabel: '暂无文件')}',
         hasData: bytes > 0,
         busy: _clearingDownloads,
-        role: AppAccentRole.dorm,
+        role: AppAccentRole.jwgl,
         onTap: () => _clearDownloads(bytes),
       ),
     );
@@ -659,12 +664,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ? '正在统计…'
         : '临时缓存：${_formatBytes(bytes, emptyLabel: '暂无缓存')}';
     return _storageTile(
-      icon: Icons.cleaning_services_outlined,
+      icon: PhosphorIconsRegular.broom,
       title: '清理缓存',
       subtitle: subtitle,
       hasData: (bytes ?? 0) > 0,
       busy: _clearingCache,
-      role: AppAccentRole.sport,
+      role: AppAccentRole.jwgl,
       onTap: _clearCache,
     );
   }
@@ -677,7 +682,7 @@ class _SettingsPageState extends State<SettingsPage> {
         // 整行可点 = 检查更新；长按 = 内部模式入口（原来的长按才是唯一动作，
         // 短按没接，用户以为"检查更新必须长按"）
         return AppTile(
-          icon: Icons.system_update_alt,
+          icon: PhosphorIconsRegular.cloudArrowDown,
           title: '检查更新',
           role: AppAccentRole.navMap,
           // 检查要等两个镜像各 10 秒超时，期间必须让用户看到"在检查"，
@@ -687,7 +692,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onTap: _checkingUpdate ? null : _checkUpdate,
           onLongPress: _onVersionLongPress,
           trailing: Icon(
-            Icons.chevron_right,
+            PhosphorIconsRegular.caretRight,
             size: 18,
             color: context.palette.textMuted,
           ),

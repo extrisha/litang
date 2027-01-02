@@ -96,24 +96,15 @@ class SchoolCourseCard extends StatelessWidget {
           ],
           if (course.slots.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.snug),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.snug,
-                vertical: AppSpace.tight,
-              ),
-              decoration: BoxDecoration(
-                // 和「待办」「考试」的行一样：浅灰块 + 中圆角
-                color: p.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Column(
-                children: <Widget>[
-                  for (var i = 0; i < course.slots.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(height: AppSpace.tight),
-                    _slotRow(context, course.slots[i]),
-                  ],
+            const AppInsetDivider(indent: 0),
+            const SizedBox(height: AppSpace.snug),
+            Column(
+              children: <Widget>[
+                for (var i = 0; i < course.slots.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: AppSpace.tight),
+                  _slotRow(context, course.slots[i]),
                 ],
-              ),
+              ],
             ),
           ],
         ],

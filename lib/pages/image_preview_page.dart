@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../widgets/app_toast.dart';
@@ -37,7 +38,7 @@ class ImagePreviewPage extends StatelessWidget {
         actions: <Widget>[
           IconButton(
             tooltip: '下载 / 用其他应用打开',
-            icon: const Icon(Icons.download_outlined),
+            icon: const Icon(PhosphorIconsRegular.downloadSimple),
             onPressed: () async {
               final result = await OpenFilex.open(path);
               if (result.type != ResultType.done && context.mounted) {

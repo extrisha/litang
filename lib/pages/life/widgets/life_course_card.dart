@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -58,16 +59,28 @@ class _LifeCourseCardState extends State<LifeCourseCard> {
       _expanded = false;
     }
 
+    final hasList =
+        !widget.coursesLoading &&
+        widget.coursesError == null &&
+        widget.courseInfos.isNotEmpty;
+
     return AppCard(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           AppCardTitle(
             '课程信息',
-            icon: Icons.menu_book_outlined,
+            icon: PhosphorIconsRegular.bookOpen,
             iconRole: AppAccentRole.course,
             count: '${widget.courseInfos.length} 门',
+            padding: EdgeInsets.only(
+              left: AppSpace.lg,
+              top: AppSpace.lg,
+              right: AppSpace.lg,
+              bottom: hasList ? AppSpace.snug : AppSpace.md,
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -86,7 +99,6 @@ class _LifeCourseCardState extends State<LifeCourseCard> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpace.md),
           _buildBody(context),
         ],
       ),
@@ -95,37 +107,75 @@ class _LifeCourseCardState extends State<LifeCourseCard> {
 
   Widget _buildBody(BuildContext context) {
     if (widget.coursesLoading) {
-      return const Center(child: AsyncStateView(compact: true, loading: true));
+      return const Padding(
+        padding: EdgeInsets.only(
+          left: AppSpace.lg,
+          right: AppSpace.lg,
+          bottom: AppSpace.lg,
+        ),
+        child: Center(child: AsyncStateView(compact: true, loading: true)),
+      );
     }
     if (widget.coursesError != null) {
       if (widget.showChaoxingCourses && !ChaoxingAuth.instance.isLoggedIn) {
-        return _ChaoxingLoginHint(
-          message: widget.coursesError!,
-          onLogin: widget.onLoginChaoxing,
+        return Padding(
+          padding: const EdgeInsets.only(
+            left: AppSpace.lg,
+            right: AppSpace.lg,
+            bottom: AppSpace.lg,
+          ),
+          child: _ChaoxingLoginHint(
+            message: widget.coursesError!,
+            onLogin: widget.onLoginChaoxing,
+          ),
         );
       }
-      return Center(
-        child: AuthAwareErrorState(
-          compact: true,
-          message: widget.coursesError!,
-          onRetry: widget.onRetry,
+      return Padding(
+        padding: const EdgeInsets.only(
+          left: AppSpace.lg,
+          right: AppSpace.lg,
+          bottom: AppSpace.lg,
+        ),
+        child: Center(
+          child: AuthAwareErrorState(
+            compact: true,
+            message: widget.coursesError!,
+            onRetry: widget.onRetry,
+          ),
         ),
       );
     }
     if (widget.courseInfos.isEmpty) {
-      return const Center(
-        child: AsyncStateView(compact: true, emptyText: '本学期暂无课程'),
+      return const Padding(
+        padding: EdgeInsets.only(
+          left: AppSpace.lg,
+          right: AppSpace.lg,
+          bottom: AppSpace.lg,
+        ),
+        child: Center(
+          child: AsyncStateView(compact: true, emptyText: '本学期暂无课程'),
+        ),
       );
     }
-    return AppExpandableList(
-      itemCount: widget.courseInfos.length,
-      expanded: _expanded,
-      collapsedCount: _collapsedCount,
-      itemBuilder: (context, i) => _CourseRow(
-        course: widget.courseInfos[i],
-        isChaoxing: widget.showChaoxingCourses,
-        onTap: () => widget.onOpenCourse(widget.courseInfos[i]),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const AppInsetDivider(indent: AppSpace.lg, endIndent: AppSpace.lg),
+        AppExpandableList(
+          itemCount: widget.courseInfos.length,
+          expanded: _expanded,
+          collapsedCount: _collapsedCount,
+          separator: const AppInsetDivider(
+            indent: AppSpace.lg,
+            endIndent: AppSpace.lg,
+          ),
+          itemBuilder: (context, i) => _CourseRow(
+            course: widget.courseInfos[i],
+            onTap: () => widget.onOpenCourse(widget.courseInfos[i]),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -222,7 +272,7 @@ class _CourseSourceSwitch extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpace.xxs),
-            Icon(Icons.swap_horiz, size: 13, color: color),
+            Icon(PhosphorIconsRegular.arrowsLeftRight, size: 13, color: color),
           ],
         ),
       ),
@@ -259,80 +309,62 @@ class _ChaoxingLoginHint extends StatelessWidget {
 }
 
 class _CourseRow extends StatelessWidget {
-  const _CourseRow({
-    required this.course,
-    required this.isChaoxing,
-    required this.onTap,
-  });
+  const _CourseRow({required this.course, required this.onTap});
 
   final LmsCourseInfo course;
-  final bool isChaoxing;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final accentColor = isChaoxing ? p.usstRedText : p.info;
-    return Container(
+    return AppPressable(
       key: ValueKey<String>('course-row-${course.id}'),
-      decoration: BoxDecoration(
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: AppPressable(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        tooltip: '打开课程：${course.name}',
-        onTap: onTap,
-        builder: (context, pressed) => PressScaleContent(
-          pressed: pressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.md,
-            ),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 3,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: accentColor,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.snug),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        course.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
-                          height: AppType.lineSnug,
-                        ),
+      tooltip: '打开课程：${course.name}',
+      onTap: onTap,
+      builder: (context, pressed) => PressScaleContent(
+        pressed: pressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: AppSpace.md,
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      course.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.body,
+                        fontWeight: FontWeight.w600,
+                        color: p.textPrimary,
+                        height: AppType.lineSnug,
                       ),
-                      const SizedBox(height: AppSpace.xxs),
-                      Text(
-                        course.teacher.isEmpty ? '教师待补充' : course.teacher,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.caption1,
-                          color: p.textSecondary,
-                        ),
+                    ),
+                    const SizedBox(height: AppSpace.xxs),
+                    Text(
+                      course.teacher.isEmpty ? '教师待补充' : course.teacher,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.caption1,
+                        color: p.textSecondary,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: AppSpace.sm),
-                Icon(Icons.chevron_right_rounded, size: 18, color: p.textMuted),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Icon(
+                PhosphorIconsRegular.caretRight,
+                size: 18,
+                color: p.textMuted,
+              ),
+            ],
           ),
         ),
       ),

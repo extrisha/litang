@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_toast.dart';
@@ -172,7 +173,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '在网页中打开',
-            icon: const Icon(Icons.open_in_new, size: 20),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 20),
             onPressed: _openWeb,
           ),
         ],
@@ -207,7 +208,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
                 padding: const EdgeInsets.all(AppSpace.md),
                 child: Row(
                   children: <Widget>[
-                    Icon(Icons.schedule, size: 16, color: p.textSecondary),
+                    Icon(
+                      PhosphorIconsRegular.clock,
+                      size: 16,
+                      color: p.textSecondary,
+                    ),
                     const SizedBox(width: AppSpace.sm),
                     Text(
                       detail.deadline == null
@@ -258,7 +263,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   child: Row(
                     children: <Widget>[
                       Icon(
-                        Icons.lock_outline,
+                        PhosphorIconsRegular.lock,
                         size: 16,
                         color: p.textSecondary,
                       ),
@@ -278,7 +283,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
               else
                 FilledButton.icon(
                   onPressed: _submit,
-                  icon: const Icon(Icons.upload_file, size: 18),
+                  icon: const Icon(PhosphorIconsRegular.uploadSimple, size: 18),
                   label: const Text('提交作业'),
                   style: FilledButton.styleFrom(
                     backgroundColor: p.usstRed,
@@ -363,7 +368,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Row(
                     children: <Widget>[
-                      Icon(Icons.attach_file, size: 15, color: p.usstRedText),
+                      Icon(
+                        PhosphorIconsRegular.paperclip,
+                        size: 15,
+                        color: p.usstRedText,
+                      ),
                       const SizedBox(width: AppSpace.tight),
                       Expanded(
                         child: Text(
@@ -384,13 +393,13 @@ class _HomeworkPageState extends State<HomeworkPage> {
                         AppPressable.isolateParent(
                           child: IconButton(
                             tooltip: '取消下载',
-                            icon: const Icon(Icons.close, size: 16),
+                            icon: const Icon(PhosphorIconsRegular.x, size: 16),
                             onPressed: _attachments.cancel,
                           ),
                         )
                       else
                         Icon(
-                          Icons.chevron_right,
+                          PhosphorIconsRegular.caretRight,
                           size: 15,
                           color: p.textSecondary,
                         ),
@@ -446,7 +455,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(Icons.history, size: 16, color: p.usstRedText),
+                Icon(
+                  PhosphorIconsRegular.clockCounterClockwise,
+                  size: 16,
+                  color: p.usstRedText,
+                ),
                 const SizedBox(width: AppSpace.tight),
                 const Text(
                   '我的提交',
@@ -506,7 +519,7 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   leading: Icon(
-                    Icons.insert_drive_file_outlined,
+                    PhosphorIconsRegular.file,
                     size: 18,
                     color: p.usstRedText,
                   ),
@@ -526,11 +539,11 @@ class _HomeworkPageState extends State<HomeworkPage> {
                   trailing: _attachments.isOpening(file.id)
                       ? IconButton(
                           tooltip: '取消下载',
-                          icon: const Icon(Icons.close, size: 16),
+                          icon: const Icon(PhosphorIconsRegular.x, size: 16),
                           onPressed: _attachments.cancel,
                         )
                       : Icon(
-                          Icons.open_in_new,
+                          PhosphorIconsRegular.arrowSquareOut,
                           size: 16,
                           color: p.textSecondary,
                         ),

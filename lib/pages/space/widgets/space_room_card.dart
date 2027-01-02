@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -89,7 +90,7 @@ class SpaceRoomCard extends StatelessWidget {
                   children: <Widget>[
                     if (room.locationDesc.isNotEmpty) ...<Widget>[
                       Icon(
-                        Icons.place_outlined,
+                        PhosphorIconsRegular.mapPin,
                         size: 13.5,
                         color: p.textSecondary,
                       ),
@@ -104,7 +105,7 @@ class SpaceRoomCard extends StatelessWidget {
                       const SizedBox(width: AppSpace.snug),
                     ],
                     Icon(
-                      Icons.people_outline,
+                      PhosphorIconsRegular.users,
                       size: 13.5,
                       color: p.textSecondary,
                     ),
@@ -132,7 +133,7 @@ class SpaceRoomCard extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Icon(
-                      Icons.access_time_outlined,
+                      PhosphorIconsRegular.clock,
                       size: 13.5,
                       color: p.textSecondary,
                     ),
@@ -187,7 +188,11 @@ class SpaceRoomCard extends StatelessWidget {
           ),
           const SizedBox(width: AppSpace.sm),
           // 右侧箭头指示符
-          Icon(Icons.chevron_right_rounded, size: 22, color: p.borderStrong),
+          Icon(
+            PhosphorIconsRegular.caretRight,
+            size: 22,
+            color: p.borderStrong,
+          ),
         ],
       ),
     );

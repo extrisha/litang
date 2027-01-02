@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -532,7 +533,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                             if (!context.mounted) return;
                             AppToast.show(context, '标定点已复制，可直接粘贴发送');
                           },
-                          icon: const Icon(Icons.ios_share, size: 16),
+                          icon: const Icon(
+                            PhosphorIconsRegular.export,
+                            size: 16,
+                          ),
                           label: const Text('导出标定点'),
                         ),
                         TextButton(
@@ -640,7 +644,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                             if (!context.mounted) return;
                             AppToast.show(context, '路线记录已复制，可直接粘贴发送');
                           },
-                          icon: const Icon(Icons.ios_share, size: 16),
+                          icon: const Icon(
+                            PhosphorIconsRegular.export,
+                            size: 16,
+                          ),
                           label: const Text('导出路线记录'),
                         ),
                         TextButton(
@@ -741,7 +748,10 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                             if (!context.mounted) return;
                             AppToast.show(context, '采集点已复制，可直接粘贴发送');
                           },
-                          icon: const Icon(Icons.ios_share, size: 16),
+                          icon: const Icon(
+                            PhosphorIconsRegular.export,
+                            size: 16,
+                          ),
                           label: const Text('导出采集点'),
                         ),
                         TextButton(
@@ -806,7 +816,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
                 if (!context.mounted) return;
                 AppToast.show(context, '报告已复制');
               },
-              icon: const Icon(Icons.copy, size: 16),
+              icon: const Icon(PhosphorIconsRegular.copy, size: 16),
               label: const Text('复制报告'),
             ),
           ],
@@ -833,7 +843,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.delete_outline, size: 18),
+          icon: const Icon(PhosphorIconsRegular.trash, size: 18),
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
           // 空 BoxConstraints 会把热区压到 18dp；删除是危险操作，热区要够大
@@ -874,7 +884,7 @@ class _MapDiagnosticsPageState extends State<MapDiagnosticsPage> {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.delete_outline, size: 18),
+          icon: const Icon(PhosphorIconsRegular.trash, size: 18),
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),

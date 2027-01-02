@@ -21,7 +21,7 @@ class _MetricGridWidget extends StatelessWidget {
           final maxW = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : 320.0;
-          final cellWidth = (maxW - (cols - 1) * AppSpace.sm) / cols;
+          final cellWidth = (maxW - (cols - 1) * AppSpace.md) / cols;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -37,15 +37,16 @@ class _MetricGridWidget extends StatelessWidget {
                 const SizedBox(height: AppSpace.md),
               ],
               Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.sm,
+                spacing: AppSpace.md,
+                runSpacing: AppSpace.md,
                 children: <Widget>[
                   for (final metric in block.items)
                     SizedBox(
                       width: cellWidth > 0 ? cellWidth : null,
-                      child: Container(
-                        padding: _insetPanelPadding,
-                        decoration: _insetPanelDecoration(p),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpace.xs,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
@@ -367,7 +368,11 @@ class _ImageBlockWidget extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.broken_image_outlined, size: 28, color: p.textMuted),
+            Icon(
+              PhosphorIconsRegular.imageBroken,
+              size: 28,
+              color: p.textMuted,
+            ),
             const SizedBox(height: AppSpace.xs),
             Text(
               '图片加载失败',

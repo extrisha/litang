@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -24,7 +25,7 @@ import '../../widgets/filter_panel.dart';
 import 'ext_native_blocks.dart';
 import 'ext_native_host_mixin.dart';
 
-/// 通用原生声明式扩展主视图（Host API v3）。
+/// 通用原生声明式扩展主视图（Host API v10）。
 class ExtNativeView extends StatefulWidget {
   const ExtNativeView({
     super.key,
@@ -540,7 +541,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Icon(
-                        Icons.restart_alt_rounded,
+                        PhosphorIconsRegular.arrowCounterClockwise,
                         size: 15,
                         color: p.usstRedText,
                       ),
@@ -670,7 +671,7 @@ class _ExtNativeViewState extends State<ExtNativeView>
                 open: open,
                 centered: false,
                 fitLabel: false,
-                trailingIcon: Icons.keyboard_arrow_down_rounded,
+                trailingIcon: PhosphorIconsRegular.caretDown,
                 onTap: onTap,
               ),
             );

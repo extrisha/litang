@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_tokens.dart';
 import '../../data/app_exception.dart';
@@ -111,19 +112,19 @@ class LifeActions {
           children: <Widget>[
             const SizedBox(height: AppSpace.sm),
             AppTile(
-              icon: Icons.pin_outlined,
+              icon: PhosphorIconsRegular.pushPin,
               title: '输入数字口令',
               onTap: () => Navigator.pop(sheetContext, 'number'),
             ),
             const AppInsetDivider(indent: AppSpace.lg),
             AppTile(
-              icon: Icons.qr_code_scanner,
+              icon: PhosphorIconsRegular.scan,
               title: '扫二维码',
               onTap: () => Navigator.pop(sheetContext, 'qr'),
             ),
             const AppInsetDivider(indent: AppSpace.lg),
             AppTile(
-              icon: Icons.open_in_new,
+              icon: PhosphorIconsRegular.arrowSquareOut,
               title: '打开一网畅学网页',
               onTap: () => Navigator.pop(sheetContext, 'web'),
             ),

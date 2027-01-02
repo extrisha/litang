@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -54,7 +55,7 @@ class DormElectricityCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               const AppIconBadge(
-                icon: Icons.bolt_outlined,
+                icon: PhosphorIconsRegular.lightning,
                 tone: AppIconTone.brand,
                 role: AppAccentRole.dorm,
                 size: 36,
@@ -99,7 +100,7 @@ class DormElectricityCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),
                   child: Icon(
-                    Icons.chevron_right,
+                    PhosphorIconsRegular.caretRight,
                     size: 18,
                     color: p.textMuted,
                   ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../widgets/app_scroll_list.dart';
 
@@ -93,14 +94,14 @@ void showCourseDetailModal(
                 const SizedBox(height: AppSpace.lg),
                 _buildDetailTile(
                   modalContext,
-                  icon: Icons.access_time_rounded,
+                  icon: PhosphorIconsRegular.clock,
                   title: '上课时间',
                   content:
                       '周${dayNames[course.day]} 第${course.start + 1}~${course.start + course.span}节$timeSuffix',
                 ),
                 _buildDetailTile(
                   modalContext,
-                  icon: Icons.location_on_outlined,
+                  icon: PhosphorIconsRegular.mapPin,
                   title: '教室地点',
                   content: course.room.isEmpty ? '待定' : course.room,
                   subtitle: place != null ? '属于【${place.name}】' : null,
@@ -108,13 +109,13 @@ void showCourseDetailModal(
                 if (course.teacher != null && course.teacher!.isNotEmpty)
                   _buildDetailTile(
                     modalContext,
-                    icon: Icons.person_outline,
+                    icon: PhosphorIconsRegular.user,
                     title: '授课教师',
                     content: course.teacher!,
                   ),
                 _buildDetailTile(
                   modalContext,
-                  icon: Icons.date_range_outlined,
+                  icon: PhosphorIconsRegular.calendarDots,
                   title: '周次安排',
                   content: course.weeksText.isNotEmpty
                       ? course.weeksText
@@ -140,7 +141,10 @@ void showCourseDetailModal(
                             Navigator.of(modalContext).pop();
                             onLocateOnMap();
                           },
-                          icon: const Icon(Icons.map_outlined, size: 18),
+                          icon: const Icon(
+                            PhosphorIconsRegular.mapTrifold,
+                            size: 18,
+                          ),
                           label: const Text('在地图中定位教室'),
                         ),
                       ),

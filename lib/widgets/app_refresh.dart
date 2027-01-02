@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 
@@ -322,7 +323,11 @@ class _DesktopRefreshButton extends StatelessWidget {
           child: Center(
             child: refreshing
                 ? const AppSpinner.inline()
-                : Icon(Icons.refresh_rounded, size: 20, color: p.textSecondary),
+                : Icon(
+                    PhosphorIconsRegular.arrowClockwise,
+                    size: 20,
+                    color: p.textSecondary,
+                  ),
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/app_exception.dart';
 import 'package:project_usst/data/auth/auth_session_coordinator.dart';
@@ -266,7 +267,7 @@ void main() {
       );
 
       expect(find.text('去登录'), findsOneWidget);
-      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+      expect(find.byIcon(PhosphorIconsRegular.lock), findsOneWidget);
 
       await tester.tap(find.text('去登录'));
       await tester.pumpAndSettle();

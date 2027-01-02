@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/data/chaoxing/chaoxing_client.dart';
 import 'package:project_usst/data/lms/rollcall_model.dart';
@@ -145,7 +146,7 @@ void main() {
       await tester.pumpWidget(host(card()));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.refresh), findsNothing);
+      expect(find.byIcon(PhosphorIconsRegular.arrowClockwise), findsNothing);
       expect(find.text('暂无进行中的签到'), findsOneWidget);
     });
 
@@ -154,7 +155,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(AppSpinner), findsOneWidget);
-      expect(find.byIcon(Icons.refresh), findsNothing);
+      expect(find.byIcon(PhosphorIconsRegular.arrowClockwise), findsNothing);
     });
 
     testWidgets('失败态保留最短重试路径', (tester) async {

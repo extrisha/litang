@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -55,7 +56,7 @@ class MapTopBar extends StatelessWidget {
               if (canPop) ...<Widget>[
                 _roundButton(
                   context,
-                  icon: Icons.arrow_back,
+                  icon: PhosphorIconsRegular.arrowLeft,
                   tooltip: '返回',
                   onTap: () => Navigator.of(context).pop(),
                 ),
@@ -72,7 +73,9 @@ class MapTopBar extends StatelessWidget {
               if (showWalkGraphToggle && onToggleWalkGraph != null) ...<Widget>[
                 _roundButton(
                   context,
-                  icon: showWalkGraph ? Icons.route : Icons.route_outlined,
+                  icon: showWalkGraph
+                      ? PhosphorIconsRegular.path
+                      : PhosphorIconsRegular.path,
                   tooltip: showWalkGraph ? '隐藏路网预览' : '显示路网预览',
                   onTap: onToggleWalkGraph!,
                 ),
@@ -80,7 +83,9 @@ class MapTopBar extends StatelessWidget {
               ],
               _roundButton(
                 context,
-                icon: showLabels ? Icons.label : Icons.label_off_outlined,
+                icon: showLabels
+                    ? PhosphorIconsFill.tag
+                    : PhosphorIconsRegular.tag,
                 tooltip: showLabels ? '隐藏地点标签' : '显示地点标签',
                 onTap: onToggleLabels,
               ),
@@ -263,7 +268,7 @@ class MapOriginBanner extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Icons.trip_origin, size: 15, color: p.success),
+              Icon(PhosphorIconsRegular.target, size: 15, color: p.success),
               const SizedBox(width: AppSpace.tight),
               Flexible(
                 child: Text(
@@ -285,7 +290,7 @@ class MapOriginBanner extends StatelessWidget {
                 child: const SizedBox(
                   width: 44,
                   height: 44,
-                  child: Center(child: Icon(Icons.close, size: 16)),
+                  child: Center(child: Icon(PhosphorIconsRegular.x, size: 16)),
                 ),
               ),
             ],
@@ -405,7 +410,11 @@ Marker buildMapUserMarker(
         if (heading != null)
           Transform.rotate(
             angle: heading * math.pi / 180,
-            child: Icon(Icons.navigation, size: 16, color: p.mapAccent),
+            child: Icon(
+              PhosphorIconsFill.navigationArrow,
+              size: 16,
+              color: p.mapAccent,
+            ),
           ),
         Container(
           width: 14,
@@ -449,7 +458,7 @@ class MapAttributionBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.info_outline, size: 13, color: p.textSecondary),
+            Icon(PhosphorIconsRegular.info, size: 13, color: p.textSecondary),
             const SizedBox(width: AppSpace.xs),
             Flexible(
               child: Text(

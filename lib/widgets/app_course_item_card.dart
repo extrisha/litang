@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -84,7 +85,11 @@ class AppCourseItemCard extends StatelessWidget {
                 ),
               ),
               if (chevron)
-                Icon(Icons.chevron_right, size: 18, color: p.textSecondary),
+                Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 18,
+                  color: p.textSecondary,
+                ),
             ],
           ),
           if (subtitle != null && subtitle.isNotEmpty) ...<Widget>[

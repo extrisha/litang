@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -132,7 +133,7 @@ class ProfileUserCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpace.sm),
-          Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+          Icon(PhosphorIconsRegular.caretRight, size: 18, color: p.textMuted),
         ],
       ),
     );
@@ -217,7 +218,6 @@ class ProfileEntryCard extends StatelessWidget {
     return PressableCard(
       borderRadius: AppRadius.card,
       color: p.card,
-      borderColor: roleColors?.border,
       constraints: const BoxConstraints(minHeight: 88),
       // 宽度由外层 Expanded 给，别再写死 104
       padding: const EdgeInsets.symmetric(
@@ -273,7 +273,7 @@ class ProfileRowTile extends StatelessWidget {
       role: role,
       onTap: onTap,
       trailing: Icon(
-        Icons.chevron_right,
+        PhosphorIconsRegular.caretRight,
         size: 18,
         color: context.palette.textMuted,
       ),

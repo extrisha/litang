@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -765,7 +766,7 @@ class _ExtViewPageState extends State<ExtViewPage> {
         actions: <Widget>[
           if (record != null && record.enabled && record.package.hasWebUi)
             IconButton(
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise),
               iconSize: 20,
               tooltip: '重新加载',
               onPressed: () => unawaited(
@@ -838,7 +839,7 @@ class _ExtWebSubPageState extends State<ExtWebSubPage> {
                   record.enabled &&
                   record.package.hasWebUi)
                 IconButton(
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const Icon(PhosphorIconsRegular.arrowClockwise),
                   iconSize: 20,
                   tooltip: '重新加载',
                   onPressed: () => unawaited(

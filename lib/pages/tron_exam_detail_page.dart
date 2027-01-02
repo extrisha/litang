@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
@@ -84,7 +85,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '在网页中打开',
-            icon: const Icon(Icons.open_in_new, size: 20),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 20),
             onPressed: _openWeb,
           ),
         ],
@@ -140,7 +141,7 @@ class _TronExamDetailPageState extends State<TronExamDetailPage> {
         const SizedBox(height: AppSpace.xl),
         FilledButton.icon(
           onPressed: _openWeb,
-          icon: const Icon(Icons.open_in_new, size: 18),
+          icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 18),
           label: Text(detail.closed ? '在网页中查看' : '去网页作答'),
           style: FilledButton.styleFrom(
             backgroundColor: p.usstRed,

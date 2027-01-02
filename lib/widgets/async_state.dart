@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -23,8 +24,8 @@ class AsyncStateView extends StatelessWidget {
     this.retryLabel = '重试',
     this.secondaryLabel,
     this.onSecondary,
-    this.errorIcon = Icons.cloud_off_rounded,
-    this.emptyIcon = Icons.inbox_outlined,
+    this.errorIcon = PhosphorIconsRegular.cloudSlash,
+    this.emptyIcon = PhosphorIconsRegular.tray,
     this.compact = false,
     this.loadingText,
   });
@@ -141,7 +142,10 @@ class AsyncStateView extends StatelessWidget {
                   if (onRetry != null)
                     OutlinedButton.icon(
                       onPressed: onRetry,
-                      icon: const Icon(Icons.refresh, size: 16),
+                      icon: const Icon(
+                        PhosphorIconsRegular.arrowClockwise,
+                        size: 16,
+                      ),
                       label: Text(retryLabel),
                     ),
                   if (hasSecondary)

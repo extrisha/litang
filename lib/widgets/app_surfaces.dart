@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_skin.dart';
@@ -133,6 +134,7 @@ class AppListGroup extends StatelessWidget {
     this.dividerIndent = 52,
     this.radius = AppRadius.card,
     this.bordered = false,
+    this.flat = false,
   });
 
   final List<Widget> children;
@@ -145,6 +147,10 @@ class AppListGroup extends StatelessWidget {
   /// 需要和同色底分开时加 1px [AppColors.divider] 描边（如白底 Sheet 内）
   final bool bordered;
 
+  /// 扁平模式：用于白底弹层（`showAppSheet`）内部，不套外层卡片壳与描边，
+  /// 直接靠 `AppInsetDivider` 分隔行，避免白底套白卡。
+  final bool flat;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -153,6 +159,9 @@ class AppListGroup extends StatelessWidget {
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(AppInsetDivider(indent: dividerIndent));
       rows.add(children[i]);
+    }
+    if (flat) {
+      return Column(mainAxisSize: MainAxisSize.min, children: rows);
     }
     final side = skin.cardBordered
         ? BorderSide(color: palette.border)
@@ -458,7 +467,11 @@ class AppTag extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.micro),
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.xs),
-            child: Icon(Icons.close, size: iconSize - 1, color: tint),
+            child: Icon(
+              PhosphorIconsRegular.x,
+              size: iconSize - 1,
+              color: tint,
+            ),
           ),
         ),
       ],

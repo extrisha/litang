@@ -6,7 +6,7 @@ import '../app_exception.dart';
 import 'ext_icons.dart';
 import 'ext_theme_spec.dart';
 
-const String kExtDocsUrl = 'https://docs.sawayaka516.top';
+const String kExtDocsUrl = 'https://litang.sawayaka516.top/docs/';
 
 /// 宿主当前支持的扩展协议版本。
 const int kExtHostApiVersion = 10;

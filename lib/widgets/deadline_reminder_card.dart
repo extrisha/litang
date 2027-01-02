@@ -20,6 +20,7 @@ class DeadlineReminderCard extends StatefulWidget {
     this.enabledToast = '已开启截止提醒',
     this.disabledToast = '已关闭截止提醒',
     this.bordered = false,
+    this.flat = false,
     this.loadEnabled,
     this.saveEnabled,
   });
@@ -31,6 +32,7 @@ class DeadlineReminderCard extends StatefulWidget {
   final String enabledToast;
   final String disabledToast;
   final bool bordered;
+  final bool flat;
   final Future<bool> Function(String key)? loadEnabled;
   final Future<void> Function(String key, bool value)? saveEnabled;
 
@@ -100,25 +102,35 @@ class _DeadlineReminderCardState extends State<DeadlineReminderCard> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final on = _on;
+    final tile = SwitchListTile.adaptive(
+      value: on ?? false,
+      onChanged: on == null ? null : _toggle,
+      contentPadding: widget.flat ? EdgeInsets.zero : null,
+      shape: widget.flat
+          ? null
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+      title: Text(
+        widget.title,
+        style: const TextStyle(fontSize: AppType.subhead),
+      ),
+      subtitle: Text(
+        widget.subtitle,
+        style: TextStyle(fontSize: AppType.caption2, color: p.textSecondary),
+      ),
+    );
+    if (widget.flat) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[const AppInsetDivider(indent: 0), tile],
+      );
+    }
     return AppCard(
       bordered: widget.bordered,
       // SwitchListTile 自带行内边距，卡片再给 16 会双重内缩
       padding: EdgeInsets.zero,
-      child: SwitchListTile.adaptive(
-        value: on ?? false,
-        onChanged: on == null ? null : _toggle,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        title: Text(
-          widget.title,
-          style: const TextStyle(fontSize: AppType.subhead),
-        ),
-        subtitle: Text(
-          widget.subtitle,
-          style: TextStyle(fontSize: AppType.caption2, color: p.textSecondary),
-        ),
-      ),
+      child: tile,
     );
   }
 }

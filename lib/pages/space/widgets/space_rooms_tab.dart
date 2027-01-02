@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_theme.dart';
@@ -194,7 +195,7 @@ class _SpaceRoomsTabState extends State<SpaceRoomsTab> {
               hasScrollBody: false,
               child: Center(
                 child: AsyncStateView(
-                  emptyIcon: Icons.weekend_outlined,
+                  emptyIcon: PhosphorIconsRegular.armchair,
                   emptyText:
                       _c.selectedBuilding == SpaceRoomFilters.allBuildings
                       ? '当前筛选条件下暂无研讨空间'

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../app_palette.dart';
@@ -115,7 +116,7 @@ class _ExtWebAuthPageState extends State<ExtWebAuthPage> {
         actions: <Widget>[
           if (_supported)
             IconButton(
-              icon: const Icon(Icons.refresh_rounded, size: 20),
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 20),
               tooltip: '重新加载',
               onPressed: _reload,
             ),

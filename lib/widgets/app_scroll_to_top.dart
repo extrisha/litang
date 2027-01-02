@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -255,7 +256,7 @@ class _ScrollToTopButton extends StatelessWidget {
             pressed: pressed,
             child: Center(
               child: Icon(
-                Icons.vertical_align_top_rounded,
+                PhosphorIconsRegular.arrowLineUp,
                 size: 20,
                 color: p.usstRedText,
               ),

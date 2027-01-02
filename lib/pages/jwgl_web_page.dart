@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -177,14 +178,14 @@ class _JwglWebPageState extends State<JwglWebPage> {
               if (AppMotion.isDesktop) ...<Widget>[
                 IconButton(
                   tooltip: '网页后退',
-                  icon: const Icon(Icons.chevron_left_rounded, size: 22),
+                  icon: const Icon(PhosphorIconsRegular.caretLeft, size: 22),
                   onPressed: _canGoBack
                       ? () => unawaited(_controller?.goBack())
                       : null,
                 ),
                 IconButton(
                   tooltip: '网页前进',
-                  icon: const Icon(Icons.chevron_right_rounded, size: 22),
+                  icon: const Icon(PhosphorIconsRegular.caretRight, size: 22),
                   onPressed: _canGoForward
                       ? () => unawaited(_controller?.goForward())
                       : null,
@@ -192,17 +193,17 @@ class _JwglWebPageState extends State<JwglWebPage> {
               ],
               IconButton(
                 tooltip: '刷新',
-                icon: const Icon(Icons.refresh, size: 20),
+                icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 20),
                 onPressed: () => _controller?.reload(),
               ),
               IconButton(
                 tooltip: '复制链接',
-                icon: const Icon(Icons.link_rounded, size: 20),
+                icon: const Icon(PhosphorIconsRegular.link, size: 20),
                 onPressed: _copyLink,
               ),
               IconButton(
                 tooltip: '在浏览器打开',
-                icon: const Icon(Icons.open_in_new, size: 20),
+                icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 20),
                 onPressed: _openExternal,
               ),
             ],
@@ -322,7 +323,7 @@ class _JwglWebPageState extends State<JwglWebPage> {
                   if (mounted) AppToast.show(context, '打开系统浏览器失败');
                 }
               },
-              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 18),
               label: const Text('在浏览器中打开'),
             ),
           ],

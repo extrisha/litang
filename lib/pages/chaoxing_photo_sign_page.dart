@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../app_palette.dart';
@@ -153,8 +154,8 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                             children: <Widget>[
                               Icon(
                                 AppMotion.isDesktop
-                                    ? Icons.photo_library_outlined
-                                    : Icons.camera_alt_outlined,
+                                    ? PhosphorIconsRegular.images
+                                    : PhosphorIconsRegular.camera,
                                 size: 44,
                                 color: p.textMuted,
                               ),
@@ -182,7 +183,10 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                           onPressed: _submitting
                               ? null
                               : () => _pick(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                          icon: const Icon(
+                            PhosphorIconsRegular.camera,
+                            size: 18,
+                          ),
                           label: const Text('重拍'),
                         ),
                       ),
@@ -193,10 +197,7 @@ class _ChaoxingPhotoSignPageState extends State<ChaoxingPhotoSignPage> {
                         onPressed: _submitting
                             ? null
                             : () => _pick(ImageSource.gallery),
-                        icon: const Icon(
-                          Icons.photo_library_outlined,
-                          size: 18,
-                        ),
+                        icon: const Icon(PhosphorIconsRegular.images, size: 18),
                         label: Text(
                           AppMotion.isDesktop
                               ? '重新选择图片'

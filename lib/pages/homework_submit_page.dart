@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -134,13 +135,13 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
           children: <Widget>[
             const SizedBox(height: AppSpace.sm),
             AppTile(
-              icon: Icons.photo_camera_outlined,
+              icon: PhosphorIconsRegular.camera,
               title: '拍照',
               onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
             ),
             const AppInsetDivider(indent: AppSpace.lg),
             AppTile(
-              icon: Icons.photo_library_outlined,
+              icon: PhosphorIconsRegular.images,
               title: '从相册选择',
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
             ),
@@ -320,7 +321,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     onPressed: _submitting
                         ? null
                         : () => _guardPick('添加图片', _pickImages),
-                    icon: const Icon(Icons.image_outlined, size: 15),
+                    icon: const Icon(PhosphorIconsRegular.image, size: 15),
                     label: const Text(
                       '添加图片',
                       style: TextStyle(fontSize: AppType.caption1),
@@ -338,7 +339,10 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     onPressed: _submitting
                         ? null
                         : () => _guardPick('添加视频', _pickVideo),
-                    icon: const Icon(Icons.videocam_outlined, size: 15),
+                    icon: const Icon(
+                      PhosphorIconsRegular.videoCamera,
+                      size: 15,
+                    ),
                     label: const Text(
                       '添加视频',
                       style: TextStyle(fontSize: AppType.caption1),
@@ -356,7 +360,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     onPressed: _submitting
                         ? null
                         : () => _guardPick('添加文件', _pickFiles),
-                    icon: const Icon(Icons.attach_file, size: 15),
+                    icon: const Icon(PhosphorIconsRegular.paperclip, size: 15),
                     label: const Text(
                       '添加文件',
                       style: TextStyle(fontSize: AppType.caption1),
@@ -391,9 +395,9 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                     children: <Widget>[
                       Icon(
                         switch (_attachments[i].kind) {
-                          SubmitKind.video => Icons.videocam_outlined,
-                          SubmitKind.file => Icons.insert_drive_file_outlined,
-                          SubmitKind.image => Icons.image_outlined,
+                          SubmitKind.video => PhosphorIconsRegular.videoCamera,
+                          SubmitKind.file => PhosphorIconsRegular.file,
+                          SubmitKind.image => PhosphorIconsRegular.image,
                         },
                         size: 16,
                         color: p.usstRedText,
@@ -422,7 +426,7 @@ class _HomeworkSubmitPageState extends State<HomeworkSubmitPage> {
                           minWidth: 44,
                           minHeight: 44,
                         ),
-                        icon: const Icon(Icons.close, size: 16),
+                        icon: const Icon(PhosphorIconsRegular.x, size: 16),
                         onPressed: _submitting
                             ? null
                             : () => setState(() => _attachments.removeAt(i)),

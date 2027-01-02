@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_chevron.dart';
 import '../widgets/app_progress.dart';
@@ -215,7 +216,10 @@ class _AcademicPageState extends State<AcademicPage> {
                 : (major.isEmpty ? _openPlanWeb : _openPlan),
             child: Row(
               children: <Widget>[
-                const AppIconBadge(icon: Icons.description_outlined, size: 40),
+                const AppIconBadge(
+                  icon: PhosphorIconsRegular.fileText,
+                  size: 40,
+                ),
                 const SizedBox(width: AppSpace.lg),
                 Expanded(
                   child: Column(
@@ -242,7 +246,11 @@ class _AcademicPageState extends State<AcademicPage> {
                   ),
                 ),
                 if (!_planBusy && _planError == null)
-                  Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+                  Icon(
+                    PhosphorIconsRegular.caretRight,
+                    size: 18,
+                    color: p.textMuted,
+                  ),
               ],
             ),
           ),
@@ -308,7 +316,7 @@ class _AcademicPageState extends State<AcademicPage> {
                 child: Row(
                   children: <Widget>[
                     Icon(
-                      Icons.menu_book_outlined,
+                      PhosphorIconsRegular.bookOpen,
                       size: 18,
                       color: p.usstRedText,
                     ),
@@ -323,7 +331,11 @@ class _AcademicPageState extends State<AcademicPage> {
                         ),
                       ),
                     ),
-                    Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+                    Icon(
+                      PhosphorIconsRegular.caretRight,
+                      size: 18,
+                      color: p.textMuted,
+                    ),
                   ],
                 ),
               ),
@@ -872,7 +884,11 @@ class _AcademicPageState extends State<AcademicPage> {
                       ),
                     )
                   else
-                    Icon(Icons.check_circle, size: 14, color: p.success),
+                    Icon(
+                      PhosphorIconsFill.checkCircle,
+                      size: 14,
+                      color: p.success,
+                    ),
                   const SizedBox(width: AppSpace.xs),
                 ],
                 // 展开箭头：全站只有一颗（AppChevronFlip），时长取 240ms 的

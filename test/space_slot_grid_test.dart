@@ -173,7 +173,7 @@ void main() {
       ),
     );
 
-    expect(find.text('已被占用时段明细：'), findsOneWidget);
+    expect(find.text('已被占用时段'), findsOneWidget);
     expect(find.text('08:00 - 10:00'), findsOneWidget);
     expect(find.text('14:00 - 15:00'), findsOneWidget);
     expect(find.text('课程'), findsOneWidget);

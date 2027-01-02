@@ -19,7 +19,7 @@
     <img src="https://img.shields.io/badge/Flutter-Dart%20%5E3.13.5-1668A5" alt="Flutter / Dart ^3.13.5">
     <img src="https://img.shields.io/badge/Rust-FFI-A34C2C" alt="Rust FFI">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-525866" alt="License GPL-3.0"></a>
-    <a href="https://docs.sawayaka516.top"><img src="https://img.shields.io/badge/扩展文档-阅读-1668A5" alt="扩展文档"></a>
+    <a href="https://litang.sawayaka516.top/docs/"><img src="https://img.shields.io/badge/扩展文档-阅读-1668A5" alt="扩展文档"></a>
   </p>
   <p>
     <a href="#下载安装">下载安装</a> ·
@@ -78,7 +78,7 @@
 
 - **零业务服务器** · 客户端直连学校和相关平台，使用系统密钥库在本机加密保存登录凭据。公开静态数据与个人教务数据分开处理。
 - **手绘地图与步行寻路** · 以 OpenStreetMap 建筑轮廓为控制点，将手绘底图配准到真实经纬度。30 块瓦片共边拼接，平均配准误差约 17 m。选定教室后，客户端沿校园步行路网规划路线。
-- **沙箱化扩展** · 自研扩展系统由宿主将 `.ltplug` 中的声明式界面渲染为原生 UI。`auth:sso`、`web:auth`、`net:fetch`、`location`、`data:courseHistory` 五项高敏权限默认关闭，用户可为每个扩展单独授权。详见[扩展文档](https://docs.sawayaka516.top)。
+- **沙箱化扩展** · 自研扩展系统由宿主将 `.ltplug` 中的声明式界面渲染为原生 UI。`auth:sso`、`web:auth`、`net:fetch`、`location`、`data:courseHistory` 五项高敏权限默认关闭，用户可为每个扩展单独授权。详见[扩展文档](https://litang.sawayaka516.top/docs/)。
 - **端侧 PDF 裁剪** · Dart 通过 FFI 调用 `native/pdf_trim` 中的 Rust 模块，在设备上完成计算密集的 PDF 裁剪，无需上传文档。
 
 ## 隐私与安全

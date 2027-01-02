@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -333,7 +334,7 @@ class _HomePageState extends State<HomePage> {
                   _recompute();
                 });
               },
-              icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+              icon: const Icon(PhosphorIconsRegular.funnelX, size: 18),
               label: const Text('清除搜索与筛选'),
             ),
           ],
@@ -374,7 +375,7 @@ class _HomePageState extends State<HomePage> {
     return AppNoticeBlock(
       margin: EdgeInsets.fromLTRB(hPad, 0, hPad, AppSpace.sm),
       tone: AppNoticeTone.warning,
-      icon: Icons.cloud_off_outlined,
+      icon: PhosphorIconsRegular.cloudSlash,
       dense: true,
       message: '离线数据$when',
     );
@@ -445,7 +446,7 @@ class _HomePageState extends State<HomePage> {
       muted: true,
       centered: true,
       minHeight: 34,
-      trailingIcon: Icons.keyboard_arrow_down,
+      trailingIcon: PhosphorIconsRegular.caretDown,
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       onTap: onTap,
     );

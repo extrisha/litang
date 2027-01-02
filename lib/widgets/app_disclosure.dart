@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -425,7 +426,11 @@ class AppDisclosureRow extends StatelessWidget {
                     ),
                   ] else if (showChevron) ...<Widget>[
                     const SizedBox(width: AppSpace.xs),
-                    Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+                    Icon(
+                      PhosphorIconsRegular.caretRight,
+                      size: 16,
+                      color: p.textMuted,
+                    ),
                   ],
                 ],
               ),

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app_palette.dart';
@@ -1133,7 +1134,7 @@ class ScheduleGrid extends StatelessWidget {
                             Row(
                               children: <Widget>[
                                 Icon(
-                                  Icons.person_outline_rounded,
+                                  PhosphorIconsRegular.user,
                                   size: 8.5,
                                   color: theme.subText,
                                 ),
@@ -1159,7 +1160,7 @@ class ScheduleGrid extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Icon(
-                                  Icons.location_on_rounded,
+                                  PhosphorIconsFill.mapPin,
                                   size: 8.5,
                                   color: theme.subText,
                                 ),
@@ -1184,7 +1185,7 @@ class ScheduleGrid extends StatelessWidget {
                             Row(
                               children: <Widget>[
                                 Icon(
-                                  Icons.person_outline_rounded,
+                                  PhosphorIconsRegular.user,
                                   size: 8.5,
                                   color: theme.subText,
                                 ),
@@ -1338,7 +1339,7 @@ class ScheduleGrid extends StatelessWidget {
                                     Row(
                                       children: <Widget>[
                                         Icon(
-                                          Icons.schedule_rounded,
+                                          PhosphorIconsFill.clock,
                                           size: 8.5,
                                           color: titleColor,
                                         ),
@@ -1366,7 +1367,7 @@ class ScheduleGrid extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       children: <Widget>[
                                         Icon(
-                                          Icons.location_on_rounded,
+                                          PhosphorIconsFill.mapPin,
                                           size: 8.5,
                                           color: subColor,
                                         ),

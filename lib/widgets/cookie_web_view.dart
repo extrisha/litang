@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -240,7 +241,10 @@ class CookieWebViewState extends State<CookieWebView> {
                       const SizedBox(height: AppSpace.md),
                       OutlinedButton.icon(
                         onPressed: reload,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        icon: const Icon(
+                          PhosphorIconsRegular.arrowClockwise,
+                          size: 18,
+                        ),
                         label: const Text('重试'),
                       ),
                     ],
@@ -275,7 +279,7 @@ class CookieWebViewState extends State<CookieWebView> {
               const SizedBox(height: AppSpace.md),
               OutlinedButton.icon(
                 onPressed: () => _openExternal(widget.url),
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 18),
                 label: const Text('在浏览器中打开'),
               ),
             ],

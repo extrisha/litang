@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -380,14 +381,14 @@ class _AppScannerViewState extends State<AppScannerView>
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: <Widget>[
                           _ScanAction(
-                            icon: Icons.photo_library_outlined,
+                            icon: PhosphorIconsRegular.images,
                             label: '相册',
                             busy: _analyzing,
                             onPressed: _analyzing ? null : _pickFromGallery,
                           ),
                           const SizedBox(width: AppSpace.xxl),
                           _ScanAction(
-                            icon: Icons.cameraswitch_outlined,
+                            icon: PhosphorIconsRegular.cameraRotate,
                             label: '切换镜头',
                             onPressed: () => unawaited(
                               controller

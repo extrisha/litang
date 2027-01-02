@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart'
     show kBackMouseButton, kPrimaryMouseButton, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 
 import '../app_palette.dart';
@@ -364,21 +365,21 @@ class _DesktopTitleBarState extends State<DesktopTitleBar>
                     children: <Widget>[
                       _CaptionButton(
                         tooltip: '最小化',
-                        icon: Icons.remove_rounded,
+                        icon: PhosphorIconsRegular.minus,
                         iconSize: 16,
                         onPressed: _minimize,
                       ),
                       _CaptionButton(
                         tooltip: _maximized ? '还原' : '最大化',
                         icon: _maximized
-                            ? Icons.filter_none_rounded
-                            : Icons.crop_square_rounded,
+                            ? PhosphorIconsRegular.browsers
+                            : PhosphorIconsRegular.square,
                         iconSize: _maximized ? 13 : 15,
                         onPressed: _toggleMaximize,
                       ),
                       _CaptionButton(
                         tooltip: '关闭',
-                        icon: Icons.close_rounded,
+                        icon: PhosphorIconsRegular.x,
                         iconSize: 16,
                         isClose: true,
                         onPressed: _close,

@@ -1,288 +1,417 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 /// 扩展系统统一图标映射表（与 `lib/data/ext/ext_icons.dart` 中的 `kExtAllowedIcons` 严格对齐）。
+///
+/// 全量采用 Phosphor Icons 的 `Regular` + `Fill` 一一对应双态，与官网及客户端核心图标同源。
 const Map<String, ({IconData outlined, IconData filled})>
 kExtIconRegistry = <String, ({IconData outlined, IconData filled})>{
   // 导航与结构
-  'home': (outlined: Icons.home_outlined, filled: Icons.home_rounded),
+  'home': (
+    outlined: PhosphorIconsRegular.house,
+    filled: PhosphorIconsFill.house,
+  ),
   'dashboard': (
-    outlined: Icons.dashboard_outlined,
-    filled: Icons.dashboard_rounded,
+    outlined: PhosphorIconsRegular.squaresFour,
+    filled: PhosphorIconsFill.squaresFour,
   ),
-  'apps': (outlined: Icons.apps_outlined, filled: Icons.apps_rounded),
-  'widgets': (outlined: Icons.widgets_outlined, filled: Icons.widgets_rounded),
-  'layers': (outlined: Icons.layers_outlined, filled: Icons.layers_rounded),
-  'explore': (outlined: Icons.explore_outlined, filled: Icons.explore_rounded),
-  'list': (outlined: Icons.list_rounded, filled: Icons.list_rounded),
+  'apps': (
+    outlined: PhosphorIconsRegular.squaresFour,
+    filled: PhosphorIconsFill.squaresFour,
+  ),
+  'widgets': (
+    outlined: PhosphorIconsRegular.gridFour,
+    filled: PhosphorIconsFill.gridFour,
+  ),
+  'layers': (
+    outlined: PhosphorIconsRegular.stack,
+    filled: PhosphorIconsFill.stack,
+  ),
+  'explore': (
+    outlined: PhosphorIconsRegular.compass,
+    filled: PhosphorIconsFill.compass,
+  ),
+  'list': (outlined: PhosphorIconsRegular.list, filled: PhosphorIconsFill.list),
   'grid_view': (
-    outlined: Icons.grid_view_outlined,
-    filled: Icons.grid_view_rounded,
+    outlined: PhosphorIconsRegular.gridFour,
+    filled: PhosphorIconsFill.gridFour,
   ),
-  'menu': (outlined: Icons.menu_rounded, filled: Icons.menu_rounded),
+  'menu': (outlined: PhosphorIconsRegular.list, filled: PhosphorIconsFill.list),
   'more_horiz': (
-    outlined: Icons.more_horiz_rounded,
-    filled: Icons.more_horiz_rounded,
+    outlined: PhosphorIconsRegular.dotsThree,
+    filled: PhosphorIconsFill.dotsThree,
   ),
   'arrow_forward': (
-    outlined: Icons.arrow_forward_rounded,
-    filled: Icons.arrow_forward_rounded,
+    outlined: PhosphorIconsRegular.arrowRight,
+    filled: PhosphorIconsFill.arrowRight,
   ),
   'open_in_new': (
-    outlined: Icons.open_in_new_rounded,
-    filled: Icons.open_in_new_rounded,
+    outlined: PhosphorIconsRegular.arrowSquareOut,
+    filled: PhosphorIconsFill.arrowSquareOut,
   ),
   'extension': (
-    outlined: Icons.extension_outlined,
-    filled: Icons.extension_rounded,
+    outlined: PhosphorIconsRegular.puzzlePiece,
+    filled: PhosphorIconsFill.puzzlePiece,
   ),
 
   // 常见动作
-  'add': (outlined: Icons.add_rounded, filled: Icons.add_rounded),
-  'edit': (outlined: Icons.edit_outlined, filled: Icons.edit_rounded),
-  'delete': (outlined: Icons.delete_outline, filled: Icons.delete_rounded),
-  'search': (outlined: Icons.search_rounded, filled: Icons.search_rounded),
+  'add': (outlined: PhosphorIconsRegular.plus, filled: PhosphorIconsFill.plus),
+  'edit': (
+    outlined: PhosphorIconsRegular.pencilSimple,
+    filled: PhosphorIconsFill.pencilSimple,
+  ),
+  'delete': (
+    outlined: PhosphorIconsRegular.trash,
+    filled: PhosphorIconsFill.trash,
+  ),
+  'search': (
+    outlined: PhosphorIconsRegular.magnifyingGlass,
+    filled: PhosphorIconsFill.magnifyingGlass,
+  ),
   'filter': (
-    outlined: Icons.filter_list_rounded,
-    filled: Icons.filter_list_rounded,
+    outlined: PhosphorIconsRegular.funnel,
+    filled: PhosphorIconsFill.funnel,
   ),
-  'sort': (outlined: Icons.sort_rounded, filled: Icons.sort_rounded),
-  'refresh': (outlined: Icons.refresh_rounded, filled: Icons.refresh_rounded),
-  'sync': (outlined: Icons.sync_rounded, filled: Icons.sync_rounded),
-  'check': (outlined: Icons.check_rounded, filled: Icons.check_rounded),
-  'close': (outlined: Icons.close_rounded, filled: Icons.close_rounded),
-  'copy': (outlined: Icons.copy_outlined, filled: Icons.copy_rounded),
-  'share': (outlined: Icons.share_outlined, filled: Icons.share_rounded),
+  'sort': (
+    outlined: PhosphorIconsRegular.sortAscending,
+    filled: PhosphorIconsFill.sortAscending,
+  ),
+  'refresh': (
+    outlined: PhosphorIconsRegular.arrowClockwise,
+    filled: PhosphorIconsFill.arrowClockwise,
+  ),
+  'sync': (
+    outlined: PhosphorIconsRegular.arrowsClockwise,
+    filled: PhosphorIconsFill.arrowsClockwise,
+  ),
+  'check': (
+    outlined: PhosphorIconsRegular.check,
+    filled: PhosphorIconsFill.check,
+  ),
+  'close': (outlined: PhosphorIconsRegular.x, filled: PhosphorIconsFill.x),
+  'copy': (outlined: PhosphorIconsRegular.copy, filled: PhosphorIconsFill.copy),
+  'share': (
+    outlined: PhosphorIconsRegular.shareNetwork,
+    filled: PhosphorIconsFill.shareNetwork,
+  ),
   'download': (
-    outlined: Icons.download_outlined,
-    filled: Icons.download_rounded,
+    outlined: PhosphorIconsRegular.downloadSimple,
+    filled: PhosphorIconsFill.downloadSimple,
   ),
-  'upload': (outlined: Icons.upload_outlined, filled: Icons.upload_rounded),
-  'send': (outlined: Icons.send_outlined, filled: Icons.send_rounded),
-  'play': (
-    outlined: Icons.play_arrow_outlined,
-    filled: Icons.play_arrow_rounded,
+  'upload': (
+    outlined: PhosphorIconsRegular.uploadSimple,
+    filled: PhosphorIconsFill.uploadSimple,
   ),
+  'send': (
+    outlined: PhosphorIconsRegular.paperPlaneTilt,
+    filled: PhosphorIconsFill.paperPlaneTilt,
+  ),
+  'play': (outlined: PhosphorIconsRegular.play, filled: PhosphorIconsFill.play),
   'pause': (
-    outlined: Icons.pause_circle_outline_rounded,
-    filled: Icons.pause_circle_rounded,
+    outlined: PhosphorIconsRegular.pauseCircle,
+    filled: PhosphorIconsFill.pauseCircle,
   ),
   'restart': (
-    outlined: Icons.restart_alt_rounded,
-    filled: Icons.restart_alt_rounded,
+    outlined: PhosphorIconsRegular.arrowCounterClockwise,
+    filled: PhosphorIconsFill.arrowCounterClockwise,
   ),
-  'tune': (outlined: Icons.tune_rounded, filled: Icons.tune_rounded),
+  'tune': (
+    outlined: PhosphorIconsRegular.slidersHorizontal,
+    filled: PhosphorIconsFill.slidersHorizontal,
+  ),
   'settings': (
-    outlined: Icons.settings_outlined,
-    filled: Icons.settings_rounded,
+    outlined: PhosphorIconsRegular.gear,
+    filled: PhosphorIconsFill.gear,
   ),
 
   // 时间与日程
   'calendar': (
-    outlined: Icons.calendar_today_outlined,
-    filled: Icons.calendar_today_rounded,
+    outlined: PhosphorIconsRegular.calendarBlank,
+    filled: PhosphorIconsFill.calendarBlank,
   ),
-  'event': (outlined: Icons.event_outlined, filled: Icons.event_rounded),
-  'today': (outlined: Icons.today_outlined, filled: Icons.today_rounded),
+  'event': (
+    outlined: PhosphorIconsRegular.calendar,
+    filled: PhosphorIconsFill.calendar,
+  ),
+  'today': (
+    outlined: PhosphorIconsRegular.calendarCheck,
+    filled: PhosphorIconsFill.calendarCheck,
+  ),
   'schedule': (
-    outlined: Icons.schedule_outlined,
-    filled: Icons.schedule_rounded,
+    outlined: PhosphorIconsRegular.clock,
+    filled: PhosphorIconsFill.clock,
   ),
-  'timer': (outlined: Icons.timer_outlined, filled: Icons.timer_rounded),
-  'alarm': (outlined: Icons.alarm_outlined, filled: Icons.alarm_rounded),
-  'history': (outlined: Icons.history_rounded, filled: Icons.history_rounded),
+  'timer': (
+    outlined: PhosphorIconsRegular.timer,
+    filled: PhosphorIconsFill.timer,
+  ),
+  'alarm': (
+    outlined: PhosphorIconsRegular.alarm,
+    filled: PhosphorIconsFill.alarm,
+  ),
+  'history': (
+    outlined: PhosphorIconsRegular.clockCounterClockwise,
+    filled: PhosphorIconsFill.clockCounterClockwise,
+  ),
 
   // 校园与学习
-  'school': (outlined: Icons.school_outlined, filled: Icons.school_rounded),
-  'book': (outlined: Icons.menu_book_outlined, filled: Icons.menu_book_rounded),
-  'article': (outlined: Icons.article_outlined, filled: Icons.article_rounded),
+  'school': (
+    outlined: PhosphorIconsRegular.graduationCap,
+    filled: PhosphorIconsFill.graduationCap,
+  ),
+  'book': (
+    outlined: PhosphorIconsRegular.bookOpen,
+    filled: PhosphorIconsFill.bookOpen,
+  ),
+  'article': (
+    outlined: PhosphorIconsRegular.article,
+    filled: PhosphorIconsFill.article,
+  ),
   'local_library': (
-    outlined: Icons.local_library_outlined,
-    filled: Icons.local_library_rounded,
+    outlined: PhosphorIconsRegular.books,
+    filled: PhosphorIconsFill.books,
   ),
   'assignment': (
-    outlined: Icons.assignment_outlined,
-    filled: Icons.assignment_rounded,
+    outlined: PhosphorIconsRegular.clipboardText,
+    filled: PhosphorIconsFill.clipboardText,
   ),
   'calculate': (
-    outlined: Icons.calculate_outlined,
-    filled: Icons.calculate_rounded,
+    outlined: PhosphorIconsRegular.calculator,
+    filled: PhosphorIconsFill.calculator,
   ),
-  'science': (outlined: Icons.science_outlined, filled: Icons.science_rounded),
+  'science': (
+    outlined: PhosphorIconsRegular.flask,
+    filled: PhosphorIconsFill.flask,
+  ),
   'translate': (
-    outlined: Icons.translate_rounded,
-    filled: Icons.translate_rounded,
+    outlined: PhosphorIconsRegular.translate,
+    filled: PhosphorIconsFill.translate,
   ),
   'rate_review': (
-    outlined: Icons.rate_review_outlined,
-    filled: Icons.rate_review_rounded,
+    outlined: PhosphorIconsRegular.notePencil,
+    filled: PhosphorIconsFill.notePencil,
   ),
 
   // 生活与设施
   'restaurant': (
-    outlined: Icons.restaurant_outlined,
-    filled: Icons.restaurant_rounded,
+    outlined: PhosphorIconsRegular.forkKnife,
+    filled: PhosphorIconsFill.forkKnife,
   ),
-  'coffee': (outlined: Icons.coffee_outlined, filled: Icons.coffee_rounded),
+  'coffee': (
+    outlined: PhosphorIconsRegular.coffee,
+    filled: PhosphorIconsFill.coffee,
+  ),
   'storefront': (
-    outlined: Icons.storefront_outlined,
-    filled: Icons.storefront_rounded,
+    outlined: PhosphorIconsRegular.storefront,
+    filled: PhosphorIconsFill.storefront,
   ),
   'shopping_bag': (
-    outlined: Icons.shopping_bag_outlined,
-    filled: Icons.shopping_bag_rounded,
+    outlined: PhosphorIconsRegular.shoppingBag,
+    filled: PhosphorIconsFill.shoppingBag,
   ),
   'wallet': (
-    outlined: Icons.account_balance_wallet_outlined,
-    filled: Icons.account_balance_wallet_rounded,
+    outlined: PhosphorIconsRegular.wallet,
+    filled: PhosphorIconsFill.wallet,
   ),
   'credit_card': (
-    outlined: Icons.credit_card_outlined,
-    filled: Icons.credit_card_rounded,
+    outlined: PhosphorIconsRegular.creditCard,
+    filled: PhosphorIconsFill.creditCard,
   ),
   'receipt': (
-    outlined: Icons.receipt_long_outlined,
-    filled: Icons.receipt_long_rounded,
+    outlined: PhosphorIconsRegular.receipt,
+    filled: PhosphorIconsFill.receipt,
   ),
   'event_seat': (
-    outlined: Icons.event_seat_outlined,
-    filled: Icons.event_seat_rounded,
+    outlined: PhosphorIconsRegular.armchair,
+    filled: PhosphorIconsFill.armchair,
   ),
   'building': (
-    outlined: Icons.apartment_outlined,
-    filled: Icons.apartment_rounded,
+    outlined: PhosphorIconsRegular.buildings,
+    filled: PhosphorIconsFill.buildings,
   ),
-  'wifi': (outlined: Icons.wifi_rounded, filled: Icons.wifi_rounded),
-  'bolt': (outlined: Icons.bolt_outlined, filled: Icons.bolt_rounded),
+  'wifi': (
+    outlined: PhosphorIconsRegular.wifiHigh,
+    filled: PhosphorIconsFill.wifiHigh,
+  ),
+  'bolt': (
+    outlined: PhosphorIconsRegular.lightning,
+    filled: PhosphorIconsFill.lightning,
+  ),
 
   // 通信与互动
-  'forum': (outlined: Icons.forum_outlined, filled: Icons.forum_rounded),
-  'chat': (
-    outlined: Icons.chat_bubble_outline_rounded,
-    filled: Icons.chat_bubble_rounded,
+  'forum': (
+    outlined: PhosphorIconsRegular.chatsCircle,
+    filled: PhosphorIconsFill.chatsCircle,
   ),
-  'mail': (outlined: Icons.mail_outline_rounded, filled: Icons.mail_rounded),
-  'phone': (outlined: Icons.phone_outlined, filled: Icons.phone_rounded),
+  'chat': (
+    outlined: PhosphorIconsRegular.chatCircle,
+    filled: PhosphorIconsFill.chatCircle,
+  ),
+  'mail': (
+    outlined: PhosphorIconsRegular.envelope,
+    filled: PhosphorIconsFill.envelope,
+  ),
+  'phone': (
+    outlined: PhosphorIconsRegular.phone,
+    filled: PhosphorIconsFill.phone,
+  ),
   'notifications': (
-    outlined: Icons.notifications_outlined,
-    filled: Icons.notifications_rounded,
+    outlined: PhosphorIconsRegular.bell,
+    filled: PhosphorIconsFill.bell,
   ),
   'person': (
-    outlined: Icons.person_outline_rounded,
-    filled: Icons.person_rounded,
+    outlined: PhosphorIconsRegular.user,
+    filled: PhosphorIconsFill.user,
   ),
-  'group': (outlined: Icons.group_outlined, filled: Icons.group_rounded),
+  'group': (
+    outlined: PhosphorIconsRegular.users,
+    filled: PhosphorIconsFill.users,
+  ),
   'bookmark': (
-    outlined: Icons.bookmark_outline_rounded,
-    filled: Icons.bookmark_rounded,
+    outlined: PhosphorIconsRegular.bookmarkSimple,
+    filled: PhosphorIconsFill.bookmarkSimple,
   ),
   'bookmark_outline': (
-    outlined: Icons.bookmark_border_rounded,
-    filled: Icons.bookmark_border_rounded,
+    outlined: PhosphorIconsRegular.bookmarkSimple,
+    filled: PhosphorIconsRegular.bookmarkSimple,
   ),
-  'star': (outlined: Icons.star_outline_rounded, filled: Icons.star_rounded),
+  'star': (outlined: PhosphorIconsRegular.star, filled: PhosphorIconsFill.star),
   'star_outline': (
-    outlined: Icons.star_outline_rounded,
-    filled: Icons.star_outline_rounded,
+    outlined: PhosphorIconsRegular.star,
+    filled: PhosphorIconsRegular.star,
   ),
   'favorite': (
-    outlined: Icons.favorite_border_rounded,
-    filled: Icons.favorite_rounded,
+    outlined: PhosphorIconsRegular.heart,
+    filled: PhosphorIconsFill.heart,
   ),
   'favorite_border': (
-    outlined: Icons.favorite_border_rounded,
-    filled: Icons.favorite_border_rounded,
+    outlined: PhosphorIconsRegular.heart,
+    filled: PhosphorIconsRegular.heart,
   ),
   'thumb_up': (
-    outlined: Icons.thumb_up_outlined,
-    filled: Icons.thumb_up_rounded,
+    outlined: PhosphorIconsRegular.thumbsUp,
+    filled: PhosphorIconsFill.thumbsUp,
   ),
 
   // 文档、媒体与工具
   'description': (
-    outlined: Icons.description_outlined,
-    filled: Icons.description_rounded,
+    outlined: PhosphorIconsRegular.fileText,
+    filled: PhosphorIconsFill.fileText,
   ),
-  'folder': (outlined: Icons.folder_outlined, filled: Icons.folder_rounded),
-  'link': (outlined: Icons.link_rounded, filled: Icons.link_rounded),
-  'tag': (outlined: Icons.tag_rounded, filled: Icons.tag_rounded),
-  'label': (outlined: Icons.label_outline_rounded, filled: Icons.label_rounded),
-  'code': (outlined: Icons.code_rounded, filled: Icons.code_rounded),
+  'folder': (
+    outlined: PhosphorIconsRegular.folder,
+    filled: PhosphorIconsFill.folder,
+  ),
+  'link': (outlined: PhosphorIconsRegular.link, filled: PhosphorIconsFill.link),
+  'tag': (outlined: PhosphorIconsRegular.hash, filled: PhosphorIconsFill.hash),
+  'label': (outlined: PhosphorIconsRegular.tag, filled: PhosphorIconsFill.tag),
+  'code': (outlined: PhosphorIconsRegular.code, filled: PhosphorIconsFill.code),
   'terminal': (
-    outlined: Icons.terminal_rounded,
-    filled: Icons.terminal_rounded,
+    outlined: PhosphorIconsRegular.terminalWindow,
+    filled: PhosphorIconsFill.terminalWindow,
   ),
-  'palette': (outlined: Icons.palette_outlined, filled: Icons.palette_rounded),
-  'brush': (outlined: Icons.brush_outlined, filled: Icons.brush_rounded),
+  'palette': (
+    outlined: PhosphorIconsRegular.palette,
+    filled: PhosphorIconsFill.palette,
+  ),
+  'brush': (
+    outlined: PhosphorIconsRegular.paintBrush,
+    filled: PhosphorIconsFill.paintBrush,
+  ),
   'sparkles': (
-    outlined: Icons.auto_awesome_outlined,
-    filled: Icons.auto_awesome_rounded,
+    outlined: PhosphorIconsRegular.sparkle,
+    filled: PhosphorIconsFill.sparkle,
   ),
   'qr_code': (
-    outlined: Icons.qr_code_2_outlined,
-    filled: Icons.qr_code_2_rounded,
+    outlined: PhosphorIconsRegular.qrCode,
+    filled: PhosphorIconsFill.qrCode,
   ),
-  'photo': (outlined: Icons.photo_outlined, filled: Icons.photo_rounded),
+  'photo': (
+    outlined: PhosphorIconsRegular.image,
+    filled: PhosphorIconsFill.image,
+  ),
   'videocam': (
-    outlined: Icons.videocam_outlined,
-    filled: Icons.videocam_rounded,
+    outlined: PhosphorIconsRegular.videoCamera,
+    filled: PhosphorIconsFill.videoCamera,
   ),
   'music_note': (
-    outlined: Icons.music_note_outlined,
-    filled: Icons.music_note_rounded,
+    outlined: PhosphorIconsRegular.musicNote,
+    filled: PhosphorIconsFill.musicNote,
   ),
-  'cloud': (outlined: Icons.cloud_outlined, filled: Icons.cloud_rounded),
+  'cloud': (
+    outlined: PhosphorIconsRegular.cloud,
+    filled: PhosphorIconsFill.cloud,
+  ),
   'wb_sunny': (
-    outlined: Icons.wb_sunny_outlined,
-    filled: Icons.wb_sunny_rounded,
+    outlined: PhosphorIconsRegular.sun,
+    filled: PhosphorIconsFill.sun,
   ),
 
   // 位置与出行
-  'map': (outlined: Icons.map_outlined, filled: Icons.map_rounded),
-  'location': (
-    outlined: Icons.location_on_outlined,
-    filled: Icons.location_on_rounded,
+  'map': (
+    outlined: PhosphorIconsRegular.mapTrifold,
+    filled: PhosphorIconsFill.mapTrifold,
   ),
-  'pin': (outlined: Icons.pin_outlined, filled: Icons.pin_rounded),
-  'radar': (outlined: Icons.radar_rounded, filled: Icons.radar_rounded),
+  'location': (
+    outlined: PhosphorIconsRegular.mapPin,
+    filled: PhosphorIconsFill.mapPin,
+  ),
+  'pin': (
+    outlined: PhosphorIconsRegular.pushPin,
+    filled: PhosphorIconsFill.pushPin,
+  ),
+  'radar': (
+    outlined: PhosphorIconsRegular.broadcast,
+    filled: PhosphorIconsFill.broadcast,
+  ),
   'directions_bus': (
-    outlined: Icons.directions_bus_outlined,
-    filled: Icons.directions_bus_rounded,
+    outlined: PhosphorIconsRegular.bus,
+    filled: PhosphorIconsFill.bus,
   ),
   'directions_walk': (
-    outlined: Icons.directions_walk_rounded,
-    filled: Icons.directions_walk_rounded,
+    outlined: PhosphorIconsRegular.personSimpleWalk,
+    filled: PhosphorIconsFill.personSimpleWalk,
   ),
 
   // 状态与安全
-  'info': (outlined: Icons.info_outline_rounded, filled: Icons.info_rounded),
+  'info': (outlined: PhosphorIconsRegular.info, filled: PhosphorIconsFill.info),
   'warning': (
-    outlined: Icons.warning_amber_rounded,
-    filled: Icons.warning_rounded,
+    outlined: PhosphorIconsRegular.warning,
+    filled: PhosphorIconsFill.warning,
   ),
-  'help': (outlined: Icons.help_outline_rounded, filled: Icons.help_rounded),
+  'help': (
+    outlined: PhosphorIconsRegular.question,
+    filled: PhosphorIconsFill.question,
+  ),
   'feedback': (
-    outlined: Icons.feedback_outlined,
-    filled: Icons.feedback_rounded,
+    outlined: PhosphorIconsRegular.chatCenteredText,
+    filled: PhosphorIconsFill.chatCenteredText,
   ),
   'bug_report': (
-    outlined: Icons.bug_report_outlined,
-    filled: Icons.bug_report_rounded,
+    outlined: PhosphorIconsRegular.bug,
+    filled: PhosphorIconsFill.bug,
   ),
   'visibility': (
-    outlined: Icons.visibility_outlined,
-    filled: Icons.visibility_rounded,
+    outlined: PhosphorIconsRegular.eye,
+    filled: PhosphorIconsFill.eye,
   ),
-  'lock': (outlined: Icons.lock_outline_rounded, filled: Icons.lock_rounded),
-  'key': (outlined: Icons.key_outlined, filled: Icons.key_rounded),
-  'shield': (outlined: Icons.shield_outlined, filled: Icons.shield_rounded),
-  'logout': (outlined: Icons.logout_rounded, filled: Icons.logout_rounded),
+  'lock': (outlined: PhosphorIconsRegular.lock, filled: PhosphorIconsFill.lock),
+  'key': (outlined: PhosphorIconsRegular.key, filled: PhosphorIconsFill.key),
+  'shield': (
+    outlined: PhosphorIconsRegular.shield,
+    filled: PhosphorIconsFill.shield,
+  ),
+  'logout': (
+    outlined: PhosphorIconsRegular.signOut,
+    filled: PhosphorIconsFill.signOut,
+  ),
   'trending_up': (
-    outlined: Icons.trending_up_rounded,
-    filled: Icons.trending_up_rounded,
+    outlined: PhosphorIconsRegular.trendUp,
+    filled: PhosphorIconsFill.trendUp,
   ),
   'analytics': (
-    outlined: Icons.analytics_outlined,
-    filled: Icons.analytics_rounded,
+    outlined: PhosphorIconsRegular.chartBar,
+    filled: PhosphorIconsFill.chartBar,
   ),
 };
 
@@ -290,7 +419,10 @@ kExtIconRegistry = <String, ({IconData outlined, IconData filled})>{
 ({IconData outlined, IconData filled}) extIconPair(String? name) {
   final key = (name ?? '').trim();
   return kExtIconRegistry[key] ??
-      (outlined: Icons.extension_outlined, filled: Icons.extension_rounded);
+      (
+        outlined: PhosphorIconsRegular.puzzlePiece,
+        filled: PhosphorIconsFill.puzzlePiece,
+      );
 }
 
 /// 返回指定图标名的线框态图标；未知图标回退为扩展图标。

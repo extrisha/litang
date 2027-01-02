@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -140,7 +141,7 @@ class AuthAwareErrorState extends StatelessWidget {
     }
     return AsyncStateView(
       error: message,
-      errorIcon: Icons.lock_outline,
+      errorIcon: PhosphorIconsRegular.lock,
       // 按钮文案由系统决定（去登录），点完登录成功再重新加载
       retryLabel: gate.loginLabel,
       onRetry: () async {
@@ -198,7 +199,7 @@ class LoginRequiredNotice extends StatelessWidget {
       tone: AppNoticeTone.info,
       dense: dense,
       margin: margin,
-      icon: Icons.lock_outline,
+      icon: PhosphorIconsRegular.lock,
       message: message,
       action: onLogin == null
           ? null

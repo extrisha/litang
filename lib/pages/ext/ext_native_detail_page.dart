@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -276,7 +277,7 @@ class _ExtNativeDetailPageState extends State<ExtNativeDetailPage>
                 open: _openFilterId == ctrl.id,
                 centered: false,
                 fitLabel: false,
-                trailingIcon: Icons.keyboard_arrow_down_rounded,
+                trailingIcon: PhosphorIconsRegular.caretDown,
                 onTap: () => _openFilterSelect(ctrl),
               ),
             )

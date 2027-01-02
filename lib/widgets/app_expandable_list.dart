@@ -15,6 +15,7 @@ class AppExpandableList extends StatefulWidget {
     required this.expanded,
     this.collapsedCount = 3,
     this.spacing = AppSpace.sm,
+    this.separator,
   });
 
   final int itemCount;
@@ -22,6 +23,9 @@ class AppExpandableList extends StatefulWidget {
   final bool expanded;
   final int collapsedCount;
   final double spacing;
+
+  /// 可选行间分隔组件（如 `AppInsetDivider`）；传入后替代 [spacing] 空白间隔。
+  final Widget? separator;
 
   @override
   State<AppExpandableList> createState() => _AppExpandableListState();
@@ -87,12 +91,14 @@ class _AppExpandableListState extends State<AppExpandableList>
     final previewCount = math.min(total, widget.collapsedCount);
     final open = _shouldExpand(widget);
 
+    final sep = widget.separator ?? SizedBox(height: widget.spacing);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         for (var i = 0; i < previewCount; i++) ...<Widget>[
-          if (i > 0) SizedBox(height: widget.spacing),
+          if (i > 0) sep,
           widget.itemBuilder(context, i),
         ],
         if (collapsible)
@@ -108,23 +114,16 @@ class _AppExpandableListState extends State<AppExpandableList>
                   heightFactor: _expandCurve.value.clamp(0.0, 1.0),
                   child: IgnorePointer(
                     ignoring: !open,
-                    child: Padding(
-                      padding: EdgeInsets.only(top: widget.spacing),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          for (
-                            var i = previewCount;
-                            i < total;
-                            i++
-                          ) ...<Widget>[
-                            if (i > previewCount)
-                              SizedBox(height: widget.spacing),
-                            widget.itemBuilder(context, i),
-                          ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        sep,
+                        for (var i = previewCount; i < total; i++) ...<Widget>[
+                          if (i > previewCount) sep,
+                          widget.itemBuilder(context, i),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),

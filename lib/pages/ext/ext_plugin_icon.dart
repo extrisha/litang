@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_skin.dart';
@@ -7,7 +8,7 @@ import '../../data/ext/ext_models.dart';
 import '../../widgets/app_surfaces.dart';
 import 'ext_icon_registry.dart';
 
-/// 图标名到 Material Icons 的映射（复用统一注册表）。
+/// 图标名到 Phosphor Icons 的映射（复用统一注册表）。
 IconData extPackageSymbolIcon(String name) => extIconOutlined(name);
 
 AppAccentRole _resolveRole(ExtPackage package) {
@@ -65,7 +66,7 @@ class ExtPluginIcon extends StatelessWidget {
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => Icon(
-            Icons.extension_outlined,
+            PhosphorIconsRegular.puzzlePiece,
             size: size * 0.52,
             color: roleColors?.fg ?? p.textMuted,
           ),
@@ -109,10 +110,10 @@ class ExtPluginIcon extends StatelessWidget {
         icon?.kind == ExtPackageIconKind.symbol && icon?.symbolName != null
         ? extPackageSymbolIcon(icon!.symbolName!)
         : (package.isTheme
-              ? Icons.palette_outlined
+              ? PhosphorIconsRegular.palette
               : (package.hasUi
-                    ? Icons.extension_outlined
-                    : Icons.settings_ethernet));
+                    ? PhosphorIconsRegular.puzzlePiece
+                    : PhosphorIconsRegular.plug));
     return AppIconBadge(
       icon: symbol,
       size: size,

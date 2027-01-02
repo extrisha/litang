@@ -62,7 +62,7 @@ class _UsstTodayNavIconPainter extends CustomPainter {
     final strokePaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6 * sx
+      ..strokeWidth = 1.5 * sx
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 

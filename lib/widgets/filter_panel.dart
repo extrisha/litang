@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, LogicalKeyboardKey;
 
@@ -544,7 +545,7 @@ class _FilterPanelState extends State<FilterPanel> {
               width: 20,
               child: option.selected
                   ? Icon(
-                      Icons.check,
+                      PhosphorIconsRegular.check,
                       size: 16,
                       color: context.palette.usstRedText,
                     )
@@ -583,7 +584,11 @@ class _FilterPanelState extends State<FilterPanel> {
               ),
             ),
             if (option.starred)
-              Icon(Icons.star, size: 13, color: context.palette.star),
+              Icon(
+                PhosphorIconsFill.star,
+                size: 13,
+                color: context.palette.star,
+              ),
           ],
         ),
       ),
@@ -641,7 +646,7 @@ class _FilterPanelState extends State<FilterPanel> {
                 child: Row(
                   children: <Widget>[
                     Icon(
-                      Icons.search,
+                      PhosphorIconsRegular.magnifyingGlass,
                       size: 16,
                       color: context.palette.iconMuted,
                     ),
@@ -684,7 +689,7 @@ class _FilterPanelState extends State<FilterPanel> {
                           height: 34,
                           child: Center(
                             child: Icon(
-                              Icons.cancel,
+                              PhosphorIconsFill.xCircle,
                               size: 15,
                               color: context.palette.iconMuted,
                             ),

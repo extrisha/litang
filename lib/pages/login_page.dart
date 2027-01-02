@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -138,7 +139,11 @@ class _LoginPageState extends State<LoginPage> {
           AppSpace.xxxl,
         ),
         children: <Widget>[
-          Icon(Icons.school_outlined, size: 56, color: p.usstRedText),
+          Icon(
+            PhosphorIconsRegular.graduationCap,
+            size: 56,
+            color: p.usstRedText,
+          ),
           const SizedBox(height: AppSpace.md),
           const Text(
             '使用统一身份认证登录',
@@ -155,7 +160,7 @@ class _LoginPageState extends State<LoginPage> {
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
               labelText: '学号',
-              prefixIcon: Icon(Icons.badge_outlined),
+              prefixIcon: Icon(PhosphorIconsRegular.identificationCard),
               border: OutlineInputBorder(),
             ),
           ),
@@ -167,13 +172,13 @@ class _LoginPageState extends State<LoginPage> {
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
               labelText: '密码',
-              prefixIcon: const Icon(Icons.lock_outline),
+              prefixIcon: const Icon(PhosphorIconsRegular.lock),
               suffixIcon: IconButton(
                 tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
                 icon: Icon(
                   _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+                      ? PhosphorIconsRegular.eye
+                      : PhosphorIconsRegular.eyeSlash,
                 ),
                 onPressed: () =>
                     setState(() => _obscurePassword = !_obscurePassword),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -48,19 +49,19 @@ Future<TraceDraftAction?> showTraceDraftDialog(
     buildRows: (ctx) => <Widget>[
       AppTile(
         title: '继续记录',
-        icon: Icons.play_arrow_rounded,
+        icon: PhosphorIconsFill.play,
         onTap: () => Navigator.of(ctx).pop(TraceDraftAction.resume),
       ),
       const AppInsetDivider(),
       AppTile(
         title: '保存这一段',
-        icon: Icons.check_circle_outline,
+        icon: PhosphorIconsRegular.checkCircle,
         onTap: () => Navigator.of(ctx).pop(TraceDraftAction.save),
       ),
       const AppInsetDivider(),
       AppTile(
         title: '丢弃草稿',
-        icon: Icons.delete_outline,
+        icon: PhosphorIconsRegular.trash,
         destructive: true,
         onTap: () => Navigator.of(ctx).pop(TraceDraftAction.discard),
       ),
@@ -76,13 +77,13 @@ Future<TraceMode?> showTraceModeDialog(BuildContext context) {
     buildRows: (ctx) => <Widget>[
       AppTile(
         title: '步行',
-        icon: Icons.directions_walk,
+        icon: PhosphorIconsRegular.personSimpleWalk,
         onTap: () => Navigator.of(ctx).pop(TraceMode.walk),
       ),
       const AppInsetDivider(),
       AppTile(
         title: '骑行',
-        icon: Icons.directions_bike,
+        icon: PhosphorIconsRegular.bicycle,
         onTap: () => Navigator.of(ctx).pop(TraceMode.bike),
       ),
     ],

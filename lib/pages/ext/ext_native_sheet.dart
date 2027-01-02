@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -207,7 +208,7 @@ class _ExtNativeSheetState extends State<ExtNativeSheet>
                         tooltip: '关闭',
                         iconSize: 20,
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const Icon(PhosphorIconsRegular.x),
                       ),
                     ],
                   ),

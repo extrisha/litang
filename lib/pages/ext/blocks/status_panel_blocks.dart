@@ -93,7 +93,11 @@ class _StatusCardWidget extends StatelessWidget {
                 ),
               ] else if (block.cardActionId != null) ...<Widget>[
                 const SizedBox(width: AppSpace.xs),
-                Icon(Icons.chevron_right_rounded, size: 18, color: p.iconMuted),
+                Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 18,
+                  color: p.iconMuted,
+                ),
               ],
             ],
           ),
@@ -105,45 +109,43 @@ class _StatusCardWidget extends StatelessWidget {
           ],
           if (block.metrics.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.md),
-            Container(
-              padding: _insetPanelPadding,
-              decoration: _insetPanelDecoration(p),
-              child: Row(
-                children: <Widget>[
-                  for (final metric in block.metrics)
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              metric.value,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: AppType.callout,
-                                fontWeight: FontWeight.w700,
-                                color: p.textPrimary,
-                                fontFeatures: AppType.numeric,
-                                height: AppType.lineTight,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpace.xxs),
-                          Text(
-                            metric.label,
+            const AppInsetDivider(indent: 0),
+            const SizedBox(height: AppSpace.md),
+            Row(
+              children: <Widget>[
+                for (final metric in block.metrics)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            metric.value,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: AppType.caption2,
-                              color: p.textSecondary,
+                              fontSize: AppType.callout,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary,
+                              fontFeatures: AppType.numeric,
+                              height: AppType.lineTight,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: AppSpace.xxs),
+                        Text(
+                          metric.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.caption2,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ],
         ],
@@ -304,7 +306,7 @@ class _PanelWidget extends StatelessWidget {
                               child: Center(
                                 child: Icon(
                                   headerAction.icon == null
-                                      ? Icons.chevron_right_rounded
+                                      ? PhosphorIconsRegular.caretRight
                                       : extNativeIcon(headerAction.icon),
                                   size: 20,
                                   color: p.textSecondary,
@@ -318,9 +320,12 @@ class _PanelWidget extends StatelessWidget {
                 if (block.highlight != null)
                   _StatusCardHighlight(highlight: block.highlight!),
                 if (block.children.isNotEmpty) ...<Widget>[
-                  if (hasTopContent) const SizedBox(height: AppSpace.md),
+                  if (hasTopContent) ...<Widget>[
+                    const SizedBox(height: AppSpace.md),
+                    const AppInsetDivider(indent: 0),
+                  ],
                   for (var i = 0; i < block.children.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(height: AppSpace.sm),
+                    if (i > 0) const AppInsetDivider(indent: 0),
                     ExtNativeBlockWidget(
                       block: block.children[i],
                       pluginId: pluginId,

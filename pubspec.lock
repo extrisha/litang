@@ -869,6 +869,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.1.0"
+  phosphor_icons:
+    dependency: "direct main"
+    description:
+      name: phosphor_icons
+      sha256: "0f32a6c6a7bbadb2e42cba15ec103dcd23dfa47137f17a6f5b5a078081ac55f8"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.1"
   photo_view:
     dependency: transitive
     description:

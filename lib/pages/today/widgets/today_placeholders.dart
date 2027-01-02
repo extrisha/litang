@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -26,7 +27,7 @@ class TodayUnloggedPlaceholder extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpace.xl),
               decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
               child: Icon(
-                Icons.calendar_month_outlined,
+                PhosphorIconsRegular.calendarDots,
                 size: 48,
                 color: p.usstRedText,
               ),
@@ -54,7 +55,7 @@ class TodayUnloggedPlaceholder extends StatelessWidget {
                 ),
               ),
               onPressed: onLogin,
-              icon: const Icon(Icons.login, size: 18),
+              icon: const Icon(PhosphorIconsRegular.signIn, size: 18),
               label: const Text('立即登录教务'),
             ),
           ],
@@ -91,7 +92,9 @@ class TodayEmptyPlaceholder extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(
-            failed ? Icons.cloud_off_rounded : Icons.event_busy_outlined,
+            failed
+                ? PhosphorIconsRegular.cloudSlash
+                : PhosphorIconsRegular.calendarX,
             size: 48,
             color: p.textSecondary,
           ),
@@ -110,7 +113,7 @@ class TodayEmptyPlaceholder extends StatelessWidget {
           else
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh, size: 16),
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 16),
               label: Text(failed ? '重新同步' : '重新获取'),
             ),
         ],

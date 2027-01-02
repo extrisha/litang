@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -110,7 +111,11 @@ class SpaceReservationCard extends StatelessWidget {
           // 日期与时段
           Row(
             children: <Widget>[
-              Icon(Icons.date_range_outlined, size: 14, color: p.textSecondary),
+              Icon(
+                PhosphorIconsRegular.calendarDots,
+                size: 14,
+                color: p.textSecondary,
+              ),
               const SizedBox(width: AppSpace.xs),
               Text(
                 res.date,
@@ -121,7 +126,7 @@ class SpaceReservationCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpace.md),
               Icon(
-                Icons.access_time_outlined,
+                PhosphorIconsRegular.clock,
                 size: 14,
                 color: p.textSecondary,
               ),
@@ -143,7 +148,7 @@ class SpaceReservationCard extends StatelessWidget {
             const SizedBox(height: AppSpace.tight),
             Row(
               children: <Widget>[
-                Icon(Icons.pin_outlined, size: 14, color: p.warning),
+                Icon(PhosphorIconsRegular.pushPin, size: 14, color: p.warning),
                 const SizedBox(width: AppSpace.xs),
                 Text(
                   '签到窗口：${res.minSignTime} - ${res.maxSignTime}',
@@ -160,7 +165,7 @@ class SpaceReservationCard extends StatelessWidget {
             Row(
               children: <Widget>[
                 Icon(
-                  Icons.how_to_reg_outlined,
+                  PhosphorIconsRegular.userCheck,
                   size: 14,
                   color: p.textSecondary,
                 ),
@@ -191,38 +196,30 @@ class SpaceReservationCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: AppSpace.md),
-          const AppInsetDivider(indent: 0, height: 1),
-          const SizedBox(height: AppSpace.snug),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '点开查看凭证与操作',
-                  style: TextStyle(
-                    fontSize: AppType.caption1,
-                    color: p.textMuted,
+          if (canShowTicket || res.canSignOut) ...<Widget>[
+            const SizedBox(height: AppSpace.md),
+            const AppInsetDivider(indent: 0, height: 1),
+            const SizedBox(height: AppSpace.snug),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                if (canShowTicket)
+                  _PrimaryAction(
+                    label: '出示凭证',
+                    icon: PhosphorIconsRegular.qrCode,
+                    background: p.usstRed,
+                    onPressed: onShowSignCode,
+                  )
+                else
+                  _PrimaryAction(
+                    label: '立即签退',
+                    icon: PhosphorIconsRegular.signOut,
+                    background: p.success,
+                    onPressed: onSignOut,
                   ),
-                ),
-              ),
-              if (canShowTicket)
-                _PrimaryAction(
-                  label: '签到凭证',
-                  icon: Icons.qr_code,
-                  background: p.usstRed,
-                  onPressed: onShowSignCode,
-                )
-              else if (res.canSignOut)
-                _PrimaryAction(
-                  label: '立即签退',
-                  icon: Icons.logout,
-                  background: p.success,
-                  onPressed: onSignOut,
-                )
-              else
-                Icon(Icons.chevron_right, size: 18, color: p.textMuted),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );

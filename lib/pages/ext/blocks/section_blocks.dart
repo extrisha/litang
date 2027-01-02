@@ -361,7 +361,7 @@ class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
                 dense: true,
                 fitLabel: true,
                 open: _openSelectId == item.id,
-                trailingIcon: Icons.keyboard_arrow_down_rounded,
+                trailingIcon: PhosphorIconsRegular.caretDown,
               ),
             ),
           ),
@@ -397,7 +397,11 @@ class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
           destructive: item.destructive,
           busy: item.busy,
           trailing: trailingValue == null
-              ? Icon(Icons.chevron_right, size: 18, color: p.textMuted)
+              ? Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 18,
+                  color: p.textMuted,
+                )
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
@@ -414,7 +418,11 @@ class _SectionGroupWidgetState extends State<_SectionGroupWidget> {
                       ),
                     ),
                     const SizedBox(width: AppSpace.xs),
-                    Icon(Icons.chevron_right, size: 18, color: p.textMuted),
+                    Icon(
+                      PhosphorIconsRegular.caretRight,
+                      size: 18,
+                      color: p.textMuted,
+                    ),
                   ],
                 ),
           onTap: item.disabled

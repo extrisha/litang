@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -373,8 +374,8 @@ class _MapSurveyPointSheetState extends State<_MapSurveyPointSheet> {
                                 : (_locatingOnce ? null : _startStationary),
                             icon: Icon(
                               _sampling
-                                  ? Icons.check_circle_outline
-                                  : Icons.gps_fixed,
+                                  ? PhosphorIconsRegular.checkCircle
+                                  : PhosphorIconsRegular.crosshair,
                               size: 16,
                             ),
                             label: Text(

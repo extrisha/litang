@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -96,7 +97,7 @@ class _DownloadDestinationSheetState extends State<_DownloadDestinationSheet> {
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, size: 20),
+                  icon: const Icon(PhosphorIconsRegular.x, size: 20),
                 ),
               ],
             ),
@@ -149,7 +150,9 @@ class _DestinationOptionTile extends StatelessWidget {
           child: Row(
             children: <Widget>[
               Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                selected
+                    ? PhosphorIconsFill.record
+                    : PhosphorIconsRegular.circle,
                 size: 20,
                 color: selected ? p.usstRedText : p.textMuted,
               ),
@@ -284,7 +287,7 @@ class _MultiFilePickerSheetState extends State<_MultiFilePickerSheet> {
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, size: 20),
+                  icon: const Icon(PhosphorIconsRegular.x, size: 20),
                 ),
               ],
             ),
@@ -317,8 +320,8 @@ class _MultiFilePickerSheetState extends State<_MultiFilePickerSheet> {
                           children: <Widget>[
                             Icon(
                               checked
-                                  ? Icons.check_box
-                                  : Icons.check_box_outline_blank,
+                                  ? PhosphorIconsFill.checkSquare
+                                  : PhosphorIconsRegular.square,
                               size: 20,
                               color: checked ? p.usstRedText : p.textMuted,
                             ),
@@ -408,7 +411,7 @@ class CourseInlineAttachmentTile extends StatelessWidget {
           child: Row(
             children: <Widget>[
               AppIconBadge(
-                icon: isVideo ? Icons.play_arrow_rounded : null,
+                icon: isVideo ? PhosphorIconsFill.play : null,
                 label: isVideo ? null : typeLabel,
                 tone: isVideo ? AppIconTone.brand : AppIconTone.info,
               ),
@@ -439,12 +442,14 @@ class CourseInlineAttachmentTile extends StatelessWidget {
               if (busy)
                 IconButton(
                   tooltip: '取消下载',
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(PhosphorIconsRegular.x, size: 18),
                   onPressed: onCancel,
                 )
               else
                 Icon(
-                  isVideo ? Icons.play_circle_outline : Icons.download_outlined,
+                  isVideo
+                      ? PhosphorIconsRegular.playCircle
+                      : PhosphorIconsRegular.downloadSimple,
                   size: 18,
                   color: p.textSecondary,
                 ),
@@ -543,8 +548,8 @@ class CourseSelectionBar extends StatelessWidget {
                         onPressed: totalCount > 0 ? onToggleAll : null,
                         icon: Icon(
                           allSelected
-                              ? Icons.check_box
-                              : Icons.check_box_outline_blank,
+                              ? PhosphorIconsFill.checkSquare
+                              : PhosphorIconsRegular.square,
                           size: 18,
                           color: totalCount > 0 ? p.usstRedText : p.textMuted,
                         ),

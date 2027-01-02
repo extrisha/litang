@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
@@ -35,7 +36,7 @@ class ClassroomQueryPage extends StatelessWidget {
       ),
       tabs: <Widget>[
         Tab(
-          icon: const Icon(Icons.meeting_room_outlined, size: 20),
+          icon: const Icon(PhosphorIconsRegular.doorOpen, size: 20),
           iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 44),
@@ -46,7 +47,7 @@ class ClassroomQueryPage extends StatelessWidget {
           ),
         ),
         Tab(
-          icon: const Icon(Icons.calendar_view_week_outlined, size: 20),
+          icon: const Icon(PhosphorIconsRegular.calendar, size: 20),
           iconMargin: const EdgeInsets.only(bottom: AppSpace.xs),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 44),
@@ -67,7 +68,7 @@ class ClassroomQueryPage extends StatelessWidget {
           actions: <Widget>[
             IconButton(
               tooltip: '原网页课表',
-              icon: const Icon(Icons.language_outlined, size: 20),
+              icon: const Icon(PhosphorIconsRegular.globe, size: 20),
               onPressed: () {
                 Navigator.of(context).push(
                   appRoute<void>(

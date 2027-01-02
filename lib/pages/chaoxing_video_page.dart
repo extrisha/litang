@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
@@ -272,7 +273,7 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
               onPressed: _downloadAndOpenExternal,
               icon: _downloading
                   ? const AppSpinner.inline()
-                  : const Icon(Icons.open_in_new_rounded, size: 20),
+                  : const Icon(PhosphorIconsRegular.arrowSquareOut, size: 20),
             ),
         ],
       ),
@@ -345,8 +346,8 @@ class _ChaoxingVideoPageState extends State<ChaoxingVideoPage> {
                       },
                       icon: Icon(
                         controller.value.isPlaying
-                            ? Icons.pause_circle
-                            : Icons.play_circle,
+                            ? PhosphorIconsFill.pauseCircle
+                            : PhosphorIconsFill.playCircle,
                         color: p.usstRedText,
                       ),
                     ),

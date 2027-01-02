@@ -235,29 +235,25 @@ class _AppPressableState extends State<AppPressable>
   /// `t` 是淡入进度（0..1），所有 stop 的 alpha 一起乘上它，抬手整体褪掉。
   BoxDecoration? _pressedDecoration(AppPalette p, double t) {
     final base = widget.pressedColor ?? p.pressOverlay;
-    if (AppMotion.isDesktop) {
-      final baseAlpha = widget.highlight && _hovered.value
-          ? AppMotion.hoverTint
-          : 0.0;
-      final alpha = widget.highlight
-          ? baseAlpha + (AppMotion.desktopPressTint - baseAlpha) * t
-          : 0.0;
-      final focused = _focused.value;
-      if (alpha <= 0 && !focused) return null;
+    final focused = AppMotion.isDesktop && _focused.value;
+    final focusBorder = focused
+        ? Border.all(color: p.usstRed.withValues(alpha: 0.65), width: 1.5)
+        : null;
+    if (!widget.highlight) {
+      if (focusBorder == null) return null;
       return BoxDecoration(
         borderRadius: widget.borderRadius,
-        color: alpha > 0 ? base.withValues(alpha: alpha) : null,
-        border: focused
-            ? Border.all(color: p.usstRed.withValues(alpha: 0.65), width: 1.5)
-            : null,
+        border: focusBorder,
       );
     }
-    if (!widget.highlight) return null;
     if (t <= 0) {
-      if (!_hovered.value) return null;
+      if (!_hovered.value && focusBorder == null) return null;
       return BoxDecoration(
         borderRadius: widget.borderRadius,
-        color: base.withValues(alpha: AppMotion.hoverTint),
+        color: _hovered.value
+            ? base.withValues(alpha: AppMotion.hoverTint)
+            : null,
+        border: focusBorder,
       );
     }
     final geometry = _geometry.value;
@@ -274,6 +270,7 @@ class _AppPressableState extends State<AppPressable>
     }
     return BoxDecoration(
       borderRadius: widget.borderRadius,
+      border: focusBorder,
       gradient: RadialGradient(
         center: Alignment(
           geometry.fraction.dx * 2 - 1,
@@ -376,12 +373,8 @@ class _AppPressableState extends State<AppPressable>
     final p = context.palette;
     final reduce = AppMotion.reduce(context);
     final desktop = AppMotion.isDesktop;
-    final tintDuration = reduce
-        ? Duration.zero
-        : (desktop ? AppMotion.press : AppMotion.pressTintIn);
-    final tintReverse = reduce
-        ? Duration.zero
-        : (desktop ? AppMotion.press : AppMotion.pressTintOut);
+    final tintDuration = reduce ? Duration.zero : AppMotion.pressTintIn;
+    final tintReverse = reduce ? Duration.zero : AppMotion.pressTintOut;
     if (_tint.duration != tintDuration ||
         _tint.reverseDuration != tintReverse) {
       _tint.duration = tintDuration;

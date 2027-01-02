@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/app_course_item_card.dart';
 
@@ -72,8 +73,8 @@ void main() {
     );
 
     expect(find.byType(Icon), findsOneWidget, reason: '只剩右侧那个箭头');
-    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
-    expect(find.byIcon(Icons.assignment_outlined), findsNothing);
+    expect(find.byIcon(PhosphorIconsRegular.caretRight), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.clipboardText), findsNothing);
   });
 
   testWidgets('不带 chevron 的类型没有箭头；空字段不占位', (tester) async {

@@ -833,5 +833,33 @@ void main() {
 
       await release(tester, gesture);
     });
+
+    testWidgets('桌面端同样具备跟手径向柔光与内容内收按压反馈', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await pumpRow(tester, scaleContent: true);
+        final gesture = await pressAt(tester, 150);
+
+        final g = gradient(tester);
+        expect(g, isNotNull, reason: '桌面端按下也应呈现跟手径向柔光');
+        expect(g!.colors.first.a, closeTo(AppMotion.pressTintStrong, 0.002));
+
+        final scale = tester
+            .widget<AnimatedScale>(
+              find
+                  .descendant(
+                    of: find.byType(AppPressable),
+                    matching: find.byType(AnimatedScale),
+                  )
+                  .first,
+            )
+            .scale;
+        expect(scale, 0.96, reason: '桌面端按下也应同步内容内收');
+
+        await release(tester, gesture);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
   });
 }

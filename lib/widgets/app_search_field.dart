@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_skin.dart';
@@ -58,7 +59,7 @@ class AppSearchField extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Icon(
-            Icons.search,
+            PhosphorIconsRegular.magnifyingGlass,
             size: 17,
             color: filled
                 ? (navNoticeRole?.fg ?? p.usstRedText)
@@ -111,7 +112,11 @@ class AppSearchField extends StatelessWidget {
                   width: 44,
                   height: minHeight,
                   child: Center(
-                    child: Icon(Icons.cancel, size: 16, color: p.textMuted),
+                    child: Icon(
+                      PhosphorIconsFill.xCircle,
+                      size: 16,
+                      color: p.textMuted,
+                    ),
                   ),
                 ),
               );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -85,23 +86,23 @@ class SpaceRoomOverviewCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              _metaTag(context, Icons.people_outline, room.capacityDesc),
-              _metaTag(context, Icons.meeting_room_outlined, room.roomType),
+              _metaTag(context, PhosphorIconsRegular.users, room.capacityDesc),
+              _metaTag(context, PhosphorIconsRegular.doorOpen, room.roomType),
               _metaTag(
                 context,
                 room.verify == 1
-                    ? Icons.verified_user_outlined
-                    : Icons.lock_open_outlined,
+                    ? PhosphorIconsRegular.shieldCheck
+                    : PhosphorIconsRegular.lockOpen,
                 room.verify == 1 ? '须审核' : '免审核',
               ),
               if (detailLoaded && !loading)
                 _metaTag(
                   context,
-                  Icons.timelapse_outlined,
+                  PhosphorIconsRegular.hourglassMedium,
                   freeHourCount > 0 ? '当天可约 $freeHourCount 小时' : '当天无可约时段',
                 )
               else if (loading)
-                _metaTag(context, Icons.hourglass_empty, '时段加载中'),
+                _metaTag(context, PhosphorIconsRegular.hourglass, '时段加载中'),
             ],
           ),
         ],
@@ -139,7 +140,7 @@ class SpaceDevicesCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _CardHeading(icon: Icons.devices_outlined, text: '设施与配置'),
+          _CardHeading(icon: PhosphorIconsRegular.devices, text: '设施与配置'),
           const SizedBox(height: AppSpace.snug),
           Wrap(
             spacing: 8,
@@ -178,28 +179,28 @@ class SpaceRulesCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _CardHeading(icon: Icons.rule_outlined, text: '预约与使用规则'),
+          _CardHeading(icon: PhosphorIconsRegular.listChecks, text: '预约与使用规则'),
           const SizedBox(height: AppSpace.md),
           _RuleRow(
-            Icons.access_time_outlined,
+            PhosphorIconsRegular.clock,
             '开放时段',
             '${room.openStartTime} - ${room.openEndTime}',
           ),
           const SizedBox(height: AppSpace.sm),
           _RuleRow(
-            Icons.timelapse_outlined,
+            PhosphorIconsRegular.hourglassMedium,
             '预约时长',
             '单次 $minHours ~ $maxHours 小时（按小时整点预约）',
           ),
           const SizedBox(height: AppSpace.sm),
           _RuleRow(
-            Icons.pin_outlined,
+            PhosphorIconsRegular.pushPin,
             '签到规则',
             '开场前 ${room.minSignTime} 分钟至开场后 ${room.maxSignTime} 分钟内须签到',
           ),
           const SizedBox(height: AppSpace.sm),
           _RuleRow(
-            Icons.pause_circle_outline,
+            PhosphorIconsRegular.pauseCircle,
             '暂离规则',
             '使用中暂离最长 ${room.leaveMaxTime} 分钟，超时将自动释放',
           ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -62,7 +63,7 @@ class MapActionButtons extends StatelessWidget {
             elevation: 3,
             tooltip: '标注采样点',
             onPressed: onAddSurveyPoint,
-            child: const Icon(Icons.add_location_alt_outlined, size: 20),
+            child: const Icon(PhosphorIconsRegular.mapPinPlus, size: 20),
           ),
           const SizedBox(height: AppSpace.snug),
           FloatingActionButton.small(
@@ -74,7 +75,7 @@ class MapActionButtons extends StatelessWidget {
             tooltip: recording ? '停止并保存路线' : '记录或恢复路线',
             onPressed: traceBusy || draftLoading ? null : onRecord,
             child: Icon(
-              recording ? Icons.stop : Icons.radio_button_checked,
+              recording ? PhosphorIconsFill.stop : PhosphorIconsFill.record,
               size: 20,
             ),
           ),
@@ -97,7 +98,7 @@ class MapActionButtons extends StatelessWidget {
               onPressed: onLocate,
               child: locating
                   ? AppSpinner.inline(color: p.usstRedText)
-                  : const Icon(Icons.my_location, size: 20),
+                  : const Icon(PhosphorIconsRegular.crosshair, size: 20),
             ),
           ),
         ),

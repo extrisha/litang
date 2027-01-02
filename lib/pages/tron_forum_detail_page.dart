@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_choice_chip.dart';
@@ -147,7 +148,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
         backgroundColor: p.usstRed,
         foregroundColor: Colors.white,
         tooltip: '发言',
-        child: const Icon(Icons.add),
+        child: const Icon(PhosphorIconsRegular.plus),
       ),
       body: _error != null
           ? Center(
@@ -236,13 +237,13 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
             children: <Widget>[
               _chip(
                 _newestFirst ? '最新在前' : '最早在前',
-                icon: Icons.swap_vert,
+                icon: PhosphorIconsRegular.arrowsDownUp,
                 selected: true,
                 onTap: () => setState(() => _newestFirst = !_newestFirst),
               ),
               _chip(
                 '仅我的发言',
-                icon: Icons.person_outline,
+                icon: PhosphorIconsRegular.user,
                 selected: _onlyMine,
                 onTap: () => setState(() => _onlyMine = !_onlyMine),
               ),
@@ -312,7 +313,7 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
           const SizedBox(height: AppSpace.snug),
           Row(
             children: <Widget>[
-              Icon(Icons.person_outline, size: 13, color: p.textSecondary),
+              Icon(PhosphorIconsRegular.user, size: 13, color: p.textSecondary),
               const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: Text(
@@ -327,7 +328,11 @@ class _TronForumDetailPageState extends State<TronForumDetailPage> {
                 ),
               ),
               if (topic.likeCount > 0) ...<Widget>[
-                Icon(Icons.favorite_border, size: 13, color: p.textSecondary),
+                Icon(
+                  PhosphorIconsRegular.heart,
+                  size: 13,
+                  color: p.textSecondary,
+                ),
                 const SizedBox(width: 3),
                 Text(
                   '${topic.likeCount}',

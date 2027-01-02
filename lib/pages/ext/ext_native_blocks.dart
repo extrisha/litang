@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_tokens.dart';
@@ -77,7 +78,7 @@ Future<bool> showExtNativeConfirmDialog(
   return confirmed == true;
 }
 
-/// 图标名称到 Material Icons 线框态的映射（复用统一注册表）。
+/// 图标名称到 Phosphor Icons 线框态的映射（复用统一注册表）。
 IconData extNativeIcon(String? name) => extIconOutlined(name);
 
 /// 将语义色调映射至宿主 `AppPalette` 的（前景、浅底、描边）三元组。
@@ -111,11 +112,6 @@ const _compactActionTextStyle = TextStyle(
 const _insetPanelPadding = EdgeInsets.symmetric(
   horizontal: AppSpace.md,
   vertical: AppSpace.snug,
-);
-
-BoxDecoration _insetPanelDecoration(AppPalette palette) => BoxDecoration(
-  color: palette.surfaceSubtle,
-  borderRadius: BorderRadius.circular(AppRadius.md),
 );
 
 RoundedRectangleBorder _compactActionShape() =>

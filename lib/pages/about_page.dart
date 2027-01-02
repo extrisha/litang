@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -118,7 +119,7 @@ class _AboutPageState extends State<AboutPage> {
               AppListGroup(
                 children: <Widget>[
                   _row(
-                    icon: Icons.mail_outline,
+                    icon: PhosphorIconsRegular.envelope,
                     title: kLegalContactEmail,
                     subtitle: '意见反馈与侵权联系',
                     role: AppAccentRole.academic,
@@ -130,7 +131,7 @@ class _AboutPageState extends State<AboutPage> {
               AppListGroup(
                 children: <Widget>[
                   _row(
-                    icon: Icons.privacy_tip_outlined,
+                    icon: PhosphorIconsRegular.shieldCheck,
                     title: '隐私声明',
                     subtitle: '凭据本地加密、权限用途与数据边界',
                     role: AppAccentRole.dorm,
@@ -138,18 +139,18 @@ class _AboutPageState extends State<AboutPage> {
                         showLegalDocumentSheet(context, kPrivacyPolicyDoc),
                   ),
                   _row(
-                    icon: Icons.description_outlined,
+                    icon: PhosphorIconsRegular.fileText,
                     title: '免责声明与使用须知',
                     subtitle: '非官方学习声明、数据来源与侵权联系',
-                    role: AppAccentRole.exam,
+                    role: AppAccentRole.dorm,
                     onTap: () =>
                         showLegalDocumentSheet(context, kDisclaimerDoc),
                   ),
                   _row(
-                    icon: Icons.gavel_outlined,
+                    icon: PhosphorIconsRegular.scales,
                     title: '开源协议与第三方许可',
                     subtitle: 'GNU General Public License v3.0',
-                    role: AppAccentRole.grades,
+                    role: AppAccentRole.dorm,
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: '理堂',
@@ -212,7 +213,7 @@ class _AboutPageState extends State<AboutPage> {
           trailing ??
           (onTap != null
               ? Icon(
-                  Icons.chevron_right,
+                  PhosphorIconsRegular.caretRight,
                   size: 18,
                   color: context.palette.textMuted,
                 )

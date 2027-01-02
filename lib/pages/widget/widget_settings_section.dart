@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_skin.dart';
@@ -153,7 +154,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
         AppListGroup(
           children: <Widget>[
             _dropdownTile(
-              icon: Icons.layers_outlined,
+              icon: PhosphorIconsRegular.stack,
               title: '风格',
               role: AppAccentRole.space,
               pillKey: _stylePillKey,
@@ -162,9 +163,9 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
               onTap: _pickStyle,
             ),
             _dropdownTile(
-              icon: Icons.contrast_outlined,
+              icon: PhosphorIconsRegular.circleHalf,
               title: '主题',
-              role: AppAccentRole.todo,
+              role: AppAccentRole.space,
               pillKey: _themePillKey,
               label: _themeLabel(_appearance.theme),
               open: _pickingTheme,
@@ -200,7 +201,7 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
           selected: false,
           dense: true,
           open: open,
-          trailingIcon: Icons.keyboard_arrow_down_rounded,
+          trailingIcon: PhosphorIconsRegular.caretDown,
         ),
       ),
     );
@@ -250,9 +251,9 @@ class _WidgetSettingsSectionState extends State<WidgetSettingsSection> {
 
   Widget _viewModeRow() {
     return AppTile(
-      icon: Icons.view_carousel_outlined,
+      icon: PhosphorIconsRegular.cards,
       title: '默认显示',
-      role: AppAccentRole.academic,
+      role: AppAccentRole.space,
       trailing: AppSegmentedControl<WidgetViewMode>(
         segments: <({WidgetViewMode value, String label})>[
           for (final mode in WidgetViewMode.values)

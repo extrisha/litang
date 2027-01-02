@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -66,11 +67,11 @@ class AppNoticeBlock extends StatelessWidget {
     final iconData =
         icon ??
         switch (tone) {
-          AppNoticeTone.info => Icons.info_outline,
-          AppNoticeTone.success => Icons.check_circle_outline,
-          AppNoticeTone.warning => Icons.warning_amber_rounded,
-          AppNoticeTone.danger => Icons.error_outline,
-          AppNoticeTone.neutral => Icons.info_outline,
+          AppNoticeTone.info => PhosphorIconsRegular.info,
+          AppNoticeTone.success => PhosphorIconsRegular.checkCircle,
+          AppNoticeTone.warning => PhosphorIconsRegular.warning,
+          AppNoticeTone.danger => PhosphorIconsRegular.warningCircle,
+          AppNoticeTone.neutral => PhosphorIconsRegular.info,
         };
     final textSize = dense ? AppType.caption1 : AppType.footnote;
 

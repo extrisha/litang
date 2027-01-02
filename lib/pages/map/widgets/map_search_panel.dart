@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -82,7 +83,7 @@ class MapSearchResultsPanel extends StatelessWidget {
                 dense: true,
                 visualDensity: VisualDensity.compact,
                 leading: Icon(
-                  Icons.place_outlined,
+                  PhosphorIconsRegular.mapPin,
                   size: 18,
                   color: p.usstRedText,
                 ),

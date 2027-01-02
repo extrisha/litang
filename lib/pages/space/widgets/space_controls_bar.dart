@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_tokens.dart';
 import '../../../widgets/app_choice_chip.dart';
@@ -95,8 +96,8 @@ class SpaceControlsBar extends StatelessWidget {
                 child: AppChoiceChip(
                   key: buildingAnchorKey,
                   label: buildingLabel,
-                  icon: Icons.apartment_rounded,
-                  trailingIcon: Icons.keyboard_arrow_down_rounded,
+                  icon: PhosphorIconsFill.buildings,
+                  trailingIcon: PhosphorIconsRegular.caretDown,
                   selected: buildingFiltered,
                   open: buildingOpen,
                   centered: true,
@@ -111,8 +112,8 @@ class SpaceControlsBar extends StatelessWidget {
                 child: AppChoiceChip(
                   key: capacityAnchorKey,
                   label: capacityLabel,
-                  icon: Icons.groups_outlined,
-                  trailingIcon: Icons.keyboard_arrow_down_rounded,
+                  icon: PhosphorIconsRegular.usersThree,
+                  trailingIcon: PhosphorIconsRegular.caretDown,
                   selected: capacityFiltered,
                   open: capacityOpen,
                   centered: true,

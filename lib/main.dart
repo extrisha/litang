@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -899,7 +900,10 @@ class AppBottomNav extends StatelessWidget {
     final navHeight = math.max(60.0, 44.0 + scaledLabel * 1.5).ceilToDouble();
     final slot3Label = slot3?.label ?? '地图';
     final slot3Pair = slot3 == null
-        ? (outlined: Icons.map_outlined, filled: Icons.map)
+        ? (
+            outlined: PhosphorIconsRegular.mapTrifold,
+            filled: PhosphorIconsFill.mapTrifold,
+          )
         : extIconPair(slot3!.icon);
 
     final reselect0 = index == 0 ? reselectActions[0] : null;
@@ -922,20 +926,22 @@ class AppBottomNav extends StatelessWidget {
       onDestinationSelected: onSelected,
       destinations: <NavigationDestination>[
         NavigationDestination(
-          icon: const Icon(Icons.feed_outlined),
+          icon: const Icon(PhosphorIconsRegular.newspaper),
           selectedIcon: Icon(
-            reselect0 != null ? extIconPair(reselect0.icon).filled : Icons.feed,
+            reselect0 != null
+                ? extIconPair(reselect0.icon).filled
+                : PhosphorIconsFill.newspaper,
           ),
           label: reselect0?.label ?? '信息',
         ),
         NavigationDestination(
           // 原来是自绘的思晏堂剪影，尖顶 + 坡屋顶 + 黑门窗，缩到 24px 容易看成鬼屋；
           // 换回 Material 的柱廊建筑，和「信息 / 地图 / 我的」同一套线框风格。
-          icon: const Icon(Icons.account_balance_outlined),
+          icon: const Icon(PhosphorIconsRegular.bank),
           selectedIcon: Icon(
             reselect1 != null
                 ? extIconPair(reselect1.icon).filled
-                : Icons.account_balance,
+                : PhosphorIconsFill.bank,
           ),
           label: reselect1?.label ?? '校园',
         ),
@@ -952,11 +958,11 @@ class AppBottomNav extends StatelessWidget {
           label: slot3Label,
         ),
         NavigationDestination(
-          icon: const Icon(Icons.person_outline),
+          icon: const Icon(PhosphorIconsRegular.user),
           selectedIcon: Icon(
             reselect4 != null
                 ? extIconPair(reselect4.icon).filled
-                : Icons.person,
+                : PhosphorIconsFill.user,
           ),
           label: reselect4?.label ?? '我的',
         ),
@@ -1028,7 +1034,10 @@ class AppDesktopNavRail extends StatelessWidget {
     final skin = context.skin;
     final slot3Label = slot3?.label ?? '地图';
     final slot3Pair = slot3 == null
-        ? (outlined: Icons.map_outlined, filled: Icons.map)
+        ? (
+            outlined: PhosphorIconsRegular.mapTrifold,
+            filled: PhosphorIconsFill.mapTrifold,
+          )
         : extIconPair(slot3!.icon);
     final reselect0 = index == 0 ? reselectActions[0] : null;
     final reselect1 = index == 1 ? reselectActions[1] : null;
@@ -1046,20 +1055,20 @@ class AppDesktopNavRail extends StatelessWidget {
           _NavRailItem(
             tooltip: reselect0?.label ?? '信息',
             selected: index == 0,
-            icon: Icons.feed_outlined,
+            icon: PhosphorIconsRegular.newspaper,
             selectedIcon: reselect0 != null
                 ? extIconPair(reselect0.icon).filled
-                : Icons.feed,
+                : PhosphorIconsFill.newspaper,
             roleColors: skin.roleOf(AppAccentRole.navNotice),
             onTap: () => onSelected(0),
           ),
           _NavRailItem(
             tooltip: reselect1?.label ?? '校园',
             selected: index == 1,
-            icon: Icons.account_balance_outlined,
+            icon: PhosphorIconsRegular.bank,
             selectedIcon: reselect1 != null
                 ? extIconPair(reselect1.icon).filled
-                : Icons.account_balance,
+                : PhosphorIconsFill.bank,
             roleColors: skin.roleOf(AppAccentRole.navLife),
             onTap: () => onSelected(1),
           ),
@@ -1087,10 +1096,10 @@ class AppDesktopNavRail extends StatelessWidget {
           _NavRailItem(
             tooltip: reselect4?.label ?? '我的',
             selected: index == 4,
-            icon: Icons.person_outline,
+            icon: PhosphorIconsRegular.user,
             selectedIcon: reselect4 != null
                 ? extIconPair(reselect4.icon).filled
-                : Icons.person,
+                : PhosphorIconsFill.user,
             roleColors: skin.roleOf(AppAccentRole.navProfile),
             onTap: () => onSelected(4),
           ),
@@ -1100,16 +1109,16 @@ class AppDesktopNavRail extends StatelessWidget {
           _NavRailItem(
             tooltip: '设置',
             selected: index == 5,
-            icon: Icons.settings_outlined,
-            selectedIcon: Icons.settings,
+            icon: PhosphorIconsRegular.gear,
+            selectedIcon: PhosphorIconsFill.gear,
             roleColors: skin.roleOf(AppAccentRole.academic),
             onTap: () => onSelected(5),
           ),
           _NavRailItem(
             tooltip: '关于',
             selected: index == 6,
-            icon: Icons.info_outline,
-            selectedIcon: Icons.info,
+            icon: PhosphorIconsRegular.info,
+            selectedIcon: PhosphorIconsFill.info,
             roleColors: skin.roleOf(AppAccentRole.space),
             onTap: () => onSelected(6),
           ),

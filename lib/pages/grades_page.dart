@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import 'dart:async';
 
@@ -208,7 +209,11 @@ class _GradesPageState extends State<GradesPage> {
           ),
           child: Row(
             children: <Widget>[
-              Icon(Icons.filter_list, size: 18, color: p.textSecondary),
+              Icon(
+                PhosphorIconsRegular.funnel,
+                size: 18,
+                color: p.textSecondary,
+              ),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Text(
@@ -237,7 +242,7 @@ class _GradesPageState extends State<GradesPage> {
                 open: _termMenuOpen,
                 size: 20,
                 color: p.textSecondary,
-                icon: Icons.keyboard_arrow_down,
+                icon: PhosphorIconsRegular.caretDown,
               ),
             ],
           ),

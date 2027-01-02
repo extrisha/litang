@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_toast.dart';
@@ -220,7 +221,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         else
           FilledButton.icon(
             onPressed: _submit,
-            icon: const Icon(Icons.upload_file, size: 18),
+            icon: const Icon(PhosphorIconsRegular.uploadSimple, size: 18),
             label: const Text('提交作业'),
             style: FilledButton.styleFrom(
               backgroundColor: p.usstRed,
@@ -250,7 +251,11 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.check_circle_outline, size: 18, color: p.success),
+              Icon(
+                PhosphorIconsRegular.checkCircle,
+                size: 18,
+                color: p.success,
+              ),
               const SizedBox(width: AppSpace.tight),
               const Text(
                 '我的提交',
@@ -308,7 +313,7 @@ class _ChaoxingHomeworkPageState extends State<ChaoxingHomeworkPage> {
                           height: 110,
                           color: p.surfaceMuted,
                           child: Icon(
-                            Icons.broken_image_outlined,
+                            PhosphorIconsRegular.imageBroken,
                             color: p.textSecondary,
                           ),
                         ),

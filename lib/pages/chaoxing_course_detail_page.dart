@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_routes.dart';
@@ -209,7 +210,10 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
               else
                 IconButton(
                   tooltip: '多选下载',
-                  icon: const Icon(Icons.download_outlined, size: 20),
+                  icon: const Icon(
+                    PhosphorIconsRegular.downloadSimple,
+                    size: 20,
+                  ),
                   onPressed: _enterSelecting,
                 ),
             ]
@@ -435,10 +439,10 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
         showChevron: docs.length > 1,
         leading: Icon(
           allChecked
-              ? Icons.check_box
+              ? PhosphorIconsFill.checkSquare
               : partial
-              ? Icons.indeterminate_check_box
-              : Icons.check_box_outline_blank,
+              ? PhosphorIconsFill.minusSquare
+              : PhosphorIconsRegular.square,
           size: 20,
           color: loaded && !hasDocs
               ? p.textMuted
@@ -459,7 +463,9 @@ class _ChaoxingCourseDetailPageState extends State<ChaoxingCourseDetailPage> {
       // 学完的章节给一个绿色勾，没学完给灰色空心圆——比原来用琥珀色
       // 「未完成」更安静，一排下去不会满屏黄点。
       statusIcon: Icon(
-        chapter.completed ? Icons.check_circle : Icons.radio_button_unchecked,
+        chapter.completed
+            ? PhosphorIconsFill.checkCircle
+            : PhosphorIconsRegular.circle,
         size: 16,
         color: chapter.completed ? p.success : p.borderStrong,
       ),

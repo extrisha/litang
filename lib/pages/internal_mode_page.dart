@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -74,11 +75,11 @@ class _InternalModePageState extends State<InternalModePage> {
           ),
         ),
         AppTile(
-          icon: Icons.explore_outlined,
+          icon: PhosphorIconsRegular.compass,
           iconColor: p.mapAccent,
           title: '定位诊断与采样导出',
           subtitle: '双路 GPS 对比、标定点、采集点与路线导出',
-          trailing: const Icon(Icons.chevron_right, size: 20),
+          trailing: const Icon(PhosphorIconsRegular.caretRight, size: 20),
           onTap: () =>
               Navigator.of(context)
                   .push(appRoute<void>((_) => const MapDiagnosticsPage())),

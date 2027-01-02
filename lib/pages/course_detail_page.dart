@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../widgets/app_layout.dart';
 import '../widgets/app_overlays.dart';
@@ -144,7 +145,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
                   else
                     IconButton(
                       tooltip: '多选下载',
-                      icon: const Icon(Icons.download_outlined, size: 20),
+                      icon: const Icon(
+                        PhosphorIconsRegular.downloadSimple,
+                        size: 20,
+                      ),
                       onPressed: _enterSelecting,
                     ),
                 ]
@@ -304,10 +308,10 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
         showChevron: item.attachments.length > 1,
         leading: Icon(
           allChecked
-              ? Icons.check_box
+              ? PhosphorIconsFill.checkSquare
               : partial
-              ? Icons.indeterminate_check_box
-              : Icons.check_box_outline_blank,
+              ? PhosphorIconsFill.minusSquare
+              : PhosphorIconsRegular.square,
           size: 20,
           color: !hasFiles
               ? p.textMuted
@@ -676,7 +680,11 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
           pressed: pressed,
           child: Row(
             children: <Widget>[
-              Icon(Icons.attach_file, size: 16, color: p.textSecondary),
+              Icon(
+                PhosphorIconsRegular.paperclip,
+                size: 16,
+                color: p.textSecondary,
+              ),
               const SizedBox(width: AppSpace.tight),
               Expanded(
                 child: Text(
@@ -702,11 +710,15 @@ class _TronCourseDetailPageState extends State<TronCourseDetailPage> {
               if (opening)
                 IconButton(
                   tooltip: '取消下载',
-                  icon: const Icon(Icons.close, size: 16),
+                  icon: const Icon(PhosphorIconsRegular.x, size: 16),
                   onPressed: _attachments.cancel,
                 )
               else
-                Icon(Icons.download_outlined, size: 16, color: p.textSecondary),
+                Icon(
+                  PhosphorIconsRegular.downloadSimple,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
             ],
           ),
         ),

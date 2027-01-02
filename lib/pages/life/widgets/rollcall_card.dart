@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -46,13 +47,21 @@ class RollcallCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           AppCardTitle(
             '进行中的签到',
-            icon: Icons.how_to_reg_outlined,
+            icon: PhosphorIconsRegular.userCheck,
             iconRole: AppAccentRole.rollcall,
+            padding: EdgeInsets.only(
+              left: AppSpace.lg,
+              top: AppSpace.lg,
+              right: AppSpace.lg,
+              bottom: targets.isEmpty ? AppSpace.md : AppSpace.snug,
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -70,25 +79,40 @@ class RollcallCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: AppSpace.snug),
           if (error != null && targets.isEmpty)
             // 「取不到」不能和「没有」长得一样：未登录直接给「去登录」，其余保留「重试」
-            Center(
-              child: AuthAwareErrorState(
-                compact: true,
-                message: error!,
-                onRetry: onRetry,
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpace.lg,
+                right: AppSpace.lg,
+                bottom: AppSpace.lg,
+              ),
+              child: Center(
+                child: AuthAwareErrorState(
+                  compact: true,
+                  message: error!,
+                  onRetry: onRetry,
+                ),
               ),
             )
           else if (targets.isEmpty)
-            const Center(
-              child: AsyncStateView(compact: true, emptyText: '暂无进行中的签到'),
+            const Padding(
+              padding: EdgeInsets.only(
+                left: AppSpace.lg,
+                right: AppSpace.lg,
+                bottom: AppSpace.lg,
+              ),
+              child: Center(
+                child: AsyncStateView(compact: true, emptyText: '暂无进行中的签到'),
+              ),
             )
-          else
+          else ...<Widget>[
+            const AppInsetDivider(indent: AppSpace.lg, endIndent: AppSpace.lg),
             _ScrollableSignList(
               itemCount: targets.length,
               itemBuilder: (i) => _signTile(context, targets[i]),
             ),
+          ],
         ],
       ),
     );
@@ -100,16 +124,10 @@ class RollcallCard extends StatelessWidget {
   Widget _signTile(BuildContext context, SignTarget target) {
     final p = context.palette;
     final fromChaoxing = target.source == SignSource.chaoxing;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+    return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
+        horizontal: AppSpace.lg,
         vertical: AppSpace.md,
-      ),
-      decoration: BoxDecoration(
-        // 行底色和「待办 / 考试」统一成浅灰，"来源"只由左边的标签表达
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: <Widget>[
@@ -266,7 +284,10 @@ class _ScrollableSignListState extends State<_ScrollableSignList> {
       child: AppScrollList(
         controller: _controller,
         padding: EdgeInsets.zero,
-        separator: const SizedBox.shrink(),
+        separator: const AppInsetDivider(
+          indent: AppSpace.lg,
+          endIndent: AppSpace.lg,
+        ),
         showBar: _overflowing,
         dragStartBehavior: DragStartBehavior.down,
         physics: AppMotion.isDesktop ? _desktopPhysics : _mobilePhysics,

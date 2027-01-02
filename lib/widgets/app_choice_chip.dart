@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_skin.dart';
@@ -304,7 +305,7 @@ class AppFilterPill extends StatelessWidget {
         label: label,
         selected: isFiltered,
         icon: icon,
-        trailingIcon: Icons.keyboard_arrow_down_rounded,
+        trailingIcon: PhosphorIconsRegular.caretDown,
         open: open,
         onTap: onTap,
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
 import 'package:project_usst/widgets/app_pressable.dart';
@@ -55,8 +56,8 @@ void main() {
     expect(find.text('全部学院'), findsOneWidget);
     expect(find.text('计算机学院'), findsOneWidget);
     expect(find.text('机械学院'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsOneWidget);
-    expect(find.byIcon(Icons.star), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.check), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsFill.star), findsOneWidget);
   });
 
   testWidgets('点选项返回值并关闭', (tester) async {

@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
     show compute, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -150,9 +151,6 @@ class _ExtPageState extends State<ExtPage> {
     }
     if (mounted) AppToast.show(context, '无法打开开发文档，请访问 $kExtDocsUrl');
   }
-
-  Widget _helpButton() =>
-      TextButton(onPressed: _showHelp, child: const Text('查看扩展说明与开发文档'));
 
   Future<void> _confirmInstall(String raw) =>
       _confirmInstallBytes(Uint8List.fromList(utf8.encode(raw)));
@@ -419,17 +417,17 @@ class _ExtPageState extends State<ExtPage> {
         title: const Text('扩展'),
         actions: <Widget>[
           IconButton(
-            icon: const Icon(Icons.help_outline_rounded),
+            icon: const Icon(PhosphorIconsRegular.question),
             tooltip: '扩展说明与开发文档',
             onPressed: _showHelp,
           ),
           IconButton(
-            icon: const Icon(Icons.content_paste_go_outlined),
+            icon: const Icon(PhosphorIconsRegular.clipboardText),
             tooltip: '从剪贴板导入',
             onPressed: _importing ? null : _importFromClipboard,
           ),
           IconButton(
-            icon: const Icon(Icons.add_rounded),
+            icon: const Icon(PhosphorIconsRegular.plus),
             tooltip: '导入扩展包',
             onPressed: _importing ? null : _importPackage,
           ),
@@ -482,7 +480,6 @@ class _ExtPageState extends State<ExtPage> {
                         ),
                       ),
                     ),
-                    _helpButton(),
                   ],
                 ],
               );
@@ -503,7 +500,11 @@ class _ExtPageState extends State<ExtPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
-                Icon(Icons.extension_outlined, size: 40, color: p.textMuted),
+                Icon(
+                  PhosphorIconsRegular.puzzlePiece,
+                  size: 40,
+                  color: p.textMuted,
+                ),
                 const SizedBox(height: AppSpace.md),
                 Text(
                   '尚未安装扩展',
@@ -526,7 +527,7 @@ class _ExtPageState extends State<ExtPage> {
                 const SizedBox(height: AppSpace.lg),
                 OutlinedButton.icon(
                   onPressed: _importing ? null : _importPackage,
-                  icon: const Icon(Icons.file_open_outlined, size: 18),
+                  icon: const Icon(PhosphorIconsRegular.fileArrowUp, size: 18),
                   label: Text(_importing ? '正在导入…' : '导入扩展包'),
                 ),
                 const SizedBox(height: AppSpace.xs),
@@ -534,7 +535,6 @@ class _ExtPageState extends State<ExtPage> {
                   onPressed: _importing ? null : _importFromClipboard,
                   child: const Text('从剪贴板导入'),
                 ),
-                _helpButton(),
               ],
             ),
           ),
@@ -596,7 +596,7 @@ class _ExtPageState extends State<ExtPage> {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.info_outline, size: 20),
+          icon: const Icon(PhosphorIconsRegular.info, size: 20),
           tooltip: '详情与卸载',
           onPressed: () => _showDetails(record),
         ),

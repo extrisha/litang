@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -65,7 +66,7 @@ class MapDetailCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              AppIconBadge(icon: Icons.place),
+              AppIconBadge(icon: PhosphorIconsRegular.mapPin),
               const SizedBox(width: AppSpace.snug),
               Expanded(
                 child: Column(
@@ -93,7 +94,11 @@ class MapDetailCard extends StatelessWidget {
               ),
               IconButton(
                 tooltip: '关闭',
-                icon: Icon(Icons.close, size: 18, color: p.textSecondary),
+                icon: Icon(
+                  PhosphorIconsRegular.x,
+                  size: 18,
+                  color: p.textSecondary,
+                ),
                 padding: EdgeInsets.zero,
                 // 原来的 BoxConstraints() 把热区压到图标本身（约 18dp），
                 // 远低于 44dp 的最小点击目标；视觉仍是小叉，热区给足。
@@ -106,7 +111,11 @@ class MapDetailCard extends StatelessWidget {
           if (routeText != null) ...<Widget>[
             Row(
               children: <Widget>[
-                Icon(Icons.directions_walk, size: 15, color: p.usstRedText),
+                Icon(
+                  PhosphorIconsRegular.personSimpleWalk,
+                  size: 15,
+                  color: p.usstRedText,
+                ),
                 const SizedBox(width: AppSpace.tight),
                 Expanded(
                   child: Text(
@@ -147,7 +156,10 @@ class MapDetailCard extends StatelessWidget {
               Expanded(
                 child: FilledButton.icon(
                   onPressed: onWalkRoute,
-                  icon: const Icon(Icons.directions_walk, size: 16),
+                  icon: const Icon(
+                    PhosphorIconsRegular.personSimpleWalk,
+                    size: 16,
+                  ),
                   label: const Text(
                     '走过去',
                     maxLines: 1,
@@ -167,7 +179,9 @@ class MapDetailCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onSetOrigin,
                   icon: Icon(
-                    isOrigin ? Icons.close : Icons.trip_origin,
+                    isOrigin
+                        ? PhosphorIconsRegular.x
+                        : PhosphorIconsRegular.target,
                     size: 16,
                   ),
                   label: Text(
@@ -189,7 +203,7 @@ class MapDetailCard extends StatelessWidget {
               IconButton(
                 tooltip: '外部地图导航',
                 onPressed: onNavigateExternal,
-                icon: const Icon(Icons.directions_outlined, size: 18),
+                icon: const Icon(PhosphorIconsRegular.signpost, size: 18),
                 style: IconButton.styleFrom(
                   foregroundColor: p.textPrimary,
                   backgroundColor: p.surfaceSubtle,

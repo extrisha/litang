@@ -68,7 +68,11 @@ class _ItemCardWidget extends StatelessWidget {
                 block.footnote == null &&
                 !showTrailingIcon) ...<Widget>[
               const SizedBox(width: AppSpace.xs),
-              Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+              Icon(
+                PhosphorIconsRegular.caretRight,
+                size: 16,
+                color: p.textMuted,
+              ),
             ],
           ],
         ),
@@ -114,7 +118,11 @@ class _ItemCardWidget extends StatelessWidget {
                 ),
               if (block.actionId != null) ...<Widget>[
                 const SizedBox(width: AppSpace.xs),
-                Icon(Icons.chevron_right, size: 16, color: p.textMuted),
+                Icon(
+                  PhosphorIconsRegular.caretRight,
+                  size: 16,
+                  color: p.textMuted,
+                ),
               ],
             ],
           ),
@@ -122,14 +130,13 @@ class _ItemCardWidget extends StatelessWidget {
       ],
     );
     if (inPanel) {
-      final flat = Container(
-        padding: _insetPanelPadding,
-        decoration: _insetPanelDecoration(p),
+      final flat = Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
         child: content,
       );
       if (tap == null) return flat;
       return AppPressable(
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         onTap: tap,
         child: flat,
       );
@@ -323,15 +330,10 @@ class _MonoBoxWidget extends StatelessWidget {
                 ],
               ),
             ),
+          if (hasHeader) const AppInsetDivider(indent: 0),
           Container(
-            margin: EdgeInsets.only(
-              left: AppSpace.md,
-              right: AppSpace.md,
-              top: hasHeader ? 0 : AppSpace.md,
-              bottom: AppSpace.md,
-            ),
             constraints: const BoxConstraints(maxHeight: 220),
-            decoration: _insetPanelDecoration(p),
+            color: p.surfaceFaint,
             child: block.lines.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(

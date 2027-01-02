@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_theme.dart';
@@ -139,7 +140,7 @@ class _SpaceReservationsTabState extends State<SpaceReservationsTab> {
                         ),
                         child: Center(
                           child: AsyncStateView(
-                            emptyIcon: Icons.event_busy_outlined,
+                            emptyIcon: PhosphorIconsRegular.calendarX,
                             emptyText: _c.reservationFilterIndex == 1
                                 ? '当前没有进行中或待使用的预约'
                                 : _c.reservationFilterIndex == 2

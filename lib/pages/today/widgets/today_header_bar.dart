@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_skin.dart';
@@ -142,7 +143,7 @@ class TodayHeaderBar extends StatelessWidget {
                                   open: weekMenuOpen,
                                   size: 20,
                                   color: todayRole?.fg ?? p.textSecondary,
-                                  icon: Icons.keyboard_arrow_down,
+                                  icon: PhosphorIconsRegular.caretDown,
                                 ),
                               ],
                             ),
@@ -155,14 +156,14 @@ class TodayHeaderBar extends StatelessWidget {
                         onNextWeek != null) ...<Widget>[
                       const SizedBox(width: AppSpace.xs),
                       _WeekStepButton(
-                        icon: Icons.chevron_left_rounded,
+                        icon: PhosphorIconsRegular.caretLeft,
                         tooltip: '上一周',
                         enabled: selectedWeek > 1,
                         onTap: onPrevWeek!,
                       ),
                       const SizedBox(width: AppSpace.xxs),
                       _WeekStepButton(
-                        icon: Icons.chevron_right_rounded,
+                        icon: PhosphorIconsRegular.caretRight,
                         tooltip: '下一周',
                         enabled: selectedWeek < maxWeek,
                         onTap: onNextWeek!,
@@ -188,7 +189,7 @@ class TodayHeaderBar extends StatelessWidget {
                                 open: termMenuOpen,
                                 size: 15,
                                 color: p.textSecondary,
-                                icon: Icons.keyboard_arrow_down,
+                                icon: PhosphorIconsRegular.caretDown,
                               ),
                             ],
                           ),
@@ -211,7 +212,7 @@ class TodayHeaderBar extends StatelessWidget {
             child: !isCurrentTerm && onBackToCurrentTerm != null
                 ? TodayHeaderAction(
                     key: const ValueKey('back-to-current-term'),
-                    icon: Icons.today,
+                    icon: PhosphorIconsRegular.calendarCheck,
                     label: '回到本学期',
                     tooltip: '回到当前学期',
                     accentRole: AppAccentRole.scheduleToday,
@@ -220,7 +221,7 @@ class TodayHeaderBar extends StatelessWidget {
                 : !isCur
                 ? TodayHeaderAction(
                     key: const ValueKey<String>('back-to-current'),
-                    icon: Icons.today,
+                    icon: PhosphorIconsRegular.calendarCheck,
                     label: '回到本周',
                     tooltip: '回到本周（第$currentWeek周）',
                     accentRole: AppAccentRole.scheduleToday,
@@ -231,7 +232,7 @@ class TodayHeaderBar extends StatelessWidget {
           if (onExportSchedule != null) ...<Widget>[
             const SizedBox(width: AppSpace.sm),
             TodayHeaderAction(
-              icon: Icons.event_available_outlined,
+              icon: PhosphorIconsRegular.calendarCheck,
               tooltip: '导出日程',
               onTap: onExportSchedule!,
             ),
@@ -239,7 +240,7 @@ class TodayHeaderBar extends StatelessWidget {
           if (onOpenMap != null) ...<Widget>[
             const SizedBox(width: AppSpace.sm),
             TodayHeaderAction(
-              icon: Icons.map_outlined,
+              icon: PhosphorIconsRegular.mapTrifold,
               tooltip: '校园地图',
               onTap: onOpenMap!,
             ),

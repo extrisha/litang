@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/app_tokens.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
@@ -1617,7 +1618,7 @@ void main() {
       expect(find.text('操作一'), findsOneWidget);
       expect(find.text('操作二'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
+      await tester.tap(find.byIcon(PhosphorIconsRegular.caretRight).first);
       await tester.pump();
       expect(
         events.any(
@@ -1626,7 +1627,7 @@ void main() {
         isTrue,
       );
 
-      await tester.tap(find.byIcon(Icons.star_outline_rounded));
+      await tester.tap(find.byIcon(PhosphorIconsRegular.star));
       await tester.pump();
       expect(
         events.any(

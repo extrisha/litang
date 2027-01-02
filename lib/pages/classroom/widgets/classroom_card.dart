@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -26,35 +27,30 @@ class ClassroomCard extends StatelessWidget {
     final free = room.isFree == true;
 
     final IconData icon;
-    final Color iconBackground;
-    final Color iconColor;
+    final AppIconTone iconTone;
     final String statusLine;
     final String statusLabel;
     final Color statusBackground;
     final Color statusColor;
 
     if (!known) {
-      icon = Icons.help_outline;
-      iconBackground = p.surfaceMuted;
-      iconColor = p.textSecondary;
+      icon = PhosphorIconsRegular.question;
+      iconTone = AppIconTone.neutral;
       statusLine = '尚未取得排课数据，无法确认是否空闲';
       statusLabel = '待确认';
       statusBackground = p.surfaceMuted;
       statusColor = p.textSecondary;
     } else if (free) {
-      icon = Icons.meeting_room_outlined;
-      iconBackground = p.successFaint;
-      iconColor = p.successText;
-      // 「当前时段空闲」→「第1-2节空闲」：写的必须是用户正在筛的那个时段，
-      // 否则"当前"两个字换个时段就是错的
-      statusLine = '$slotLabel空闲 · 可自习';
+      icon = PhosphorIconsRegular.doorOpen;
+      iconTone = AppIconTone.success;
+      // 「当前时段空闲」→「第1-2节空闲」：右侧已有「可自习」标签，不重复表述
+      statusLine = '$slotLabel空闲';
       statusLabel = '可自习';
       statusBackground = p.successBg;
       statusColor = p.successText;
     } else {
-      icon = Icons.lock_clock_outlined;
-      iconBackground = p.redTintBg;
-      iconColor = p.usstRedText;
+      icon = PhosphorIconsRegular.clock;
+      iconTone = AppIconTone.brand;
       statusLine = room.occupiedCount > 1
           ? '共 ${room.occupiedCount} 节有课 · 首节 ${room.occupiedCourse} · ${room.timeRange}'
           : '占用：${room.occupiedCourse} (${room.occupiedTeacher}) · ${room.timeRange}';
@@ -68,14 +64,7 @@ class ClassroomCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpace.md),
       child: Row(
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(AppSpace.sm),
-            decoration: BoxDecoration(
-              color: iconBackground,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(icon, size: 20, color: iconColor),
-          ),
+          AppIconBadge(icon: icon, tone: iconTone, size: 36),
           const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(

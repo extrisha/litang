@@ -263,7 +263,7 @@ class PressScaleContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduce = AppMotion.reduce(context);
     return AnimatedScale(
-      scale: pressed && !reduce && !AppMotion.isDesktop ? scale : 1,
+      scale: pressed && !reduce ? scale : 1,
       duration: reduce ? Duration.zero : AppMotion.press,
       curve: AppMotion.standard,
       child: child,

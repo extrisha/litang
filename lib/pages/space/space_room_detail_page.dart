@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -469,7 +470,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
         titleWidget: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(Icons.check_circle_rounded, color: p.success, size: 28),
+            Icon(PhosphorIconsFill.checkCircle, color: p.success, size: 28),
             const SizedBox(width: AppSpace.snug),
             const Text(
               '预约成功',
@@ -505,7 +506,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
             const SizedBox(height: AppSpace.md),
             const AppNoticeBlock(
               tone: AppNoticeTone.warning,
-              icon: Icons.access_time_filled,
+              icon: PhosphorIconsFill.clock,
               dense: true,
               message: '请务必在开场前20分钟至开场后20分钟内在门口刷卡或扫码签到，以免影响信用积分。',
             ),
@@ -534,7 +535,7 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
         actions: <Widget>[
           IconButton(
             tooltip: '网页端预约',
-            icon: const Icon(Icons.language_outlined, size: 20),
+            icon: const Icon(PhosphorIconsRegular.globe, size: 20),
             onPressed: _openWebBooking,
           ),
         ],
@@ -682,16 +683,16 @@ class _SpaceRoomDetailPageState extends State<SpaceRoomDetailPage> {
     if (canBook) {
       if (selection == null) {
         buttonLabel = '去选时段';
-        buttonIcon = Icons.touch_app_outlined;
+        buttonIcon = PhosphorIconsRegular.handTap;
         onPressed = _scrollToSlots;
       } else {
         buttonLabel = '去预约';
-        buttonIcon = Icons.event_available;
+        buttonIcon = PhosphorIconsRegular.calendarCheck;
         onPressed = () => _openBookingForm(room);
       }
     } else {
       buttonLabel = '网页端查看';
-      buttonIcon = Icons.open_in_new;
+      buttonIcon = PhosphorIconsRegular.arrowSquareOut;
       onPressed = _openWebBooking;
     }
 

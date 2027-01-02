@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../app_palette.dart';
 import '../../app_theme.dart';
@@ -234,7 +235,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
                   child: Center(
                     child: AsyncStateView(
                       emptyText: '未找到符合条件的课程排课\n换个关键词，或放宽学院/星期/周次筛选',
-                      emptyIcon: Icons.search_off_outlined,
+                      emptyIcon: PhosphorIconsRegular.magnifyingGlassMinus,
                     ),
                   ),
                 )
@@ -285,8 +286,8 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
           AppChoiceChip(
             label: '仅看本周',
             icon: _onlyThisWeek
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked,
+                ? PhosphorIconsFill.checkCircle
+                : PhosphorIconsRegular.circle,
             selected: _onlyThisWeek,
             tone: AppChoiceTone.success,
             minHeight: 40,
@@ -315,7 +316,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
             children: <Widget>[
               AppFilterPill(
                 key: _collegePillKey,
-                icon: Icons.apartment_outlined,
+                icon: PhosphorIconsRegular.buildings,
                 label: _selectedCollege == '全部学院' ? '全部学院' : _selectedCollege,
                 isFiltered: _selectedCollege != '全部学院',
                 open: _openMenu == 'college',
@@ -324,7 +325,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
               const SizedBox(width: AppSpace.sm),
               AppFilterPill(
                 key: _levelPillKey,
-                icon: Icons.school_outlined,
+                icon: PhosphorIconsRegular.graduationCap,
                 label: _displayLevel,
                 isFiltered: _selectedLevel != 'ALL',
                 open: _openMenu == 'level',
@@ -337,7 +338,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
             children: <Widget>[
               AppFilterPill(
                 key: _dayPillKey,
-                icon: Icons.calendar_today_outlined,
+                icon: PhosphorIconsRegular.calendarBlank,
                 label: _selectedCourseDay == -1
                     ? '全部星期'
                     : kCourseDays[_selectedCourseDay - 1].name,
@@ -348,7 +349,7 @@ class _SchoolCourseTabState extends State<SchoolCourseTab>
               const SizedBox(width: AppSpace.sm),
               AppFilterPill(
                 key: _weekPillKey,
-                icon: Icons.date_range_outlined,
+                icon: PhosphorIconsRegular.calendarDots,
                 label: _displayCourseWeek(currentWeek),
                 isFiltered: _selectedCourseWeek != -1,
                 open: _openMenu == 'week',

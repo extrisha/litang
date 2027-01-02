@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:project_usst/data/ext/ext_models.dart';
 import 'package:project_usst/data/ext/ext_store.dart';
 import 'package:project_usst/pages/ext/ext_page.dart';
@@ -51,21 +52,17 @@ void main() {
     );
   }
 
-  testWidgets('空状态和工具栏均可打开扩展说明', (tester) async {
+  testWidgets('右上角工具栏可打开扩展说明，列表与空态不再重复展示底部按钮', (tester) async {
     await tester.runAsync(() => ExtHost.instance.bootstrap());
     await tester.pumpWidget(const MaterialApp(home: ExtPage()));
-    for (final entry in [
-      find.byTooltip('扩展说明与开发文档'),
-      find.text('查看扩展说明与开发文档'),
-    ]) {
-      await tester.ensureVisible(entry);
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('无签名 .ltplug'), findsOneWidget);
-      expect(find.text('开发文档'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
-      await tester.pumpAndSettle();
-    }
+    expect(find.text('查看扩展说明与开发文档'), findsNothing);
+    final entry = find.byTooltip('扩展说明与开发文档');
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('无签名 .ltplug'), findsOneWidget);
+    expect(find.text('开发文档'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('剪贴板导入先确认，更新保留旧授权并关闭新增权限', (tester) async {
@@ -296,7 +293,7 @@ void main() {
     expect(ExtHost.instance.records.value.first.enabled, isFalse);
     expect(find.byType(ExtPage), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.info_outline));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.info));
     await tester.pumpAndSettle();
 
     expect(find.text('示例扩展 v1.0.1'), findsOneWidget);

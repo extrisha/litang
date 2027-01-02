@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../app_palette.dart';
 import '../../../app_tokens.dart';
@@ -86,7 +87,7 @@ class SpaceSlotGridCard extends StatelessWidget {
           Row(
             children: <Widget>[
               Icon(
-                Icons.calendar_view_day_outlined,
+                PhosphorIconsRegular.calendarBlank,
                 size: 16,
                 color: p.usstRedText,
               ),
@@ -193,7 +194,7 @@ class SpaceSlotGridCard extends StatelessWidget {
               Row(
                 children: <Widget>[
                   Icon(
-                    Icons.touch_app_outlined,
+                    PhosphorIconsRegular.handTap,
                     size: 14,
                     color: p.textSecondary,
                   ),
@@ -211,18 +212,25 @@ class SpaceSlotGridCard extends StatelessWidget {
               ),
             ],
             if (bookedSegments.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpace.md),
+              const AppInsetDivider(indent: 0),
+              const SizedBox(height: AppSpace.md),
               Text(
-                '已被占用时段明细：',
+                '已被占用时段',
                 style: TextStyle(
                   fontSize: AppType.footnote,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w600,
                   color: p.textSecondary,
                 ),
               ),
-              const SizedBox(height: AppSpace.tight),
+              const SizedBox(height: AppSpace.xs),
               Column(
-                children: bookedSegments.map(_BookedSegmentRow.new).toList(),
+                children: <Widget>[
+                  for (var i = 0; i < bookedSegments.length; i++) ...<Widget>[
+                    if (i > 0) const AppInsetDivider(indent: 0),
+                    _BookedSegmentRow(bookedSegments[i]),
+                  ],
+                ],
               ),
             ],
           ] else
@@ -283,8 +291,8 @@ class SpacePurposeSelector extends StatelessWidget {
           child: AppChoiceChip(
             key: anchorKey,
             label: label,
-            icon: Icons.label_outline,
-            trailingIcon: Icons.keyboard_arrow_down_rounded,
+            icon: PhosphorIconsRegular.tag,
+            trailingIcon: PhosphorIconsRegular.caretDown,
             selected: selected,
             open: open,
             centered: true,
@@ -339,25 +347,25 @@ class _HourSlotTile extends StatelessWidget {
       border = p.usstRed;
       textColor = p.usstRedText;
       statusText = '已选中';
-      icon = Icons.check_circle_rounded;
+      icon = PhosphorIconsFill.checkCircle;
     } else if (occupied) {
       bg = p.surfaceMuted;
       border = p.border;
       textColor = p.textMuted;
       statusText = slot.occupantDesc.isNotEmpty ? slot.occupantDesc : '已被约';
-      icon = Icons.lock_outline;
+      icon = PhosphorIconsRegular.lock;
     } else if (past) {
       bg = p.surfaceSubtle;
       border = p.border;
       textColor = p.textMuted;
       statusText = '已过时';
-      icon = Icons.history;
+      icon = PhosphorIconsRegular.clockCounterClockwise;
     } else {
       bg = p.successFaint;
       border = p.successBorderSoft;
       textColor = p.successText;
       statusText = '可预约';
-      icon = Icons.radio_button_unchecked;
+      icon = PhosphorIconsRegular.circle;
     }
 
     final quick = AppMotion.of(context, AppMotion.quick);
@@ -439,48 +447,50 @@ class _SelectionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: p.border),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(Icons.touch_app_outlined, size: 16, color: p.usstRedText),
-          const SizedBox(width: AppSpace.tight),
-          Expanded(
-            child: Text(
-              '已选：${selection.startLabel} - ${selection.endLabel}'
-              '（共 ${selection.durationHours} 小时）',
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                fontWeight: FontWeight.bold,
-                color: p.textPrimary,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const AppInsetDivider(indent: 0),
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.sm),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                PhosphorIconsRegular.handTap,
+                size: 16,
+                color: p.usstRedText,
               ),
-            ),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(40, 24),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: onReset,
-            child: Text(
-              '重置',
-              style: TextStyle(
-                fontSize: AppType.footnote,
-                color: p.textSecondary,
+              const SizedBox(width: AppSpace.tight),
+              Expanded(
+                child: Text(
+                  '已选：${selection.startLabel} - ${selection.endLabel}'
+                  '（共 ${selection.durationHours} 小时）',
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    fontWeight: FontWeight.bold,
+                    color: p.textPrimary,
+                  ),
+                ),
               ),
-            ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(40, 24),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: onReset,
+                child: Text(
+                  '重置',
+                  style: TextStyle(
+                    fontSize: AppType.footnote,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -494,20 +504,11 @@ class _BookedSegmentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpace.xs),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.snug,
-        vertical: AppSpace.tight,
-      ),
-      decoration: BoxDecoration(
-        color: p.surfaceFaint,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: p.border, width: 0.6),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
       child: Row(
         children: <Widget>[
-          Icon(Icons.event_busy, size: 14, color: p.danger),
+          Icon(PhosphorIconsRegular.calendarX, size: 14, color: p.danger),
           const SizedBox(width: AppSpace.tight),
           // 时长文本可压缩：大字号下「08:00 - 10:00 + 状态标签」放不下一行时，
           // 优先让时间省略，而不是整行溢出（实测 2x 溢出 117px）

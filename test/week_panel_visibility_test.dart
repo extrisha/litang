@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import 'package:project_usst/app_theme.dart';
 import 'package:project_usst/widgets/filter_panel.dart';
@@ -56,7 +57,10 @@ void main() {
   testWidgets('选中第 12 周时该行直接可见，并带勾选', (tester) async {
     await pumpPanel(tester, selectedWeek: 12);
     expect(find.text('第12周（本周）').hitTestable(), findsOneWidget);
-    expect(find.byIcon(Icons.check).hitTestable(), findsOneWidget);
+    expect(
+      find.byIcon(PhosphorIconsRegular.check).hitTestable(),
+      findsOneWidget,
+    );
   });
 
   testWidgets('选中第 1 周时不会莫名其妙往下滚', (tester) async {
@@ -72,7 +76,7 @@ void main() {
   testWidgets('没有搜索框：周次面板不照搬学院那套', (tester) async {
     await pumpPanel(tester, selectedWeek: 5);
     expect(find.byType(TextField), findsNothing);
-    expect(find.byIcon(Icons.search), findsNothing);
+    expect(find.byIcon(PhosphorIconsRegular.magnifyingGlass), findsNothing);
   });
 
   testWidgets('点一行把 value 交回去', (tester) async {

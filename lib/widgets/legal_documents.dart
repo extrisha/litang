@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../app_palette.dart';
 import '../app_tokens.dart';
@@ -182,7 +183,7 @@ Future<void> showLegalDocumentSheet(
                   ),
                   IconButton(
                     tooltip: '关闭',
-                    icon: const Icon(Icons.close, size: 20),
+                    icon: const Icon(PhosphorIconsRegular.x, size: 20),
                     onPressed: () => Navigator.of(sheetContext).pop(),
                   ),
                 ],

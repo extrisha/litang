@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../data/auth/jwgl_auth.dart';
 import '../../../widgets/app_pressable.dart';
@@ -32,7 +33,7 @@ class QuickToolsRow extends StatelessWidget {
         Expanded(
           child: _quickToolTile(
             context: context,
-            icon: Icons.event_seat_outlined,
+            icon: PhosphorIconsRegular.armchair,
             title: '空间预约',
             tone: AppIconTone.brand,
             role: AppAccentRole.space,
@@ -43,7 +44,7 @@ class QuickToolsRow extends StatelessWidget {
         Expanded(
           child: _quickToolTile(
             context: context,
-            icon: Icons.meeting_room_outlined,
+            icon: PhosphorIconsRegular.doorOpen,
             title: '教室与排课',
             tone: AppIconTone.brand,
             role: AppAccentRole.classroom,
@@ -64,13 +65,11 @@ class QuickToolsRow extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final p = context.palette;
-    final roleColors = context.skin.roleOf(role);
     // 底色/描边留在外层（按下时不缩），只缩内容：缩整块会把页面底色从
     // 两侧露出来，看着像卡片忽然变窄了。
     return PressableCard(
       borderRadius: AppRadius.card,
       color: p.card,
-      borderColor: roleColors?.border,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
         vertical: AppSpace.md,

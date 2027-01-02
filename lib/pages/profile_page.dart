@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../main.dart';
 import '../widgets/app_alert.dart';
@@ -377,19 +378,19 @@ class _ProfilePageState extends State<ProfilePage> {
                 ProfileEntryRow(
                   children: <Widget>[
                     ProfileEntryCard(
-                      icon: Icons.assessment_outlined,
+                      icon: PhosphorIconsRegular.chartBar,
                       label: '成绩总览',
                       role: AppAccentRole.grades,
                       onTap: _openGrades,
                     ),
                     ProfileEntryCard(
-                      icon: Icons.school_outlined,
+                      icon: PhosphorIconsRegular.graduationCap,
                       label: '学业情况',
                       role: AppAccentRole.academic,
                       onTap: _openAcademic,
                     ),
                     ProfileEntryCard(
-                      icon: Icons.workspace_premium_outlined,
+                      icon: PhosphorIconsRegular.medal,
                       label: '专业排名',
                       role: AppAccentRole.rank,
                       onTap: _openRank,
@@ -407,19 +408,19 @@ class _ProfilePageState extends State<ProfilePage> {
                 ProfileEntryRow(
                   children: <Widget>[
                     ProfileEntryCard(
-                      icon: Icons.sports_outlined,
+                      icon: PhosphorIconsRegular.personSimpleRun,
                       label: '上理体育',
                       role: AppAccentRole.sport,
                       onTap: _openSport,
                     ),
                     ProfileEntryCard(
-                      icon: Icons.badge_outlined,
+                      icon: PhosphorIconsRegular.identificationCard,
                       label: '学工一体化',
                       role: AppAccentRole.xuegong,
                       onTap: _openXuegong,
                     ),
                     ProfileEntryCard(
-                      icon: Icons.language_outlined,
+                      icon: PhosphorIconsRegular.globe,
                       label: '教务网页版',
                       role: AppAccentRole.jwgl,
                       onTap: _openJwglWeb,
@@ -444,14 +445,14 @@ class _ProfilePageState extends State<ProfilePage> {
                   AppListGroup(
                     children: <Widget>[
                       ProfileRowTile(
-                        icon: Icons.settings_outlined,
+                        icon: PhosphorIconsRegular.gear,
                         title: '设置',
                         role: AppAccentRole.academic,
                         onTap: () => Navigator.of(context)
                             .push(appRoute<void>((_) => const SettingsPage())),
                       ),
                       ProfileRowTile(
-                        icon: Icons.info_outline,
+                        icon: PhosphorIconsRegular.info,
                         title: '关于',
                         role: AppAccentRole.space,
                         onTap: () =>
